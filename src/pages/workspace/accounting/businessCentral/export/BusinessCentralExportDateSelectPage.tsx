@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -53,6 +54,8 @@ function BusinessCentralExportDateSelectPage({policy}: WithPolicyConnectionsProp
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(data, selectExportDate);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -60,10 +63,10 @@ function BusinessCentralExportDateSelectPage({policy}: WithPolicyConnectionsProp
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="BusinessCentralExportDateSelectPage"
             title="workspace.businessCentral.exportDate.label"
-            data={data}
+            data={draft.data}
             headerContent={headerContent}
-            onSelectRow={selectExportDate}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={exportDate}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL}

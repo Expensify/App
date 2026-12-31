@@ -9,8 +9,10 @@ import MoreMenuPopover from '@components/Navigation/MoreMenu/MoreMenuPopover';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 
 import useOnyx from '@hooks/useOnyx';
+import useReadIsMyReportsListed from '@hooks/useReadIsMyReportsListed';
 
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
+import Log from '@libs/Log';
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import {getFlatNavSectionIDForSearchKey} from '@libs/Navigation/FlatNav/FlatNavUtils';
 import {findSearchTabRoute, getSearchTabSearchKey} from '@libs/Navigation/FlatNav/searchTabRouteUtils';
@@ -51,10 +53,11 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     const [lastMyReportsSearchQuery] = useOnyx(ONYXKEYS.SEARCH_FILTERS, {selector: lastMyReportsSearchQuerySelector});
     const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [reportsLastSearchKey] = useOnyx(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {selector: reportsLastSearchKeySelector});
-    // All reports and My reports are listed for every user, so only the other searches of the Reports section need the
-    // sections built to tell whether they can still be opened.
-    const isMyReportsRemembered = reportsLastSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
-    const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS && !isMyReportsRemembered ? reportsLastSearchKey : undefined;
+    // All reports is listed for every user, and whether My reports is listed is read at the press. Only the other
+    // searches of the Reports section need the sections built to tell whether they can still be opened.
+    const isMyReportsKeyRemembered = reportsLastSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
+    const readIsMyReportsListed = useReadIsMyReportsListed();
+    const rememberedReportsSearchKey = reportsLastSearchKey !== CONST.SEARCH.SEARCH_KEYS.REPORTS && !isMyReportsKeyRemembered ? reportsLastSearchKey : undefined;
     const {clearSelectedTransactions} = useSearchSelectionActions();
     // The menu is mounted only while it is open or closing, so its data is not read the rest of the time.
     const [moreMenuState, setMoreMenuState] = useContext(MoreMenuStateContext);
@@ -169,33 +172,82 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
     // tap on More closes it as well.
     const otherTabNavigations = state.routes.filter((tabRoute) => !FLAT_NAV_PRESS_HANDLED_ROUTE_NAMES.has(tabRoute.name)).map((tabRoute) => descriptors[tabRoute.key]?.navigation);
 
+    const getIsReportsSectionOnScreen = () =>
+        !!searchNavigation?.isFocused() && getFlatNavSectionIDForSearchKey(getSearchTabSearchKey(getCurrentSearchTabRoute())) === FLAT_NAV.SECTION.REPORTS;
+
     // A press while Search shows a search of the Reports section opens all reports rather than the remembered search,
     // as the Reports row of the wide layout does.
     const openReportsSearch = (search: SpendTabSearch, lastSearchQuery: string | undefined) => {
         closeMoreMenu();
-        const isReportsSectionOnScreen = !!searchNavigation?.isFocused() && getFlatNavSectionIDForSearchKey(getSearchTabSearchKey(getCurrentSearchTabRoute())) === FLAT_NAV.SECTION.REPORTS;
-        if (isReportsSectionOnScreen) {
+        if (getIsReportsSectionOnScreen()) {
             openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
             return;
         }
         openSpendTab(search, lastSearchQuery);
     };
 
-    const openListedReportsSearch = () =>
-        isMyReportsRemembered && accountID
-            ? openReportsSearch({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: buildMyReportsSearchQuery(accountID)}, lastMyReportsSearchQuery)
-            : openReportsSearch(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
+    const openAllReportsSearch = () => openReportsSearch(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.REPORTS), lastReportsSearchQuery);
+
+    // Counts the presses of the bar. Native can hand JS several presses in one batch while JS is busy, and the read below
+    // finishes only after all of them, so a Reports press that a later press followed doesn't pull the user back to Search.
+    const barPressCount = useRef(0);
+    const countBarPress = (onPress: () => void) => () => {
+        barPressCount.current += 1;
+        onPress();
+    };
+
+    // A remembered My reports the user can no longer see opens all reports
+    const openListedReportsSearch = async (isLatestBarPress: () => boolean) => {
+        // With the Reports section on screen the press opens all reports whatever the role, so the role isn't read
+        if (!isMyReportsKeyRemembered || !accountID || getIsReportsSectionOnScreen()) {
+            openAllReportsSearch();
+            return;
+        }
+        // A failed read opens all reports, as the user would otherwise be left on the tab they pressed from
+        let isMyReportsListed = false;
+        try {
+            isMyReportsListed = await readIsMyReportsListed();
+        } catch (error) {
+            Log.warn('[FlatNavTabPressListeners] Failed to read whether My reports is listed', {error});
+        }
+        if (!isLatestBarPress()) {
+            return;
+        }
+        if (!isMyReportsListed) {
+            openAllReportsSearch();
+            return;
+        }
+        openReportsSearch({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: buildMyReportsSearchQuery(accountID)}, lastMyReportsSearchQuery);
+    };
 
     useEffect(() => {
         const removeListeners = [
-            expensesNavigation?.addListener('tabPress', () => {
-                closeMoreMenu();
-                openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery);
-            }),
+            expensesNavigation?.addListener(
+                'tabPress',
+                countBarPress(() => {
+                    closeMoreMenu();
+                    openSpendTab(getSpendTabSearch(CONST.SEARCH.SEARCH_KEYS.EXPENSES), lastExpensesSearchQuery);
+                }),
+            ),
             // A remembered Reports search is resolved and opened by the listener that mounts for it below.
-            rememberedReportsSearchKey ? undefined : reportsNavigation?.addListener('tabPress', openListedReportsSearch),
-            moreNavigation?.addListener('tabPress', () => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
-            ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', closeMoreMenu)),
+            rememberedReportsSearchKey
+                ? undefined
+                : reportsNavigation?.addListener(
+                      'tabPress',
+                      countBarPress(() => {
+                          const pressCount = barPressCount.current;
+                          const isLatestBarPress = () => barPressCount.current === pressCount;
+                          // A navigation that throws after the read is only logged, as falling back would navigate a second time
+                          openListedReportsSearch(isLatestBarPress).catch((error: unknown) => {
+                              Log.warn('[FlatNavTabPressListeners] Failed to open the Reports search', {error});
+                          });
+                      }),
+                  ),
+            moreNavigation?.addListener(
+                'tabPress',
+                countBarPress(() => interceptAnonymousUser(() => (moreMenuState === 'open' ? closeMoreMenu() : openMoreMenu()), session)),
+            ),
+            ...otherTabNavigations.map((tabNavigation) => tabNavigation?.addListener('tabPress', countBarPress(closeMoreMenu))),
         ];
         return () => {
             for (const removeListener of removeListeners) {
@@ -209,6 +261,7 @@ function FlatNavTabPressListeners({state, descriptors}: Pick<NativeTabLayoutProp
         otherTabNavigations,
         openSpendTab,
         openListedReportsSearch,
+        countBarPress,
         closeMoreMenu,
         openMoreMenu,
         moreMenuState,

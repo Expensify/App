@@ -258,5 +258,5 @@ function buildStackedSeries({
 }
 
 export default buildStackedSeries;
-export {getStackedAverage, STACK_INDEX};
+export {getStackedAverage, getStackSeriesKey, STACK_INDEX};
 export type {ChartStackStage};

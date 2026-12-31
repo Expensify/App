@@ -15,7 +15,10 @@ import type {InsightsBiggestChangesGroupBy} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
+import createRandomTransaction from '../utils/collections/transaction';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+const TRANSACTION_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION}1` as const;
 
 let mockIsOffline = false;
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: mockIsOffline})));
@@ -164,6 +167,7 @@ describe('useRequestInsightsDetails', () => {
 
     it('requests again once visible after an expense changed behind it', async () => {
         // Given a panel that requested its query and lost focus to an expense opened from it
+        await act(() => Onyx.multiSet({[ONYXKEYS.SESSION]: {accountID: 1, email: 'test@test.com'}, [TRANSACTION_KEY]: {...createRandomTransaction(1), transactionID: '1', amount: 100}}));
         const {rerender} = renderRequest(QUERY, TOP_EXPENSES_QUERY_JSON);
         await waitForBatchedUpdatesWithAct();
         mockIsFocused = false;
@@ -171,7 +175,7 @@ describe('useRequestInsightsDetails', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the expense is edited while the panel is hidden
-        await act(() => Onyx.set(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE, {expenses: 1, cardExpenses: 0}));
+        await act(() => Onyx.merge(TRANSACTION_KEY, {amount: 200}));
         await waitForBatchedUpdatesWithAct();
 
         // Then it doesn't request yet, since the panel isn't visible

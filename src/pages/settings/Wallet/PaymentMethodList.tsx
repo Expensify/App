@@ -17,6 +17,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     canLinkPlaid,
+    canUseMismatchedCurrencyBankAccount,
     getBankAccountConnectionStatus,
     getBankAccountState,
     isGlobalReimbursementsEnabled,
@@ -152,6 +153,7 @@ type PaymentMethodListProps = {
 
     filterType?: ValueOf<typeof CONST.BANK_ACCOUNT.TYPE>;
     filterCurrency?: string;
+    shouldIncludeMismatchedCurrencyBankAccounts?: boolean;
     excludeStates?: Array<ValueOf<typeof CONST.BANK_ACCOUNT.STATE>>;
 
     /** Bank account ID of an account that we do not want to show (i.e. it's already connected) */
@@ -221,6 +223,7 @@ function PaymentMethodList({
     itemIconRight,
     filterType,
     filterCurrency,
+    shouldIncludeMismatchedCurrencyBankAccounts = false,
     excludeStates,
     excludeBankAccountID,
     shouldHideDefaultBadge = false,
@@ -270,6 +273,7 @@ function PaymentMethodList({
         onUnlockPress?: (e: PressEvent | undefined) => void | Promise<void>,
         isPendingDelete = false,
         onPlaidPress?: () => void,
+        onFixPress?: () => void,
     ): PaymentMethodItem['connectionStatus'] => ({
         statusText: translate(status.labelKey),
         statusTone: status.tone,
@@ -280,6 +284,10 @@ function PaymentMethodList({
         // An account queued for deletion is struck through, so its action is disabled rather than hidden.
         isActionDisabled: isPendingDelete,
         onActionPress: () => {
+            if (onFixPress) {
+                onFixPress();
+                return;
+            }
             if (status.requiresUnlockHandler) {
                 (onUnlockPress ?? onActionPress)(undefined);
                 return;
@@ -622,7 +630,7 @@ function PaymentMethodList({
         if (filterType ?? filterCurrency ?? excludeBankAccountID) {
             combinedPaymentMethods = combinedPaymentMethods.filter((paymentMethod) => {
                 const typeMatches = !filterType || getBankAccountData(paymentMethod.accountData)?.type === filterType;
-                const currencyMatches = matchesCurrency(paymentMethod, filterCurrency);
+                const currencyMatches = matchesCurrency(paymentMethod, filterCurrency) || canUseMismatchedCurrencyBankAccount(paymentMethod, shouldIncludeMismatchedCurrencyBankAccounts);
                 const shouldInclude = !excludeBankAccountID || paymentMethod.methodID !== excludeBankAccountID;
 
                 return typeMatches && currencyMatches && shouldInclude;
@@ -682,6 +690,13 @@ function PaymentMethodList({
                     ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.BANK_ACCOUNT_LINK_PLAID.getRoute(methodID.toString())))
                     : undefined;
 
+            const onFixPress =
+                bankConnectionStatus?.requiresFixHandler && methodID !== undefined
+                    ? () => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(methodID.toString())))
+                    : undefined;
+
+            const rowTitle = paymentMethod.title?.includes(CONST.MASKED_PAN_PREFIX) ? paymentMethod.accountData?.additionalData?.bankName : paymentMethod.title;
+
             // Like the connection status, the Wise prompt belongs to the Wallet page and not to the pickers that reuse this list
             // Cards share this list, and only a bank account's data carries the bankAccountID the Home task reads too
             const wiseBankAccountID = paymentMethod.accountData && 'bankAccountID' in paymentMethod.accountData ? paymentMethod.accountData.bankAccountID : undefined;
@@ -692,8 +707,8 @@ function PaymentMethodList({
             return {
                 ...paymentMethod,
                 wiseMoreInfoNeeded: shouldShowWiseMoreInfoNeeded && wiseBankAccountID ? {bankAccountID: wiseBankAccountID} : undefined,
-                title: paymentMethod.title?.includes(CONST.MASKED_PAN_PREFIX) ? paymentMethod.accountData?.additionalData?.bankName : paymentMethod.title,
-                onPress: paymentMethodPress,
+                title: rowTitle,
+                onPress: onFixPress ?? paymentMethodPress,
                 onThreeDotsMenuPress: paymentMethodThreeDotsPress,
                 disabled: paymentMethod.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                 isMethodActive,
@@ -715,6 +730,7 @@ function PaymentMethodList({
                           paymentMethodThreeDotsPress,
                           paymentMethod.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                           onPlaidPress,
+                          onFixPress,
                       )
                     : undefined,
             };

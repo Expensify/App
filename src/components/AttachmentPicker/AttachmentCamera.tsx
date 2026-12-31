@@ -270,7 +270,6 @@ function AttachmentCamera({isVisible, onCapture, onClose, onModalHide}: Attachme
             onClose={handleClose}
             onModalHide={onModalHide}
             type={CONST.MODAL.MODAL_TYPE.FULLSCREEN}
-            style={styles.appBG}
             innerContainerStyle={styles.flex1}
         >
             <View style={[styles.flex1, styles.appBG, StyleUtils.getPlatformSafeAreaPadding(insets, {hasVerticalBar})]}>

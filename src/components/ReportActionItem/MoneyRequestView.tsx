@@ -47,8 +47,8 @@ import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail, usePersonalDetailsForLogins} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
-import {useReportNames} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useReportNames} from '@hooks/useReportNames';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRestrictedActionPolicyID from '@hooks/useRestrictedActionPolicyID';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
@@ -62,11 +62,13 @@ import useViolations from '@hooks/useViolations';
 
 import {updateMoneyRequestBillable, updateMoneyRequestCategory, updateMoneyRequestReimbursable, updateMoneyRequestTag, updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {openExternalLink} from '@libs/actions/Link';
+import {clearTransactionVendorError} from '@libs/actions/Policy/Vendor';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import {enrichAndSortAttendees, getAttendeeLogins, getIsMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import {getBrokenConnectionUrlToFixPersonalCard, getCommercialFeedCardDescription, getCompanyCardDescription} from '@libs/CardUtils';
 import {getCategoryDescriptionHint, getDecodedLeafCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
+import {getLatestErrorField} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {insertTagIntoTransactionTagsString} from '@libs/IOUUtils';
 import {getRateFromMerchant} from '@libs/MergeTransactionUtils';
@@ -122,7 +124,6 @@ import {
     getCurrency,
     getDescription,
     getDetailedExpenseTypeTranslationKey,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     getDistanceInMeters,
     getEnabledTaxRateCount,
     getFormattedCreated,
@@ -336,13 +337,6 @@ function MoneyRequestView({
     }
 
     const allowNegativeAmount = shouldEnableNegative(parentReport, policy, iouType);
-    const displayTransaction = getDisplayTransactionWithoutInvalidCommuterExclusion({
-        transaction,
-        isPolicyExpenseChat,
-        policy: distanceOriginalPolicy ?? policy,
-        translate,
-        getCurrencySymbol,
-    });
 
     const {
         created: transactionDate,
@@ -358,7 +352,7 @@ function MoneyRequestView({
         originalCurrency: transactionOriginalCurrency,
         postedDate: transactionPostedDate,
         convertedAmount: transactionConvertedAmount,
-    } = getTransactionDetails(displayTransaction, undefined, allowNegativeAmount, false) ?? {};
+    } = getTransactionDetails(transaction, undefined, allowNegativeAmount, false) ?? {};
     const transactionAttendees = useAttendees(transaction);
     const isEmptyMerchant = isInvalidMerchantValue(transactionMerchant);
     const isDistanceRequest = isDistanceRequestTransactionUtils(transaction);
@@ -609,7 +603,8 @@ function MoneyRequestView({
     } else if (transactionVendor?.externalID) {
         transactionVendorName = transactionVendor.externalID;
     }
-    const shouldShowVendor = hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !(updatedTransaction?.reimbursable ?? !!transactionReimbursable) && !isInvoice;
+    const shouldShowVendor =
+        hasVendorFeature(policy, isVendorMatchingBetaEnabled ?? false) && !(updatedTransaction?.reimbursable ?? !!transactionReimbursable) && !isInvoice && !isTrackExpense;
 
     const transactionTripID = transaction?.comment?.tripID;
     const [tripRoomReportID] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
@@ -1231,7 +1226,14 @@ function MoneyRequestView({
             return;
         }
         Navigation.navigate(
-            ROUTES.MONEY_REQUEST_STEP_VENDOR.getRoute(CONST.IOU.ACTION.EDIT, iouType, transaction.transactionID, transactionThreadReport.reportID, getReportRHPActiveRoute()),
+            createDynamicRoute(
+                DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR.getRoute({
+                    action: CONST.IOU.ACTION.EDIT,
+                    iouType,
+                    transactionID: transaction.transactionID,
+                    reportID: transactionThreadReport.reportID,
+                }),
+            ),
         );
     };
 
@@ -1691,7 +1693,12 @@ function MoneyRequestView({
                 </OfflineWithFeedback>
             )}
             {shouldShowVendor && (
-                <OfflineWithFeedback pendingAction={getPendingFieldAction('vendor')}>
+                <OfflineWithFeedback
+                    pendingAction={getPendingFieldAction('vendor')}
+                    errors={getLatestErrorField(transaction, 'vendor')}
+                    onClose={() => clearTransactionVendorError(transaction?.transactionID)}
+                    errorRowStyles={styles.ph5}
+                >
                     <ExpenseFieldContainer>
                         <DropdownFieldRow
                             name={translate('common.vendor')}
@@ -1893,6 +1900,9 @@ function MoneyRequestView({
                     policyCategories={policyCategories}
                     policyTags={reportPolicyTags}
                     visibleAttendeeCount={shouldShowAttendees ? transactionAttendees.length : 0}
+                    shouldShowCategory={!!shouldShowCategory}
+                    shouldShowTag={!!shouldShowTag}
+                    shouldShowTax={shouldShowTax}
                     isVendorColumnAvailable={hasVendorFeature(policy, isBetaEnabled(CONST.BETAS.VENDOR_MATCHING))}
                 />
             )}

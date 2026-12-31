@@ -14,6 +14,7 @@ import useExpandCollapseAnimation from '@hooks/useExpandCollapseAnimation';
 import useIsVendorColumnAvailable from '@hooks/useIsVendorColumnAvailable';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -105,6 +106,7 @@ function GroupHeader({
     const theme = useTheme();
     const styles = useThemeStyles();
     const {pageGutterMargin} = useLayoutSpacing();
+    const {translate} = useLocalize();
     const StyleUtils = useStyleUtils();
     const {isLargeScreenWidth} = useResponsiveLayout();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['UpArrow', 'DownArrow']);
@@ -117,7 +119,7 @@ function GroupHeader({
 
     const [transactionsSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupItem.transactionsQueryJSON?.hash}`);
     const snapshotData = transactionsSnapshot?.data;
-    const snapshotSearchType = transactionsSnapshot?.search.type;
+    const snapshotSearchType = transactionsSnapshot?.search?.type;
 
     let subHeaderColumns: SearchColumnType[] = [];
     if (isExpenseReportType) {
@@ -366,7 +368,7 @@ function GroupHeader({
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowFocus, shouldSuppressCopyableTextRowLongPress, shouldSuppressCopyableTextRowPress} =
         useCopyableTextRowPress();
 
-    useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
+    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus, shouldHandBackFocusOnRecycle: true});
 
     const pressableStyle = [
         styles.transactionGroupListItemStyle,
@@ -483,7 +485,7 @@ function GroupHeader({
                                         }}
                                         style={[styles.p3Half, styles.justifyContentCenter, styles.alignItemsCenter, styles.pv2]}
                                         accessibilityRole={CONST.ROLE.BUTTON}
-                                        accessibilityLabel={isExpanded ? CONST.ACCESSIBILITY_LABELS.COLLAPSE : CONST.ACCESSIBILITY_LABELS.EXPAND}
+                                        accessibilityLabel={isExpanded ? translate('common.collapse') : translate('common.expand')}
                                         sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_EXPAND_TOGGLE}
                                     >
                                         {({hovered: arrowHovered}) => (

@@ -9,7 +9,7 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 
 import useAccordionAnimation from '@hooks/useAccordionAnimation';
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -17,6 +17,7 @@ import useTravelBillingFundID from '@hooks/useTravelBillingFundID';
 
 import {
     clearZohoBooksErrorField,
+    updateZohoBooksAutoCreateVendor,
     updateZohoBooksAutoSync,
     updateZohoBooksSyncExpensifyCardSettlements,
     updateZohoBooksSyncReimbursedReports,
@@ -51,6 +52,7 @@ function ZohoBooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const zohoBooksConfig = policy?.connections?.zohoBooks?.config;
     const zohoBooksData = policy?.connections?.zohoBooks?.data;
     const autoSync = zohoBooksConfig?.autoSync?.enabled ?? false;
+    const autoCreateVendor = zohoBooksConfig?.export?.autoCreateVendor ?? false;
     const accountingMethod = zohoBooksConfig?.export?.accountingMethod ?? COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL;
     const syncReimbursedReports = zohoBooksConfig?.sync?.syncReimbursedReports ?? true;
     const billPaymentAccount = zohoBooksData?.bankAccounts?.find((account) => account.id === zohoBooksConfig?.sync?.billPaymentAccountID);
@@ -59,8 +61,11 @@ function ZohoBooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const syncTravelInvoicingSettlements = zohoBooksConfig?.sync?.syncTravelInvoicingSettlements ?? true;
     const travelBillingSettlementsBankAccount = zohoBooksData?.bankAccounts?.find((account) => account.id === zohoBooksConfig?.sync?.travelInvoicingSettlementsBankAccountID);
     const travelBillingPayableAccount = zohoBooksData?.accounts?.find((account) => account.id === zohoBooksConfig?.export?.travelInvoicingPayableAccountID);
-    const allCardSettings = useExpensifyCardFeeds(policyID);
+    const allCardSettings = useExpensifyCardProgramFeeds(policyID);
     const isExpensifyCardsEnabled = Object.values(allCardSettings ?? {})?.some((cardSetting) => isExpensifyCardFullySetUp(policy, cardSetting));
+
+    // Without a card program, the switch only shows so admins can turn off a sync that was saved as on
+    const shouldShowCardSettlementToggle = isExpensifyCardsEnabled || zohoBooksConfig?.sync?.syncExpensifyCardSettlements === true;
     const travelBillingFundID = useTravelBillingFundID(policyID);
     const [cardSettings] = useOnyx(getTravelBillingCardSettingsKey(travelBillingFundID));
     const travelSettings = getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US);
@@ -124,6 +129,20 @@ function ZohoBooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
             </Accordion>
             <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
             <ToggleSettingOptionRow
+                title={translate('workspace.zohoBooks.autoCreateVendor')}
+                subtitle={translate('workspace.zohoBooks.autoCreateVendorDescription')}
+                switchAccessibilityLabel={translate('workspace.zohoBooks.autoCreateVendor')}
+                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.ZOHO_BOOKS.AUTO_CREATE_VENDOR_SWITCH}
+                shouldPlaceSubtitleBelowSwitch
+                wrapperStyle={[styles.mv3, styles.mh5]}
+                isActive={autoCreateVendor}
+                onToggle={() => policyID && updateZohoBooksAutoCreateVendor(policyID, !autoCreateVendor, autoCreateVendor)}
+                pendingAction={settingsPendingAction([CONST.ZOHO_BOOKS_CONFIG.AUTO_CREATE_VENDOR], zohoBooksConfig?.pendingFields)}
+                errors={getLatestErrorField(zohoBooksConfig ?? {}, CONST.ZOHO_BOOKS_CONFIG.AUTO_CREATE_VENDOR)}
+                onCloseError={() => policyID && clearZohoBooksErrorField(policyID, CONST.ZOHO_BOOKS_CONFIG.AUTO_CREATE_VENDOR)}
+            />
+            <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
+            <ToggleSettingOptionRow
                 title={translate('workspace.zohoBooks.syncReimbursedReports')}
                 subtitle={translate('workspace.zohoBooks.syncReimbursedReportsDescription')}
                 switchAccessibilityLabel={translate('workspace.zohoBooks.syncReimbursedReports')}
@@ -153,7 +172,7 @@ function ZohoBooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
                     </MenuItemField>
                 </OfflineWithFeedback>
             </Accordion>
-            {isExpensifyCardsEnabled && (
+            {shouldShowCardSettlementToggle && (
                 <>
                     <View style={[styles.mv3, styles.mh5, styles.borderTop]} />
                     <ToggleSettingOptionRow
@@ -168,24 +187,26 @@ function ZohoBooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
                         errors={getLatestErrorField(zohoBooksConfig ?? {}, CONST.ZOHO_BOOKS_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS)}
                         onCloseError={() => policyID && clearZohoBooksErrorField(policyID, CONST.ZOHO_BOOKS_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS)}
                     />
-                    <Accordion
-                        isExpanded={isSyncExpensifyCardSettlementsAccordionExpanded}
-                        isToggleTriggered={shouldAnimateSyncExpensifyCardSettlementsAccordionSection}
-                    >
-                        <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.ZOHO_BOOKS_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], zohoBooksConfig?.pendingFields)}>
-                            <MenuItemField
-                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.ZOHO_BOOKS.SETTLEMENT_ACCOUNT}
-                                name={translate('workspace.zohoBooks.settlementAccount.label')}
-                                onPress={() => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT.getRoute(policyID)) : undefined)}
-                                value={settlementsBankAccount?.name}
-                            >
-                                {areSettingsInErrorFields([CONST.ZOHO_BOOKS_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], zohoBooksConfig?.errorFields) && (
-                                    <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
-                                )}
-                            </MenuItemField>
-                        </OfflineWithFeedback>
-                    </Accordion>
                 </>
+            )}
+            {isExpensifyCardsEnabled && (
+                <Accordion
+                    isExpanded={isSyncExpensifyCardSettlementsAccordionExpanded}
+                    isToggleTriggered={shouldAnimateSyncExpensifyCardSettlementsAccordionSection}
+                >
+                    <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.ZOHO_BOOKS_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], zohoBooksConfig?.pendingFields)}>
+                        <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.ZOHO_BOOKS.SETTLEMENT_ACCOUNT}
+                            name={translate('workspace.zohoBooks.settlementAccount.label')}
+                            onPress={() => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ZOHO_BOOKS_EXPENSIFY_CARD_SETTLEMENT_ACCOUNT.getRoute(policyID)) : undefined)}
+                            value={settlementsBankAccount?.name}
+                        >
+                            {areSettingsInErrorFields([CONST.ZOHO_BOOKS_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID], zohoBooksConfig?.errorFields) && (
+                                <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
+                            )}
+                        </MenuItemField>
+                    </OfflineWithFeedback>
+                </Accordion>
             )}
             {isTravelBillingEnabled && (
                 <>

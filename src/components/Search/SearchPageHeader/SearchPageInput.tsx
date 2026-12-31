@@ -9,7 +9,8 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
-import {getKeywordQueryForSearchInput, getKeywordQueryWithCurrentSearchContext, getQueryWithUpdatedValues} from '@libs/SearchQueryUtils';
+import {buildSearchBoxTextQueryJSON, getKeywordQueryWithCurrentSearchContext, getQueryWithUpdatedValues} from '@libs/SearchQueryUtils';
+import {getKeywordQueryForSearchInput} from '@libs/SearchQueryValueUtils';
 
 import variables from '@styles/variables';
 
@@ -34,12 +35,15 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const {currentSearchKey} = useSearchQueryContext();
+    const {currentSearchKey, pendingCardSearchQueryJSON} = useSearchQueryContext();
 
     const [textInputValue, setTextInputValue] = useState('');
 
     const keywordFilters = queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)?.filters ?? [];
-    const keywordQuery = getKeywordQueryForSearchInput(keywordFilters.map((keyword) => keyword.value.toString()));
+    const keywordQuery = getKeywordQueryForSearchInput(
+        keywordFilters.map((keyword) => keyword.value.toString()),
+        queryJSON.type,
+    );
     const [prevKeywordQuery, setPrevKeywordQuery] = useState('');
 
     if (keywordQuery !== prevKeywordQuery) {
@@ -57,8 +61,20 @@ function SearchPageInput({queryJSON, onFocus}: SearchPageInputProps) {
             return;
         }
 
-        // A keyword narrows the current search instead of starting a new one, so it keeps the search key.
-        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: updatedQuery, searchKey: currentSearchKey}));
+        // Typed short report references become the Report ID filter, shown as its pill, so the box keeps only the keywords
+        const textQueryJSON = buildSearchBoxTextQueryJSON(query, queryJSON.type);
+        if (textQueryJSON?.flatFilters.some((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)) {
+            const textKeywords = textQueryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)?.filters ?? [];
+            setTextInputValue(
+                getKeywordQueryForSearchInput(
+                    textKeywords.map((keyword) => keyword.value.toString()),
+                    queryJSON.type,
+                ),
+            );
+        }
+
+        // A keyword narrows the current search, so it keeps the same search key and any pending default feed.
+        Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: updatedQuery, searchKey: currentSearchKey, resolveCardFeed: pendingCardSearchQueryJSON ? 'true' : undefined}));
     }
 
     return (

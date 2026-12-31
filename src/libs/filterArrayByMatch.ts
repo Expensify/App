@@ -2,8 +2,6 @@
  * This file is a slim version of match-sorter library (https://github.com/kentcdodds/match-sorter) adjusted to the needs.
    Use `threshold` option with one of the rankings defined below to control the strictness of the match.
 */
-import type {ValueOf} from 'type-fest';
-
 import StringUtils from './StringUtils';
 
 const MATCH_RANK = {
@@ -16,17 +14,29 @@ const MATCH_RANK = {
     NO_MATCH: 0,
 } as const;
 
-type Ranking = ValueOf<typeof MATCH_RANK>;
+/** A string with the two forms the ranking compares, so a value that is compared many times is only normalized once. */
+type PreparedRankingValue = {
+    /** The string without diacritics and zero-width characters, with its case untouched. */
+    normalized: string;
+
+    /** The normalized string in lowercase. */
+    lowercase: string;
+};
+
+function prepareRankingValue(value: string): PreparedRankingValue {
+    const normalized = StringUtils.normalizeForMatch(value);
+    return {normalized, lowercase: normalized.toLowerCase()};
+}
 
 /**
- * Gives a rankings score based on how well the two strings match.
- * @param testString - the string to test against
- * @param stringToRank - the string to rank
- * @returns the ranking for how well stringToRank matches testString
+ * Gives a rankings score based on how well the two prepared strings match.
+ * @param testValue - the string to test against
+ * @param valueToRank - the string to rank
+ * @returns the ranking for how well valueToRank matches testValue
  */
-function getMatchRanking(testStringParam: string, stringToRankParam: string, keepDiacritics = false): Ranking {
-    const testString = keepDiacritics ? StringUtils.removeZeroWidthCharacters(testStringParam) : StringUtils.normalizeForMatch(testStringParam);
-    const stringToRank = keepDiacritics ? StringUtils.removeZeroWidthCharacters(stringToRankParam) : StringUtils.normalizeForMatch(stringToRankParam);
+function getMatchRankingOfPrepared(testValue: PreparedRankingValue, valueToRank: PreparedRankingValue): number {
+    const testString = testValue.normalized;
+    const stringToRank = valueToRank.normalized;
     // too long
     if (stringToRank.length > testString.length) {
         return MATCH_RANK.NO_MATCH;
@@ -37,9 +47,8 @@ function getMatchRanking(testStringParam: string, stringToRankParam: string, kee
         return MATCH_RANK.CASE_SENSITIVE_EQUAL;
     }
 
-    // Lower casing before further comparison
-    const lowercaseTestString = testString.toLowerCase();
-    const lowercaseStringToRank = stringToRank.toLowerCase();
+    const lowercaseTestString = testValue.lowercase;
+    const lowercaseStringToRank = valueToRank.lowercase;
 
     // case insensitive equals
     if (lowercaseTestString === lowercaseStringToRank) {
@@ -81,7 +90,12 @@ function getMatchRanking(testStringParam: string, stringToRankParam: string, kee
     const inOrderPercentage = matchingInOrderCharCount / stringToRank.length;
     const ranking = MATCH_RANK.MATCHES + inOrderPercentage * spreadPercentage;
 
-    return ranking as Ranking;
+    return ranking;
+}
+
+/** Whether the ranking of the two prepared strings is high enough for filterArrayByMatch to keep the item. */
+function doesPreparedValueMatch(testValue: PreparedRankingValue, valueToRank: PreparedRankingValue): boolean {
+    return getMatchRankingOfPrepared(testValue, valueToRank) >= MATCH_RANK.MATCHES + 1;
 }
 
 /**
@@ -93,17 +107,10 @@ function getMatchRanking(testStringParam: string, stringToRankParam: string, kee
  */
 function filterArrayByMatch<T = string>(items: readonly T[], searchValue: string, extractRankableValuesFromItem: (item: T) => string[]): T[] {
     const filteredItems = [];
+    const preparedSearchValue = prepareRankingValue(searchValue);
     for (const item of items) {
-        const valuesToRank = extractRankableValuesFromItem(item);
-        let itemRank: Ranking = MATCH_RANK.NO_MATCH;
-        for (const value of valuesToRank) {
-            const rank = getMatchRanking(value, searchValue);
-            if (rank > itemRank) {
-                itemRank = rank;
-            }
-        }
-
-        if (itemRank >= MATCH_RANK.MATCHES + 1) {
+        // Only the keep threshold matters, so the first value that reaches it is enough
+        if (extractRankableValuesFromItem(item).some((value) => doesPreparedValueMatch(prepareRankingValue(value), preparedSearchValue))) {
             filteredItems.push(item);
         }
     }
@@ -111,3 +118,5 @@ function filterArrayByMatch<T = string>(items: readonly T[], searchValue: string
 }
 
 export default filterArrayByMatch;
+export {doesPreparedValueMatch, prepareRankingValue};
+export type {PreparedRankingValue};

@@ -4,6 +4,7 @@ import SelectionScreen from '@components/SelectionScreen';
 import type {SelectorType} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -50,8 +51,9 @@ function DualEntrySubsidiarySelector({policy}: WithPolicyConnectionsProps) {
     const {filteredData, textInputOptions} = useSelectionListSearch(data);
 
     const updateSubsidiary = ({keyForList, value}: SelectorType) => {
-        if (!keyForList || keyForList === currentSubsidiaryID) {
-            return;
+        if (!keyForList) {
+            // Returning false tells useAccountingSelectionDraft nothing was saved, so it keeps the staged choice
+            return false;
         }
 
         updateDualEntrySubsidiary(policyID, value, currentSubsidiaryID);
@@ -75,16 +77,19 @@ function DualEntrySubsidiarySelector({policy}: WithPolicyConnectionsProps) {
         </View>
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateSubsidiary, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="DualEntrySubsidiarySelector"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.DUALENTRY}
-            onSelectRow={updateSubsidiary}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={dualEntryConfig?.subsidiaryID}
             headerContent={listHeaderComponent}
             onBackButtonPress={() => Navigation.goBack()}

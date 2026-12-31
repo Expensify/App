@@ -1898,6 +1898,38 @@ describe('SearchSelectionFooter', () => {
             );
         });
 
+        it('defaults a bill search to the report count', async () => {
+            // Given a bill search whose metadata carries both an expense count and a report count
+            setSearchQuery('type:bill');
+            mockSelectedTransactions.current = {};
+
+            // When the footer renders for the whole search
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 5, 8500, CONST.SEARCH.DATA_TYPES.BILL, 2)} />);
+            await waitForBatchedUpdates();
+
+            // Then it defaults to the report count instead of the expense count
+            expect(mockCapturedFooterProps.current).toEqual(
+                expect.objectContaining({count: 2, countType: CONST.SEARCH.FOOTER_COUNT.REPORTS, defaultCountType: CONST.SEARCH.FOOTER_COUNT.REPORTS}),
+            );
+        });
+
+        it('counts selected bill reports rather than their expenses', async () => {
+            // Given one selected bill report that holds two line items
+            setSearchQuery('type:bill');
+            mockSelectedTransactions.current = {
+                transaction1: buildSelectedTransaction(CONST.CURRENCY.USD, undefined, -4000, 'bill1'),
+                transaction2: buildSelectedTransaction(CONST.CURRENCY.USD, undefined, -3400, 'bill1'),
+            };
+            mockSelectedReports.current = [{...buildSelectedReport('bill1', -7400), type: CONST.REPORT.TYPE.BILL}];
+
+            // When the footer counts the selection
+            render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 5, 8500, CONST.SEARCH.DATA_TYPES.BILL, 2)} />);
+            await waitForBatchedUpdates();
+
+            // Then it reports one selected report instead of two expenses
+            expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 1, countType: CONST.SEARCH.FOOTER_COUNT.REPORTS, total: 7400, currency: CONST.CURRENCY.USD}));
+        });
+
         it('defaults an expense search to the expense count', async () => {
             mockSelectedTransactions.current = {};
 

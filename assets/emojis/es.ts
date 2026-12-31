@@ -1,6 +1,6 @@
 import type {EmojisList} from './types';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 const esEmojis: EmojisList = {
     '😀': {
         name: 'sonriendo',

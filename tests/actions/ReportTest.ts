@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {afterEach, beforeAll, beforeEach, describe, expect, it} from '@jest/globals';
 import {renderHook} from '@testing-library/react-native';
 
@@ -34,6 +34,7 @@ import {getCombinedReportActions, getOriginalMessage, getReportActionMessage, is
 import {buildReportIDToNameMap, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {appendParam} from '@libs/Url';
+import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import toggleEmojiReaction from '@userActions/EmojiReactions';
 
@@ -41,6 +42,7 @@ import CONST from '@src/CONST';
 import OnyxUpdateManager from '@src/libs/actions/OnyxUpdateManager';
 import * as PersistedRequests from '@src/libs/actions/PersistedRequests';
 import * as Policy from '@src/libs/actions/Policy/Policy';
+import {flushQueue, queueOnyxUpdates} from '@src/libs/actions/QueuedOnyxUpdates';
 import {initReconnect} from '@src/libs/actions/Reconnect';
 import * as Report from '@src/libs/actions/Report';
 import * as User from '@src/libs/actions/User';
@@ -72,7 +74,7 @@ import type {MockFetch} from '../utils/TestHelper';
 import createCollection from '../utils/collections/createCollection';
 import createRandomPolicy, {createCategoryTaxRulesCollection} from '../utils/collections/policies';
 import createRandomReportAction from '../utils/collections/reportActions';
-import {createRandomReport} from '../utils/collections/reports';
+import {createExpenseReport, createRandomReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import getIsUsingFakeTimers from '../utils/getIsUsingFakeTimers';
@@ -197,13 +199,6 @@ jest.mock('@libs/actions/Welcome', () => ({
     onServerDataReady: jest.fn(() => Promise.resolve()),
 }));
 
-jest.mock('react-native-fs', () => ({
-    DocumentDirectoryPath: '/mock/documents',
-    copyFile: jest.fn(() => Promise.resolve()),
-    exists: jest.fn(() => Promise.resolve(true)),
-    unlink: jest.fn(() => Promise.resolve()),
-}));
-
 jest.mock('react-native-blob-util', () => ({
     config: jest.fn((data: {path?: string} | undefined) => {
         const filePath: string = data?.path ?? '/mock/documents/file';
@@ -219,6 +214,9 @@ jest.mock('react-native-blob-util', () => ({
         dirs: {
             DocumentDir: '/mock/documents',
         },
+        cp: jest.fn(() => Promise.resolve()),
+        exists: jest.fn(() => Promise.resolve(true)),
+        unlink: jest.fn(() => Promise.resolve()),
     },
     fetch: jest.fn(() =>
         Promise.resolve({
@@ -2142,6 +2140,74 @@ describe('actions/Report', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
     });
 
+    it('should record the result under the given ID, also when a later OpenReport for the newest page replaces the request', async () => {
+        const REPORT_ID = 'openReport_newestPageResult';
+        const openReportParams = {
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        };
+
+        // Given a queued OpenReport for the newest page whose caller waits for its result
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        Report.openReport({...openReportParams, openReportResultID: '123'});
+        await waitForBatchedUpdates();
+
+        // When another OpenReport for the newest page replaces it
+        Report.openReport(openReportParams);
+        await waitForBatchedUpdates();
+
+        // Then the remaining request records the same result, because the caller would otherwise wait forever
+        const requests = PersistedRequests.getAll().filter((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        expect(requests).toHaveLength(1);
+        expect(requests.map(Report.getExpectedOpenReportResultID)).toEqual(['123']);
+
+        PersistedRequests.clear();
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+    });
+
+    it('should record the results of both callers when an OpenReport for the newest page with its own result replaces another', async () => {
+        const REPORT_ID = 'openReport_newestPageResults';
+        const openReportParams = {
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        };
+
+        // Given a queued OpenReport for the newest page whose caller, for example a send in another tab, waits for its result
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        Report.openReport({...openReportParams, openReportResultID: '123'});
+        await waitForBatchedUpdates();
+
+        // When a send in this tab requests the newest page with its own result and replaces the queued request
+        Report.openReport({...openReportParams, openReportResultID: '456'});
+        await waitForBatchedUpdates();
+
+        // Then the remaining request records both results, because each caller leaves the linked message only once its own result lands
+        const requests = PersistedRequests.getAll().filter((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        expect(requests).toHaveLength(1);
+        const resultKeys = (updates: Array<{key: unknown}> | undefined) =>
+            updates?.filter((update) => typeof update.key === 'string' && update.key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT)).map((update) => update.key);
+        const expectedKeys = [`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}123`, `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}456`];
+        expect(resultKeys(requests.at(0)?.responseStoredData)?.sort()).toEqual(expectedKeys);
+        expect(resultKeys(requests.at(0)?.failureData)?.sort()).toEqual(expectedKeys);
+
+        PersistedRequests.clear();
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+    });
+
     it('should record the result of an OpenReport opened on a linked message for other tabs', async () => {
         const REPORT_ID = 'openReport_linkedResult';
         const isResultKey = (key: unknown) => typeof key === 'string' && key.startsWith(ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT);
@@ -2174,21 +2240,92 @@ describe('actions/Report', () => {
         });
         const plainRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
 
-        // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one sends no flush data
+        // Then the linked one records one result for success and failure under a key of its own, flagged on failure, and the plain one records none
         expect(linkedRequest).toBeDefined();
         expect(plainRequest).toBeDefined();
-        const successResult = linkedRequest?.queueFlushedData?.find((update) => isResultKey(update.key));
+        const successResult = linkedRequest?.responseStoredData?.find((update) => isResultKey(update.key));
         const failureResult = linkedRequest?.failureData?.find((update) => isResultKey(update.key));
         expect(successResult?.value).toEqual({id: expect.any(String), created: expect.any(Number)});
         expect(successResult?.key).toBe(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined}`);
         expect(failureResult?.key).toBe(successResult?.key);
         expect(failureResult?.value).toEqual({...successResult?.value, hasFailed: true});
-        expect(plainRequest?.queueFlushedData).toBeUndefined();
+        expect(plainRequest?.responseStoredData).toBeUndefined();
         expect(plainRequest?.failureData?.some((update) => isResultKey(update.key)) ?? false).toBe(false);
 
         PersistedRequests.clear();
         setHasRadio(true);
         await waitForBatchedUpdates();
+    });
+
+    it('should not store a result for the next leader while the page waits only in this tab memory', async () => {
+        const REPORT_ID = 'openReport_resultInMemory';
+        const SLOW_REPORT_ID = 'openReport_resultInMemorySlow';
+        const openReportParams = {
+            conciergeChat: undefined,
+            hasReportActions: true,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+        };
+
+        // Given an OpenReport on a linked message, followed by a request whose response never comes, so the queue can't drain
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+        Report.openReport({...openReportParams, reportID: REPORT_ID, reportActionID: '100'});
+        Report.openReport({...openReportParams, reportID: SLOW_REPORT_ID});
+        const linkedRequest = PersistedRequests.getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === REPORT_ID);
+        const resultID = linkedRequest ? Report.getExpectedOpenReportResultID(linkedRequest) : undefined;
+        expect(resultID).toBeDefined();
+        jest.spyOn(HttpUtils, 'xhr')
+            .mockResolvedValueOnce({jsonCode: CONST.JSON_CODE.SUCCESS, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, value: {}}]})
+            .mockReturnValue(new Promise(() => {}));
+
+        // When its response arrives, so its page waits in this tab's memory for the queue to drain
+        setHasRadio(true);
+        await waitForBatchedUpdates();
+
+        // And the tab closes, and the next leader applies what this tab stored for after the drain
+        const storedFlushData = await getOnyxValue(ONYXKEYS.QUEUE_FLUSHED_DATA);
+        await Onyx.update(storedFlushData ?? []);
+
+        // Then no result says the page arrived, because the page was lost with the tab
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${resultID}`)).toBeUndefined();
+    });
+
+    it('should record the newest page result when an earlier flush that is still being written fails', async () => {
+        const REPORT_ID = 'openReport_newestPageFlush';
+        const pageKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}` as const;
+        jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({jsonCode: CONST.JSON_CODE.SUCCESS, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: pageKey, value: {1: {reportActionID: '1'}}}]});
+
+        // Given an earlier response's staged updates, whose flush is still being written
+        const olderWrite = Promise.withResolvers<void>();
+        await queueOnyxUpdates([{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]);
+        const updateSpy = jest.spyOn(Onyx, 'update').mockReturnValueOnce(olderWrite.promise);
+        const olderFlush = flushQueue();
+        updateSpy.mockRestore();
+
+        // When a send requests the newest page, and the flush that carries that page is written first
+        Report.openReport({
+            conciergeChat: undefined,
+            hasReportActions: true,
+            reportID: REPORT_ID,
+            introSelected: undefined,
+            personalDetails: undefined,
+            currentUserAccountID: 1,
+            hasCompletedGuidedSetupFlow: undefined,
+            openReportResultID: 'newestPage',
+        });
+        await waitForBatchedUpdates();
+
+        // And the earlier flush fails
+        olderWrite.reject(new Error('storage write failed'));
+        await expect(olderFlush).rejects.toThrow('storage write failed');
+        await waitForBatchedUpdates();
+
+        // Then the newest page's result says it arrived, because its page is stored and the chat would otherwise stay on the linked message
+        expect(await getOnyxValue(pageKey)).toEqual({1: {reportActionID: '1'}});
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}newestPage`)).toEqual({id: 'newestPage', created: expect.any(Number)});
     });
 
     it('should not optimistically inject default report name when report has no known name', async () => {
@@ -2951,7 +3088,7 @@ describe('actions/Report', () => {
     it("builds the failure rollback's last message from the commenting user's own whisper visibility", async () => {
         const REPORT_ID = '60101';
         const CURRENT_USER_ACCOUNT_ID = 515;
-        const getLastVisibleMessageSpy = jest.spyOn(require('@libs/ReportActionsUtils'), 'getLastVisibleMessage');
+        const getLastVisibleMessageFailureDataSpy = jest.spyOn(require('@libs/ReportActionsUtils'), 'getLastVisibleMessageFailureData');
 
         // Given a user adding an attachment to a report
         // When the attachment is added
@@ -2967,8 +3104,8 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // Then the last message restored on failure is resolved with that user's whisper visibility instead of the session fallback
-        expect(getLastVisibleMessageSpy).toHaveBeenCalledWith(REPORT_ID, undefined, {}, undefined, undefined, CURRENT_USER_ACCOUNT_ID);
-        getLastVisibleMessageSpy.mockRestore();
+        expect(getLastVisibleMessageFailureDataSpy).toHaveBeenCalledWith(REPORT_ID, undefined, CURRENT_USER_ACCOUNT_ID);
+        getLastVisibleMessageFailureDataSpy.mockRestore();
     });
 
     it('should send not DeleteComment request and remove AddTextAndAttachment accordingly', async () => {
@@ -4930,6 +5067,43 @@ describe('actions/Report', () => {
                 },
             });
         });
+    });
+
+    it('should add the new report to the given additional snapshots', async () => {
+        // Given a search whose cached results the user is sent to after creating the report, while the current Search page lists expenses
+        jest.spyOn(require('@src/libs/SearchQueryUtils'), 'getCurrentSearchQueryJSON').mockImplementationOnce(() =>
+            createMock<SearchQueryJSON>({
+                hash: currentHash,
+                inputQuery: 'test',
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                flatFilters: [],
+            }),
+        );
+        const additionalSnapshotHash = 98765;
+        const accountID = 1234;
+        const policyID = '5678';
+        const policy = {...createRandomPolicy(Number(policyID)), type: CONST.POLICY.TYPE.TEAM};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+
+        // When the report is created with that search's hash
+        const {reportID} = Report.createNewReport({
+            ownerPersonalDetails: {accountID},
+            hasViolations: false,
+            isASAPSubmitBetaEnabled: false,
+            policy,
+            isTrackIntentUser: false,
+            getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+            rules: undefined,
+            personalDetailsByLogins: {},
+            additionalSnapshotHashes: [additionalSnapshotHash],
+        });
+        await waitForBatchedUpdates();
+
+        // Then that search's results include the report, so they show it before the next request, and the expenses search does not get it
+        const additionalSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${additionalSnapshotHash}`);
+        const currentSnapshot = await getOnyxValue(`${ONYXKEYS.COLLECTION.SNAPSHOT}${currentHash}`);
+        expect(additionalSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBeTruthy();
+        expect(currentSnapshot?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`]).toBeUndefined();
     });
 
     describe('completeOnboarding', () => {
@@ -7724,6 +7898,15 @@ describe('actions/Report', () => {
             await mockFetch?.resume();
         });
 
+        it('adds the price change to the cached total when only some of the expenses are loaded', async () => {
+            // Given a $25.00 report with a $5.00 distance expense and a $20.00 expense that isn't loaded
+            // When the report moves to a workspace that reprices the distance expense to $8.00
+            await changeWorkspace({reportOverrides: {total: -2500, unheldTotal: -2500, transactionCount: 2}});
+
+            // Then the total is $28.00, because the expense that isn't loaded still counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.USD, total: -2800, unheldTotal: -2800});
+        });
+
         if (!inviteSubmitter) {
             it.each([200, 400])('clears the total marker after two offline workspace moves finish with second response %s', async (secondResponse) => {
                 // Given a first queued move reprices the report and marks its total pending
@@ -7766,13 +7949,73 @@ describe('actions/Report', () => {
                 await waitForNetworkPromises();
                 await waitForBatchedUpdates();
 
-                // Then the queue finishes and neither success nor failure restores the earlier optimistic marker
+                // Then the queue finishes and neither success nor failure restores the earlier optimistic markers
                 expect(completedRequests).toBe(2);
                 const finalReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
                 expect(finalReport?.policyID).toBe(secondResponse === 200 ? nextPolicy.id : common.policy.id);
                 expect(finalReport?.total).toBe(secondResponse === 200 ? -900 : -800);
                 expect(finalReport?.pendingFields?.total).toBeUndefined();
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}distanceExpense`))?.pendingAction).toBeUndefined();
             });
+
+            it.each([CONST.JSON_CODE.SUCCESS, CONST.JSON_CODE.BAD_REQUEST])(
+                'clears the expense marker after two offline workspace currency changes finish with second response %s',
+                async (secondResponse) => {
+                    // Given a queued move to a EUR workspace, which marks a manual €5.00 expense pending because its USD conversion is stale
+                    setHasRadio(false);
+                    await waitForBatchedUpdates();
+                    const eurPolicy = {...createDistancePolicy('destination', 80), outputCurrency: CONST.CURRENCY.EUR};
+                    const manualExpense: OnyxTypes.Transaction = {
+                        transactionID: 'manualExpense',
+                        reportID,
+                        created: '2026-03-15',
+                        amount: -500,
+                        currency: CONST.CURRENCY.EUR,
+                        convertedAmount: -600,
+                        merchant: 'Cafe',
+                        reimbursable: true,
+                        comment: {},
+                    };
+                    const {common} = await changeWorkspace({policy: eurPolicy, transactions: [manualExpense], reportOverrides: {total: -600, transactionCount: 1}});
+                    const firstReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                    const firstTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}manualExpense`);
+                    if (!firstReport || !firstTransaction) {
+                        throw new Error('Expected the first move to update the cached report and expense');
+                    }
+                    expect(firstTransaction.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                    const usdPolicy = createDistancePolicy('nextDestination', 90);
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${usdPolicy.id}`, usdPolicy);
+
+                    // When a move back to a USD workspace captures that pending expense before either request has completed
+                    Report.changeReportPolicy({
+                        ...common,
+                        report: firstReport,
+                        reportTransactions: [firstTransaction],
+                        sourcePolicy: eurPolicy,
+                        policy: usdPolicy,
+                        currentUserAccountID: 1,
+                        email: ownerLogin,
+                        ownerLogin,
+                    });
+                    await waitForBatchedUpdates();
+                    let completedRequests = 0;
+                    mockFetch.mockAPICommand(WRITE_COMMANDS.CHANGE_REPORT_POLICY, () => {
+                        completedRequests++;
+                        return {jsonCode: completedRequests === 2 ? secondResponse : CONST.JSON_CODE.SUCCESS};
+                    });
+                    setHasRadio(true);
+                    await mockFetch.resume();
+                    await SequentialQueue.waitForIdle();
+                    await waitForNetworkPromises();
+                    await waitForBatchedUpdates();
+
+                    // Then the expense isn't pending, because no request is left to clear a marker the rollback restores
+                    expect(completedRequests).toBe(2);
+                    const finalReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
+                    expect(finalReport?.policyID).toBe(secondResponse === CONST.JSON_CODE.SUCCESS ? usdPolicy.id : eurPolicy.id);
+                    expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}manualExpense`))?.pendingAction).toBeUndefined();
+                },
+            );
         }
 
         describe('distance taxes', () => {
@@ -8250,6 +8493,31 @@ describe('actions/Report', () => {
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject(originalTotals);
         });
 
+        it('leaves an expense waiting to be deleted out of the total when its conversion is still in the cached total', async () => {
+            // Given a USD report with a $5.00 distance expense and a €10.00 expense deleted offline. Its $12.00 is still in the cached total, since a delete can't subtract another currency.
+            const deletedTransaction: OnyxTypes.Transaction = {
+                transactionID: 'deletedForeignExpense',
+                reportID,
+                created: '2026-03-15',
+                amount: -1000,
+                currency: CONST.CURRENCY.EUR,
+                convertedAmount: -1200,
+                merchant: 'Taxi',
+                reimbursable: true,
+                comment: {},
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+
+            // When the report moves to a USD workspace that reprices the distance expense to $8.00
+            await changeWorkspace({
+                transactions: [createDistanceTransaction(), deletedTransaction],
+                reportOverrides: {total: -1700, unheldTotal: -1700, transactionCount: 2},
+            });
+
+            // Then the total is only the $8.00 expense, because every expense is loaded and the deleted one no longer counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({total: -800, unheldTotal: -800});
+        });
+
         it('keeps the rate of an expense awaiting waypoints and posts no rate message', async () => {
             // Given an expense awaiting waypoints, whose price on the workspace rate needs their distance
             const transaction = {...createDistanceTransaction(), pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
@@ -8601,10 +8869,12 @@ describe('actions/Report', () => {
             transaction = createP2PDistanceTransaction(),
             transactionViolations = {},
             reportTotals = {},
+            otherTransactions = [],
         }: {
             rate?: number;
             workspaceCurrency?: string;
             transaction?: OnyxTypes.Transaction;
+            otherTransactions?: OnyxTypes.Transaction[];
             transactionViolations?: OnyxCollection<OnyxTypes.TransactionViolations>;
             reportTotals?: Pick<OnyxTypes.Report, 'total' | 'unheldTotal' | 'reimbursableTotal' | 'nonReimbursableTotal' | 'transactionCount'>;
         } = {}) {
@@ -8634,6 +8904,7 @@ describe('actions/Report', () => {
                 Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy),
                 Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, reportActions),
                 Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction),
+                ...otherTransactions.map((otherTransaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${otherTransaction.transactionID}`, otherTransaction)),
                 Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, transactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`] ?? null),
             ]);
             await waitForBatchedUpdates();
@@ -8647,9 +8918,12 @@ describe('actions/Report', () => {
                 isVendorMatchingBetaEnabled: false,
             };
             if (inviteSubmitter) {
-                Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, adminAccountID, ownerLogin, true, undefined, expenseData, [transaction]);
+                Report.moveIOUReportToPolicyAndInviteSubmitter(iouReport, policy, {}, undefined, adminAccountID, ownerLogin, true, undefined, expenseData, [
+                    transaction,
+                    ...otherTransactions,
+                ]);
             } else {
-                Report.moveIOUReportToPolicy(iouReport, policy, undefined, adminAccountID, ownerLogin, undefined, expenseData, false, [transaction]);
+                Report.moveIOUReportToPolicy(iouReport, policy, undefined, adminAccountID, ownerLogin, undefined, expenseData, false, [transaction, ...otherTransactions]);
             }
             await waitForBatchedUpdates();
             const command = inviteSubmitter ? WRITE_COMMANDS.MOVE_IOU_REPORT_TO_POLICY_AND_INVITE_SUBMITTER : WRITE_COMMANDS.MOVE_IOU_REPORT_TO_EXISTING_POLICY;
@@ -8767,7 +9041,7 @@ describe('actions/Report', () => {
             await moveIOUReport({reportTotals: {total: 2500, unheldTotal: 2500, transactionCount: 2}});
 
             // Then the total is $28.00, because the expense that isn't loaded still counts
-            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'USD', total: -2800, unheldTotal: -2800});
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.USD, total: -2800, unheldTotal: -2800});
         });
 
         it('keeps the total pending until the server totals an expense repriced into another currency', async () => {
@@ -8799,6 +9073,91 @@ describe('actions/Report', () => {
             // Then the report is in EUR and the $6.00 conversion is gone, so it doesn't show next to a €5.00 total
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: 'EUR', total: -500});
             expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+        });
+
+        it('moves the report to the workspace currency when its only other expense is waiting to be deleted', async () => {
+            // Given a USD IOU with a €5.00 distance expense cached as $6.00 and a $10.00 expense deleted offline, which the report still counts in transactionCount
+            const transaction = {...createP2PDistanceTransaction(), currency: CONST.CURRENCY.EUR, convertedAmount: 600};
+            const deletedTransaction: OnyxTypes.Transaction = {
+                transactionID: 'iouDeletedExpense',
+                reportID,
+                created: '2026-03-15',
+                amount: 1000,
+                currency: CONST.CURRENCY.USD,
+                merchant: 'Taxi',
+                reimbursable: true,
+                comment: {},
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+
+            // When the IOU report moves to a EUR workspace whose rate keeps the price
+            await moveIOUReport({
+                rate: 50,
+                workspaceCurrency: CONST.CURRENCY.EUR,
+                transaction,
+                otherTransactions: [deletedTransaction],
+                reportTotals: {total: 600, unheldTotal: 600, transactionCount: 2},
+            });
+
+            // Then the report is in EUR with only the €5.00 expense in its total, because every expense is loaded and the remaining one needs no conversion
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.EUR, total: -500, unheldTotal: -500});
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.convertedAmount).toBeUndefined();
+
+            // Then the other expense is still waiting to be deleted, because moving the report must not revive it
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${deletedTransaction.transactionID}`))?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+        });
+
+        it('leaves an expense waiting to be deleted out of the total when its conversion is still in the cached total', async () => {
+            // Given a USD IOU with a $5.00 distance expense and a €10.00 expense deleted offline. Its $12.00 is still in the cached total, since a delete can't subtract another currency.
+            const deletedTransaction: OnyxTypes.Transaction = {
+                transactionID: 'iouDeletedForeignExpense',
+                reportID,
+                created: '2026-03-15',
+                amount: 1000,
+                currency: CONST.CURRENCY.EUR,
+                convertedAmount: 1200,
+                merchant: 'Taxi',
+                reimbursable: true,
+                comment: {},
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            };
+
+            // When the IOU report moves to a USD workspace that reprices the distance expense to $8.00
+            await moveIOUReport({otherTransactions: [deletedTransaction], reportTotals: {total: 1700, unheldTotal: 1700, transactionCount: 2}});
+
+            // Then the total is only the $8.00 expense, because every expense is loaded and the deleted one no longer counts
+            expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toMatchObject({currency: CONST.CURRENCY.USD, total: -800, unheldTotal: -800});
+        });
+
+        it('marks a manual expense pending while its conversion is stale and clears the marker when the move succeeds', async () => {
+            // Given a USD IOU with a manual €5.00 expense cached as $6.00, which has no distance rate update to clear a pending marker
+            const transaction: OnyxTypes.Transaction = {
+                transactionID,
+                reportID,
+                created: '2026-03-15',
+                amount: 500,
+                currency: CONST.CURRENCY.EUR,
+                convertedAmount: 600,
+                merchant: 'Cafe',
+                reimbursable: true,
+                comment: {},
+            };
+
+            // When the IOU report moves to a EUR workspace
+            await moveIOUReport({workspaceCurrency: CONST.CURRENCY.EUR, transaction});
+
+            // Then the expense is pending without its $6.00 conversion, because only the server can convert it again
+            const pendingTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+            expect(pendingTransaction?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+            expect(pendingTransaction?.convertedAmount).toBeUndefined();
+
+            // When the server accepts the move
+            mockFetch.succeed();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the expense isn't pending anymore
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.pendingAction).toBeUndefined();
         });
 
         it('clears the subtotals the move added when the move fails', async () => {
@@ -8884,6 +9243,61 @@ describe('actions/Report', () => {
     describe('buildOptimisticChangePolicyData', () => {
         const getPolicyOwnerPersonalDetailsByLogins = (destinationPolicy: OnyxTypes.Policy): PersonalDetailsByLogin => ({
             [destinationPolicy.owner]: {accountID: destinationPolicy.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID, login: destinationPolicy.owner},
+        });
+
+        it('shares the destination tag lookup across expenses and flags only missing enabled levels', () => {
+            // Given two expenses moving to a workspace where one required level has an enabled tag and the other has none, because only the first level can be filled in
+            const report = {...createExpenseReport(1), statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
+            const policy = {...createRandomPolicy(2, CONST.POLICY.TYPE.TEAM), hasMultipleTagLists: true, requiresTag: true};
+            const policyTagList = {
+                Region: {name: 'Region', orderWeight: 0, required: true, tags: {EU: {name: 'EU', enabled: true}}},
+                Department: {name: 'Department', orderWeight: 1, required: true, tags: {Sales: {name: 'Sales', enabled: false}}},
+            };
+            const first = {...createRandomTransaction(1), reportID: report.reportID, tag: ''};
+            const second = {...createRandomTransaction(2), reportID: report.reportID, tag: 'EU'};
+            const lookupSpy = jest.spyOn(ViolationsUtils, 'getEnabledTagsByListName');
+            const violationsSpy = jest.spyOn(ViolationsUtils, 'getViolationsOnyxData');
+            try {
+                // When the report moves to that workspace
+                const {optimisticData} = Report.buildOptimisticChangePolicyData({
+                    ...emptyChangePolicyExpenseData,
+                    report,
+                    policy,
+                    policyTagList,
+                    reportTransactions: [first, second],
+                    getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
+                    rules: undefined,
+                    delegateAccountID: undefined,
+                    parentReport: undefined,
+                    currentUserAccountID: 1,
+                    currentUserEmail: '',
+                    ownerLogin: undefined,
+                    managerLogin: '',
+                    hasViolationsParam: false,
+                    isASAPSubmitBetaEnabled: true,
+                    isReportLastVisibleArchived: undefined,
+                    reportPreviewAction: undefined,
+                    isTrackIntentUser: false,
+                    personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
+                });
+
+                // Then both expenses share one lookup, because rebuilding it per expense is the cost this avoids
+                expect(lookupSpy).toHaveBeenCalledTimes(1);
+                const lookup = violationsSpy.mock.calls.at(0)?.[0].enabledTagsByListName;
+                expect(lookup?.get('Region')).toBe(true);
+                expect(lookup?.get('Department')).toBe(false);
+                expect(violationsSpy.mock.calls.at(1)?.[0].enabledTagsByListName).toBe(lookup);
+
+                // Then only the expense missing the enabled level is flagged, because a level with no enabled tags cannot be required
+                const missingLevel = expect.objectContaining({name: CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED, data: {errorIndexes: [0]}});
+                expect(optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${first.transactionID}`)?.value).toContainEqual(missingLevel);
+                expect(optimisticData.find((update) => update.key === `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${second.transactionID}`)?.value).not.toContainEqual(
+                    expect.objectContaining({name: CONST.VIOLATIONS.SOME_TAG_LEVELS_REQUIRED}),
+                );
+            } finally {
+                violationsSpy.mockRestore();
+                lookupSpy.mockRestore();
+            }
         });
 
         it('should build the optimistic data next step for the change policy data', () => {
@@ -9194,66 +9608,11 @@ describe('actions/Report', () => {
             expect(transactionOptimisticData).toBeUndefined();
         });
 
-        it('should NOT clear convertedAmount when transaction matches destination currency', async () => {
-            const reportID = 'testReport345';
-            const transactionID = 'testTransaction678';
-            const transaction = {
-                ...createRandomTransaction(1),
-                transactionID,
-                reportID,
-                currency: CONST.CURRENCY.USD, // Transaction is in destination currency
-                convertedAmount: 15000,
-            };
-
-            const report: OnyxTypes.Report = {
-                ...createRandomReport(1, undefined),
-                reportID,
-                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
-                type: CONST.REPORT.TYPE.EXPENSE,
-                currency: 'AUD', // Source report currency is different
-            };
-
-            const policy = {
-                ...createRandomPolicy(Number(1)),
-                outputCurrency: CONST.CURRENCY.USD, // Matches transaction currency
-            };
-
-            // Set up the transaction in Onyx
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
-            await waitForBatchedUpdates();
-
-            const {optimisticData} = Report.buildOptimisticChangePolicyData({
-                ...emptyChangePolicyExpenseData,
-                report,
-                getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
-                rules: undefined,
-                delegateAccountID: undefined,
-                parentReport: undefined,
-                policy,
-                currentUserAccountID: 1,
-                currentUserEmail: '',
-                ownerLogin: undefined,
-                managerLogin: '',
-                hasViolationsParam: false,
-                isASAPSubmitBetaEnabled: true,
-                isReportLastVisibleArchived: undefined,
-                reportPreviewAction: undefined,
-                isTrackIntentUser: false,
-                reportTransactions: [transaction],
-                personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
-            });
-
-            // Should NOT find transaction optimistic data when transaction matches destination currency
-            const transactionOptimisticData = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
-            expect(transactionOptimisticData).toBeUndefined();
-        });
-
-        it('should only clear convertedAmount for non-matching transactions in mixed currency scenario', async () => {
+        it('should clear convertedAmount of every expense when the report currency changes, including expenses already in the new currency', async () => {
+            // Given an AUD report with conversions cached in AUD, one of a USD expense and one of an AUD expense
             const reportID = 'testReport999';
             const matchingTransactionID = 'matchingTransaction';
             const nonMatchingTransactionID = 'nonMatchingTransaction';
-
-            // Transaction that matches destination currency (USD)
             const matchingTransaction = {
                 ...createRandomTransaction(1),
                 transactionID: matchingTransactionID,
@@ -9261,8 +9620,6 @@ describe('actions/Report', () => {
                 currency: CONST.CURRENCY.USD,
                 convertedAmount: 10000,
             };
-
-            // Transaction that doesn't match destination currency (AUD != USD)
             const nonMatchingTransaction = {
                 ...createRandomTransaction(2),
                 transactionID: nonMatchingTransactionID,
@@ -9270,26 +9627,23 @@ describe('actions/Report', () => {
                 currency: 'AUD',
                 convertedAmount: 15000,
             };
-
             const report: OnyxTypes.Report = {
                 ...createRandomReport(1, undefined),
                 reportID,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 type: CONST.REPORT.TYPE.EXPENSE,
-                currency: 'AUD', // Source report currency
+                currency: 'AUD',
             };
-
             const policy = {
                 ...createRandomPolicy(Number(1)),
-                outputCurrency: CONST.CURRENCY.USD, // Destination currency
+                outputCurrency: CONST.CURRENCY.USD,
             };
-
-            // Set up both transactions in Onyx
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${matchingTransactionID}`, matchingTransaction);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${nonMatchingTransactionID}`, nonMatchingTransaction);
             await waitForBatchedUpdates();
 
-            const {optimisticData} = Report.buildOptimisticChangePolicyData({
+            // When the report moves to a USD workspace
+            const {optimisticData, failureData} = Report.buildOptimisticChangePolicyData({
                 ...emptyChangePolicyExpenseData,
                 report,
                 getCurrencyDecimals: TestHelper.getCurrencyDecimalsLocal,
@@ -9310,16 +9664,21 @@ describe('actions/Report', () => {
                 personalDetailsByLogins: getPolicyOwnerPersonalDetailsByLogins(policy),
             });
 
-            // Should NOT find optimistic data for the matching transaction (USD matches USD destination)
-            const matchingOptimisticData = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${matchingTransactionID}`);
-            expect(matchingOptimisticData).toBeUndefined();
+            // Then both conversions are cleared, because a cached conversion is in the old report currency and the Total column would show it as USD
+            for (const {transactionID, convertedAmount} of [
+                {transactionID: matchingTransactionID, convertedAmount: 10000},
+                {transactionID: nonMatchingTransactionID, convertedAmount: 15000},
+            ]) {
+                const optimisticUpdate = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                const optimisticMerge = isTransactionMergeUpdate(optimisticUpdate) ? optimisticUpdate : undefined;
+                expect(optimisticMerge?.value?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                expect(optimisticMerge?.value?.convertedAmount).toBeNull();
 
-            // Should find optimistic data for the non-matching transaction (AUD doesn't match USD destination)
-            const nonMatchingOptimisticData = optimisticData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${nonMatchingTransactionID}`);
-            expect(nonMatchingOptimisticData).toBeDefined();
-            const nonMatchingTransactionMerge = isTransactionMergeUpdate(nonMatchingOptimisticData) ? nonMatchingOptimisticData : undefined;
-            expect(nonMatchingTransactionMerge?.value?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
-            expect(nonMatchingTransactionMerge?.value?.convertedAmount).toBeNull();
+                // Then a failed request restores the cached conversion
+                const failureUpdate = failureData.find((data) => data.key === `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
+                const failureMerge = isTransactionMergeUpdate(failureUpdate) ? failureUpdate : undefined;
+                expect(failureMerge?.value?.convertedAmount).toBe(convertedAmount);
+            }
         });
 
         it('should mark old report preview action as deleted when changing report policy', () => {
@@ -10874,7 +11233,7 @@ describe('actions/Report', () => {
     const GUIDED_SETUP_FLAG_CASES: Array<[string, boolean | undefined, boolean, boolean]> = [
         ['sends guided setup data when the caller says the flow is not finished, even though the stored NVP says it is', false, true, true],
         ['skips guided setup data when the caller says the flow is finished, even though the stored NVP says it is not', true, false, false],
-        ['falls back to the stored NVP when the caller passes no flag', undefined, false, true],
+        ['sends guided setup data when the caller passes no flag, even though the stored NVP says the flow is finished', undefined, true, true],
     ];
 
     describe('navigateToAndOpenChildReport', () => {
@@ -11284,7 +11643,7 @@ describe('actions/Report', () => {
                 Report.navigateToAndOpenChildReport(undefined, PARENT_REPORT_ACTION, PARENT_REPORT, TEST_USER_ACCOUNT_ID, introSelected, undefined, false, CONCIERGE_CHAT, passedFlag);
                 await waitForBatchedUpdates();
 
-                // Then the thread's OpenReport carries guided setup data only when the flag the caller passed (or the stored one, without it) says the flow is not finished
+                // Then the thread's OpenReport carries guided setup data unless the caller's flag is true, whatever the stored NVP says
                 TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
                 expect(!!getSentGuidedSetupData()).toBe(shouldSendGuidedSetupData);
             });
@@ -11718,7 +12077,7 @@ describe('actions/Report', () => {
                 });
                 await waitForBatchedUpdates();
 
-                // Then the thread's OpenReport carries guided setup data only when the flag the caller passed (or the stored one, without it) says the flow is not finished
+                // Then the thread's OpenReport carries guided setup data unless the caller's flag is true, whatever the stored NVP says
                 TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
                 expect(!!getSentGuidedSetupData()).toBe(shouldSendGuidedSetupData);
             });
@@ -14461,48 +14820,14 @@ describe('actions/Report', () => {
 
         it('should return undefined when user completed guided setup', async () => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
-            await waitForBatchedUpdates();
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: true};
 
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, true);
             expect(result).toBeUndefined();
-        });
-
-        it('should return guided setup data when introSelected has a valid choice and onboarding is not completed', async () => {
-            await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
-
-            const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
-
-            expect(result).toBeDefined();
-            expect(result?.guidedSetupData).toBeDefined();
-            expect(result?.optimisticData).toBeDefined();
-            expect(result?.successData).toBeDefined();
-            expect(result?.failureData).toBeDefined();
-        });
-
-        it('should return guided setup data for ADMIN choice', async () => {
-            await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
-
-            const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
-
-            expect(result).toBeDefined();
-            expect(result?.guidedSetupData).toBeDefined();
-            expect(result?.optimisticData).toBeDefined();
-            expect(result?.successData).toBeDefined();
-            expect(result?.failureData).toBeDefined();
         });
 
         it('should return guided setup data for pending invite onboarding when regular guided setup is completed', async () => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
-            await waitForBatchedUpdates();
 
             const introSelected: OnyxTypes.IntroSelected = {
                 choice: CONST.ONBOARDING_CHOICES.ADMIN,
@@ -14537,15 +14862,13 @@ describe('actions/Report', () => {
 
         it('should complete regular onboarding for first-time pending invite onboarding', async () => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
 
             const introSelected: OnyxTypes.IntroSelected = {
                 choice: CONST.ONBOARDING_CHOICES.ADMIN,
                 inviteType: CONST.ONBOARDING_INVITE_TYPES.WORKSPACE,
                 isInviteOnboardingComplete: false,
             };
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, false);
 
             expect(result).toBeDefined();
             expect(result?.optimisticData.find((update) => update.key === ONYXKEYS.NVP_ONBOARDING)?.value).toEqual({hasCompletedGuidedSetupFlow: true});
@@ -14553,12 +14876,10 @@ describe('actions/Report', () => {
 
         it('threads the conciergeChat report into the guided setup onboarding data', async () => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
 
             const conciergeChat: OnyxTypes.Report = {...createRandomReport(777, undefined), reportID: 'concierge-guided-setup-1'};
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.SUBMIT, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, conciergeChat, false, undefined);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, conciergeChat, false, false);
 
             expect(result).toBeDefined();
             // The onboarding data must target the threaded Concierge chat, not the deprecated module-level lookup.
@@ -14567,8 +14888,6 @@ describe('actions/Report', () => {
 
         it('should return undefined for completed regular onboarding when invite onboarding is not pending', async () => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
-            await waitForBatchedUpdates();
 
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
             const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, true);
@@ -14581,11 +14900,9 @@ describe('actions/Report', () => {
             [false, 'should be undefined'],
         ])('viewTour completedTaskReportActionID when isSelfTourViewed=%s %s', async (isSelfTourViewed) => {
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
 
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.SUBMIT, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, isSelfTourViewed, undefined);
+            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, isSelfTourViewed, false);
 
             expect(result).toBeDefined();
             const guidedSetupData = parseGuidedSetupData(result?.guidedSetupData ?? '[]');
@@ -14601,25 +14918,15 @@ describe('actions/Report', () => {
             }
         });
 
-        it('should return undefined when hasCompletedGuidedSetupFlow param is true even if Onyx says false', async () => {
-            await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
-
-            const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
-            const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, true);
-
-            expect(result).toBeUndefined();
-        });
-
         it('should return guided setup data when hasCompletedGuidedSetupFlow param is false', async () => {
+            // Given a user with a Concierge chat and a pending ADMIN onboarding choice
             await setupUserWithConciergeChat();
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-            await waitForBatchedUpdates();
-
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
+
+            // When the caller says the guided setup flow is not completed
             const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, false);
 
+            // Then the guided setup data and its Onyx updates are built
             expect(result).toBeDefined();
             expect(result?.guidedSetupData).toBeDefined();
             expect(result?.optimisticData).toBeDefined();
@@ -14627,18 +14934,19 @@ describe('actions/Report', () => {
             expect(result?.failureData).toBeDefined();
         });
 
-        it('should ignore the onboarding NVP when the hasCompletedGuidedSetupFlow param is undefined', async () => {
-            // Given a user whose onboarding NVP says the guided setup flow is already complete
+        it('should return guided setup data when hasCompletedGuidedSetupFlow param is undefined, even if the stored NVP says completed', async () => {
+            // Given the stored onboarding NVP says the guided setup flow is completed
             await setupUserWithConciergeChat();
             await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: true});
             await waitForBatchedUpdates();
-
-            // When the caller does not know the flag and passes undefined
             const introSelected: OnyxTypes.IntroSelected = {choice: CONST.ONBOARDING_CHOICES.ADMIN, isInviteOnboardingComplete: false};
+
+            // When the caller passes no flag
             const result = Report.getGuidedSetupDataForOpenReport(introSelected, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined);
 
-            // Then the guided setup data is still built, because only the caller's flag decides it now
+            // Then a missing flag is treated as not completed, so the guided setup data is built
             expect(result).toBeDefined();
+            expect(result?.guidedSetupData).toBeDefined();
         });
 
         describe('when an invited admin reviews workspace settings before opening Concierge', () => {
@@ -14662,11 +14970,9 @@ describe('actions/Report', () => {
             it('should create only the review task already completed', async () => {
                 // Given an invited admin whose guided setup has not run yet
                 await setupUserWithConciergeChat();
-                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-                await waitForBatchedUpdates();
 
                 // When the guided setup runs because the admin saved a workspace setting
-                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined, undefined, true);
+                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, false, undefined, true);
 
                 // Then the review task is created completed, while the admin's other tasks stay open because nothing did them yet
                 const tasks = getGuidedSetupTasks(result?.guidedSetupData);
@@ -14680,11 +14986,9 @@ describe('actions/Report', () => {
             it('should let a later OpenReport send the guided setup again when this one fails', async () => {
                 // Given an invited admin whose guided setup has not run yet
                 await setupUserWithConciergeChat();
-                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
-                await waitForBatchedUpdates();
 
                 // When the guided setup data is built
-                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, undefined, undefined, true);
+                const result = Report.getGuidedSetupDataForOpenReport(INVITED_ADMIN_INTRO_SELECTED, CONST.DEFAULT_NUMBER_ID, CONCIERGE_CHAT, undefined, false, undefined, true);
 
                 // Then a failed request clears the flag it set up front, because a flag left on would block every retry
                 expect(result?.optimisticData).toContainEqual({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_INTRO_SELECTED, value: {isInviteOnboardingComplete: true}});
@@ -14694,7 +14998,6 @@ describe('actions/Report', () => {
             /** Queues the guided setup offline by opening a chat other than Concierge, as an invited admin would */
             async function queueGuidedSetupFromOtherChat() {
                 await setupUserWithConciergeChat();
-                await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
                 await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: true});
                 await waitForBatchedUpdates();
                 Report.openReport({
@@ -15313,7 +15616,6 @@ describe('actions/Report', () => {
         });
 
         it('threads the conciergeChat report into the guided setup data sent with OpenReport', async () => {
-            await Onyx.merge(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false});
             const conciergeChat: OnyxTypes.Report = {...createRandomReport(777, undefined), reportID: 'concierge-thread-1'};
             const parentReport: OnyxTypes.Report = {
                 ...createRandomReport(502, undefined),
@@ -15331,7 +15633,7 @@ describe('actions/Report', () => {
 
             Report.createTransactionThreadReport({
                 introSelected: TEST_INTRO_SELECTED,
-                hasCompletedGuidedSetupFlow: undefined,
+                hasCompletedGuidedSetupFlow: false,
                 conciergeChat,
                 currentUserLogin: TEST_USER_LOGIN,
                 currentUserAccountID: TEST_USER_ACCOUNT_ID,
@@ -15344,6 +15646,42 @@ describe('actions/Report', () => {
             // The optimistic onboarding messages must land in the threaded Concierge chat, not the deprecated module-level lookup.
             const conciergeActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeChat.reportID}`);
             expect(Object.keys(conciergeActions ?? {}).length).toBeGreaterThan(0);
+        });
+
+        it('should send no guided setup data when the user already finished onboarding', async () => {
+            // Given a user who finished regular onboarding, so introSelected has a choice but no invite onboarding is pending
+            const conciergeChat: OnyxTypes.Report = {...createRandomReport(777, undefined), reportID: 'concierge-thread-2'};
+            const parentReport: OnyxTypes.Report = {
+                ...createRandomReport(503, undefined),
+                reportID: '503',
+                type: CONST.REPORT.TYPE.EXPENSE,
+            };
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`, parentReport);
+            await waitForBatchedUpdates();
+            const reportAction: OnyxTypes.ReportAction = {
+                ...createRandomReportAction(8),
+                reportActionID: 'action-8',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            };
+
+            // When they open an expense that has no transaction thread yet
+            Report.createTransactionThreadReport({
+                introSelected: {choice: CONST.ONBOARDING_CHOICES.SUBMIT},
+                hasCompletedGuidedSetupFlow: true,
+                conciergeChat,
+                currentUserLogin: TEST_USER_LOGIN,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                personalDetails: undefined,
+                iouReport: parentReport,
+                iouReportAction: reportAction,
+            });
+            await waitForBatchedUpdates();
+
+            // Then the thread's OpenReport carries no guided setup data and Concierge gets no duplicate onboarding tasks
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, 1);
+            expect(getSentGuidedSetupData()).toBeNull();
+            const conciergeActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeChat.reportID}`);
+            expect(Object.keys(conciergeActions ?? {})).toHaveLength(0);
         });
 
         it('should resolve participant logins from the passed personalDetails rather than the Onyx personal details list', async () => {

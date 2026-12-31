@@ -26,6 +26,7 @@ import React, {useState} from 'react';
 import {Animated, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
@@ -66,6 +67,9 @@ const ROUTE_NAMES: string[] = [
     NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR,
 ];
 
+const USER_EMAIL = 'user@test.com';
+// A workspace where the user submits and is the approver, so the Reports section lists My reports for them
+const DUAL_ROLE_POLICY = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, approver: USER_EMAIL};
 const LAST_REPORTS_QUERY = 'type:expense-report status:outstanding';
 
 // The tab press listener of each route, as the tab view's event emitter keeps them
@@ -274,18 +278,94 @@ describe('FlatNavTabPressListeners', () => {
     });
 
     it('opens My reports without building the flat nav sections when the Reports section remembers it', async () => {
-        // Given Home focused, after the user left Search on My reports, which the Reports section lists for every user
-        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1});
+        // Given Home focused, after a user who submits and approves left Search on My reports, which the Reports section lists for them
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}1`, DUAL_ROLE_POLICY);
+        // Fresh search page data makes the role decide, as My reports would open on unconfirmed data whatever the role
+        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, true);
         await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
         await renderListeners(SCREENS.HOME);
 
         // When the user presses Reports
         press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+        // The role is read from Onyx at the press, so the navigation follows that read
+        await waitForBatchedUpdatesWithAct();
 
         // Then My reports opens again, and the sections are never built, since nothing has to be checked against them
         const myReportsSearch = getSuggestedSearches(1)[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS];
         expect(navigateToSpendTab).toHaveBeenCalledWith({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, searchQuery: myReportsSearch.searchQuery}, undefined, expect.any(Function));
         expect(useFlatNavSectionRows).not.toHaveBeenCalled();
+    });
+
+    it('opens all reports without building the flat nav sections when the remembered My reports is no longer listed', async () => {
+        // Given Home focused, after the user left Search on My reports and then lost their approver role, which OpenSearchPage has confirmed, so the Reports section no longer lists it
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}1`, null);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, true);
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        await renderListeners(SCREENS.HOME);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+        // The role is read from Onyx at the press, so the navigation follows that read
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all reports open rather than a search the menu doesn't show, and the sections are still never built
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
+        expect(useFlatNavSectionRows).not.toHaveBeenCalled();
+    });
+
+    it('opens all reports when reading whether My reports is listed fails', async () => {
+        // Given Home focused and a remembered My reports, while the role read fails
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: USER_EMAIL});
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        await renderListeners(SCREENS.HOME);
+        const multiGetSpy = jest.spyOn(Onyx, 'multiGet').mockRejectedValueOnce(new Error('read failed'));
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all reports open once, so a failed read still takes the user to the Reports section rather than leaving them on Home
+        expect(navigateToSpendTab).toHaveBeenCalledTimes(1);
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
+        multiGetSpy.mockRestore();
+    });
+
+    it('keeps opening the remembered My reports while the policies may still lack their members', async () => {
+        // Given Home focused and a remembered My reports, while the cached policies show no dual role and OpenSearchPage hasn't returned yet, so the role may still be stale
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}1`, null);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, null);
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        await renderListeners(SCREENS.HOME);
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+        // The role is read from Onyx at the press, so the navigation follows that read
+        await waitForBatchedUpdatesWithAct();
+
+        // Then My reports opens, so an unconfirmed role loss doesn't replace the remembered search with all reports for good
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS}), undefined, expect.any(Function));
+    });
+
+    it('stays on the tab pressed after Reports when native hands JS both presses at once', async () => {
+        // Given Home focused and a remembered My reports the user can open, so a Reports press waits for the role read
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}1`, DUAL_ROLE_POLICY);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, true);
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        await renderListeners(SCREENS.HOME);
+
+        // When the user taps Reports and then Home while JS is busy, and native delivers both presses in one batch before the read finishes
+        act(() => {
+            pressListeners.get(SCREENS.NATIVE_TAB_ITEM.REPORTS)?.();
+            pressListeners.get(SCREENS.HOME)?.();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user stays on Home, the later press, instead of being pulled back to Search when the read of the first press finishes
+        expect(navigateToSpendTab).not.toHaveBeenCalled();
     });
 
     it('opens all reports when Reports is pressed while Search shows the search the Reports section remembers', async () => {
@@ -298,6 +378,23 @@ describe('FlatNavTabPressListeners', () => {
 
         // Then all reports open, like the Reports row of the wide layout pressed in its own section
         expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
+    });
+
+    it('opens all reports without reading the role when Reports is pressed while Search shows My reports', async () => {
+        // Given Search focused on My reports, which the Reports section remembers, for a user who submits and approves
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: 1, email: USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}1`, DUAL_ROLE_POLICY);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA, true);
+        await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS});
+        await renderListeners(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+        const multiGetSpy = jest.spyOn(Onyx, 'multiGet');
+
+        // When the user presses Reports
+        press(SCREENS.NATIVE_TAB_ITEM.REPORTS);
+
+        // Then all reports open at once, and the role, which can't change where this press goes, is never read
+        expect(navigateToSpendTab).toHaveBeenCalledWith(expect.objectContaining({searchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS}), LAST_REPORTS_QUERY, expect.any(Function));
+        expect(multiGetSpy).not.toHaveBeenCalled();
     });
 
     it.each([
