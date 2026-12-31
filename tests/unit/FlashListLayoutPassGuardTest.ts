@@ -52,7 +52,8 @@ describe('FlashList LayoutPassGuard', () => {
     });
 
     it('starts again after yielding even with fake timers', async () => {
-        // Given Jest fake timers must not prevent a stopped list from recovering
+        // Given the reset rides on a microtask, so tests that fake timers still see a stopped list recover
+        jest.useFakeTimers();
         const guard = new LayoutPassGuard();
         countPasses(guard, LayoutPassGuard.maxStalledPasses + 5);
         expect(guard.canCommit()).toBe(false);
@@ -64,5 +65,6 @@ describe('FlashList LayoutPassGuard', () => {
         // Then the same data can measure and commit again
         expect(guard.canMeasureAgain()).toBe(true);
         expect(guard.canCommit()).toBe(true);
+        jest.useRealTimers();
     });
 });

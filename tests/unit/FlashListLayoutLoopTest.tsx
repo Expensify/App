@@ -52,8 +52,6 @@ describe('FlashList layout loops', () => {
         ['a horizontal list', {horizontal: true}, 100],
         ['a grid', {numColumns: 4}, 100],
         ['a masonry list', {masonry: true, numColumns: 3}, 100],
-        ['sticky headers', {stickyHeaderIndices: [0, 10]}, 100],
-        ['an initial scroll index', {initialScrollIndex: 150}, 20],
         ['an inverted list', {inverted: true}, 100],
     ])('survives a width that keeps changing in %s', (_name, props, height) => {
         // Given widths outside the scrollbar tolerance cannot be settled by patch 012

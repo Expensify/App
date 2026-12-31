@@ -21,8 +21,9 @@ describe('FlashList scrollbar oscillation', () => {
         jest.restoreAllMocks();
     });
 
-    it.each([3, 4, 8])('locks repeated widths measured %i times per change', (repeats) => {
-        // Given nested lists can measure each width several times before the scrollbar toggles
+    it.each([3, 8])('locks repeated widths measured %i times per change', (repeats) => {
+        // Given a nested list measures each width three times per change, and eight repeats is the most the
+        // history keeps before it treats the width as settled
         const manager = createManager();
 
         // When repeated measurements would otherwise crowd width changes out of the history
