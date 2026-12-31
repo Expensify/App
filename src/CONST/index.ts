@@ -9831,6 +9831,7 @@ const CONST = {
             YES: 'yes',
             NO: 'no',
         },
+        NO_CARD: 'none',
         TABLE_COLUMN_SIZES: {
             NORMAL: 'normal',
             WIDE: 'wide',

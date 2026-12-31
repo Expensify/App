@@ -83,7 +83,7 @@ function useInsightData(chart: InsightsChartSpec, filters: InsightsFilters) {
         if (!query || hash === undefined || isOffline) {
             return;
         }
-        getInsights(CONST.INSIGHTS.DASHBOARD.SPEND, hash, query.jsonQuery, query.snapshotHashes, queryType, rand64(), query.inputQuery, true);
+        getInsights(CONST.INSIGHTS.DASHBOARD.SPEND, hash, query.jsonQuery, query.snapshotHashes, queryType, rand64(), query.inputQuery, {isHome: true});
     };
 
     useTabFocusedRefresh(SCREENS.HOME, [hash, snapshotHashesKey, isOffline, policyIDs ?? ''].join('|'), request);

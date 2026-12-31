@@ -51,7 +51,7 @@ describe('SearchFilterBar value adapters', () => {
     beforeEach(async () => {
         mockUseLocalize.mockReturnValue(
             createMock<ReturnType<typeof useLocalize>>({
-                translate: <TPath extends TranslationPaths>(path: TPath, ...[,]: TranslationParameters<TPath>) => String(path),
+                translate: <TPath extends TranslationPaths>(path: TPath, ...[,]: TranslationParameters<TPath>) => (path === 'search.filters.noCard' ? 'No card' : String(path)),
                 localeCompare: (a: string, b: string) => a.localeCompare(b),
             }),
         );
@@ -62,6 +62,7 @@ describe('SearchFilterBar value adapters', () => {
     it.each([
         {scenario: 'a scalar ID overlapping another card ID', value: '123', expected: 'Filter: Card 123'},
         {scenario: 'an array shown in card-list order', value: ['456', '12'], expected: 'Filter: Card 12, Card 456'},
+        {scenario: 'No card selected alongside a named card', value: ['123', CONST.SEARCH.NO_CARD], expected: 'Filter: No card, Card 123'},
         {scenario: 'IDs joined with the producer delimiter', value: '123, 456', expected: 'Filter: Card 123, Card 456'},
         {scenario: 'IDs joined without the producer space', value: '123,456', expected: 'Filter'},
         {scenario: 'an empty selection', value: [], expected: 'Filter'},
@@ -79,7 +80,7 @@ describe('SearchFilterBar value adapters', () => {
         // When the adapter receives a card selection, only the producer's exact delimiter should separate scalar IDs.
         renderFilter(FILTER_KEYS.CARD_ID, value);
 
-        // Then whole IDs select cards in card-list order, while unrecognized or empty selections keep the base label.
+        // Then the chip shows exact matches in card-list order, with No card first when selected.
         expect(screen.getByText(expected)).toBeOnTheScreen();
     });
 

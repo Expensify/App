@@ -1,5 +1,7 @@
 import {getInsights} from '@libs/actions/Insights';
 import {makeRequestWithSideEffects, waitForWrites} from '@libs/API';
+import {getCurrentActiveServerState} from '@libs/ApiUtils';
+import {getAccountID} from '@libs/Network/NetworkStore';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -14,6 +16,14 @@ jest.mock('@libs/API', () => ({
     waitForWrites: jest.fn(() => Promise.resolve()),
     makeRequestWithSideEffects: jest.fn(() => Promise.resolve({jsonCode: 200})),
 }));
+jest.mock('@libs/ApiUtils', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/ApiUtils'),
+    getCurrentActiveServerState: jest.fn(),
+}));
+jest.mock('@libs/Network/NetworkStore', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/Network/NetworkStore'),
+    getAccountID: jest.fn(),
+}));
 
 const HASH = 5;
 const REQUEST_TIME = 1_800_000_000_000;
@@ -22,14 +32,15 @@ const RESPONSE_TAG_LEVELS_KEY = `${ONYXKEYS.COLLECTION.INSIGHTS_TAG_LEVELS}${CON
 const INPUT_QUERY = 'groupBy:month policyID:A date:this-month';
 const ONE_LEVEL: InsightsTagLevel[] = [{level: 1, names: ['Department']}];
 const TWO_LEVELS: InsightsTagLevel[] = [...ONE_LEVEL, {level: 2, names: ['Project']}];
+const SERVER_STATE = {activeServer: CONST.SERVER.PRODUCTION, isPinnedByEnvironment: false, isStagingIgnored: false, isQASelectable: false};
 
 /** Builds a GetInsights response that lists the dashboard's tag levels */
 function makeResponse(tagLevels: InsightsTagLevel[], jsonCode: number = CONST.JSON_CODE.SUCCESS) {
     return {jsonCode, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: DASHBOARD_KEY, value: {tagLevels}}]};
 }
 
-function requestSpendDashboard(requestID: string) {
-    getInsights(CONST.INSIGHTS.DASHBOARD.SPEND, HASH, '{}', [], CONST.SEARCH.DATA_TYPES.EXPENSE, requestID, INPUT_QUERY);
+function requestSpendDashboard(requestID: string, isQuickSpendHistoryRefresh = false) {
+    getInsights(CONST.INSIGHTS.DASHBOARD.SPEND, HASH, '{}', [], CONST.SEARCH.DATA_TYPES.EXPENSE, requestID, INPUT_QUERY, {isQuickSpendHistoryRefresh});
 }
 
 describe('actions/Insights', () => {
@@ -40,6 +51,8 @@ describe('actions/Insights', () => {
     beforeEach(async () => {
         jest.mocked(makeRequestWithSideEffects).mockReset();
         jest.mocked(waitForWrites).mockReturnValue(Promise.resolve());
+        jest.mocked(getAccountID).mockReturnValue(1);
+        jest.mocked(getCurrentActiveServerState).mockReturnValue(SERVER_STATE);
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -74,8 +87,8 @@ describe('actions/Insights', () => {
         expect(await getOnyxValue(RESPONSE_TAG_LEVELS_KEY)).toBeUndefined();
     });
 
-    it('keeps the newer request ID and its levels when an older response for the same filters finishes last', async () => {
-        // Given an older refresh that is slower than a newer one for the same filters, and lists fewer levels
+    it('serializes overlapping Spend requests for the same dashboard', async () => {
+        // Given an in-flight request that returns older chart data and fewer tag levels
         let resolveOlder: (value: ReturnType<typeof makeResponse>) => void = () => {};
         jest.mocked(makeRequestWithSideEffects)
             .mockReturnValueOnce(
@@ -85,15 +98,73 @@ describe('actions/Insights', () => {
             )
             .mockResolvedValueOnce(makeResponse(TWO_LEVELS));
 
-        // When the newer refresh finishes first and the older one finishes last
+        // When another refresh for the same filters starts before the first response arrives
         requestSpendDashboard('older');
         requestSpendDashboard('newer');
         await waitForBatchedUpdates();
+        expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(1);
         resolveOlder(makeResponse(ONE_LEVEL));
         await waitForBatchedUpdates();
 
-        // Then the newer request's ID and levels stay stored, so neither the reset, the menu nor the loading state reads the older levels, even after a restart
+        // Then only the newer request can write last and its levels are stored
+        expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(2);
+        expect(makeRequestWithSideEffects).toHaveBeenLastCalledWith(expect.anything(), {jsonQuery: '{}'}, expect.anything());
         expect(await getOnyxValue(RESPONSE_TAG_LEVELS_KEY)).toEqual(expect.objectContaining({requestID: 'newer', tagLevels: TWO_LEVELS}));
+    });
+
+    it('waits for Spend to finish before requesting history and keeps charts usable if history fails', async () => {
+        // Given the dashboard has cached data and a normal refresh in flight
+        await Onyx.set(DASHBOARD_KEY, {hasResults: true});
+        let resolveDashboard: (value: ReturnType<typeof makeResponse>) => void = () => {};
+        jest.mocked(makeRequestWithSideEffects)
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveDashboard = resolve;
+                }),
+            )
+            .mockResolvedValueOnce({jsonCode: 500});
+
+        // When Average is requested twice before that response arrives
+        requestSpendDashboard('dashboard');
+        requestSpendDashboard('history', true);
+        requestSpendDashboard('history-again', true);
+        await waitForBatchedUpdates();
+        expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(1);
+        resolveDashboard(makeResponse(ONE_LEVEL));
+        await waitForBatchedUpdates();
+
+        // Then only one history refresh runs, and its error cannot replace the dashboard's data.
+        expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(2);
+        expect(makeRequestWithSideEffects).toHaveBeenLastCalledWith(
+            expect.anything(),
+            {jsonQuery: '{"shouldSaveSearchFilters":false}'},
+            expect.objectContaining({failureData: [], optimisticData: []}),
+        );
+        expect(await getOnyxValue(DASHBOARD_KEY)).toEqual({hasResults: true});
+        expect(await getOnyxValue(RESPONSE_TAG_LEVELS_KEY)).toEqual(expect.objectContaining({requestID: 'dashboard', tagLevels: ONE_LEVEL}));
+    });
+
+    it.each<[string, () => void]>([
+        ['account', () => jest.mocked(getAccountID).mockReturnValue(2)],
+        ['server', () => jest.mocked(getCurrentActiveServerState).mockReturnValue({...SERVER_STATE, activeServer: CONST.SERVER.STAGING})],
+    ])('drops a queued Spend request if the active %s changes', async (_context, switchContext) => {
+        // Given a dashboard request that must wait for the write queue
+        let finishWrites = () => {};
+        jest.mocked(waitForWrites).mockReturnValue(
+            new Promise<void>((resolve) => {
+                finishWrites = resolve;
+            }),
+        );
+        requestSpendDashboard('dashboard');
+        requestSpendDashboard('history', true);
+
+        // When the user switches accounts or servers before the writes finish
+        switchContext();
+        finishWrites();
+        await waitForBatchedUpdates();
+
+        // Then neither request is sent to the new session.
+        expect(makeRequestWithSideEffects).not.toHaveBeenCalled();
     });
 
     it('stores only the request ID when the response lists no tag levels', async () => {
@@ -127,7 +198,7 @@ describe('actions/Insights', () => {
         jest.mocked(makeRequestWithSideEffects).mockResolvedValue(makeResponse(ONE_LEVEL));
 
         // When Home and the Spend dashboard request their charts
-        getInsights(CONST.INSIGHTS.DASHBOARD.SPEND, HASH, '{"home":true}', [], CONST.SEARCH.DATA_TYPES.EXPENSE, 'home', INPUT_QUERY, true);
+        getInsights(CONST.INSIGHTS.DASHBOARD.SPEND, HASH, '{"home":true}', [], CONST.SEARCH.DATA_TYPES.EXPENSE, 'home', INPUT_QUERY, {isHome: true});
         requestSpendDashboard('dashboard');
         await waitForBatchedUpdates();
 

@@ -24,6 +24,7 @@ type Step = {
     requestKey?: string;
     shouldRefreshHeadline?: boolean;
     isChartBuildPending?: boolean;
+    shouldLoadQuickSpendHistory?: boolean;
 };
 
 const FILTERS = {...DEFAULT_INSIGHTS_FILTERS[CONST.INSIGHTS.DASHBOARD.SPEND], groupCurrency: CONST.CURRENCY.USD};
@@ -35,7 +36,7 @@ describe('InsightsDashboardVisibilityTracker', () => {
         mockIsTabVisible = true;
     });
 
-    it.each<[string, Step[], number[]]>([
+    it.each<[string, Step[], number[], number?]>([
         ['sends one request when the visible dashboard is focused', [{}], [1]],
         ['sends no request while the Insights tab is hidden', [{isFocused: false, isTabVisible: false}], [0]],
         ['does not request again on a render with the same conditions', [{}, {}], [1, 1]],
@@ -45,16 +46,24 @@ describe('InsightsDashboardVisibilityTracker', () => {
         ['holds the request until the deferred charts are built', [{isChartBuildPending: true}, {}], [0, 1]],
         ['requests a newly opened dashboard once, after its charts are built', [{}, {requestKey: 'other-query', isChartBuildPending: true}, {requestKey: 'other-query'}], [1, 1, 2]],
         ['requests again when the headline needs a refresh for the same request key', [{}, {shouldRefreshHeadline: true}], [1, 2]],
-    ])('%s', (_description, steps, expectedCallCounts) => {
+        ['refreshes once when Average needs history', [{}, {shouldLoadQuickSpendHistory: true}, {shouldLoadQuickSpendHistory: true}, {}], [1, 2, 2, 2], 1],
+        [
+            'waits for the deferred charts before refreshing Average history',
+            [{}, {isChartBuildPending: true, shouldLoadQuickSpendHistory: true}, {shouldLoadQuickSpendHistory: true}],
+            [1, 1, 2],
+            1,
+        ],
+    ])('%s', (_description, steps, expectedCallCounts, expectedHistoryRefreshes = 0) => {
         // Given a tracker for the Spend dashboard whose request is a mock, so each request it sends is counted
         const requestDashboard = jest.fn();
-        const renderTracker = ({requestKey = 'query', shouldRefreshHeadline = false, isChartBuildPending = false}: Step) => (
+        const renderTracker = ({requestKey = 'query', shouldRefreshHeadline = false, isChartBuildPending = false, shouldLoadQuickSpendHistory = false}: Step) => (
             <InsightsDashboardVisibilityTracker
                 dashboardID={CONST.INSIGHTS.DASHBOARD.SPEND}
                 requestKey={requestKey}
                 isOffline={false}
                 isChartBuildPending={isChartBuildPending}
                 shouldRefreshHeadline={shouldRefreshHeadline}
+                shouldLoadQuickSpendHistory={shouldLoadQuickSpendHistory}
                 requestDashboard={requestDashboard}
                 loadKey="load"
                 state={INSIGHTS_DASHBOARD_STATE.LOADING}
@@ -80,5 +89,6 @@ describe('InsightsDashboardVisibilityTracker', () => {
 
         // Then the dashboard is requested only when its conditions call for a new request, as before the tracker existed
         expect(callCounts).toEqual(expectedCallCounts);
+        expect(requestDashboard.mock.calls.filter(([isQuickSpendHistoryRefresh]) => isQuickSpendHistoryRefresh)).toHaveLength(expectedHistoryRefreshes);
     });
 });

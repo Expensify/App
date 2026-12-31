@@ -320,7 +320,7 @@ describe('useInsightData refresh gating', () => {
             CONST.SEARCH.DATA_TYPES.EXPENSE,
             expect.any(String),
             expect.any(String),
-            true,
+            {isHome: true},
         );
     });
 

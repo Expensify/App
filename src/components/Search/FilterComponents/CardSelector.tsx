@@ -45,6 +45,7 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
     const [workspaceCardFeeds] = useOnyx(ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST);
     const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
     const personalDetails = usePersonalDetails();
+    const initialSelectedValues = useInitialValue(() => new Set(value));
 
     const individualCardsSectionData = buildCardsData(
         workspaceCardFeeds ?? {},
@@ -56,6 +57,14 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
         false,
         customCardNames,
     );
+    if (initialSelectedValues.has(CONST.SEARCH.NO_CARD) || value.includes(CONST.SEARCH.NO_CARD)) {
+        individualCardsSectionData.unshift({
+            keyForList: CONST.SEARCH.NO_CARD,
+            cardFeedKey: '',
+            text: translate('search.filters.noCard'),
+            isSelected: value.includes(CONST.SEARCH.NO_CARD),
+        });
+    }
 
     const closedCardsSectionData = buildCardsData(workspaceCardFeeds ?? {}, userCardList ?? {}, personalDetails ?? {}, value, illustrations, companyCardFeedIcons, true, customCardNames);
 
@@ -66,7 +75,6 @@ function CardSelector({value = [], selectionListTextInputStyle, selectionListSty
     // checkbox still reflects the live selection, so selecting/deselecting a card no longer makes it jump between sections.
     // Only float the initial selection when the list is long enough to warrant it (>= STANDARD_LIST_ITEM_LIMIT), mirroring
     // the shared moveInitialSelectionToTop gate; for short lists items stay in their natural order so nothing is pinned.
-    const initialSelectedValues = useInitialValue(() => new Set(value));
     const wasInitiallySelected = (item: CardFilterItem) => !!item.keyForList && initialSelectedValues.has(item.keyForList);
     const shouldPinInitialSelection = shouldShowSearchInput;
 

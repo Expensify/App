@@ -30,8 +30,10 @@ type InsightsDashboardVisibilityTrackerProps = {
     /** Whether Search replaced the rows of the headline chart, so it needs a refresh */
     shouldRefreshHeadline: boolean;
 
+    shouldLoadQuickSpendHistory: boolean;
+
     /** Sends GetInsights for the dashboard on screen */
-    requestDashboard: () => void;
+    requestDashboard: (isQuickSpendHistoryRefresh?: boolean) => void;
 
     /** Result of `getInsightsLoadKey` for what the dashboard currently renders */
     loadKey: string;
@@ -49,6 +51,7 @@ function InsightsDashboardVisibilityTracker({
     isOffline,
     isChartBuildPending,
     shouldRefreshHeadline,
+    shouldLoadQuickSpendHistory,
     requestDashboard,
     loadKey,
     state,
@@ -60,8 +63,8 @@ function InsightsDashboardVisibilityTracker({
     const isDashboardVisible = useIsTabVisible(SCREENS.INSIGHTS);
     const previousRequestConditionsRef = useRef<{key: string; isFocused: boolean} | undefined>(undefined);
 
-    const onRequestConditionsChanged = useEffectEvent(() => {
-        requestDashboard();
+    const onRequestConditionsChanged = useEffectEvent((isQuickSpendHistoryRefresh: boolean) => {
+        requestDashboard(isQuickSpendHistoryRefresh);
     });
 
     const requestConditionsKey = [requestKey, isDashboardVisible, isFocused].join(':');
@@ -76,11 +79,14 @@ function InsightsDashboardVisibilityTracker({
         if (!isDashboardVisible || (previous?.isFocused && !isFocused)) {
             return;
         }
-        if (previous?.key === requestConditionsKey && !(isFocused && shouldRefreshHeadline)) {
+        if (previous?.key !== requestConditionsKey || (isFocused && shouldRefreshHeadline)) {
+            onRequestConditionsChanged(false);
             return;
         }
-        onRequestConditionsChanged();
-    }, [requestConditionsKey, isChartBuildPending, shouldRefreshHeadline, isDashboardVisible, isFocused]);
+        if (isFocused && shouldLoadQuickSpendHistory) {
+            onRequestConditionsChanged(true);
+        }
+    }, [requestConditionsKey, isChartBuildPending, shouldRefreshHeadline, shouldLoadQuickSpendHistory, isDashboardVisible, isFocused]);
 
     // Kept below the request effect, so the effect in here sees a request sent in the same commit
     useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline, isChartBuildPending, failureRetryCountRef});
