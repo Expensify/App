@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -8,6 +9,7 @@ import Navigation from '@navigation/Navigation';
 
 import WorkspaceCardsListLabel from '@pages/workspace/expensifyCard/WorkspaceCardsListLabel';
 
+import {updateSettlementFrequency} from '@userActions/Card';
 import type * as PolicyActions from '@userActions/Policy/Policy';
 import type * as ReportActions from '@userActions/Report';
 
@@ -23,6 +25,7 @@ import Onyx from 'react-native-onyx';
 
 import type * as ConfirmModalMock from '../utils/mockUseConfirmModal';
 
+import currencyList from '../unit/currencyList.json';
 import createRandomPolicy from '../utils/collections/policies';
 import getOnyxValue from '../utils/getOnyxValue';
 import {getShowConfirmModalOption, mockShowConfirmModal, resetMockConfirmModal} from '../utils/mockUseConfirmModal';
@@ -93,6 +96,7 @@ const INTRO_SELECTED = {choice: CONST.ONBOARDING_CHOICES.ADMIN};
 
 const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const;
 const cardSettingsKey = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${WORKSPACE_ACCOUNT_ID}` as const;
+const manualBillingKey = `${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_MANUAL_BILLING}${WORKSPACE_ACCOUNT_ID}` as const;
 
 describe('WorkspaceCardsListLabel', () => {
     beforeAll(() => {
@@ -191,6 +195,38 @@ describe('WorkspaceCardsListLabel', () => {
         // Then the page opens without the read-only modal
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE.getRoute(POLICY_ID));
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
+    });
+
+    it('stops showing the partial amount once the workspace switches to daily settlement', async () => {
+        // Given a workspace on monthly settlement with a $40.00 partial settlement queued
+        await act(async () => {
+            await Onyx.multiSet({
+                [ONYXKEYS.CURRENCY_LIST]: currencyList,
+                [cardSettingsKey]: {[CONST.COUNTRY.US]: {monthlySettlementDate: 5, currency: 'USD'}},
+                [manualBillingKey]: {type: CONST.EXPENSIFY_CARD.SETTLEMENT_TYPE.PARTIAL, amount: 4000},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
+                <WorkspaceCardsListLabel
+                    type={CONST.WORKSPACE_CARDS_LIST_LABEL_TYPE.CURRENT_BALANCE}
+                    value={100000}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByText(/^\$40\.00 will be settled on/)).toBeTruthy();
+
+        // When the workspace switches to daily settlement, which leaves the queued value in place
+        await act(async () => {
+            updateSettlementFrequency(WORKSPACE_ACCOUNT_ID, CONST.COUNTRY.US, CONST.EXPENSIFY_CARD.FREQUENCY_SETTING.DAILY, 5);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the label says the balance will be settled, since daily settlement settles all of it instead of the partial amount
+        expect(screen.getByText(/^Balance will be settled on/)).toBeTruthy();
+        expect(screen.queryByText(/\$40\.00/)).toBeNull();
     });
 
     it('hides Request limit increase from an admin who is not shared on the Plaid settlement account', async () => {

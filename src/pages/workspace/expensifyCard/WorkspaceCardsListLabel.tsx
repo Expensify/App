@@ -176,8 +176,9 @@ function WorkspaceCardsListLabel({type, value, style}: WorkspaceCardsListLabelPr
     const isSettleDateTextDisplayed = queuedSettlement.isQueued && isCurrentBalanceType;
 
     const settlementDate = isSettleDateTextDisplayed ? format(addDays(new Date(), 1), CONST.DATE.FNS_FORMAT_STRING) : '';
+    // Daily settlement settles the full balance and disregards a queued partial settlement, which stays stored until billing runs
     const settlementDateMessage =
-        queuedSettlement.partialAmount !== undefined
+        !!settings?.monthlySettlementDate && queuedSettlement.partialAmount !== undefined
             ? translate('workspace.expensifyCard.partialBalanceWillBeSettledOn', convertToDisplayString(queuedSettlement.partialAmount, settlementCurrency), settlementDate)
             : translate('workspace.expensifyCard.balanceWillBeSettledOn', settlementDate);
 
