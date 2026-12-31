@@ -73,7 +73,7 @@ async function runCloudflareAuthProbe({
             await redirectToCloudflareSignIn();
         } else if (isSessionNearExpiry(session)) {
             const refreshResult = await refreshCloudflareSession(session.accessToken);
-            if (refreshResult === 'reauth-required') {
+            if (refreshResult.status === 'reauth-required') {
                 if (shouldRedirectOnReauthRequired) {
                     await redirectToCloudflareSignIn();
                 }
