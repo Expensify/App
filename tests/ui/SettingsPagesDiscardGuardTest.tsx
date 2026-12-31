@@ -7,6 +7,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 
+import {setIsDiscardPromptOpen} from '@libs/Navigation/helpers/discardPromptState';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -221,5 +222,23 @@ describe('Discard guard on single page Settings forms', () => {
 
         // Then they can keep typing
         expect(getInput()).toHaveProp('editable', true);
+    });
+
+    it.each(['Address line 1', 'Address line 2'])('locks %s while the native prompt is open', async (label) => {
+        // Given the home address form, whose inputs don't get the lock from the page
+        await renderPage(HOME_ADDRESS);
+        expect(screen.getByLabelText(label)).not.toHaveProp('readOnly', true);
+
+        // When the native prompt opens over the form
+        act(() => setIsDiscardPromptOpen(true));
+
+        // Then the input is locked, including the search input of the first line, so the keyboard can't cover the prompt
+        expect(screen.getByLabelText(label)).toHaveProp('readOnly', true);
+
+        // When the prompt closes
+        act(() => setIsDiscardPromptOpen(false));
+
+        // Then the user can keep typing
+        expect(screen.getByLabelText(label)).not.toHaveProp('readOnly', true);
     });
 });
