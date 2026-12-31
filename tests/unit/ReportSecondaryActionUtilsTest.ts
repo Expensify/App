@@ -1375,6 +1375,7 @@ describe('getSecondaryAction', () => {
         try {
             // When the secondary actions are resolved
             const result = getSecondaryReportActions({
+                isWaitingOnBankAccount: false,
                 currentUserLogin: EMPLOYEE_EMAIL,
                 currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
                 submitterLogin: MANAGER_EMAIL,
@@ -1434,6 +1435,7 @@ describe('getSecondaryAction', () => {
 
         // When the secondary actions are resolved
         const result = getSecondaryReportActions({
+            isWaitingOnBankAccount: false,
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
             submitterLogin: MANAGER_EMAIL,

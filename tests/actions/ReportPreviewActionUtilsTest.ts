@@ -357,6 +357,7 @@ describe('getReportPreviewAction', () => {
             });
 
             return getReportPreviewAction({
+                isWaitingOnBankAccount: false,
                 isReportArchived: false,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
                 currentUserLogin: CURRENT_USER_EMAIL,
