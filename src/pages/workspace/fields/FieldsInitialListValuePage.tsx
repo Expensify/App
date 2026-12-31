@@ -24,6 +24,8 @@ import type {ValueOf} from 'type-fest';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
 
+import useReportFieldDraftDiscardGuard from './useReportFieldDraftDiscardGuard';
+
 type FieldsInitialListValuePageProps = {
     policyID: string;
     featureName: ValueOf<typeof CONST.POLICY.MORE_FEATURES>;
@@ -36,6 +38,8 @@ function FieldsInitialListValuePage({policyID, featureName, backPath, subtitleKe
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const [formDraft] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM_DRAFT);
+
+    useReportFieldDraftDiscardGuard(policyID, featureName === CONST.POLICY.MORE_FEATURES.ARE_INVOICE_FIELDS_ENABLED);
 
     const currentValue = formDraft?.[INPUT_IDS.INITIAL_VALUE] ?? '';
     const availableListValuesLength = (formDraft?.[INPUT_IDS.DISABLED_LIST_VALUES] ?? []).filter((disabledListValue) => !disabledListValue).length;

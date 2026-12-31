@@ -25,6 +25,7 @@ import {addReportFieldListValue, createReportFieldsListValue} from '@userActions
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/WorkspaceReportFieldForm';
 import type {Policy} from '@src/types/onyx';
 
@@ -33,6 +34,8 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import {Keyboard} from 'react-native';
+
+import useReportFieldDraftDiscardGuard from './useReportFieldDraftDiscardGuard';
 
 type FieldsAddListValuePageProps = {
     policy: OnyxEntry<Policy>;
@@ -50,6 +53,11 @@ function FieldsAddListValuePage({policy, policyID, reportFieldID, featureName, p
     const {inputCallbackRef} = useAutoFocusInput(true);
     const [formDraft] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM_DRAFT);
     const {canWrite} = usePolicyFeatureWriteAccess(policy, policyFeature);
+    const isCreatingField = !reportFieldID;
+    const isInvoiceField = expectedTarget === CONST.REPORT_FIELD_TARGETS.INVOICE;
+    const backToRoute = isCreatingField ? (isInvoiceField ? ROUTES.WORKSPACE_INVOICE_FIELDS_LIST_VALUES : ROUTES.WORKSPACE_REPORT_FIELDS_LIST_VALUES).getRoute(policyID) : undefined;
+
+    useReportFieldDraftDiscardGuard(policyID, isInvoiceField, isCreatingField);
     const reportField = reportFieldID ? policy?.fieldList?.[getReportFieldKey(reportFieldID)] : undefined;
     const isReportFieldInvalid = !!reportFieldID && (!reportField || !isReportFieldTargetValid(reportField, expectedTarget));
     const draftListValues = formDraft?.[INPUT_IDS.LIST_VALUES];
@@ -72,7 +80,7 @@ function FieldsAddListValuePage({policy, policyID, reportFieldID, featureName, p
             });
         }
         Keyboard.dismiss();
-        Navigation.goBack();
+        Navigation.goBack(backToRoute);
     };
 
     if (isReportFieldInvalid) {
@@ -93,7 +101,10 @@ function FieldsAddListValuePage({policy, policyID, reportFieldID, featureName, p
                 testID={testID}
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButtonAndTitle title={translate('workspace.reportFields.addValue')} />
+                <HeaderWithBackButtonAndTitle
+                    title={translate('workspace.reportFields.addValue')}
+                    onBackButtonPress={() => Navigation.goBack(backToRoute)}
+                />
                 <FormProvider
                     shouldConstrainWebContentHeight
                     submitFlexEnabled={false}
