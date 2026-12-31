@@ -92,6 +92,7 @@ describe('Bill Pay actions', () => {
                 type: CONST.REPORT.TYPE.BILL,
                 ownerAccountID: 99,
                 managerID: 99,
+                participants: {[billInput.receiverAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN}},
                 total: -12500,
                 currency: CONST.CURRENCY.USD,
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,

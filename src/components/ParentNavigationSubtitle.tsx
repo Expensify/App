@@ -143,11 +143,11 @@ function ParentNavigationSubtitle({
             currentFocusedNavigator?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR &&
             currentFullScreenRoute?.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
 
-    // Bills have no parent chat, so their subtitle shows only the policy name.
-    const shouldShowPolicyNameOnly = reportType === CONST.REPORT.TYPE.BILL && !reportName && !!workspaceName;
+    // Bills have no parent chat, so their subtitle shows only the status and, once the server sets it, the policy name.
+    const shouldShowWithoutParentChat = reportType === CONST.REPORT.TYPE.BILL && !reportName && (!!statusText || !!workspaceName);
 
     // We should not display the parent navigation subtitle if the user does not have access to the parent chat (the reportName is empty in this case)
-    if (!reportName && !shouldShowPolicyNameOnly) {
+    if (!reportName && !shouldShowWithoutParentChat) {
         return;
     }
 
@@ -337,7 +337,7 @@ function ParentNavigationSubtitle({
                 )}
                 {!!workspaceName && workspaceName !== reportName && (
                     <Text style={[styles.optionAlternateText, styles.textLabelSupporting, textStyles]}>
-                        {shouldShowPolicyNameOnly ? workspaceName : ` ${translate('threads.in')} ${workspaceName}`}
+                        {shouldShowWithoutParentChat ? workspaceName : ` ${translate('threads.in')} ${workspaceName}`}
                     </Text>
                 )}
             </Text>

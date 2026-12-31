@@ -85,6 +85,9 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
         ownerAccountID: receiverAccountID,
         managerID: receiverAccountID,
 
+        // The report header shows the avatar of the first participant.
+        ...(receiverAccountID && {participants: {[receiverAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN}}}),
+
         // A bill stores the amount owed as a negative total, like an expense report.
         total: -params.amount,
         currency: params.currency,

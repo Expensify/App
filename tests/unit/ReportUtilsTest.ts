@@ -4370,6 +4370,25 @@ describe('ReportUtils', () => {
             expect(subtitle).toEqual({workspaceName: hasPolicy ? 'Current Bill Policy' : 'Bill Policy'});
         });
 
+        it('returns no policy name for a new bill, because only the server knows its workspace', () => {
+            // Given a bill that waits to be created, so it has no workspace yet.
+            const newBill: Report = {reportID: 'new-bill', type: CONST.REPORT.TYPE.BILL, ownerAccountID: currentUserAccountID};
+
+            // When the header builds the bill subtitle.
+            const subtitle = getParentNavigationSubtitle({
+                report: newBill,
+                policy: undefined,
+                invoiceReceiverPolicy: undefined,
+                translate: translateLocal,
+                formatPhoneNumber,
+                parentReportName: undefined,
+                currentUserAccountID,
+            });
+
+            // Then it's empty, because "Unavailable workspace" would tell the user that they can't access the workspace.
+            expect(subtitle).toEqual({});
+        });
+
         it('should use the policy name from the passed policy parameter for invoice reports', () => {
             const testPolicy = createMock<Policy>({
                 id: 'invoicePolicyID',
@@ -11448,6 +11467,22 @@ describe('ReportUtils', () => {
 
             expect(icons.at(0)?.source).toEqual(getDefaultGroupAvatar(groupChatReport.reportID));
             expect(icons.at(0)?.name).toEqual('Four, One, Three, Two');
+        });
+    });
+
+    describe('getIcons for a bill', () => {
+        it.each([
+            {state: 'in a workspace', policyID: 'bill-policy', expectedTypes: [CONST.ICON_TYPE_AVATAR, CONST.ICON_TYPE_WORKSPACE]},
+            {state: 'that has no workspace until the server creates it', policyID: undefined, expectedTypes: [CONST.ICON_TYPE_AVATAR]},
+        ])('returns the avatars of a bill $state', ({policyID, expectedTypes}) => {
+            // Given a bill that belongs to its receiver
+            const bill: Report = {reportID: 'bill-icons', type: CONST.REPORT.TYPE.BILL, ownerAccountID: currentUserAccountID, policyID};
+
+            // When its avatars are built
+            const icons = getIcons({report: bill, formatPhoneNumber, translate: translateLocal, personalDetails: fakePersonalDetails});
+
+            // Then a workspace avatar is only added for a known workspace, because the placeholder looks like a real workspace
+            expect(icons.map(({type}) => type)).toEqual(expectedTypes);
         });
     });
 

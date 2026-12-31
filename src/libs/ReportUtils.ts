@@ -4493,8 +4493,13 @@ function getIconsForExpenseReport(
     if (!report) {
         return [];
     }
-    const workspaceIcon = getWorkspaceIcon(report, translate, policy);
     const memberIcon = getParticipantIcon(report?.ownerAccountID, personalDetails, formatPhoneNumber, translate, true);
+
+    // A new bill has no workspace until the server responds
+    if (isBillReport(report) && !report.policyID) {
+        return [memberIcon];
+    }
+    const workspaceIcon = getWorkspaceIcon(report, translate, policy);
     return [memberIcon, workspaceIcon];
 }
 
@@ -7681,9 +7686,9 @@ function getParentNavigationSubtitle({
     isParentReportArchived = false,
     currentUserAccountID,
 }: GetParentNavigationSubtitleParams): ParentNavigationSummaryParams {
-    // Bills have no parent chat, so their subtitle contains only the policy name.
+    // Bills have no parent chat, so their subtitle contains only the policy name, which a new bill doesn't have until the server responds.
     if (isBillReport(report)) {
-        return {workspaceName: getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')})};
+        return report?.policyID ? {workspaceName: getPolicyName({report, policy, unavailableTranslation: translate('workspace.common.unavailable')})} : {};
     }
 
     const parentReport = getParentReport(report);
