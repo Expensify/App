@@ -61,7 +61,7 @@ function getSnapshotBillReportKeys(data: SearchResults['data'] | undefined): Rep
     return reportKeys;
 }
 
-function isBillPayableFromState(state: OnyxStateView, report: Report, login: string): boolean {
+function isBillPayableFromState(state: OnyxStateView, report: Report, login: string, shouldRequireDesignatedPayer = true): boolean {
     const policy = report.policyID ? state[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`] : undefined;
     const billReportNameValuePairs = state[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
     const linkedInvoiceID = billReportNameValuePairs?.invoiceID ? String(billReportNameValuePairs.invoiceID) : undefined;
@@ -76,6 +76,7 @@ function isBillPayableFromState(state: OnyxStateView, report: Report, login: str
         linkedInvoice,
         linkedInvoiceNameValuePairs,
         linkedInvoicePolicy,
+        shouldRequireDesignatedPayer,
     });
 }
 
@@ -100,7 +101,8 @@ function hasReportLeftBillTodo(
         }
         const policy = liveReport.policyID ? state[`${ONYXKEYS.COLLECTION.POLICY}${liveReport.policyID}`] : undefined;
         if (policy && login) {
-            return !isBillPayableFromState(state, liveReport, login);
+            // Search already checked the payer filter on the server, and Auth defaults policy.reimburser to the owner when no payer is set, so do not drop a snapshot bill for another policy admin.
+            return !isBillPayableFromState(state, liveReport, login, false);
         }
         // When policy or login is not hydrated, still drop bills that moved out of a payable approval state (for example unapproved offline).
         return !isBillInPayableApprovalState(liveReport, policy);
@@ -164,26 +166,27 @@ function reconcileBillTodoSnapshot(
     footerTotal: SearchFooterTotal | undefined,
 ): SearchResults {
     const removedIDSet = new Set(removedReportIDs);
-    const filteredData: SearchResults['data'] = {...snapshot.data};
+    const snapshotData = snapshot.data ?? {};
+    const filteredData: SearchResults['data'] = {...snapshotData};
     let removedTransactionCount = 0;
     let removedTotal = 0;
     let hasRemainingVisibleReport = false;
 
-    for (const key of Object.keys(snapshot.data)) {
+    for (const key of Object.keys(snapshotData)) {
         if (isReportEntry(key)) {
             const reportID = key.slice(ONYXKEYS.COLLECTION.REPORT.length);
             if (removedIDSet.has(reportID)) {
                 Reflect.deleteProperty(filteredData, key);
                 continue;
             }
-            if (isVisibleBillSearchReport(snapshot.data[key])) {
+            if (isVisibleBillSearchReport(snapshotData[key])) {
                 hasRemainingVisibleReport = true;
             }
             continue;
         }
 
         if (isTransactionEntry(key)) {
-            const transaction = snapshot.data[key];
+            const transaction = snapshotData[key];
             if (transaction?.reportID && removedIDSet.has(transaction.reportID)) {
                 Reflect.deleteProperty(filteredData, key);
                 removedTransactionCount += 1;
@@ -292,7 +295,7 @@ function useReconciledBillTodoSnapshot(
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const isBillTodo = isBillTodoSearchKey(searchKey);
     const snapshotReportKeys = isBillTodo ? getSnapshotBillReportKeys(snapshotSearchResults?.data) : [];
-    const shouldCheckLocalPayableBills = searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_PAY && isDefaultBillTodoQuery && !!snapshotSearchResults;
+    const shouldCheckLocalPayableBills = searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_PAY && isDefaultBillTodoQuery && !!snapshotSearchResults?.data;
     const hasMoreResults = !!snapshotSearchResults?.search?.hasMoreResults;
 
     const {removedReportIDs, addedBillIDs} = useOnyxState((state: OnyxStateView) => {

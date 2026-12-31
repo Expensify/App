@@ -158,10 +158,20 @@ type PayableBillTodoReportParams = {
     linkedInvoice?: OnyxEntry<Report>;
     linkedInvoiceNameValuePairs?: OnyxEntry<ReportNameValuePairs>;
     linkedInvoicePolicy?: OnyxEntry<Policy>;
+    shouldRequireDesignatedPayer?: boolean;
 };
 
 /** Returns whether a bill report belongs in the Ready to pay to-do bucket, matching Auth's action:pay bill eligibility. */
-function isPayableBillTodoReport({report, policy, login, billReportNameValuePairs, linkedInvoice, linkedInvoiceNameValuePairs, linkedInvoicePolicy}: PayableBillTodoReportParams): boolean {
+function isPayableBillTodoReport({
+    report,
+    policy,
+    login,
+    billReportNameValuePairs,
+    linkedInvoice,
+    linkedInvoiceNameValuePairs,
+    linkedInvoicePolicy,
+    shouldRequireDesignatedPayer = true,
+}: PayableBillTodoReportParams): boolean {
     return (
         !isArchivedReport(billReportNameValuePairs) &&
         hasPayableLinkedInvoice({
@@ -171,7 +181,7 @@ function isPayableBillTodoReport({report, policy, login, billReportNameValuePair
             linkedInvoiceNameValuePairs,
             linkedInvoicePolicy,
         }) &&
-        isDesignatedBillPayer(policy, login) &&
+        (!shouldRequireDesignatedPayer || isDesignatedBillPayer(policy, login)) &&
         canPayBill(report, policy, login)
     );
 }

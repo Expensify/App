@@ -500,4 +500,72 @@ describe('useReconciledBillTodoSnapshot', () => {
             value: {data: {[`${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`]: null}},
         });
     });
+
+    it('keeps a loading snapshot without data intact when live Onyx already holds a payable bill', async () => {
+        // Given an in-flight Ready to pay loading snapshot with search metadata but no data field yet, and a payable bill in live Onyx
+        const payableBill: Report = {...approvedBill, policyID: billPolicy.id};
+        const loadingSnapshot = createMock<SearchResults>({
+            search: {
+                offset: 0,
+                hash: SEARCH_HASH,
+                type: CONST.SEARCH.DATA_TYPES.BILL,
+                sortBy: CONST.SEARCH.TABLE_COLUMNS.DATE,
+                sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+                hasMoreResults: false,
+                hasResults: false,
+                isLoading: true,
+            },
+        });
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: CURRENT_USER_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${billPolicy.id}`, billPolicy);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${payableBill.reportID}`, payableBill);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the hook reconciles the loading snapshot for the default Ready to pay query
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, loadingSnapshot, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it does not throw and leaves the loading snapshot untouched until server data arrives
+        expect(result.current).toBe(loadingSnapshot);
+    });
+
+    it('keeps a bill returned by Ready to pay for another policy admin when policy.reimburser defaults to the policy owner', async () => {
+        // Given a policy with payments enabled where Auth defaulted policy.reimburser to the owner, viewed by another policy admin
+        const ownerEmail = 'owner@example.com';
+        const otherAdminEmail = 'otheradmin@example.com';
+        const policyWithDefaultedOwnerReimburser: Policy = {
+            ...billPolicy,
+            id: 'sharedAdminPolicy',
+            role: CONST.POLICY.ROLE.ADMIN,
+            owner: ownerEmail,
+            reimburser: ownerEmail,
+        };
+        const billOnSharedPolicy: Report = {...approvedBill, policyID: policyWithDefaultedOwnerReimburser.id};
+        const snapshot = buildBillSnapshot([billOnSharedPolicy], [billTransaction]);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: otherAdminEmail});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyWithDefaultedOwnerReimburser.id}`, policyWithDefaultedOwnerReimburser);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billOnSharedPolicy.reportID}`, billOnSharedPolicy);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the other admin opens Ready to pay with the bill returned by Search
+        const {result} = renderHook(() => useReconciledBillTodoSnapshot(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, snapshot, undefined, true));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the bill stays in Ready to pay because Auth already matched the admin under payer:
+        expect(result.current).toBe(snapshot);
+        expect(result.current?.data[`${ONYXKEYS.COLLECTION.REPORT}${billOnSharedPolicy.reportID}`]).toEqual(billOnSharedPolicy);
+
+        // When the other admin unapproves the bill offline
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${billOnSharedPolicy.reportID}`, {
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the unapproved bill still leaves Ready to pay immediately
+        expect(result.current?.data).toEqual({});
+        expect(result.current?.search.hasResults).toBe(false);
+    });
 });
