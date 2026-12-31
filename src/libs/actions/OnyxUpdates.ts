@@ -22,6 +22,7 @@ import type {Merge} from 'type-fest';
 import Onyx from 'react-native-onyx';
 
 import {getResetSignInFlowUpdate, signOutFromOldDot} from './HybridApp';
+import notifyBillReportWrites from './notifyBillReportWrites';
 import notifySearchOfTransactionWrites from './notifySearchOfTransactionWrites';
 import {getCurrentFlushPromise, isEmpty as isQueuedOnyxUpdatesEmpty, getOngoingFlushPromise, queueOnyxUpdates} from './QueuedOnyxUpdates';
 
@@ -234,8 +235,10 @@ function applyPusherOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdateE
         .reduce((promise, update) => promise.then(() => PusherUtils.triggerMultiEventHandler(update.eventType, update.data)), pusherEventsPromise)
         .then(() => {
             Log.info('[OnyxUpdateManager] Done applying Pusher update', false, {lastUpdateID});
+            const onyxAPIUpdates = updates.flatMap((update) => (update.eventType === Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE ? update.data : []));
             // Changes made elsewhere (another device, SmartScan, a posted card transaction) reach Search through here or through Airship pushes on native.
-            notifySearchOfTransactionWrites(updates.flatMap((update) => (update.eventType === Pusher.TYPE.MULTIPLE_EVENT_TYPE.ONYX_API_UPDATE ? update.data : [])));
+            notifySearchOfTransactionWrites(onyxAPIUpdates);
+            notifyBillReportWrites(onyxAPIUpdates);
         });
     const applyPromise = hasServerClear ? appliedPromise.finally(() => signOutFromOldDotAfterServerClear(CONST.ONYX_UPDATE_TYPES.PUSHER)) : appliedPromise;
 
@@ -258,7 +261,9 @@ function applyAirshipOnyxUpdates<TKey extends OnyxKey>(updates: Array<OnyxUpdate
         .reduce((promise, update) => promise.then(() => Onyx.update(update.data)), airshipEventsPromise)
         .then(() => {
             Log.info('[OnyxUpdateManager] Done applying Airship updates', false, {lastUpdateID});
-            notifySearchOfTransactionWrites(updates.flatMap((update) => update.data));
+            const airshipData = updates.flatMap((update) => update.data);
+            notifySearchOfTransactionWrites(airshipData);
+            notifyBillReportWrites(airshipData);
         });
     // A push in the background lets the OS suspend the app once this resolves, so the OldDot sign-out is requested before it does
     const applyPromise = hasServerClear ? appliedPromise.finally(() => signOutFromOldDotAfterServerClear(CONST.ONYX_UPDATE_TYPES.AIRSHIP)) : appliedPromise;
@@ -428,6 +433,9 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
             if (isCatchUpRequest || isFullReconnectRequest) {
                 notifySearchOfTransactionWrites(response.onyxData);
             }
+            if (!shouldQueueUpdates) {
+                notifyBillReportWrites(response.onyxData);
+            }
             return appliedResponse;
         });
 
@@ -438,7 +446,12 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
             if (shouldAdvanceLastUpdateID) {
                 lastUpdateIDPendingWriteFlush = Math.max(lastUpdateIDPendingWriteFlush, Number(lastUpdateID));
             }
-            advanceLastUpdateIDAfterApply(applyPromise.then(() => getCurrentFlushPromise()))
+            const waitForFlushAndNotifyBillWrites = async () => {
+                await applyPromise;
+                await getCurrentFlushPromise();
+                notifyBillReportWrites(response.onyxData);
+            };
+            advanceLastUpdateIDAfterApply(waitForFlushAndNotifyBillWrites())
                 .then(
                     // One Onyx.update reaches other tabs in several batches, so a result written in the same update as the
                     // response's data could reach another tab before that data

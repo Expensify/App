@@ -209,12 +209,16 @@ function setTodoCounts(todos: TodoFixture) {
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: todos.reportsToApprove.length,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: todos.reportsToPay.length,
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: todos.reportsToExport.length,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 0,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 0,
         },
         reportIDs: {
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: reportIDs(todos.reportsToSubmit),
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: reportIDs(todos.reportsToApprove),
             [CONST.SEARCH.SEARCH_KEYS.PAY]: reportIDs(todos.reportsToPay),
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: reportIDs(todos.reportsToExport),
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: [],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: [],
         },
     });
 }

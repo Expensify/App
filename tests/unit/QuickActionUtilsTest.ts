@@ -272,10 +272,10 @@ describe('QuickActionUtils', () => {
     });
 
     describe('getQuickActionIcon and getQuickActionTitle', () => {
-        it('returns the InvoiceGeneric icon and billPay.createBill title for createBill', () => {
+        it('returns the Paycheck icon and billPay.createBill title for createBill', () => {
             // Given the icon map passed by QuickActionMenuItem
             const defaultIcon: IconAsset = () => null;
-            const invoiceGenericIcon: IconAsset = () => null;
+            const paycheckIcon: IconAsset = () => null;
             const icons = {
                 CalendarSolid: defaultIcon,
                 Car: defaultIcon,
@@ -287,7 +287,7 @@ describe('QuickActionUtils', () => {
                 ReceiptScan: defaultIcon,
                 MoneyCircle: defaultIcon,
                 Clock: defaultIcon,
-                InvoiceGeneric: invoiceGenericIcon,
+                Paycheck: paycheckIcon,
             };
 
             // When resolving the icon and title for the Create bill quick action
@@ -295,7 +295,7 @@ describe('QuickActionUtils', () => {
             const title = getQuickActionTitle(CONST.QUICK_ACTIONS.CREATE_BILL);
 
             // Then they match the Create bill menu item
-            expect(icon).toBe(invoiceGenericIcon);
+            expect(icon).toBe(paycheckIcon);
             expect(title).toBe('billPay.createBill');
         });
     });

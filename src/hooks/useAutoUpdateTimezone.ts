@@ -23,6 +23,7 @@ const useAutoUpdateTimezone = () => {
             // Do not update timezone if user is acting as a delegate, as the timezone should be based on the primary account holder, not the delegate.
             return;
         }
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Intl can return a time zone outside SelectedTimezone. Automatic updates map known aliases and keep unmapped device values.
         const currentTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone as SelectedTimezone;
         const hasValidCurrentTimezone = typeof currentTimezone === 'string' && currentTimezone.trim().length > 0;
         const proposedTimezone = DateUtils.formatToSupportedTimezone({

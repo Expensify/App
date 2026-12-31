@@ -238,11 +238,11 @@ describe('QuickActionMenuItem', () => {
 
             const props = mockFABFocusableMenuItem.mock.calls.at(-1)?.[0];
 
-            // Then it shows Create bill with the InvoiceGeneric icon, no subtitle, and no right avatar
+            // Then it shows Create bill with the Paycheck icon, no subtitle, and no right avatar
             expect(props).toEqual(
                 expect.objectContaining({
                     isVisible: true,
-                    icon: 'InvoiceGeneric',
+                    icon: 'Paycheck',
                     quickActionName: CONST.QUICK_ACTIONS.CREATE_BILL,
                     title: 'billPay.createBill',
                     description: '',

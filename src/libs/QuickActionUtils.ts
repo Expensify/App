@@ -13,7 +13,7 @@ import {getPerDiemCustomUnit, isControlPolicy, isPerDiemEnabled, isTimeTrackingE
 import {canCreateRequest, isSupportTicket} from './ReportUtils';
 
 const getQuickActionIcon = (
-    icons: Record<'CalendarSolid' | 'Car' | 'Task' | 'Coins' | 'Receipt' | 'Cash' | 'Transfer' | 'ReceiptScan' | 'MoneyCircle' | 'Clock' | 'InvoiceGeneric', IconAsset>,
+    icons: Record<'CalendarSolid' | 'Car' | 'Task' | 'Coins' | 'Receipt' | 'Cash' | 'Transfer' | 'ReceiptScan' | 'MoneyCircle' | 'Clock' | 'Paycheck', IconAsset>,
     action: QuickActionName,
 ): IconAsset => {
     switch (action) {
@@ -43,7 +43,7 @@ const getQuickActionIcon = (
         case CONST.QUICK_ACTIONS.REQUEST_TIME:
             return icons.Clock;
         case CONST.QUICK_ACTIONS.CREATE_BILL:
-            return icons.InvoiceGeneric;
+            return icons.Paycheck;
         default:
             return icons.MoneyCircle;
     }
