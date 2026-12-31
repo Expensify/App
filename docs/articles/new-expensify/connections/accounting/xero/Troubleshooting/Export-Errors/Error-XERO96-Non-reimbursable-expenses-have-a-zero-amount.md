@@ -25,8 +25,6 @@ The XERO96 error typically occurs when:
 - The expense was created with a merchant but no amount, and a receipt was attached afterwards. SmartScan does not overwrite details that were already entered, so the amount stays 0.00.
 - An amount of 0.00 was entered by mistake.
 
-Non-reimbursable expenses export to Xero as bank transactions. Expensify checks their amounts before exporting, so nothing is sent to Xero, including the bill for any reimbursable expenses on the same report.
-
 This is an expense amount issue, not a connection issue.
 
 ---
@@ -34,10 +32,6 @@ This is an expense amount issue, not a connection issue.
 ## How to fix the XERO96 export error
 
 Follow the steps below to update the amounts and retry the export.
-
----
-
-## How to update the amount of each expense
 
 1. Open the report that failed to export.
 2. If the report is approved, select **More**, then select **Unapprove**.
