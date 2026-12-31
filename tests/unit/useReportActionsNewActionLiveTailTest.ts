@@ -38,12 +38,6 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     default: () => ({accountID: 1}),
 }));
 
-let mockIsOffline = false;
-jest.mock('@hooks/useNetwork', () => ({
-    __esModule: true,
-    default: () => ({isOffline: mockIsOffline}),
-}));
-
 let mockNavigation: Record<string, unknown> = {setParams: mockNavigationSetParams, getState: () => ({key: 'stack-report'})};
 let mockIsInSidePanel = false;
 
@@ -173,7 +167,6 @@ describe('useReportActionsNewActionLiveTail', () => {
         newActionHandler = undefined;
         mockNavigation = {setParams: mockNavigationSetParams, getState: () => ({key: 'stack-report'})};
         mockIsInSidePanel = false;
-        mockIsOffline = false;
     });
 
     it('shows the cached newest messages when sending offline from a linked action', async () => {
@@ -335,8 +328,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         await act(waitForBatchedUpdates);
 
         // When the connection drops and the list lays out without the link
-        mockIsOffline = true;
-        rerender({...params});
+        await act(async () => NetworkState.setForceOffline(true));
         rerender({...params, linkedReportActionID: ''});
         act(() => result.current.flushPendingScrollToBottom());
 
@@ -345,8 +337,7 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
 
         // When the request finishes after the connection returns
-        mockIsOffline = false;
-        rerender({...params, linkedReportActionID: ''});
+        act(() => NetworkState.setForceOffline(false));
         await act(() => finishOpenReport());
 
         // Then its late result changes nothing, because the chat already left the link

@@ -1,12 +1,12 @@
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
-import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import type useReportScrollManager from '@hooks/useReportScrollManager';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 
 import {openReport} from '@libs/actions/Report';
 import {subscribeToNewActionEvent} from '@libs/actions/Report/reportActionSubscribers';
+import waitForOpenReportCompletion from '@libs/actions/Report/waitForOpenReportCompletion';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import Navigation from '@libs/Navigation/Navigation';
@@ -28,7 +28,7 @@ import {useNavigation} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {getReportPolicyID} from '@selectors/Report';
-import {useEffect, useEffectEvent, useState} from 'react';
+import {useEffect, useEffectEvent, useLayoutEffect, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
 // In the component we are subscribing to the arrival of new actions.
@@ -50,13 +50,6 @@ type UseReportActionsNewActionLiveTailParams = {
     hasNewestReportAction: boolean;
     sortedVisibleReportActions: OnyxTypes.ReportAction[];
     releaseUnreadAnchor: () => void;
-};
-
-/** A request for the newest page, which belongs to the report and link the screen showed when it started. */
-type PendingNewestPage = {
-    resultID: string;
-    reportID: string;
-    linkedReportActionID: string | undefined;
 };
 
 /** A scroll to the newest message, which runs once the list shows this link, or no link, and the sent action, if any. */
@@ -84,25 +77,25 @@ function useReportActionsNewActionLiveTail({
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
     const {openSidePanel} = useSidePanelActions();
-    const network = useNetwork();
     const {linkClearedWithNewestPageRef} = useActionListContext();
     const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
     const isReportLoadPending = useIsReportLoadPending(reportID);
     // The route keeps a cleared link as an empty string, and the side panel drops it, so both mean the list shows no link.
     const shownLinkedReportActionID = linkedReportActionID || undefined;
-    const [pendingNewestPage, setPendingNewestPage] = useState<PendingNewestPage>();
-    // A report or link opened since the request started makes it stale, so its result neither clears that link nor scrolls away from it.
-    const currentNewestPage = pendingNewestPage?.reportID === reportID && pendingNewestPage.linkedReportActionID === shownLinkedReportActionID ? pendingNewestPage : undefined;
-    // Drop the stale request, or it would leave its link again when the reader reopens it.
-    if (pendingNewestPage && !currentNewestPage) {
-        setPendingNewestPage(undefined);
-    }
-    // The loading flag is not enough to tell that the newest page arrived. It can clear while the OpenReport for that page is still queued,
-    // or while its response waits for the queue to drain or for missed updates. The result is recorded once the response is stored.
-    const [newestPageResult] = useOnyx(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${getNonEmptyStringOnyxID(currentNewestPage?.resultID)}`);
+    const liveTailScope = useRef<{newestPageWait?: AbortController}>(undefined);
     const [pendingScrollToBottom, setPendingScrollToBottom] = useState<PendingScrollToBottom>();
 
-    const openReportAtLiveTail = async (openReportResultID?: string) => {
+    // A pending jump belongs to the current report and link. Stop waiting as soon as the screen leaves either.
+    useLayoutEffect(() => {
+        const scope: NonNullable<typeof liveTailScope.current> = {};
+        liveTailScope.current = scope;
+        return () => {
+            scope.newestPageWait?.abort();
+            liveTailScope.current = undefined;
+        };
+    }, [reportID, shownLinkedReportActionID]);
+
+    const openReportAtLiveTail = async (signal?: AbortSignal) => {
         const [conciergeReportID, introSelected, onboarding, session, fullPolicySnapshotData] = await Onyx.multiGet([
             ONYXKEYS.CONCIERGE_REPORT_ID,
             ONYXKEYS.NVP_INTRO_SELECTED,
@@ -113,6 +106,10 @@ function useReportActionsNewActionLiveTail({
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
         const fullPolicySnapshotLastModified = fullPolicySnapshotLastModifiedSelector(fullPolicySnapshotData);
+        if (signal?.aborted) {
+            return false;
+        }
+        const openReportResultID = signal ? rand64() : undefined;
         openReport({
             reportID,
             introSelected,
@@ -124,16 +121,7 @@ function useReportActionsNewActionLiveTail({
             fullPolicySnapshot: policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined,
             openReportResultID,
         });
-    };
-
-    const requestNewestPage = () => {
-        // A cancelled or replaced request never records a result, so request the page again when nothing is pending anymore.
-        if (currentNewestPage && isReportLoadPending) {
-            return;
-        }
-        const resultID = rand64();
-        setPendingNewestPage({resultID, reportID, linkedReportActionID: shownLinkedReportActionID});
-        openReportAtLiveTail(resultID);
+        return signal && openReportResultID ? waitForOpenReportCompletion(openReportResultID, signal) : undefined;
     };
 
     // Screen-scoped, so it clears this report route's param rather than the focused route's (e.g. an open RHP).
@@ -150,10 +138,36 @@ function useReportActionsNewActionLiveTail({
 
     // Used once the newest page is stored, and when it can't load. The pages around the link stay cached, so the link still opens offline.
     const showNewestMessages = (sentReportActionID?: string) => {
-        setPendingNewestPage(undefined);
+        const scope = liveTailScope.current;
+        if (!scope) {
+            return;
+        }
+        scope.newestPageWait?.abort();
+        scope.newestPageWait = undefined;
         releaseUnreadAnchor();
         clearLinkedAction();
         setPendingScrollToBottom({linkedReportActionID: undefined, sentReportActionID});
+    };
+
+    const requestNewestPage = async () => {
+        // If the queue dropped the request, there's no result to wait for. A new jump can try again.
+        const scope = liveTailScope.current;
+        if (!scope || (scope.newestPageWait && isReportLoadPending)) {
+            return;
+        }
+        scope.newestPageWait?.abort();
+        const controller = new AbortController();
+        scope.newestPageWait = controller;
+        const hasStoredNewestPage = await openReportAtLiveTail(controller.signal);
+        if (controller.signal.aborted) {
+            return;
+        }
+        scope.newestPageWait = undefined;
+        if (hasStoredNewestPage) {
+            // The cleared link doesn't need to trigger a route fetch when the newest page is already stored.
+            linkClearedWithNewestPageRef.current = shownLinkedReportActionID;
+        }
+        showNewestMessages();
     };
 
     const requestLiveTailJump = () => {
@@ -172,8 +186,13 @@ function useReportActionsNewActionLiveTail({
     };
 
     const scrollToBottomForCurrentUserAction = useEffectEvent((isFromCurrentUser: boolean, action?: OnyxTypes.ReportAction) => {
+        const scope = liveTailScope.current;
         TransitionTracker.runAfterTransitions({
             callback: () => {
+                // The reader may have opened another link while the send waited for a transition.
+                if (!scope || scope !== liveTailScope.current) {
+                    return;
+                }
                 // If a new comment is added and it's from the current user scroll to the bottom otherwise leave the user positioned where
                 // they are now in the list.
                 if (!isFromCurrentUser || (!isReportTopmostSplitNavigator() && !Navigation.getReportRHPActiveRoute())) {
@@ -229,26 +248,6 @@ function useReportActionsNewActionLiveTail({
         setIsFloatingMessageCounterVisible(false);
         setPendingScrollToBottom(undefined);
     };
-
-    // Waiting for a request that failed or can't finish offline would show nothing, so the cached newest messages are shown instead.
-    const shouldShowNewestMessages = !!currentNewestPage && (!!newestPageResult || network.isOffline);
-
-    // An effect event so the values it reads stay out of the effect's dependency list - none of them triggers the jump.
-    const showNewestMessagesForRequest = useEffectEvent(() => {
-        if (newestPageResult && !newestPageResult.hasFailed) {
-            // The newest page is already stored, so the route fetch for the cleared link would only request it again.
-            linkClearedWithNewestPageRef.current = linkedReportActionID;
-        }
-        showNewestMessages();
-    });
-
-    useEffect(() => {
-        if (!shouldShowNewestMessages) {
-            return;
-        }
-        // eslint-disable-next-line react-hooks/set-state-in-effect -- the result and the connection come from outside React, and leaving ends the request so a later result can't leave again
-        showNewestMessagesForRequest();
-    }, [shouldShowNewestMessages]);
 
     useEffect(() => {
         // Why are we doing this, when in the cleanup of the useEffect we are already calling the unsubscribe function?
