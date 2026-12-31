@@ -6,6 +6,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import MoneyRequestReportPreview from '@components/ReportActionItem/MoneyRequestReportPreview';
 import type {MoneyRequestReportPreviewProps} from '@components/ReportActionItem/MoneyRequestReportPreview/types';
+import type {TransactionPreviewProps} from '@components/ReportActionItem/TransactionPreview/types';
 import ScreenWrapper from '@components/ScreenWrapper';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext} from '@components/ShowContextMenuContext';
 import type * as WideRHPContextProvider from '@components/WideRHPContextProvider';
@@ -131,6 +132,17 @@ jest.mock('@hooks/useReportTransactionsCollection', () => ({
     __esModule: true,
     default: () => mockUseReportTransactionsCollection(),
 }));
+
+// Counts how often the list re-renders an expense. The wrapper has no state of its own, so only new props call it.
+const mockOnExpenseRender = jest.fn();
+jest.mock('@components/ReportActionItem/TransactionPreview', () => {
+    const {default: ActualTransactionPreview} = jest.requireActual<{default: React.ComponentType<TransactionPreviewProps>}>('@components/ReportActionItem/TransactionPreview');
+    function MockTransactionPreview(props: TransactionPreviewProps) {
+        mockOnExpenseRender();
+        return <ActualTransactionPreview {...props} />;
+    }
+    return {__esModule: true, default: MockTransactionPreview};
+});
 
 // The RHP widths never reach the rendered output, so capture the calls to assert they are requested and released.
 const mockMarkReportRHPWidth = jest.fn();
@@ -538,7 +550,13 @@ describe('MoneyRequestReportPreview', () => {
     });
 
     it('renders a skeleton if the transaction is empty', async () => {
-        // Given a measured report preview with two transactions.
+        // Given a measured report preview with two transactions, whose actions are loaded.
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                first: {...mockAction, reportActionID: 'first', originalMessage: {IOUTransactionID: mockTransaction.transactionID}},
+                second: {...mockAction, reportActionID: 'second', originalMessage: {IOUTransactionID: mockSecondTransactionID}},
+            });
+        });
         renderPage({});
         await waitForBatchedUpdatesWithAct();
         setCurrentWidth();
@@ -552,6 +570,87 @@ describe('MoneyRequestReportPreview', () => {
 
         // Then each transaction shows decorative skeleton geometry, hidden from accessibility.
         expect(screen.getAllByTestId('TransactionPreviewSkeletonView', {includeHiddenElements: true})).toHaveLength(2);
+    });
+
+    it('shows an expense whose reject failed with the action of its own report', async () => {
+        // Given an expense the server refused to reject. It stays on this report, but it points at the report it was moved to,
+        // and the action it left behind here is waiting to be deleted.
+        const movedToReportID = `${mockIOUReport.reportID}9`;
+        const rejectedTransaction: Transaction = {...mockTransaction, reportID: movedToReportID, rejectFailedFromReportID: mockIOUReport.reportID};
+        const originalMessage = {IOUTransactionID: mockTransaction.transactionID, type: CONST.IOU.TYPE.CREATE, amount: 77700, currency: CONST.CURRENCY.USD};
+        setReportPreviewData({transactions: [rejectedTransaction]});
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction.transactionID}`, rejectedTransaction);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                leftBehind: {...mockAction, reportActionID: 'leftBehind', originalMessage, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${movedToReportID}`, {
+                live: {...mockAction, reportActionID: 'live', originalMessage},
+            });
+        });
+
+        // When the report preview renders
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the expense shows its amount and not the amount of the deleted action
+        expect(screen.getAllByText(getTransactionDisplayAmountAndMetadataText(mockTransaction).transactionDisplayAmount).length).toBeGreaterThanOrEqual(1);
+        expect(screen.queryByText(TestHelper.convertToDisplayString(77700, CONST.CURRENCY.USD))).not.toBeOnTheScreen();
+    });
+
+    it('updates an expense when its action changes after the preview rendered', async () => {
+        // Given an offline report preview that shows an expense with its action
+        mockUseNetwork.mockReturnValue({isOffline: true});
+        setReportPreviewData({transactions: [mockTransaction]});
+        const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockTransaction.reportID}` as const;
+        const originalMessage = {IOUTransactionID: mockTransaction.transactionID, type: CONST.IOU.TYPE.CREATE, amount: 77700, currency: CONST.CURRENCY.USD};
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction.transactionID}`, mockTransaction);
+            await Onyx.merge(actionsKey, {created: {...mockAction, reportActionID: 'created', originalMessage}});
+        });
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await waitForBatchedUpdatesWithAct();
+        const deletedAmount = TestHelper.convertToDisplayString(77700, CONST.CURRENCY.USD);
+        expect(screen.queryByText(deletedAmount)).not.toBeOnTheScreen();
+
+        // When only the action changes, here to waiting to be deleted
+        await act(async () => {
+            await Onyx.merge(actionsKey, {created: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the expense shows the amount of the deleted action
+        expect(screen.getByText(deletedAmount)).toBeOnTheScreen();
+    });
+
+    it('does not re-render its expenses when the preview re-renders without new data', async () => {
+        // Given a report preview with its expenses rendered
+        const transactionsCollection = toCollectionDataSet(ONYXKEYS.COLLECTION.TRANSACTION, defaultPreviewTransactions, (transaction) => transaction.transactionID);
+        mockUseReportTransactionsCollection.mockImplementation(() => transactionsCollection);
+        await act(async () => {
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.TRANSACTION, mockOnyxTransactions);
+        });
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await waitForBatchedUpdatesWithAct();
+        expect(mockOnExpenseRender).toHaveBeenCalled();
+        mockOnExpenseRender.mockClear();
+        onPreviewRender.mockClear();
+
+        // When the preview re-renders for something its expenses don't show
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${mockIOUReport.reportID}`, {isLoadingInitialReportActions: true});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the expenses keep their render, because redrawing all of them is what made opening a page over a chat slow
+        expect(onPreviewRender).toHaveBeenCalled();
+        expect(mockOnExpenseRender).not.toHaveBeenCalled();
     });
 
     it('renders the empty placeholder immediately without waiting for width', async () => {
