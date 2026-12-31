@@ -56,6 +56,7 @@ export default Repack.defineRspackConfig((env) => {
                 path.resolve(projectRoot, 'config/babel/oxcReactCompilerConfig.js'),
                 path.resolve(projectRoot, 'config/repack/rspack.config.mjs'),
                 path.resolve(projectRoot, 'config/repack/cjs-inline-requires-loader.mjs'),
+                path.resolve(projectRoot, 'config/repack/formatjs-locale-data-loader.mjs'),
                 path.resolve(projectRoot, 'config/repack/hermesParserShim.mjs'),
                 path.resolve(projectRoot, 'config/repack/expoVirtualEnv.ts'),
                 path.resolve(projectRoot, 'config/rsbuild/loaders/fullstory-annotation-loader.mjs'),
@@ -107,8 +108,9 @@ export default Repack.defineRspackConfig((env) => {
                     use: [
                         {
                             loader: path.resolve(__dirname, './cjs-inline-requires-loader.mjs'),
+                            parallel: true,
                             // Rspack requires an options object to run a loader in a worker.
-                            ...(isDev ? {} : {parallel: true, options: {}}),
+                            options: {},
                         },
                         {loader: path.resolve(__dirname, '../rsbuild/loaders/worklets-loader.mjs')},
                         {
@@ -160,6 +162,13 @@ export default Repack.defineRspackConfig((env) => {
                             },
                         },
                     ],
+                },
+                // Runs before the node_modules rule above, on the files as published.
+                {
+                    test: /\.js$/,
+                    include: [path.resolve(projectRoot, 'node_modules/@formatjs/intl-datetimeformat/locale-data')],
+                    enforce: 'pre',
+                    use: {loader: path.resolve(__dirname, './formatjs-locale-data-loader.mjs')},
                 },
                 ...Repack.getAssetTransformRules(),
                 {

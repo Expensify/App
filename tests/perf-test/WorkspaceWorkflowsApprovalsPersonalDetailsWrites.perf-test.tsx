@@ -140,7 +140,6 @@ let run = 0;
 const renameUnrelatedUser = async () => {
     for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
         const displayName = `Unrelated ${run}-${index}`;
-        // eslint-disable-next-line no-await-in-loop -- each rename must flush before the next so Reassure records one render per write
         await act(async () => {
             await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[UNRELATED_ACCOUNT_ID]: {displayName}});
         });
@@ -190,6 +189,9 @@ test('[Workflows] should not re-render the approvals tab when a user outside the
         // Given the approvals tab of a workspace with 50 approval workflows has rendered
         await waitForBatchedUpdatesWithAct();
         await screen.findByLabelText(TestHelper.translateLocal('workflowsPage.findWorkflow'));
+
+        // And the list has finished its follow-up commits, so they don't count as caused by the writes
+        await waitForBatchedUpdatesWithAct();
 
         // When a user who is not in the workspace is renamed 10 times
         const pageCommitCountBeforeWrites = pageCommitCount;

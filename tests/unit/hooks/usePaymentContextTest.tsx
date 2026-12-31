@@ -84,7 +84,6 @@ describe('usePaymentContext', () => {
         expect(result.current.currentUserAccountID).toBe(CURRENT_USER_ACCOUNT_ID);
         expect(result.current.currentUserLogin).toBe(CURRENT_USER_EMAIL);
         expect(result.current.localCurrencyCode).toBe(CONST.CURRENCY.EUR);
-        expect(result.current.delegateEmail).toBe(DELEGATE_EMAIL);
         expect(result.current.delegateAccountID).toBe(DELEGATE_ACCOUNT_ID);
         expect(result.current.activePolicyID).toBe(ACTIVE_POLICY_ID);
         expect(result.current.activePolicy).toEqual(expect.objectContaining({id: ACTIVE_POLICY_ID}));

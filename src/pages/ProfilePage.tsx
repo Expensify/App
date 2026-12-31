@@ -2,7 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import AutoUpdateTime from '@components/AutoUpdateTime';
 import UserAvatar from '@components/Avatar/UserAvatar';
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
@@ -42,6 +42,7 @@ import {
     isHiddenForCurrentUser as isReportHiddenForCurrentUser,
     navigateToPrivateNotes,
 } from '@libs/ReportUtils';
+import translatePronounsKey from '@libs/translatePronounsKey';
 import {generateAccountID} from '@libs/UserUtils';
 import {isValidAccountRoute} from '@libs/ValidationUtils';
 
@@ -161,8 +162,7 @@ function ProfilePage({route}: ProfilePageProps) {
     const shouldShowLocalTime = shouldShowLocalTimeUtil({accountID, timezone, isCustomAgent, isValidated: isParticipantValidated});
     let pronouns = details?.pronouns ?? '';
     if (pronouns?.startsWith(CONST.PRONOUNS.PREFIX)) {
-        const localeKey = pronouns.replace(CONST.PRONOUNS.PREFIX, '');
-        pronouns = translate(`pronouns.${localeKey}` as TranslationPaths);
+        pronouns = translatePronounsKey(translate, pronouns.replace(CONST.PRONOUNS.PREFIX, ''));
     }
 
     const isSMSLogin = Str.isSMSLogin(login);
@@ -231,7 +231,7 @@ function ProfilePage({route}: ProfilePageProps) {
     return (
         <ScreenWrapper testID="ProfilePage">
             <FullPageNotFoundView shouldShow={shouldShowBlockingView}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.profile')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}
                 />

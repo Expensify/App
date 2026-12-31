@@ -17,16 +17,18 @@ import {clearLastSearchParams} from '@userActions/ReportNavigation';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {Rule} from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
 
 import React from 'react';
 
+import createMock from '../utils/createMock';
+
 type MockUseCreateReportParams = {
-    onCreateReport: (policy: unknown, shouldDismissEmptyReportsConfirmation?: boolean) => void;
+    onCreateReport: (policy: unknown, isTrackIntentUser: boolean, rules: unknown, shouldDismissEmptyReportsConfirmation?: boolean) => void;
     onNavigateToWorkspaceSelection: () => void;
     shouldHandleNavigationBack: boolean;
-    shouldSkipEmptyReportConfirmation?: boolean;
 };
 
 type MockOnyxOptions = {
@@ -36,15 +38,10 @@ type MockOnyxOptions = {
 const APPROVER_EMAIL = 'approver@test.com';
 
 const mockCreateReport = jest.fn();
-const mockBlockIfDefaultWorkspaceLacksTravel = jest.fn(() => false);
-let mockCreateReportIsVisible = true;
-const mockUseCreateReport = jest.fn<{createReport: typeof mockCreateReport; isVisible: boolean}, [MockUseCreateReportParams]>(() => ({
-    createReport: mockCreateReport,
-    isVisible: mockCreateReportIsVisible,
-}));
+const mockBlockIfTravelUnavailable = jest.fn(() => false);
+const mockUseCreateReport = jest.fn<typeof mockCreateReport, [MockUseCreateReportParams]>(() => mockCreateReport);
 const mockUseOnyx = jest.fn<unknown[], [key: string, options?: MockOnyxOptions]>();
-// Enabling preventSpotnanaTravel blocks travel, so keep it off by default and let the cases that need it opt in
-const isBetaEnabledByDefault = (beta: string) => beta !== CONST.BETAS.PREVENT_SPOTNANA_TRAVEL;
+const isBetaEnabledByDefault = () => true;
 const mockIsBetaEnabled = jest.fn(isBetaEnabledByDefault);
 const mockCanSendInvoice = jest.fn<boolean, unknown[]>(() => false);
 const mockShouldShowPolicy = jest.fn<boolean, unknown[]>(() => true);
@@ -63,7 +60,7 @@ jest.mock('@hooks/useCreateReport', () => ({
 
 jest.mock('@hooks/useDefaultWorkspaceTravelGuard', () => ({
     __esModule: true,
-    default: () => mockBlockIfDefaultWorkspaceLacksTravel,
+    default: () => mockBlockIfTravelUnavailable,
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -120,6 +117,11 @@ jest.mock('@hooks/useNetwork', () => ({
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
     default: (key: string, options?: MockOnyxOptions) => mockUseOnyx(key, options),
+}));
+
+jest.mock('@hooks/useOnyxState', () => ({
+    __esModule: true,
+    default: (selector: (state: Record<string, unknown>) => unknown) => selector(Object.fromEntries(mockOnyxValues)),
 }));
 
 jest.mock('@hooks/usePermissions', () => ({
@@ -221,7 +223,6 @@ function setupUseOnyx() {
         [ONYXKEYS.NVP_ACTIVE_POLICY_ID, submitPolicy.id],
         [`${ONYXKEYS.COLLECTION.POLICY}${submitPolicy.id}`, submitPolicy],
         [ONYXKEYS.NVP_TRAVEL_SETTINGS, undefined],
-        [ONYXKEYS.NVP_INTRO_SELECTED, false],
         [ONYXKEYS.IS_LOADING_APP, false],
     ]);
 
@@ -258,25 +259,22 @@ describe('useCreateNavigationSuggestions', () => {
         mockIsBetaEnabled.mockImplementation(isBetaEnabledByDefault);
         mockIsOnSearchMoneyRequestReportPage.mockReturnValue(false);
         mockIsRestrictedPolicyCreation = false;
-        mockCreateReportIsVisible = true;
         jest.mocked(Navigation.isTopmostRouteModalScreen).mockReturnValue(false);
     });
 
     it('renders only available Create actions', () => {
-        // Given useCreateReport reports "Create report" as not visible (e.g. policies or the domain lock still loading)
-        mockCreateReportIsVisible = false;
-
+        // Given a user who can't send invoices or book travel and already has a workspace
         // When the Search router builds its Create suggestions
         const {result} = renderHook(() => useCreateNavigationSuggestions());
 
-        // Then "Create report" is left out and the remaining actions keep their order
+        // Then the unavailable actions are left out and the remaining ones keep their order
         expect(mockUseCreateReport).toHaveBeenCalledWith(expect.objectContaining({shouldHandleNavigationBack: false}));
-        expect(result.current.map((item) => item.keyForList)).toEqual(['create_expense', 'create_trackDistance', 'create_chat']);
+        expect(result.current.map((item) => item.keyForList)).toEqual(['create_expense', 'create_report', 'create_trackDistance', 'create_chat']);
     });
 
     it('returns the same items when re-rendered with unchanged inputs', () => {
         // Given the Create suggestions built once
-        const {result, rerender} = renderHook(() => useCreateNavigationSuggestions('create'));
+        const {result, rerender} = renderHook(() => useCreateNavigationSuggestions());
         const firstItems = result.current;
 
         // When the Search Router re-renders without any of the hook's inputs changing
@@ -289,7 +287,7 @@ describe('useCreateNavigationSuggestions', () => {
     it('builds no Create items and skips the policy scans when they are not needed', () => {
         // Given the Search Router has a query that can't match any navigation suggestion
         // When it asks for the Create suggestions without building them
-        const {result} = renderHook(() => useCreateNavigationSuggestions('', false));
+        const {result} = renderHook(() => useCreateNavigationSuggestions(false));
 
         // Then no items are returned and the policies are not scanned
         expect(result.current).toEqual([]);
@@ -308,16 +306,6 @@ describe('useCreateNavigationSuggestions', () => {
             matchTerms: ['Start chat', 'New Chat'],
         });
         expect(result.current.find((item) => item.keyForList === 'create_workspace')?.matchTerms).toEqual(['New workspace', 'Create workspace', 'Create a workspace']);
-    });
-
-    it('skips empty-report confirmation scans until the query can match Create rows', () => {
-        renderHook(() => useCreateNavigationSuggestions('reports'));
-        expect(mockUseCreateReport).toHaveBeenLastCalledWith(expect.objectContaining({shouldSkipEmptyReportConfirmation: true}));
-
-        for (const query of ['new chat', 'add expense', 'go to']) {
-            renderHook(() => useCreateNavigationSuggestions(query));
-            expect(mockUseCreateReport).toHaveBeenLastCalledWith(expect.objectContaining({shouldSkipEmptyReportConfirmation: false}));
-        }
     });
 
     it('dismisses an existing RHP before running the Create report action', () => {
@@ -340,7 +328,7 @@ describe('useCreateNavigationSuggestions', () => {
         const onCreateReport = mockUseCreateReport.mock.calls.at(0)?.at(0)?.onCreateReport;
 
         // When the hook resolves no workspace and calls back with undefined
-        act(() => onCreateReport?.(undefined));
+        act(() => onCreateReport?.(undefined, false, undefined));
 
         // Then no report is created and nothing navigates, rather than creating a report with no workspace
         expect(createNewReport).not.toHaveBeenCalled();
@@ -444,9 +432,8 @@ describe('useCreateNavigationSuggestions', () => {
         ['there is no primary contact method', false, '', '', true, true],
     ])('opens the Travel page when %s', (_condition, isBlocked, primaryLogin, sessionEmail, isPaid, hasAcceptedTerms) => {
         setTravelPolicy();
-        mockOnyxValues.set(ONYXKEYS.ACCOUNT, {primaryLogin});
+        mockOnyxValues.set(ONYXKEYS.ACCOUNT, {primaryLogin, isTravelOptedOut: isBlocked});
         mockOnyxValues.set(ONYXKEYS.SESSION, {...session, email: sessionEmail});
-        mockIsBetaEnabled.mockImplementation((beta: string) => (beta === CONST.BETAS.PREVENT_SPOTNANA_TRAVEL ? isBlocked : true));
         mockIsPaidGroupPolicy.mockReturnValue(isPaid);
         mockHasAcceptedTravelTerms.mockReturnValue(hasAcceptedTerms);
         const {result} = renderHook(() => useCreateNavigationSuggestions());
@@ -505,7 +492,8 @@ describe('useCreateNavigationSuggestions', () => {
         const onCreateReport = mockUseCreateReport.mock.calls.at(0)?.at(0)?.onCreateReport;
 
         // When the hook resolves a workspace and calls back with it
-        act(() => onCreateReport?.(submitPolicy, true));
+        const rules = {[`${ONYXKEYS.COLLECTION.RULE}rule-1`]: createMock<Rule>({scope: CONST.RULES.SCOPE.POLICY, scopeID: submitPolicy.id})};
+        act(() => onCreateReport?.(submitPolicy, true, rules, true));
 
         // Then the report is created on that workspace with the personal details from the context, and the Reports root is pushed first so back returns to the list
         expect(createNewReport).toHaveBeenCalledWith(
@@ -513,9 +501,9 @@ describe('useCreateNavigationSuggestions', () => {
                 hasViolations: false,
                 isASAPSubmitBetaEnabled: true,
                 policy: submitPolicy,
-                isTrackIntentUser: false,
+                isTrackIntentUser: true,
                 getCurrencyDecimals: mockGetCurrencyDecimals,
-                rules: undefined,
+                rules,
                 personalDetailsByLogins,
                 shouldDismissEmptyReportsConfirmation: true,
             }),
@@ -533,7 +521,7 @@ describe('useCreateNavigationSuggestions', () => {
 
         // When the create and workspace-selector callbacks run
         const createReportParams = mockUseCreateReport.mock.calls.at(0)?.at(0);
-        act(() => createReportParams?.onCreateReport(submitPolicy));
+        act(() => createReportParams?.onCreateReport(submitPolicy, false, undefined));
         act(() => createReportParams?.onNavigateToWorkspaceSelection());
 
         // Then the route is read at action time, so both replace the Search report page instead of stacking on it

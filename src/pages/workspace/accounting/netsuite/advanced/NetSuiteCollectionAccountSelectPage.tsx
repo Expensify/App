@@ -3,8 +3,10 @@ import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateNetSuiteCollectionAccount} from '@libs/actions/connections/NetSuiteCommands';
@@ -37,6 +39,7 @@ function NetSuiteCollectionAccountSelectPage({policy}: WithPolicyConnectionsProp
     const netsuiteCollectionAccountOptions: SelectorType[] = getNetSuiteCollectionAccountOptions(policy ?? undefined, config?.collectionAccount);
 
     const initiallyFocusedOptionKey = netsuiteCollectionAccountOptions?.find((mode) => mode.isSelected)?.keyForList;
+    const {filteredData, textInputOptions} = useSelectionListSearch(netsuiteCollectionAccountOptions, translate('common.noResultsFound'), false, true);
 
     const updateCollectionAccount = ({value}: SelectorType) => {
         if (config?.collectionAccount !== value && policyID) {
@@ -62,6 +65,8 @@ function NetSuiteCollectionAccountSelectPage({policy}: WithPolicyConnectionsProp
         </View>
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateCollectionAccount, netsuiteCollectionAccountOptions);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -69,8 +74,12 @@ function NetSuiteCollectionAccountSelectPage({policy}: WithPolicyConnectionsProp
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="NetSuiteCollectionAccountSelectPage"
             headerContent={headerContent}
-            data={netsuiteCollectionAccountOptions}
-            onSelectRow={updateCollectionAccount}
+            data={draft.data}
+            textInputOptions={textInputOptions}
+            shouldShowListEmptyContent={!textInputOptions.value}
+            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(policyID))}
             title="workspace.netsuite.advancedConfig.collectionsAccount"

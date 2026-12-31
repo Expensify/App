@@ -1,9 +1,10 @@
 import {renderHook} from '@testing-library/react-native';
 
 import useSearchColumnWidths from '@components/Search/hooks/useSearchColumnWidths';
+import {PINNED_GROUP_TRAILING_INSET} from '@components/Search/pinnedCellStyles';
 import {SearchColumnWidthsProvider, useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContext';
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
-import type {SearchColumnType} from '@components/Search/types';
+import type {SearchColumnType, SearchTableColumn} from '@components/Search/types';
 import {getColumnWidthValue} from '@components/Table/columnResize/columnWidthExpressions';
 import {getAvailableColumnsWidth} from '@components/Table/columnResize/getResizableColumnLayout';
 
@@ -11,6 +12,8 @@ import useStyleUtils from '@hooks/useStyleUtils';
 
 import getSearchColumnContentToMeasure from '@libs/getSearchColumnContentToMeasure';
 import {getSearchTableRowChromeWidths} from '@libs/SearchUIUtils';
+
+import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
@@ -29,7 +32,7 @@ const COLUMNS: SearchColumnType[] = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEAR
 
 const TABLE_WIDTH = 1200;
 
-function renderSearchColumnWidths(isColumnResizingEnabled: boolean, columns = COLUMNS, data: SearchListItem[] = []) {
+function renderSearchColumnWidths(isColumnResizingEnabled: boolean, columns: SearchTableColumn[] = COLUMNS, data: SearchListItem[] = [], pinnedGroupTrailingInset = 0) {
     return renderHook(() =>
         useSearchColumnWidths({
             columns,
@@ -39,6 +42,7 @@ function renderSearchColumnWidths(isColumnResizingEnabled: boolean, columns = CO
             isEnabled: true,
             isColumnResizingEnabled,
             storedTableColumnWidths: undefined,
+            pinnedGroupTrailingInset,
         }),
     ).result.current;
 }
@@ -98,6 +102,37 @@ describe('useSearchColumnWidths', () => {
         expect(resolvedColumnWidths).toMatchObject({[CONST.SEARCH.TABLE_COLUMNS.MERCHANT]: merchant?.width, [CONST.SEARCH.TABLE_COLUMNS.STATUS]: status?.contentWidth});
         expect(resolvedColumnWidths[CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION]).toBeGreaterThan(columnWidths[CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION]?.contentWidth ?? 0);
         expect(columnsWidthSum).toBe(getAvailableColumnsWidth(TABLE_WIDTH, getSearchTableRowChromeWidths(COLUMNS.length)));
+    });
+
+    it('gives a row without a checkbox back both the checkbox and its gap', () => {
+        // Given the same data columns on an expense row, which starts with a checkbox, and a trip row, which does not
+        const data = [buildTransactionRow(1, '1', {formattedMerchant: 'Merchant', comment: {comment: 'Lunch'}})];
+        const expenseRow: SearchTableColumn[] = [CONST.SEARCH.TABLE_ROW_SLOTS.SELECTION, ...COLUMNS, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW];
+        const tripRow: SearchTableColumn[] = [...COLUMNS, CONST.SEARCH.TABLE_ROW_SLOTS.ARROW];
+
+        // When both tables are sized at the same width with resizing on
+        const sumDataColumns = (rowColumns: SearchTableColumn[]) => {
+            const {resizableLayout} = renderSearchColumnWidths(true, rowColumns, data);
+            return COLUMNS.reduce((sum, column) => sum + (resizableLayout?.resolvedColumnWidths[column] ?? 0), 0);
+        };
+
+        // Then the trip row's data columns absorb exactly the width the checkbox and its gap took, so no band is left before the arrow
+        expect(sumDataColumns(tripRow) - sumDataColumns(expenseRow)).toBe(variables.tableCheckboxColumnWidth + variables.searchTableColumnGap);
+    });
+
+    it("leaves the pinned group's trailing gap out of the columns' room, so pinning doesn't push the last column out of the row", () => {
+        // Given a row with a long merchant name, so description grows into whatever room is left
+        const data = [buildTransactionRow(1, '1', {formattedMerchant: 'A merchant name long enough to need room', comment: {comment: 'Lunch'}})];
+
+        // When the table is sized without pins and with the room the pinned group keeps after its last column
+        const withoutPins = renderSearchColumnWidths(true, COLUMNS, data);
+        const withPins = renderSearchColumnWidths(true, COLUMNS, data, PINNED_GROUP_TRAILING_INSET);
+        const getColumnsWidthSum = (result: typeof withPins) => Object.values(result.resizableLayout?.resolvedColumnWidths ?? {}).reduce((sum, width) => sum + width, 0);
+        const getDescriptionWidth = (result: typeof withPins) => result.columnWidths[CONST.SEARCH.TABLE_COLUMNS.DESCRIPTION]?.width ?? 0;
+
+        // Then both the plain sizing and the resizable layout give the columns exactly that gap less, so the row still ends at the table's edge
+        expect(getColumnsWidthSum(withoutPins) - getColumnsWidthSum(withPins)).toBe(PINNED_GROUP_TRAILING_INSET);
+        expect(getDescriptionWidth(withoutPins) - getDescriptionWidth(withPins)).toBe(PINNED_GROUP_TRAILING_INSET);
     });
 });
 

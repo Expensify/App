@@ -1,8 +1,12 @@
 import {act, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import TransactionPreviewContent from '@components/ReportActionItem/TransactionPreview/TransactionPreviewContent';
+
+import type {isMarkAsCashActionForTransaction} from '@libs/ReportPrimaryActionUtils';
+import type {canEditMoneyRequest} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -108,15 +112,15 @@ const personalDetails: PersonalDetailsList = {
     [approverAccountID]: {accountID: approverAccountID, login: approverEmail, displayName: 'Approver'},
 };
 
-const buildTransactionPreviewContent = (violations: TransactionViolation[]) => (
-    <ComposeProviders components={[OnyxListItemProvider]}>
+const buildTransactionPreviewContent = (violations: TransactionViolation[], previewPolicy: Policy = corporatePolicy, previewReport: Report = expenseReport) => (
+    <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider]}>
         <TransactionPreviewContent
             action={moneyRequestAction}
             isWhisper={false}
             isHovered={false}
             chatReport={undefined}
-            report={expenseReport}
-            policy={corporatePolicy}
+            report={previewReport}
+            policy={previewPolicy}
             transaction={transaction}
             violations={violations}
             transactionRawAmount={5000}
@@ -135,7 +139,7 @@ const buildTransactionPreviewContent = (violations: TransactionViolation[]) => (
     </ComposeProviders>
 );
 
-const renderTransactionPreviewContent = () => render(buildTransactionPreviewContent([smartscanFailedViolation]));
+const renderTransactionPreviewContent = (previewPolicy?: Policy) => render(buildTransactionPreviewContent([smartscanFailedViolation], previewPolicy));
 
 describe('TransactionPreviewContent', () => {
     beforeAll(() => {
@@ -192,8 +196,8 @@ describe('TransactionPreviewContent', () => {
         });
     });
 
-    it('shows the read-only smartscan-failed message when the expense report is archived', async () => {
-        // Given an expense report that is otherwise editable by the submitter but has an archived name-value pair
+    it('shows the read-only smartscan-failed message when the expense report and its policy are archived', async () => {
+        // Given an expense report that is otherwise editable by the submitter but has an archived name-value pair and an archived policy
         await seedOnyx({
             [moneyRequestAction.reportActionID]: moneyRequestAction,
             submitted: {...LHNTestUtils.getFakeReportAction(), reportActionID: 'submitted', actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2026-04-21 17:00:00'},
@@ -202,11 +206,11 @@ describe('TransactionPreviewContent', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {private_isArchived: '2026-04-22 10:00:00'});
         });
 
-        // When the preview renders
-        renderTransactionPreviewContent();
+        // When the preview renders with the archived policy
+        renderTransactionPreviewContent({...corporatePolicy, archivedDate: '2026-04-22 10:00:00'});
         await waitForBatchedUpdatesWithAct();
 
-        // Then the expense is not editable, because Auth rejects edits on an archived report
+        // Then the expense is not editable, because Auth rejects edits on an archived report in an archived policy
         await waitFor(() => {
             expect(screen.getByText('smartscan#false')).toBeOnTheScreen();
         });
@@ -230,5 +234,66 @@ describe('TransactionPreviewContent', () => {
 
         // Then the message is gone, because the cached preview text must be rebuilt when the violations change
         expect(screen.queryByText('smartscan#true')).not.toBeOnTheScreen();
+    });
+
+    describe('permission checks for the violation message', () => {
+        const parentChatReportID = 'chat_tpc_parent';
+        const expenseReportWithParent = {...expenseReport, parentReportID: parentChatReportID} as Report;
+
+        const seedOnyxWithParentChat = async () => {
+            await seedOnyx({[moneyRequestAction.reportActionID]: moneyRequestAction});
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentChatReportID}`, {
+                    reportID: parentChatReportID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                    policyID,
+                });
+            });
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        const spyOnPermissionChecks = () => ({
+            canEditMoneyRequestSpy: jest.spyOn(jest.requireActual<{canEditMoneyRequest: typeof canEditMoneyRequest}>('@libs/ReportUtils'), 'canEditMoneyRequest'),
+            isMarkAsCashSpy: jest.spyOn(
+                jest.requireActual<{isMarkAsCashActionForTransaction: typeof isMarkAsCashActionForTransaction}>('@libs/ReportPrimaryActionUtils'),
+                'isMarkAsCashActionForTransaction',
+            ),
+        });
+
+        it('does not check the edit or cash permissions when the preview shows no violation', async () => {
+            // Given an expense with a parent chat, so the preview has everything it needs to check both permissions
+            await seedOnyxWithParentChat();
+            const {canEditMoneyRequestSpy, isMarkAsCashSpy} = spyOnPermissionChecks();
+
+            // When the preview renders the expense without any violation, as most previews in a chat do
+            render(buildTransactionPreviewContent([], corporatePolicy, expenseReportWithParent));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then neither permission is checked, because both only change the violation message, and the edit check can scan the workspace approval rules
+            expect(canEditMoneyRequestSpy).not.toHaveBeenCalled();
+            expect(isMarkAsCashSpy).not.toHaveBeenCalled();
+            canEditMoneyRequestSpy.mockRestore();
+            isMarkAsCashSpy.mockRestore();
+        });
+
+        it('still checks the edit and cash permissions when the preview shows a violation', async () => {
+            // Given the same expense with a parent chat
+            await seedOnyxWithParentChat();
+            const {canEditMoneyRequestSpy, isMarkAsCashSpy} = spyOnPermissionChecks();
+
+            // When the preview renders the expense with a smartscan failed violation
+            render(buildTransactionPreviewContent([smartscanFailedViolation], corporatePolicy, expenseReportWithParent));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both permissions are checked, because the violation message depends on them
+            await waitFor(() => {
+                expect(screen.getByText('smartscan#true')).toBeOnTheScreen();
+            });
+            expect(canEditMoneyRequestSpy).toHaveBeenCalled();
+            expect(isMarkAsCashSpy).toHaveBeenCalled();
+            canEditMoneyRequestSpy.mockRestore();
+            isMarkAsCashSpy.mockRestore();
+        });
     });
 });

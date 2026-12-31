@@ -1,7 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
 import type {ActionListRef} from '@pages/inbox/ActionListTypes';
-import useReportActionsListScroll from '@pages/inbox/report/ReportActionsList/useReportActionsListScroll';
+import useReportActionsListProps from '@pages/inbox/report/ReportActionsList/useReportActionsListProps';
 
 import type {ReportAction} from '@src/types/onyx';
 
@@ -33,10 +33,9 @@ jest.mock('@hooks/useOnyx', () => (key: string, options?: {selector?: (value: un
     return [options?.selector ? options.selector(value) : value, {status: 'loaded'}];
 });
 jest.mock('@hooks/useWindowDimensions', () => () => ({windowHeight: 800}));
-jest.mock('@hooks/useReportScrollManager', () => () => ({}));
-jest.mock('@hooks/useReportActionsScroll', () => () => ({trackVerticalScrolling: jest.fn(), flushPendingScrollToBottom: jest.fn()}));
+jest.mock('@hooks/useReportActionsScrollBehavior', () => () => ({trackVerticalScrolling: jest.fn(), flushPendingScrollToBottom: jest.fn()}));
 jest.mock('@pages/inbox/report/useFollowActionBadgeTarget', () => () => {});
-jest.mock('@pages/inbox/report/useScrollToEditingReportAction', () => () => {});
+jest.mock('@pages/inbox/report/ReportActionsList/useScrollReportActionIntoView', () => () => ({current: new Set()}));
 jest.mock('@pages/inbox/ActionListContext', () => ({useActionListRef: () => mockListRef}));
 jest.mock('@libs/Navigation/helpers/isSearchTopmostFullScreenRoute', () => () => mockIsSearchTopmost);
 jest.mock('@libs/Navigation/TransitionTracker', () => ({
@@ -79,8 +78,8 @@ function setupPagination() {
     // Bound detection only scrolls for maintainVisibleContentPosition autoscroll, which these lists don't enable.
     const scroller = createMock<RefObject<CompatScroller>>({});
     const {result, rerender, unmount} = renderHook(() => {
-        const {listProps} = useReportActionsListScroll(
-            createMock<Parameters<typeof useReportActionsListScroll>[0]>({
+        const {listProps} = useReportActionsListProps(
+            createMock<Parameters<typeof useReportActionsListProps>[0]>({
                 reportID: '1',
                 renderedVisibleReportActions: data,
                 sortedVisibleReportActions: data,

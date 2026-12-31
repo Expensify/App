@@ -7,7 +7,7 @@ import {splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type OnyxRequest from '@src/types/onyx/Request';
-import type {AnyRequest, ConflictActionData} from '@src/types/onyx/Request';
+import type {AnyRequest, ConflictActionData, ConflictData} from '@src/types/onyx/Request';
 
 import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 import type {TupleToUnion} from 'type-fest';
@@ -103,7 +103,12 @@ function resolveOpenAppDuplicationConflictAction(persistedRequests: AnyRequest[]
 function resolveOpenReportDuplicationConflictAction<TKey extends OnyxKey>(persistedRequests: Array<OnyxRequest<TKey>>, parameters: OpenReportParams): ConflictActionData {
     for (let index = 0; index < persistedRequests.length; index++) {
         const request = persistedRequests.at(index);
-        if (request?.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === parameters.reportID && request.data?.emailList === parameters.emailList) {
+        // A request for a linked message loads the page around that message, and a request without one loads the newest page.
+        // They are not duplicates, so replacing one with the other would mean one of the pages is never loaded.
+        // A cleared route param leaves an empty reportActionID, which also asks for the newest page.
+        const queuedReportActionID = request?.data?.reportActionID;
+        const isSamePage = queuedReportActionID === parameters.reportActionID || (!queuedReportActionID && !parameters.reportActionID);
+        if (request?.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === parameters.reportID && request.data?.emailList === parameters.emailList && isSamePage) {
             // If the previous request had guided setup data, we can safely ignore the new request
             if (request.data.guidedSetupData) {
                 return {
@@ -325,7 +330,7 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
     }
 
     const currentAddComment = persistedRequests.at(addCommentIndex);
-    let nextAction = null;
+    let nextAction: ConflictData | undefined;
     if (currentAddComment) {
         currentAddComment.data = {...currentAddComment.data, ...parameters};
 
@@ -364,7 +369,7 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
         if (indicesToDelete.length === 0) {
             return {
                 conflictAction: nextAction,
-            } as ConflictActionData;
+            };
         }
     }
 
@@ -375,7 +380,7 @@ function resolveEditCommentWithNewAddCommentRequest<TKey extends OnyxKey>(
             pushNewRequest: false,
             nextAction,
         },
-    } as ConflictActionData;
+    };
 }
 
 function resolveEnableFeatureConflicts<TKey extends OnyxKey>(

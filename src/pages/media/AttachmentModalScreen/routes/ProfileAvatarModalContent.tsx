@@ -48,7 +48,7 @@ function ProfileAvatarModalContent({navigation, route}: AttachmentModalScreenPro
 
     const shouldShowNotFoundPage = !avatarURL;
 
-    const onDownloadAttachment = useDownloadAttachment();
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment();
 
     const contentProps: AttachmentModalBaseContentProps = {
         source,
@@ -58,6 +58,7 @@ function ProfileAvatarModalContent({navigation, route}: AttachmentModalScreenPro
         shouldShowNotFoundPage,
         maybeIcon: true,
         onDownloadAttachment,
+        downloadingSources,
         shouldCloseOnSwipeDown: true,
     };
 

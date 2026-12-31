@@ -3,8 +3,8 @@
  * instead of setting up a new one. Each integration's existing connections screen renders this with its own setup step.
  */
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import MenuItem from '@components/MenuItem';
 import MenuItemNavigation from '@components/MenuItem/presets/MenuItemNavigation';
-import MenuItemList from '@components/MenuItemList';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -12,6 +12,7 @@ import Text from '@components/Text';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useReusablePoliciesConnectedTo from '@hooks/useReusablePoliciesConnectedTo';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {copyExistingPolicyConnection} from '@libs/actions/connections';
@@ -22,6 +23,8 @@ import CONST from '@src/CONST';
 import type {ReusablePolicyConnectionName} from '@src/selectors/Policy';
 
 import React from 'react';
+
+import CopyExistingConnectionRow from './CopyExistingConnectionRow';
 
 type CopyExistingConnectionPageProps = {
     policyID: string;
@@ -37,27 +40,28 @@ type CopyExistingConnectionPageProps = {
 function CopyExistingConnectionPage({policyID, connectionName, onCreateNewConnection, testID}: CopyExistingConnectionPageProps) {
     const {translate, datetimeToRelative} = useLocalize();
     const styles = useThemeStyles();
+    const {singleExecution} = useSingleExecution();
     const icons = useMemoizedLazyExpensifyIcons(['LinkCopy']);
     const {reusablePoliciesConnectedTo} = useReusablePoliciesConnectedTo(connectionName, policyID);
     const connectionDisplayName = CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY[connectionName];
 
-    const menuItems = reusablePoliciesConnectedTo.map((policy) => {
+    const connectionRows = reusablePoliciesConnectedTo.map((policy) => {
         const lastSuccessfulSyncDate = policy.connections?.[connectionName]?.lastSync?.successfulDate;
         const date = lastSuccessfulSyncDate ? datetimeToRelative(lastSuccessfulSyncDate) : undefined;
-        return {
-            title: policy.name,
-            key: policy.id,
-            sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.COPY_EXISTING_CONNECTION,
-            avatarID: policy.id,
-            icon: policy.avatarURL ? policy.avatarURL : getDefaultWorkspaceAvatar(policy.name),
-            iconType: CONST.ICON_TYPE_WORKSPACE,
-            shouldShowRightIcon: true,
-            description: date ? translate('workspace.common.lastSyncDate', connectionDisplayName, date) : connectionDisplayName,
-            onPress: () => {
-                copyExistingPolicyConnection(policy.id, policyID, connectionName);
-                Navigation.dismissModal();
-            },
-        };
+        return (
+            <CopyExistingConnectionRow
+                key={policy.id}
+                policy={policy}
+                source={policy.avatarURL || getDefaultWorkspaceAvatar(policy.name)}
+                description={date ? translate('workspace.common.lastSyncDate', connectionDisplayName, date) : connectionDisplayName}
+                onPress={singleExecution(() => {
+                    copyExistingPolicyConnection(policy.id, policyID, connectionName);
+                    Navigation.dismissModal();
+                })}
+            >
+                <MenuItem.Chevron />
+            </CopyExistingConnectionRow>
+        );
     });
 
     return (
@@ -76,10 +80,7 @@ function CopyExistingConnectionPage({policyID, connectionName, onCreateNewConnec
                     onPress={onCreateNewConnection}
                 />
                 <Text style={[styles.sectionTitle, styles.pl5, styles.pr5, styles.pb2, styles.mt3]}>{translate('workspace.common.existingConnections')}</Text>
-                <MenuItemList
-                    menuItems={menuItems}
-                    shouldUseSingleExecution
-                />
+                {connectionRows}
             </ScrollView>
         </ScreenWrapper>
     );

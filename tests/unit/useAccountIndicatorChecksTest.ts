@@ -3,10 +3,12 @@ import {act, renderHook} from '@testing-library/react-native';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import useAccountIndicatorChecks from '@hooks/useAccountIndicatorChecks';
+import * as CurrentUserPersonalDetailsModule from '@hooks/useCurrentUserPersonalDetails';
 
 import CONST from '@src/CONST';
 import initOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 
 import type {OnyxMultiSetInput} from 'react-native-onyx';
 
@@ -31,6 +33,24 @@ describe('useAccountIndicatorChecks', () => {
             keys: ONYXKEYS,
         });
         initOnyxDerivedValues();
+    });
+
+    it('shows missing-name INFO on Account and clears it after saving only a first name', async () => {
+        // Given loaded current-user details with no first name and no competing account indicators.
+        await act(async () => Onyx.clear());
+        const personalDetails = jest.spyOn(CurrentUserPersonalDetailsModule, 'default').mockReturnValue(createMock<CurrentUserPersonalDetails>({firstName: '', lastName: ''}));
+        const {result, rerender, unmount} = renderHook(() => useAccountIndicatorChecks());
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.infoStatus).toBe(CONST.INDICATOR_STATUS.HAS_MISSING_DISPLAY_NAME_INFO);
+
+        // When the user saves a valid first name without the optional last name.
+        personalDetails.mockReturnValue(createMock<CurrentUserPersonalDetails>({firstName: 'Ada', lastName: ''}));
+        rerender({});
+
+        // Then Account no longer directs the user to a name form that is already valid.
+        expect(result.current.infoStatus).not.toBe(CONST.INDICATOR_STATUS.HAS_MISSING_DISPLAY_NAME_INFO);
+        unmount();
+        personalDetails.mockRestore();
     });
 
     describe('account error statuses', () => {
@@ -60,7 +80,7 @@ describe('useAccountIndicatorChecks', () => {
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.USER_WALLET]: {},
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             12345: {
                                 methodID: 12345,
                                 errors: {error: 'Something went wrong'},
@@ -84,7 +104,7 @@ describe('useAccountIndicatorChecks', () => {
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.USER_WALLET]: {},
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             12345: {
                                 methodID: 12345,
                                 accountData: {additionalData: {verifications: {externalApiResponses: {plaidAssets: {needsFixing: true}}}}},
@@ -108,7 +128,7 @@ describe('useAccountIndicatorChecks', () => {
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.USER_WALLET]: {},
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             12345: {
                                 methodID: 12345,
                                 accountData: {additionalData: {verifications: {externalApiResponses: {plaidAssets: {needsFixing: false}}}}},
@@ -314,7 +334,7 @@ describe('useAccountIndicatorChecks', () => {
                             card1: {
                                 cardID: 1,
                                 // No fundID => personal card. The broken connection is also stored as a card error, which is
-                                // what would normally light the Account button via hasPaymentMethodError.
+                                // what would normally light the Account button via useHasPaymentMethodError.
                                 lastScrapeResult: 403,
                                 lastScrape: '2020-01-01 00:00:00', // Broken well beyond the grace period
                                 errors: {connectionError: 'Your card connection is broken.'},
@@ -605,7 +625,7 @@ describe('useAccountIndicatorChecks', () => {
                                 partnerUserID: userID,
                                 validatedDate: new Date().toISOString(),
                             },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '1_otheruser@expensify.com': {
                                 partnerID: 1,
                                 partnerUserID: 'different@expensify.com',
@@ -679,7 +699,7 @@ describe('useAccountIndicatorChecks', () => {
                         [ONYXKEYS.PRIVATE_PERSONAL_DETAILS]: {},
                         [ONYXKEYS.SUBSCRIPTION_RETRY_BILLING_STATUS_SUCCESSFUL]: false,
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             12345: {
                                 methodID: 12345,
                                 accountData: {state: CONST.BANK_ACCOUNT.STATE.SETUP},
@@ -704,7 +724,7 @@ describe('useAccountIndicatorChecks', () => {
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.BETAS]: [CONST.BETAS.WISE_REIMBURSEMENTS],
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention -- bank account list keys are numeric bank account IDs
+                            // eslint-disable-next-line hosted/naming-convention -- bank account list keys are numeric bank account IDs
                             12345: {
                                 methodID: 12345,
                                 bankCurrency: CONST.CURRENCY.USD,
@@ -736,7 +756,7 @@ describe('useAccountIndicatorChecks', () => {
                 await Onyx.multiSet(
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention -- bank account list keys are numeric bank account IDs
+                            // eslint-disable-next-line hosted/naming-convention -- bank account list keys are numeric bank account IDs
                             12345: {
                                 methodID: 12345,
                                 bankCurrency: CONST.CURRENCY.USD,
@@ -827,14 +847,14 @@ describe('useAccountIndicatorChecks', () => {
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.USER_WALLET]: {errors: {error: 'Wallet error'}},
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention -- This fixture key is a numeric bank account ID, so it cannot follow the naming rule.
+                            // eslint-disable-next-line hosted/naming-convention -- This fixture key is a numeric bank account ID, so it cannot follow the naming rule.
                             12345: {
                                 methodID: 12345,
                                 errors: {error: 'Bank account error'},
                             },
                         },
                         [ONYXKEYS.LOGINS]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention -- This fixture key contains an email address, so it cannot follow the naming rule.
+                            // eslint-disable-next-line hosted/naming-convention -- This fixture key contains an email address, so it cannot follow the naming rule.
                             '1_otheruser@expensify.com': {
                                 partnerID: 1,
                                 partnerUserID: 'different@expensify.com',
@@ -876,7 +896,7 @@ describe('useAccountIndicatorChecks', () => {
                                 partnerUserID: userID,
                                 validatedDate: new Date().toISOString(),
                             },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '1_otheruser@expensify.com': {
                                 partnerID: 1,
                                 partnerUserID: 'different@expensify.com',
@@ -899,6 +919,69 @@ describe('useAccountIndicatorChecks', () => {
 
             expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_USER_WALLET_ERRORS);
             expect(result.current.infoStatus).toBe(CONST.INDICATOR_STATUS.HAS_LOGIN_LIST_INFO);
+        });
+    });
+
+    describe('policy updates', () => {
+        const policyID = '1';
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+
+        beforeEach(async () => {
+            // A workspace the user is only a member of, whose card feed has a broken connection
+            await act(async () => {
+                await Onyx.clear();
+                await Onyx.multiSet(
+                    createMock<OnyxMultiSetInput>({
+                        [ONYXKEYS.SESSION]: {email: userID},
+                        [policyKey]: {id: policyID, name: 'Workspace', role: CONST.POLICY.ROLE.USER, policyAccountID: cardFeed.policyAccountID},
+                        [ONYXKEYS.CARD_LIST]: {
+                            card1: {
+                                bank: cardFeed.feedName,
+                                fundID: String(cardFeed.policyAccountID),
+                                lastScrapeResult: 403,
+                            },
+                        },
+                    }),
+                );
+                await waitForBatchedUpdatesWithAct();
+            });
+        });
+
+        it('does not render again when a policy field none of the checks read changes', async () => {
+            // Given the Account button shows the employee's card feed error
+            const renders = {count: 0};
+            const {result} = renderHook(() => {
+                renders.count++;
+                return useAccountIndicatorChecks();
+            });
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_EMPLOYEE_CARD_FEED_ERRORS);
+            const rendersBeforeUpdate = renders.count;
+
+            // When the workspace is renamed, as any unrelated policy update does
+            await act(async () => {
+                await Onyx.merge(policyKey, {name: 'Renamed workspace'});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the hook doesn't render, so the tab bar that reads it doesn't either
+            expect(renders.count).toBe(rendersBeforeUpdate);
+        });
+
+        it('stops showing the employee card feed error when the user becomes an admin of the workspace', async () => {
+            // Given the Account button shows the employee's card feed error
+            const {result} = renderHook(() => useAccountIndicatorChecks());
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.accountStatus).toBe(CONST.INDICATOR_STATUS.HAS_EMPLOYEE_CARD_FEED_ERRORS);
+
+            // When the user becomes an admin, who sees the error on the Workspaces tab instead
+            await act(async () => {
+                await Onyx.merge(policyKey, {role: CONST.POLICY.ROLE.ADMIN});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the Account button no longer shows it
+            expect(result.current.accountStatus).toBeUndefined();
         });
     });
 });

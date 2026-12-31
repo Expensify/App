@@ -3,6 +3,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useShowSearchSnapshots from '@hooks/useShowSearchSnapshots';
+import useSpendDataSignature from '@hooks/useSpendDataSignature';
 import useTabFocusedRefresh from '@hooks/useTabFocusedRefresh';
 
 import {search} from '@libs/actions/Search';
@@ -31,10 +32,12 @@ import {buildAwaitingApprovalQuery, buildCardGroupQuery, buildRecentCardTransact
 type YourSpendRowState = ValueOf<typeof YOUR_SPEND_ROW_STATE>;
 type YourSpendCardKind = ValueOf<typeof YOUR_SPEND_CARD_KIND>;
 
+type SpendSearchResults = Pick<SearchResults, 'search'>;
+
 type GetYourSpendRowStateParams = {
     isApplicable: boolean;
     isOffline: boolean;
-    searchResults: OnyxEntry<SearchResults>;
+    searchResults: OnyxEntry<SpendSearchResults>;
 };
 
 type YourSpendCardRow = {
@@ -86,6 +89,8 @@ function getYourSpendApplicability(policies: OnyxCollection<Policy> | undefined)
         paidGroupPolicyIDs,
     };
 }
+
+const EMPTY_APPLICABILITY: YourSpendApplicability = {isApprovalApplicable: false, isPaymentApplicable: false, paidGroupPolicyIDs: []};
 
 type YourSpendRowTotals = {
     total: number | undefined;
@@ -366,9 +371,14 @@ function getCardTotalsByCardID(snapshot: OnyxEntry<SearchResults>): Record<numbe
     return totalsByCardID;
 }
 
+// Older clients could leave only `data` after closing an account. Wait for a fresh search before using any cached total.
+function selectSpendSearchResults(snapshot: OnyxEntry<SearchResults>): OnyxEntry<SpendSearchResults> {
+    return snapshot?.search ? {search: snapshot.search} : undefined;
+}
+
 // The Search footer can answer a breakdown (e.g. non-reimbursable) on this same snapshot, and a response lands before
 // its stamp does, so only a total known to be the plain one is the row's.
-function isUnconfirmedTotal(searchResults: OnyxEntry<SearchResults>): boolean {
+function isUnconfirmedTotal(searchResults: OnyxEntry<SpendSearchResults>): boolean {
     return !!searchResults && getSnapshotFooterTotal(searchResults.search) !== CONST.SEARCH.FOOTER_TOTAL.TOTAL;
 }
 
@@ -403,11 +413,11 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const {accountID} = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
 
-    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [applicability] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: getYourSpendApplicability});
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
-    const [spendDataSignature] = useOnyx(ONYXKEYS.DERIVED.SPEND_DATA_SIGNATURE);
+    const spendDataSignature = useSpendDataSignature();
 
-    const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = getYourSpendApplicability(policies);
+    const {isApprovalApplicable, isPaymentApplicable, paidGroupPolicyIDs} = applicability ?? EMPTY_APPLICABILITY;
 
     const awaitingApprovalQuery = buildAwaitingApprovalQuery(accountID, paidGroupPolicyIDs);
     const repaidLast30DaysQuery = buildRepaidLast30DaysQuery(accountID);
@@ -415,8 +425,8 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const approvalQueryJSON = buildSearchQueryJSON(awaitingApprovalQuery);
     const paymentQueryJSON = buildSearchQueryJSON(repaidLast30DaysQuery);
 
-    const [approvalSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${approvalQueryJSON?.hash}`);
-    const [paymentSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${paymentQueryJSON?.hash}`);
+    const [approvalSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${approvalQueryJSON?.hash}`, {selector: selectSpendSearchResults});
+    const [paymentSearchResults] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${paymentQueryJSON?.hash}`, {selector: selectSpendSearchResults});
 
     // Which totals a queued or in-flight change would move. We can't trust the
     // snapshots until those changes are acknowledged, so we grey only the affected
@@ -440,7 +450,7 @@ function useYourSpendData(): UseYourSpendDataReturn {
     const pendingSpendBuckets = getYourSpendPendingBuckets(reportsSignature ?? EMPTY_SPEND_REPORTS_SIGNATURE, [...(queuedSpendRequests ?? []), ...(ongoingSpendRequests ?? [])]);
 
     // Destructure here so downstream memos depend only on the sub-records, not on
-    // the parent value that's rebuilt on every CARD_FEED_ERRORS tick.
+    // the parent value that's rebuilt whenever a card input changes.
     const {cardsWithBrokenFeedConnection, personalCardsWithBrokenConnection} = useCardFeedErrors();
 
     // Memo anchor: the compiler does not auto-cache these calls, so downstream
@@ -606,11 +616,11 @@ function useYourSpendData(): UseYourSpendDataReturn {
         });
     };
 
-    useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, cardGroupQueryJSON?.hash, spendDataSignature?.cardExpenses ?? 0].join('|'), fireCardSearch);
+    useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, cardGroupQueryJSON?.hash, spendDataSignature.cardExpenses].join('|'), fireCardSearch);
     useTabFocusedRefresh(
         SCREENS.HOME,
         // The expense counter catches edits on a report that is already outstanding, which leave the report list unchanged.
-        [isOffline, accountID, approvalQueryJSON?.hash, isApprovalApplicable ? 1 : 0, paidGroupPolicyIDs.join(','), outstandingReportTotals, spendDataSignature?.expenses ?? 0].join('|'),
+        [isOffline, accountID, approvalQueryJSON?.hash, isApprovalApplicable ? 1 : 0, paidGroupPolicyIDs.join(','), outstandingReportTotals, spendDataSignature.expenses].join('|'),
         fireApprovalSearch,
     );
     useTabFocusedRefresh(SCREENS.HOME, [isOffline, accountID, paymentQueryJSON?.hash, isPaymentApplicable ? 1 : 0, reimbursedReportsSignature].join('|'), firePaymentSearch);

@@ -6,22 +6,14 @@ import ScreenVisibilityProvider from '@components/ScreenWrapper/ScreenVisibility
 
 import CONST from '@src/CONST';
 
-import React, {useState} from 'react';
+import React from 'react';
 import * as Reanimated from 'react-native-reanimated';
 
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
 
-const originalUseSharedValue = Reanimated.useSharedValue;
-
-// Reanimated's Jest hook creates a new value on every render, unlike the native hook.
-function useStableSharedValue<T>(initial: T) {
-    const [value] = useState(() => originalUseSharedValue(initial));
-    return value;
-}
-
 describe.each(['LoadingBar', 'PulsingView'] as const)('%s screen visibility', (component) => {
     beforeEach(() => {
-        jest.spyOn(Reanimated, 'useSharedValue').mockImplementation(useStableSharedValue);
+        jest.spyOn(Reanimated, 'useSharedValue');
         jest.spyOn(Reanimated, 'withRepeat');
         jest.spyOn(Reanimated, 'withTiming');
         jest.spyOn(Reanimated, 'cancelAnimation');
@@ -91,7 +83,7 @@ describe('LoadingBar fade out', () => {
 
     it('keeps sliding until the visible fade out completes', () => {
         // Given a visible loading bar with a fade completion that has not fired yet.
-        jest.spyOn(Reanimated, 'useSharedValue').mockImplementation(useStableSharedValue);
+        jest.spyOn(Reanimated, 'useSharedValue');
         const withTiming = jest.spyOn(Reanimated, 'withTiming').mockImplementation((toValue) => toValue);
         const cancelAnimation = jest.spyOn(Reanimated, 'cancelAnimation');
         const view = render(<LoadingBar shouldShow />);

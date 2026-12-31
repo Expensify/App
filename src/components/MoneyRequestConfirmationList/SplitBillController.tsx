@@ -18,6 +18,9 @@ type SplitBillControllerProps = {
     /** Whether the expense is a split */
     isTypeSplit: boolean;
 
+    /** True on completed split details, where the transaction is the saved expense, so its shares must never be written to a draft */
+    isReadOnly: boolean;
+
     /** Amount of the expense */
     iouAmount: number;
 
@@ -40,7 +43,7 @@ type SplitBillControllerProps = {
  *
  * Mounted only by the variants whose expense type can be split.
  */
-function SplitBillController({transaction, isTypeSplit, iouAmount, iouCurrencyCode, currentUserAccountID, isFocused, setFormError: onFormError}: SplitBillControllerProps) {
+function SplitBillController({transaction, isTypeSplit, isReadOnly, iouAmount, iouCurrencyCode, currentUserAccountID, isFocused, setFormError: onFormError}: SplitBillControllerProps) {
     const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
 
@@ -77,11 +80,11 @@ function SplitBillController({transaction, isTypeSplit, iouAmount, iouCurrencyCo
     }, [isFocused, transaction, isTypeSplit, transaction?.splitShares, currentUserAccountID, iouAmount, iouCurrencyCode, onFormError, translate]);
 
     useEffect(() => {
-        if (!isTypeSplit || !transaction?.splitShares) {
+        if (isReadOnly || !isTypeSplit || !transaction?.splitShares) {
             return;
         }
         adjustRemainingSplitShares(transaction, getCurrencyDecimals);
-    }, [isTypeSplit, transaction, getCurrencyDecimals]);
+    }, [isReadOnly, isTypeSplit, transaction, getCurrencyDecimals]);
 
     return null;
 }

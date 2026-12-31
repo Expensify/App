@@ -85,6 +85,7 @@ function useUpdateTransactionCategory({
     const policyID = policy?.id;
 
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
+    const [parentReportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(report?.parentReportID)}`);
     const [iouReportOwnerLogin] = usePersonalDetail(parentReport?.ownerAccountID, loginSelector);
     // A split's category tax is resolved when the category is written, so the rules have to be on their way before
     // the user picks one. Nothing recomputes it afterwards, because a split draft gets no server response.
@@ -152,6 +153,7 @@ function useUpdateTransactionCategory({
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 rules,
+                parentReportNameValuePairs,
             });
         }
     };

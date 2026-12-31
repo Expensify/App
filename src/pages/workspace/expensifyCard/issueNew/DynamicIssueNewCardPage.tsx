@@ -119,7 +119,13 @@ function DynamicIssueNewCardPage({policy, route}: IssueNewCardPageProps) {
                     />
                 );
             case CONST.EXPENSIFY_CARD.STEP.INVITE_NEW_MEMBER:
-                return <InviteNewMemberStep route={route} />;
+                return (
+                    <InviteNewMemberStep
+                        route={route}
+                        stepNames={stepNames}
+                        startStepIndex={startStepIndex}
+                    />
+                );
             default:
                 return (
                     <AssigneeStep

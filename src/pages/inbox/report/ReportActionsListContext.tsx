@@ -37,7 +37,7 @@ function useReportActionsListActions(): ReportActionsListActions {
 
 /**
  * Pure derivation of the two skeleton states from the readiness signals: a loading skeleton and the
- * derived-value-timing skeleton. The guard uses these to decide whether to render the list.
+ * skeleton shown while the report has no actions to compute visibility from. The guard uses these to decide whether to render the list.
  * `hasDisplayedReportActions` tells whether the calling guard has already rendered this list since it mounted.
  */
 function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadinessSignals, hasDisplayedReportActions = false) {
@@ -48,7 +48,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         transactionThreadReport,
         isReportArchived,
         isReportTransactionThread,
-        shouldBeAlignedToTop,
+        shouldWaitForUnreadAnchor,
         isReportLoadPending,
         hasOnceLoadedReportActions,
         isLoadingInitialReportActions,
@@ -57,6 +57,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
+        hasVisibleReportActionsData,
         derivedIsEmptyReport,
     } = readinessSignals;
 
@@ -78,7 +79,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
     // for this report: after `hasOnceLoadedReportActions` is set, a later "mark as unread" must not
     // bring back this loading gate (we are not re-opening the report from a cold cache).
     const isUnreadMessagePageLoadingInitially =
-        !shouldBeAlignedToTop && !reportActionIDFromRoute && isReportUnread && !oldestUnreadReportAction && !hasOnceLoadedReportActions && shouldKeepInitialReportLoadGated;
+        shouldWaitForUnreadAnchor && !reportActionIDFromRoute && isReportUnread && !oldestUnreadReportAction && !hasOnceLoadedReportActions && shouldKeepInitialReportLoadGated;
 
     // Once all the above conditions are met, we can consider the report ready.
     const isReportLoading = isInitiallyLoadingReport || isUnreadMessagePageLoadingInitially;
@@ -99,10 +100,11 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
 
     const shouldShowInitialSkeleton = shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad;
 
-    const hasDerivedValueTimingIssue = reportActionsLength > 0 && isMissingReportActions;
+    // Until the report's actions are loaded, its visibility isn't computed, so an empty list may not mean the report has no visible actions.
+    const isWaitingForVisibleReportActions = isMissingReportActions && !hasVisibleReportActionsData;
 
     const shouldShowLoadingSkeleton = !report || !isReportReady || shouldShowInitialSkeleton;
-    const shouldShowDerivedTimingSkeleton = hasDerivedValueTimingIssue || (!isReportTransactionThread && isMissingReportActions);
+    const shouldShowDerivedTimingSkeleton = !isReportTransactionThread && isWaitingForVisibleReportActions;
 
     return {
         shouldShowLoadingSkeleton,

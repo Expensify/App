@@ -28,7 +28,7 @@ jest.mock('@libs/PolicyUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/PolicyUtils'),
     tryNavigateToControlPolicyUpgrade: jest.fn(() => true),
 }));
-jest.mock('@userActions/Session', () => ({callIfAuthenticated: (callback: () => void) => callback}));
+jest.mock('@userActions/Session', () => ({callIfAuthenticated: (callback: () => void) => callback, getLinkRouteIfAuthenticated: (route: string) => route}));
 jest.mock('@pages/workspace/workflows/ToggleSettingsOptionRow', () => () => null);
 jest.mock('@pages/workspace/rules/PublicReceiptVisibilityToggle', () => () => null);
 
@@ -51,9 +51,11 @@ it('keeps the summary in the accessible name and opens the existing rule editor'
     );
 
     // When the maximum-amount row is pressed.
-    fireEvent.press(screen.getByRole('button', {name: `${title}, $50.00`}), pressEvent);
+    const row = screen.getByRole('link', {name: `${title}, $50.00`});
+    fireEvent.press(row, {...pressEvent, preventDefault: jest.fn()});
 
-    // Then its summary is retained and navigation reaches the same editor.
+    // Then its summary is retained, and both the link and the press reach the same editor.
+    expect(row.props.href).toBe(`/${ROUTES.RULES_MAX_EXPENSE_AMOUNT.getRoute(policyID)}`);
     expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RULES_MAX_EXPENSE_AMOUNT.getRoute(policyID));
 });
 
@@ -73,6 +75,7 @@ it('keeps read-only rows enabled but without edit buttons or chevrons', () => {
     // Then read-only facts are not dimmed disabled controls and do not navigate.
     expect(row).toBeEnabled();
     expect(screen.queryByRole('button', {name: `${title}, $50.00`})).toBeNull();
+    expect(screen.queryByRole('link', {name: `${title}, $50.00`})).toBeNull();
     expect(screen.UNSAFE_queryAllByType(MenuItem.Chevron)).toHaveLength(0);
     expect(Navigation.navigate).not.toHaveBeenCalled();
 });

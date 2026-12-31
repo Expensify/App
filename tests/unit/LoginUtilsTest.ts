@@ -7,6 +7,7 @@ import {
     isDomainPublic,
     isEmailPublicDomain,
     parsePhoneNumberForAddress,
+    postSAMLLogin,
     sanitizePhoneOrEmail,
     validateNumber,
 } from '@libs/LoginUtils';
@@ -16,6 +17,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 describe('LoginUtils', () => {
@@ -247,6 +249,48 @@ describe('LoginUtils', () => {
             ['mixed newlines and spaces', 'test \n @example. \n com', 'test@example.com'],
         ])('Should handle edge cases - %s', (_description, input, expected) => {
             expect(sanitizePhoneOrEmail(input)).toBe(expected);
+        });
+    });
+
+    describe('postSAMLLogin', () => {
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('returns only the SAML redirect URL when the response JSON contains a string url and extra fields', async () => {
+            // Given a successful SAML login response with a redirect URL and extra payload fields in its JSON body
+            jest.spyOn(global, 'fetch').mockResolvedValue(
+                createMock<Response>({
+                    ok: true,
+                    json: jest.fn().mockResolvedValue({url: 'https://idp.example.com/sso', jsonCode: 200}),
+                }),
+            );
+
+            // When posting the SAML login request
+            const result = await postSAMLLogin(new FormData());
+
+            // Then only the parsed redirect URL object is returned for the sign-in page
+            expect(result).toEqual({url: 'https://idp.example.com/sso'});
+        });
+
+        it.each([
+            ['non-string url', {url: 123}],
+            ['missing url', {}],
+            ['null body', null],
+        ])('returns undefined when the response JSON has a %s', async (_label, payload) => {
+            // Given a 200 response whose JSON body does not carry a string url
+            jest.spyOn(global, 'fetch').mockResolvedValue(
+                createMock<Response>({
+                    ok: true,
+                    json: jest.fn().mockResolvedValue(payload),
+                }),
+            );
+
+            // When posting the SAML login request
+            const result = await postSAMLLogin(new FormData());
+
+            // Then undefined is returned so the caller shows the SAML login error instead of redirecting to an invalid value
+            expect(result).toBeUndefined();
         });
     });
 });

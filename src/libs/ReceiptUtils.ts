@@ -2,13 +2,14 @@ import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {ShareTempFile, Transaction} from '@src/types/onyx';
-import type {ReceiptError, ReceiptSource} from '@src/types/onyx/Transaction';
+import type {Receipt, ReceiptPage, ReceiptSource} from '@src/types/onyx/Transaction';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {Str} from 'expensify-common';
 import findLast from 'lodash/findLast';
 
+import {isReceiptError} from './ErrorUtils';
 import {isLocalFile as isLocalFileUtils, splitExtensionFromFileName} from './fileDownload/FileUtils';
 import ReceiptStorage from './ReceiptStorage';
 import {hasReceipt, hasReceiptSource, isFetchingWaypointsFromServer} from './TransactionUtils';
@@ -51,7 +52,8 @@ function getThumbnailAndImageURIs(transaction: OnyxEntry<Transaction>, receiptPa
         return {isThumbnail: true, isLocalFile: true};
     }
     // If there're errors, we need to display them in preview. We can store many files in errors, but we just need to get the last one
-    const errors = findLast(transaction?.errors) as ReceiptError | undefined;
+    const lastError = findLast(transaction?.errors);
+    const errors = isReceiptError(lastError) ? lastError : undefined;
     // URI to image, i.e. blob:new.expensify.com/9ef3a018-4067-47c6-b29f-5f1bd35f213d or expensify.com/receipts/w_e616108497ef940b7210ec6beb5a462d01a878f4.jpg
     // When receipt.source is missing but filename exists (e.g. receipts added via email or billing), fall back to constructing the URL from the filename
     const receiptFilename = transaction?.receipt?.filename;
@@ -102,5 +104,33 @@ const shouldValidateFile = (file: ShareTempFile | undefined) => {
     return file?.mimeType === CONST.SHARE_FILE_MIMETYPE.HEIC || file?.mimeType === CONST.SHARE_FILE_MIMETYPE.HEIF || file?.mimeType === CONST.SHARE_FILE_MIMETYPE.IMG;
 };
 
-export {getThumbnailAndImageURIs, shouldValidateFile, constructReceiptSourceFromFilename};
+/**
+ * Returns the photos of a receipt in page order. A one-photo receipt is its only page, and a receipt without a local
+ * or remote path has none.
+ */
+function getReceiptPages(receipt: OnyxEntry<Receipt>): ReceiptPage[] {
+    if (receipt?.pages?.length) {
+        return receipt.pages;
+    }
+    if (typeof receipt?.source !== 'string' || !receipt.source) {
+        return [];
+    }
+    return [
+        {
+            source: receipt.source,
+            filename: receipt.filename ?? '',
+            type: receipt.type ?? '',
+        },
+    ];
+}
+
+/**
+ * Whether the confirmation page can offer to add another page to a draft receipt. Only a photo from the in-app camera
+ * can grow, and only when it is the one receipt in the flow, since rapid fire turns every photo into its own expense.
+ */
+function canAddReceiptPage(receipt: OnyxEntry<Receipt>, draftReceiptCount: number): boolean {
+    return !!receipt?.cameraMode && draftReceiptCount <= 1 && getReceiptPages(receipt).length < CONST.RECEIPT.MAX_PAGES;
+}
+
+export {getThumbnailAndImageURIs, shouldValidateFile, constructReceiptSourceFromFilename, getReceiptPages, canAddReceiptPage};
 export type {ThumbnailAndImageURI};

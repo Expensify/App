@@ -60,6 +60,7 @@ import {
     getMccGroupCategoryMessage,
     getModerationFlagState,
     getOneTransactionThreadReportID,
+    getMergedReportsMessage,
     getOriginalMessage,
     getOverLimitForwardsToUpdateMessage,
     getPolicyChangeLogMaxExpenseAgeMessage,
@@ -80,6 +81,7 @@ import {
     getPolicyWorkArrangementMessage,
     getUpdatedCommuterExclusionsMessage,
     getUpdatedMemberWorkArrangementMessage,
+    getUpdatedMemberTravelAccessMessage,
     getUpdatedCardFeedLiabilityMessage,
     getUpdatedCardFeedReimbursableMessage,
     getUpdatedCardFeedStatementPeriodMessage,
@@ -113,6 +115,8 @@ type TakeControlOriginalMessageFixture = NonNullable<TakeControlAction['original
 type ConciergeAutoSelectDistanceRateAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE>;
 
 type AddCustomUnitRateAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CUSTOM_UNIT_RATE>;
+
+type UpdateFeatureEnabledAction = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FEATURE_ENABLED>;
 
 type LegacyReportActionFields = {
     message?: string;
@@ -948,6 +952,28 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getSortedReportActionsForDisplay', () => {
+        it('lists a whisper only for the account it is whispered to', () => {
+            const WHISPER_TARGET_ACCOUNT_ID = 959;
+            const whisper: ReportAction = {
+                created: '2022-11-09 22:27:01.825',
+                reportActionID: '9590',
+                reportID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                message: [{html: 'whisper', type: 'COMMENT', text: 'whisper', whisperedTo: [WHISPER_TARGET_ACCOUNT_ID]}],
+            };
+
+            // Given a report whose only action is a comment whispered to one account
+            // When the visible actions are sorted for display for a given account
+            const getListedIDsFor = (accountID: number) =>
+                ReportActionsUtils.getSortedReportActionsForDisplay([whisper], true, false, undefined, undefined, accountID).map((action) => action.reportActionID);
+
+            // Then the whisper's target gets the whisper
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID)).toEqual([whisper.reportActionID]);
+
+            // Then anyone else does not, because the whisper is targeted to someone else
+            expect(getListedIDsFor(WHISPER_TARGET_ACCOUNT_ID + 1)).toEqual([]);
+        });
+
         it('should filter out non-whitelisted actions', () => {
             const input: ReportAction[] = [
                 {
@@ -1053,7 +1079,6 @@ describe('ReportActionsUtils', () => {
             ];
 
             // Expected output should have the `CREATED` action at last
-            // eslint-disable-next-line rulesdir/prefer-at
             const expectedOutput: ReportAction[] = [...input.slice(0, 1), ...input.slice(2), input[1]];
 
             const result = ReportActionsUtils.getSortedReportActionsForDisplay(input, true);
@@ -1189,7 +1214,6 @@ describe('ReportActionsUtils', () => {
             ];
 
             // Expected output should have the `CREATED` action at last and `CLOSED` action removed
-            // eslint-disable-next-line rulesdir/prefer-at
             const expectedOutput: ReportAction[] = [...input.slice(0, 1), ...input.slice(2, -1), input[1]];
 
             const result = ReportActionsUtils.getSortedReportActionsForDisplay(input, true);
@@ -1721,6 +1745,19 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('says a Mark as exported queued offline already marked the report', () => {
+            // Given a Mark as exported to Odoo made offline, so its action is still pending
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, []);
+            action.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), markedManually: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it says the report was marked as exported, because marking doesn't start an export in Odoo
+            expect(fragments).toEqual([{text: `marked this report as manually exported to ${CONST.EXPORT_LABELS.ODOO}.`, url: ''}]);
+        });
+
         it.each([CONST.EXPORT_LABELS.INTACCT, CONST.EXPORT_LABELS.SAGE_INTACCT, CONST.EXPORT_LABELS.QBD])('does not link ID-based %s company card export records', (label) => {
             const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, buildExportedToIntegrationAction(label, ['SI-123', 'SI-456']));
 
@@ -1728,6 +1765,23 @@ describe('ReportActionsUtils', () => {
                 {text: `exported to ${label}`, url: ''},
                 {text: 'and successfully created a record for', url: ''},
                 {text: 'company card expenses', url: ''},
+            ]);
+        });
+
+        it('says an export that created no record found the existing one', () => {
+            // Given a NetSuite export whose expense report already existed, so NetSuite kept the earlier record
+            const reimbursableUrl = 'https://system.netsuite.com/app/accounting/transactions/exprept.nl?id=5512';
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, [], [reimbursableUrl]);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), didReuseExistingRecords: true}});
+
+            // When the export message is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then it links the existing record and does not say a record was created
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite}`, url: ''},
+                {text: 'and found the existing record for', url: ''},
+                {text: 'out-of-pocket expenses.', url: reimbursableUrl},
             ]);
         });
 
@@ -1772,6 +1826,36 @@ describe('ReportActionsUtils', () => {
             ]);
         });
 
+        it('links several Odoo card journal entries to their Odoo journal entries list', () => {
+            // Given an Odoo export that created a journal entry for each of two company card expenses
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.ODOO, ['https://acme.odoo.com/odoo/journal-entries/101', 'https://acme.odoo.com/odoo/journal-entries/102']);
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the company card link opens the Odoo journal entries list instead of falling back to QuickBooks Online
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.ODOO}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                {text: 'company card expenses', url: 'https://acme.odoo.com/odoo/journal-entries'},
+            ]);
+        });
+
+        it('links several COUNT card transactions to their COUNT list instead of QuickBooks Online', () => {
+            // Given a COUNT export that created a record for each of two company card expenses
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.COUNT, ['https://app.getcount.com/transactions/txn-1', 'https://app.getcount.com/transactions/txn-2']);
+
+            // When the export confirmation is formatted
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the company card link opens the COUNT list the records are in, instead of falling back to QuickBooks Online
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.COUNT}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                {text: 'company card expenses', url: 'https://app.getcount.com/transactions'},
+            ]);
+        });
+
         it('does not link Business Central export record IDs', () => {
             // Given an export with one out-of-pocket record and multiple company card records stored as IDs
             const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.BUSINESS_CENTRAL, ['card-record-1', 'card-record-2'], ['reimbursable-record-1']);
@@ -1811,6 +1895,54 @@ describe('ReportActionsUtils', () => {
             expect(html).toBe(
                 `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for <a href="https://system.netsuite.com/1">out-of-pocket expenses</a>`,
             );
+        });
+
+        it('renders View bill link for a bill report exported with a reimbursable URL', () => {
+            // Given a bill report exported to QuickBooks Online with a single bill URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const billUrl = 'https://app.qbo.intuit.com/app/bill?txnId=42';
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.QBO, [], [billUrl]);
+
+            // When formatting fragments, HTML, and last message text for the bill report
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action, undefined, false, billReport);
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, false, billReport);
+            const lastMessageText = ReportActionsUtils.getExportIntegrationLastMessageText(translateLocal, action, undefined, billReport);
+
+            // Then the message ends the export phrase with a period and links directly with View bill
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.EXPORT_LABELS.QBO}.`, url: ''},
+                {text: 'View bill', url: billUrl},
+            ]);
+            expect(html).toBe(`exported to ${CONST.EXPORT_LABELS.QBO}. <a href="${billUrl}">View bill</a>`);
+            expect(lastMessageText).toBe(` exported to ${CONST.EXPORT_LABELS.QBO}. View bill`);
+        });
+
+        it('renders View bill link after accounting settings for an automatic bill export with reasoning', () => {
+            // Given an automatic export action on a bill report with a single accounting URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const billUrl = 'https://app.qbo.intuit.com/app/bill?txnId=42';
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.QBO, [], [billUrl]);
+            Object.assign(action, {originalMessage: {...ReportActionsUtils.getOriginalMessage(action), automaticAction: true}});
+
+            // When building HTML with shouldOmitTrailingPeriod set for ReportActionItemMessageWithExplain
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, true, billReport);
+
+            // Then accounting settings ends the first sentence and View bill links without a trailing period
+            expect(html).toBe(
+                `exported to ${CONST.EXPORT_LABELS.QBO} via <a href="${CONST.HELP_DOC_LINKS[CONST.EXPORT_LABELS.QBO]}">accounting settings.</a> <a href="${billUrl}">View bill</a>`,
+            );
+        });
+
+        it('omits View bill when a bill report export stores an ID instead of a URL', () => {
+            // Given a bill report exported to an integration that stores a record ID rather than an https URL
+            const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
+            const action = buildExportedToIntegrationAction(CONST.EXPORT_LABELS.SAGE_INTACCT, [], ['SI-BILL-123']);
+
+            // When formatting fragments for the bill report
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action, undefined, false, billReport);
+
+            // Then neither out-of-pocket expenses nor an unlinked View bill label is rendered
+            expect(fragments).toEqual([{text: `exported to ${CONST.EXPORT_LABELS.SAGE_INTACCT}`, url: ''}]);
         });
     });
 
@@ -2146,6 +2278,32 @@ describe('ReportActionsUtils', () => {
 
             // Then it should render the same text as a log without tax details
             expect(message).toBe('added "Cars & Vans (Petrol/Hybrid) - Up to 1400cc" rate of £0.55/mile, valid from September 1, 2026');
+        });
+    });
+
+    describe('getWorkspaceFeatureEnabledMessage', () => {
+        function buildUpdateFeatureEnabledAction(featureName: string, enabled: boolean): UpdateFeatureEnabledAction {
+            return {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FEATURE_ENABLED,
+                reportActionID: 'update-feature-enabled-1',
+                created: '2026-12-10 12:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: '', html: ''}],
+                originalMessage: {featureName, enabled},
+            };
+        }
+
+        it.each(['consolidated travel billing', 'travel invoicing'])('should name Consolidated Travel Billing when the log calls the feature "%s"', (featureName) => {
+            // Given workspace history entries that turned the travel billing feature on and off
+            const enabledAction = buildUpdateFeatureEnabledAction(featureName, true);
+            const disabledAction = buildUpdateFeatureEnabledAction(featureName, false);
+
+            // When building their messages
+            const enabledMessage = ReportActionsUtils.getWorkspaceFeatureEnabledMessage(translateLocal, enabledAction);
+            const disabledMessage = ReportActionsUtils.getWorkspaceFeatureEnabledMessage(translateLocal, disabledAction);
+
+            // Then both use the product name, whichever name the log has
+            expect(enabledMessage).toBe('enabled Consolidated Travel Billing');
+            expect(disabledMessage).toBe('disabled Consolidated Travel Billing');
         });
     });
 
@@ -2913,6 +3071,21 @@ describe('ReportActionsUtils', () => {
                 reportActionID: '1',
                 created: '1',
             };
+            expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
+        });
+
+        it('should return false for a MERGED_REPORTS action whose message is an empty array', () => {
+            // Given a merged reports action as OpenReport returns it, with no message fragments
+            const reportAction: ReportAction = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+                originalMessage: {sourceReports: [{reportID: '1', reportName: 'Taxi'}], movedTransactionCount: 1},
+                message: [],
+                reportActionID: '1',
+                created: '1',
+            };
+
+            // When it is checked for deletion
+            // Then it is not deleted, because its text comes from originalMessage and the history must keep showing it
             expect(ReportActionsUtils.isDeletedAction(reportAction)).toBe(false);
         });
 
@@ -4390,7 +4563,7 @@ describe('ReportActionsUtils', () => {
                 },
             };
 
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             const expected = translateLocal('report.actions.type.updatedCustomField1', formatPhoneNumber(email), newValue, previousValue);
             expect(actual).toBe(expected);
         });
@@ -4432,7 +4605,7 @@ describe('ReportActionsUtils', () => {
                 translateLocal('workspace.common.roleName', newRole).toLowerCase(),
             );
 
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(actual).toBe(`${expectedCustomFieldMessage}, ${expectedRoleMessage}`);
         });
 
@@ -4455,7 +4628,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it describes the approver change, because the user's role did not change
             expect(actual).toBe(translateLocal('workspaceActions.changedSubmitsToApprover', {members: email, approver: newApprover, previousApprover}));
@@ -4479,7 +4652,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it says reports now go to the default approver, because an empty submitsTo means the member uses the default approver
             expect(actual).toBe(translateLocal('workspaceActions.changedSubmitsToDefault', {members: email, previousApprover}));
@@ -4503,7 +4676,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it says forwarding stopped, because there is no new forwardsTo approver
             expect(actual).toBe(translateLocal('workspaceActions.removedForwardsTo', {approver: email, previousForwardsTo}));
@@ -4527,7 +4700,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then the server message is used, so the unknown field is not reported as a role change or silently dropped
             expect(actual).toBe(serverText);
@@ -4551,7 +4724,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it describes the new and previous limits in the saved currency, so the log doesn't change when the workspace currency changes later
             expect(actual).toBe(
@@ -4578,7 +4751,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then the server message is used, because guessing the currency could show the wrong amount
             expect(actual).toBe(serverText);
@@ -4604,7 +4777,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it describes the new over-limit approver with the saved limit, without a previous limit because it didn't change
             expect(actual).toBe(
@@ -4639,7 +4812,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then the cleared limit is folded into a single message, because the removed over-limit approver already names the previous limit
             expect(actual).toBe(
@@ -4669,7 +4842,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then it shows a single "set" message with the new limit saved on the action
             expect(actual).toBe(
@@ -4692,7 +4865,7 @@ describe('ReportActionsUtils', () => {
             };
 
             // When the message is built
-            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, action, convertToDisplayString);
+            const actual = ReportActionsUtils.getPolicyChangeLogUpdateEmployee(translateLocal, formatPhoneNumber, action, convertToDisplayString);
 
             // Then the server message is used, because the over-limit copy needs a limit and we should not invent one
             expect(actual).toBe(serverText);
@@ -4714,7 +4887,7 @@ describe('ReportActionsUtils', () => {
                 },
             };
 
-            const actual = ReportActionsUtils.getPolicyChangeLogDeleteMemberMessage(translateLocal, action);
+            const actual = ReportActionsUtils.getPolicyChangeLogDeleteMemberMessage(translateLocal, formatPhoneNumber, action);
             const expected = translateLocal('report.actions.type.removeMember', formatPhoneNumber(email), translateLocal('workspace.common.roleName', role).toLowerCase());
             expect(actual).toBe(expected);
         });
@@ -4880,6 +5053,16 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getCreatedReportForUnapprovedTransactionsMessage', () => {
+        it('should describe the unapproved expenses after partial approval', () => {
+            // Given a report split because only selected expenses were approved
+            // When the new report's system message is built
+            const result = getCreatedReportForUnapprovedTransactionsMessage('123456', 'Original Report', false, translateLocal, true);
+
+            // Then the submitter sees why the remaining expenses need review
+            expect(result).toContain('expenses left for review');
+            expect(result).not.toContain('held expenses');
+        });
+
         it('should return the correct message with a valid report ID and report name when report is not deleted', () => {
             const reportID = '67890';
             const reportName = 'Original Report';
@@ -6031,7 +6214,7 @@ describe('ReportActionsUtils', () => {
                 created: '',
                 originalMessage: {member, overLimitForwardsTo: approver, limit: 10000, currency: 'USD'},
             } as ReportAction;
-            const result = getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe('set the approval workflow for member@example.com to forward reports over $100.00 to approver@example.com');
         });
 
@@ -6042,7 +6225,7 @@ describe('ReportActionsUtils', () => {
                 created: '',
                 originalMessage: {member, overLimitForwardsTo: approver, previousOverLimitForwardsTo: previousApprover, limit: 10000, previousLimit: 10000, currency: 'USD'},
             } as ReportAction;
-            const result = getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe(
                 'changed the approval workflow for member@example.com to forward reports over $100.00 to approver@example.com (previously forwarded to oldapprover@example.com)',
             );
@@ -6055,7 +6238,7 @@ describe('ReportActionsUtils', () => {
                 created: '',
                 originalMessage: {member, overLimitForwardsTo: approver, previousOverLimitForwardsTo: previousApprover, limit: 20000, previousLimit: 10000, currency: 'USD'},
             } as ReportAction;
-            const result = getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe(
                 'changed the approval workflow for member@example.com to forward reports over $200.00 to approver@example.com (previously forwarded reports over $100.00 to oldapprover@example.com)',
             );
@@ -6068,7 +6251,7 @@ describe('ReportActionsUtils', () => {
                 created: '',
                 originalMessage: {member, previousOverLimitForwardsTo: previousApprover, previousLimit: 10000, currency: 'USD'},
             } as ReportAction;
-            const result = getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe('changed the approval workflow for member@example.com to stop forwarding reports over $100.00 (previously forwarded to oldapprover@example.com)');
         });
 
@@ -6081,7 +6264,7 @@ describe('ReportActionsUtils', () => {
             } as ReportAction;
             const translate: LocalizedTranslate = jest.fn().mockReturnValue('translated');
 
-            getOverLimitForwardsToUpdateMessage(translate, action, convertToDisplayString);
+            getOverLimitForwardsToUpdateMessage(translate, formatPhoneNumber, action, convertToDisplayString);
 
             expect(translate).toHaveBeenCalledWith('workspaceActions.changedOverLimitForwardsTo', {
                 member: 'member@example.com',
@@ -6106,7 +6289,7 @@ describe('ReportActionsUtils', () => {
                     currency: 'USD',
                 },
             } as ReportAction;
-            const result = getApprovalLimitUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getApprovalLimitUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe('changed the approval workflow for member@example.com to forward reports over $200.00 (previously $100.00)');
         });
 
@@ -6121,7 +6304,7 @@ describe('ReportActionsUtils', () => {
                     currency: 'USD',
                 },
             } as ReportAction;
-            const result = getApprovalLimitUpdateMessage(translateLocal, action, convertToDisplayString);
+            const result = getApprovalLimitUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString);
             expect(result).toBe('fallback text');
         });
     });
@@ -6171,6 +6354,67 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getWorkspaceUpdateFieldMessage', () => {
+        it.each([
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: undefined,
+                newValue: 'lastDayOfMonth',
+                expected: 'set the second semi-monthly report submission date to "Last day of the month"',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 'lastDayOfMonth',
+                newValue: '20',
+                expected: 'updated the second semi-monthly report submission date to "20th" (previously "Last day of the month")',
+            },
+            {
+                locale: CONST.LOCALES.EN,
+                oldValue: 20,
+                newValue: 'lastBusinessDayOfMonth',
+                expected: 'updated the second semi-monthly report submission date to "Last business day of the month" (previously "20th")',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: '',
+                newValue: 'lastDayOfMonth',
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'establecer la segunda fecha de envío del informe semimensual a "Último día del mes"',
+            },
+            {
+                locale: CONST.LOCALES.ES,
+                oldValue: 'lastDayOfMonth',
+                newValue: 20,
+                // cspell:disable-next-line -- Spanish audit copy
+                expected: 'actualizar la segunda fecha de envío del informe semimensual a "20º" (previamente "Último día del mes")',
+            },
+        ])('localizes the second submission date in $locale from $oldValue to $newValue', async ({locale, oldValue, newValue, expected}) => {
+            // Given a second-date action whose server message contains untranslated internal keys
+            await IntlStore.load(locale);
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FIELD,
+                reportActionID: '1',
+                created: '',
+                message: [{type: 'COMMENT', text: 'set autoReportingOffsetSecondSemiMonthly to "lastDayOfMonth"'}],
+                originalMessage: {
+                    updatedField: CONST.POLICY.COLLECTION_KEYS.AUTOREPORTING_OFFSET_SECOND_SEMI_MONTHLY,
+                    oldValue,
+                    newValue,
+                },
+            } as ReportAction;
+
+            // When formatting the admins-room entry in the selected language
+            const result = getWorkspaceUpdateFieldMessage(translateLocal, action);
+
+            // Then the second date and any previous date are localized rather than using server text
+            expect(result).toBe(expected);
+        });
+
         describe.each([
             [1, '1st'],
             [2, '2nd'],
@@ -6639,6 +6883,58 @@ describe('ReportActionsUtils', () => {
         });
     });
 
+    describe('getUpdatedMemberTravelAccessMessage', () => {
+        const buildAction = (originalMessage: Record<string, unknown>, actionName: ReportAction['actionName'] = CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS) =>
+            ({
+                actionName,
+                reportActionID: '1',
+                created: '',
+                originalMessage,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'fallback message', html: 'fallback message'}],
+            }) as ReportAction;
+
+        it('falls back to the report action text for another action type or a malformed message', () => {
+            // Given actions this message doesn't apply to, or whose new value isn't a boolean
+            const otherAction = buildAction({name: 'Member One', newValue: true}, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_HARVESTING);
+            const malformedAction = buildAction({name: 'Member One', newValue: 'on'});
+
+            // When the message is built
+            // Then it falls back to the text the server sent
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, otherAction)).toBe(ReportActionsUtils.getReportActionText(otherAction));
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, malformedAction)).toBe(ReportActionsUtils.getReportActionText(malformedAction));
+        });
+
+        it('names the member, falling back to their formatted email', () => {
+            // Given a member turned off by name, and another turned on with only a phone login
+            const email = '+919383833920@expensify.sms';
+            const turnedOff = buildAction({name: 'Member One', newValue: false, oldValue: true});
+            const turnedOn = buildAction({email, newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then each says whether travel booking was turned on or off for that member
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, turnedOff)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: 'Member One', canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, turnedOn)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: true}),
+            );
+        });
+
+        it('uses the email when the name is empty, and the server text when neither is sent', () => {
+            // Given one action with an empty name and an email, and one with neither
+            const email = 'member@example.com';
+            const emptyName = buildAction({name: '', email, newValue: false, oldValue: true});
+            const noMember = buildAction({newValue: true, oldValue: false});
+
+            // When the messages are built
+            // Then the empty name falls back to the email, and an action naming no member keeps the server's text
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, emptyName)).toBe(
+                translateLocal('workspaceActions.updatedMemberTravelAccess', {displayName: formatPhoneNumber(email), canUseTravel: false}),
+            );
+            expect(getUpdatedMemberTravelAccessMessage(translateLocal, formatPhoneNumber, noMember)).toBe(ReportActionsUtils.getReportActionText(noMember));
+        });
+    });
+
     describe('getUpdatedMemberWorkArrangementMessage', () => {
         const buildAction = (originalMessage: Record<string, unknown>, actionName: ReportAction['actionName'] = CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT) =>
             ({
@@ -6652,19 +6948,19 @@ describe('ReportActionsUtils', () => {
         it('falls back to the report action text for another action type', () => {
             const action = buildAction({newValue: true, oldValue: false}, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_HARVESTING);
 
-            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, action)).toBe(ReportActionsUtils.getReportActionText(action));
+            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, formatPhoneNumber, action)).toBe(ReportActionsUtils.getReportActionText(action));
         });
 
         it('falls back to the report action text when arrangement values are not booleans', () => {
             const action = buildAction({newValue: 'office', oldValue: false});
 
-            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, action)).toBe(ReportActionsUtils.getReportActionText(action));
+            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, formatPhoneNumber, action)).toBe(ReportActionsUtils.getReportActionText(action));
         });
 
         it('uses the member name when available', () => {
             const action = buildAction({name: 'Member One', newValue: true, oldValue: false});
 
-            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, action)).toBe(
+            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, formatPhoneNumber, action)).toBe(
                 translateLocal('workspaceActions.updatedMemberWorkArrangement', {
                     displayName: 'Member One',
                     newArrangement: translateLocal('workspace.people.officeBased'),
@@ -6677,7 +6973,7 @@ describe('ReportActionsUtils', () => {
             const email = '+919383833920@expensify.sms';
             const action = buildAction({email, newValue: true, oldValue: false});
 
-            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, action)).toBe(
+            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, formatPhoneNumber, action)).toBe(
                 translateLocal('workspaceActions.updatedMemberWorkArrangement', {
                     displayName: formatPhoneNumber(email),
                     newArrangement: translateLocal('workspace.people.officeBased'),
@@ -6689,7 +6985,7 @@ describe('ReportActionsUtils', () => {
         it('uses the default arrangement message when no member name or email is present', () => {
             const action = buildAction({name: '', newValue: true, oldValue: false});
 
-            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, action)).toBe(
+            expect(getUpdatedMemberWorkArrangementMessage(translateLocal, formatPhoneNumber, action)).toBe(
                 translateLocal('workspaceActions.updatedDefaultWorkArrangement', {
                     newArrangement: translateLocal('workspace.people.officeBased'),
                     oldArrangement: translateLocal('workspace.people.noRegularWorkspace'),
@@ -6789,7 +7085,7 @@ describe('ReportActionsUtils', () => {
 
             // When the change log is rendered
             // Then it reads the same as the message Auth stores for it
-            expect(getUpdatedEmployeeOfficeLocationMessage(translateLocal, action)).toBe(expected);
+            expect(getUpdatedEmployeeOfficeLocationMessage(translateLocal, formatPhoneNumber, action)).toBe(expected);
         });
     });
 
@@ -8140,6 +8436,23 @@ describe('ReportActionsUtils', () => {
             const result = getRequiresTagMessage(translateLocal, action);
             expect(result).toBe('disabled the expense tagging requirement');
         });
+
+        it('should resolve user mentions in the fallback text with the passed names', () => {
+            // Given an action of another type, so the message falls back to the server text, which mentions a user by accountID
+            const mentionedAccountID = 123456;
+            const action = {
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                reportActionID: '1',
+                created: '',
+                message: [{html: `hello <mention-user accountID="${mentionedAccountID}"></mention-user>`, text: '', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
+            } as ReportAction;
+
+            // When building the message with the name of that user
+            const result = getRequiresTagMessage(translateLocal, action, {[mentionedAccountID]: 'mentioned@expensify.com'});
+
+            // Then the wrapper passes the names down, so the user name is shown instead of @Hidden
+            expect(result).toBe('hello @mentioned@expensify.com');
+        });
     });
 
     describe('getCurrencyConversionFeeMessage', () => {
@@ -8429,6 +8742,35 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getCategoryTaxRateMessage', () => {
+        it.each<[unknown, string]>([
+            [0, 'changed the "0" category default tax rate to "Tax Rate 1 (5%)" (previously "Tax Exempt (0%)")'],
+            [6000, 'changed the "6000" category default tax rate to "Tax Rate 1 (5%)" (previously "Tax Exempt (0%)")'],
+            ['Food &amp; Drink', 'changed the "Food & Drink" category default tax rate to "Tax Rate 1 (5%)" (previously "Tax Exempt (0%)")'],
+            [{}, 'Existing category tax message'],
+            [null, 'Existing category tax message'],
+            [Infinity, 'Existing category tax message'],
+        ])('handles category audit name %p', (categoryName, expected) => {
+            // Given a historical tax update with a numeric, encoded, or unsupported category name
+            const action = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category tax message'}],
+                originalMessage: {
+                    // @ts-expect-error - Historical category names can violate the declared string type.
+                    categoryName,
+                    oldTaxName: 'Tax Exempt',
+                    oldTaxPercentage: '0%',
+                    newTaxName: 'Tax Rate 1',
+                    newTaxPercentage: '5%',
+                },
+            });
+
+            // When formatting the tax update
+            const actual = getCategoryTaxRateMessage(translateLocal, action);
+
+            // Then valid names are readable and unsupported names preserve the stored message
+            expect(actual).toBe(expected);
+        });
+
         it('should render the changed-tax-rate message with both name and percentage on each side', () => {
             const action = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY_TAX_RATE,
@@ -9515,6 +9857,31 @@ describe('ReportActionsUtils', () => {
     describe('getIntegrationSyncFailedMessage', () => {
         const testPolicyID = 'test-policy-123';
 
+        it.each([false, true])('only includes settings links when Connections is accessible (Classic: %s)', (shouldShowOldDotLink) => {
+            // Given a sync failure with an error and repeated attempts
+            const getConnectionsRoute = jest.spyOn(ROUTES.WORKSPACE_CONNECTIONS, 'getRoute');
+            const action = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED>>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
+                originalMessage: {label: 'QuickBooks Online', source: 'AUTOSYNC', errorMessage: 'Invalid &lt;token&gt; &amp; credentials', recurrenceCount: 3},
+            });
+
+            // When formatting for viewers with and without access to Connections
+            const accessibleMessage = getIntegrationSyncFailedMessage(translateLocal, action, testPolicyID, shouldShowOldDotLink);
+            getConnectionsRoute.mockClear();
+            const inaccessibleMessage = getIntegrationSyncFailedMessage(translateLocal, action, undefined, shouldShowOldDotLink);
+
+            // Then authorized admins keep their preferred destination and everyone else receives readable text
+            expect(getConnectionsRoute).not.toHaveBeenCalled();
+            getConnectionsRoute.mockRestore();
+            expect(accessibleMessage).toContain('<a href=');
+            expect(accessibleMessage).toContain(
+                shouldShowOldDotLink ? '#connections' : ROUTES.WORKSPACE_CONNECTIONS.getRoute(testPolicyID, undefined, undefined, undefined, undefined, CONST.TAB.CONNECTIONS.ACCOUNTING),
+            );
+            expect(inaccessibleMessage).toBe(
+                'there was a problem syncing with QuickBooks Online ("Invalid &lt;token&gt; &amp; credentials"). Please fix the issue in workspace settings. (Repeated 3 times.)',
+            );
+        });
+
         it('should render message without recurrence text when recurrenceCount is absent', () => {
             const action = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED,
@@ -9939,6 +10306,80 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getWorkspaceCategoryUpdateMessage', () => {
+        describe.each(['originalMessage', 'message'] as const)('category renames using %s', (messageField) => {
+            function buildRenameAction(oldName: unknown, newName: unknown, categoryName?: unknown): ReportAction {
+                const originalMessage = {oldName, newName, categoryName};
+                return createMock<ReportAction>({
+                    actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_NAME,
+                    message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category rename message'}],
+                    [messageField]: {...originalMessage, text: 'Existing category rename message'},
+                });
+            }
+
+            it.each([
+                [6000, 'Marketing', '6000', 'Marketing'],
+                ['Advertising', 7000, 'Advertising', '7000'],
+                [0, 6000, '0', '6000'],
+                [6000, 0, '6000', '0'],
+                ['Food &amp; Drink', 'Meals &amp; Travel', 'Food & Drink', 'Meals & Travel'],
+                ['006000', '007000', '006000', '007000'],
+            ])('renders supported names %p and %p', (oldName, newName, expectedOldName, expectedNewName) => {
+                // Given a historical rename with numeric or encoded category names
+                const action = buildRenameAction(oldName, newName);
+
+                // When formatting the audit message
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then numeric names and HTML entities remain readable without losing leading zeroes in strings
+                expect(actual).toBe(`renamed the category "${expectedOldName}" to "${expectedNewName}"`);
+            });
+
+            it.each([{}, [], true, false, null, undefined, '', NaN, Infinity])('falls back for unsupported name %p', (name) => {
+                // Given an unsupported value in either rename field
+                const actions = [buildRenameAction(name, 'Marketing'), buildRenameAction('Advertising', name)];
+
+                // When formatting each audit message
+                const messages = actions.map((action) => ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action));
+
+                // Then the existing text is preserved instead of decoding malformed values
+                expect(messages).toEqual(['Existing category rename message', 'Existing category rename message']);
+            });
+
+            it('ignores an unrelated malformed categoryName on rename actions', () => {
+                // Given a rename with valid names but an unused malformed categoryName
+                const action = buildRenameAction('Advertising', 'Marketing', {});
+
+                // When formatting the audit message
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+                // Then the unused field does not prevent the rename from rendering
+                expect(actual).toBe('renamed the category "Advertising" to "Marketing"');
+            });
+        });
+
+        it.each([
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY, 0, 'added the category "0"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY, 6000, 'removed the category "6000"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY, 6000, 'enabled the category "6000"'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY, {}, 'Existing category message'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_CATEGORY, true, 'Existing category message'],
+            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY, [], 'Existing category message'],
+        ])('handles %s with categoryName %p', (actionName, categoryName, expected) => {
+            // Given a category action whose name would otherwise reach the eager decoder unchecked
+            const action = createMock<ReportAction>({
+                actionName,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category message'}],
+                // @ts-expect-error - Historical category names can violate the declared string type.
+                originalMessage: {categoryName, updatedField: 'enabled', oldValue: false},
+            });
+
+            // When formatting the audit message
+            const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+
+            // Then numeric names are supported and malformed names preserve the existing text
+            expect(actual).toBe(expected);
+        });
+
         function buildUpdateCategoryAction(originalMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY>['originalMessage']) {
             const action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORY> = {
                 reportActionID: '1',
@@ -10019,6 +10460,51 @@ describe('ReportActionsUtils', () => {
                 }
                 await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetails);
                 await waitForBatchedUpdates();
+            });
+
+            it.each<[unknown[], string]>([
+                [[0], 'set everyone to only see the "0" category'],
+                [[6000, 'Food &amp; Drink'], 'set everyone to only see the "6000" and "Food & Drink" categories'],
+                [[{}], 'Existing category visibility message'],
+                [['Meals', null], 'Existing category visibility message'],
+                [[Infinity], 'Existing category visibility message'],
+            ])('handles category audit names %p', (categoryNames, expected) => {
+                // Given a restriction whose historical category names may not be strings
+                const action = buildSetCategoryVisibilityAction({
+                    // @ts-expect-error - Historical category names can violate the declared string array type.
+                    categoryNames,
+                    accountIDs: [],
+                    hadRestriction: false,
+                });
+                action.message = [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Existing category visibility message'}];
+
+                // When formatting the restriction in the chat and at the top of its thread
+                const chatMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action);
+                const threadMessage = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+
+                // Then malformed entries preserve the stored message rather than claiming the restriction was cleared
+                expect(chatMessage).toBe(expected);
+                expect(threadMessage).toBe(expected);
+            });
+
+            it('normalizes numeric names in the full category list shown in a thread', () => {
+                // Given a long restriction containing zero alongside ordinary category names
+                const action = buildSetCategoryVisibilityAction({
+                    // @ts-expect-error - Historical category names can violate the declared string array type.
+                    categoryNames: [0, ...MANY_CATEGORY_NAMES],
+                    accountIDs: [],
+                    hadRestriction: false,
+                });
+
+                // When formatting the restriction at the top of its thread
+                const actual = ReportActionsUtils.getWorkspaceCategoryUpdateMessage(translateLocal, action, undefined, true);
+
+                // Then the count and full list retain the numeric category instead of crashing or dropping it
+                expect(actual).toBe(
+                    `set everyone to only see 15 categories\nCategories: "0", ${MANY_CATEGORY_NAMES.slice(0, -1)
+                        .map((name) => `"${name}"`)
+                        .join(', ')}, and "Category 14"`,
+                );
             });
 
             it('says the admin set a member to see only the listed categories when they had no restriction', () => {
@@ -10296,6 +10782,19 @@ describe('ReportActionsUtils', () => {
 
             // Then the older agent comment does not stand in for the unsaved one, which would ask the user to rate an older reply
             expect(actionIDs).toEqual(['200']);
+        });
+
+        it('returns the same empty list for every report without a comment to rate', () => {
+            // Given two renders of a chat where only a person wrote, so no comment can carry the prompt
+            const sorted = [conciergeComment('100', '2026-09-01 00:00:00.000', {actorAccountID: 12345})];
+
+            // When the comments that show the prompt are picked on each render
+            const firstActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+            const secondActionIDs = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), []);
+
+            // Then both renders get the same empty list, because a new list on each render makes the report list re-render every row
+            expect(firstActionIDs).toHaveLength(0);
+            expect(secondActionIDs).toBe(firstActionIDs);
         });
 
         it('picks the newest comment of the given author out of a report actions collection', () => {
@@ -10590,6 +11089,54 @@ describe('ReportActionsUtils', () => {
         });
     });
 
+    describe('getMergedReportsMessage', () => {
+        const buildMergedReportsAction = (sourceReports: Array<{reportID: string; reportName: string}>): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS> => ({
+            reportActionID: '1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+            created: '2025-01-01 00:00:00',
+            originalMessage: {sourceReports, movedTransactionCount: 3},
+        });
+
+        it('names the single merged report', () => {
+            // Given an action for a merge of one report
+            const action = buildMergedReportsAction([{reportID: '1', reportName: 'Taxi'}]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then it names that report, since the merge deleted it and there is nothing to link to
+            expect(message).toBe('merged Taxi into this report');
+        });
+
+        it('counts and lists several merged reports', () => {
+            // Given an action for a merge of two reports
+            const action = buildMergedReportsAction([
+                {reportID: '1', reportName: 'Lunch with client'},
+                {reportID: '2', reportName: 'Taxi'},
+            ]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then it gives the count and lists every report name, so the history shows where the expenses came from
+            expect(message).toBe('merged 2 reports into this report: Lunch with client, Taxi');
+        });
+
+        it('names a merged report without a name as New Report', () => {
+            // Given an action from the server for a merge of a report whose stored name is empty
+            const action = buildMergedReportsAction([
+                {reportID: '1', reportName: ''},
+                {reportID: '2', reportName: 'Taxi'},
+            ]);
+
+            // When the message is built
+            const message = getMergedReportsMessage(translateLocal, action);
+
+            // Then the unnamed report shows as New Report like it does elsewhere, so the list never has a blank name
+            expect(message).toBe(`merged 2 reports into this report: ${CONST.REPORT.DEFAULT_EXPENSE_REPORT_NAME}, Taxi`);
+        });
+    });
+
     describe('getReportActionBefore and isCurrentActionUnread', () => {
         const buildAction = (reportActionID: string, created: string): ReportAction => ({reportActionID, created, actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
         const firstAction = buildAction('first', '2026-01-01 00:00:01.000');
@@ -10616,6 +11163,68 @@ describe('ReportActionsUtils', () => {
             expect(ReportActionsUtils.isCurrentActionUnread(report, secondAction, sortedActions)).toBe(true);
             expect(ReportActionsUtils.isCurrentActionUnread(report, thirdAction, sortedActions)).toBe(false);
             expect(ReportActionsUtils.isCurrentActionUnread(report, buildAction('missing', '2026-01-01 00:00:04.000'), sortedActions)).toBe(false);
+        });
+    });
+
+    describe('getTravelBookingDecisionMessage', () => {
+        const APPROVER_ACCOUNT_ID = 5;
+
+        function buildDecisionAction(
+            decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>,
+            actorAccountID: number,
+        ): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION> {
+            return {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION,
+                created: '2026-12-14 10:00:00.000',
+                actorAccountID,
+                originalMessage: {pnrID: '1234567890', bookingTitle: 'Flight to Oslo', decision},
+            };
+        }
+
+        it('keeps the message in the trip room once it stops being pending', () => {
+            // Given a decision message the server confirmed, which has no message text of its own
+            const action = {...buildDecisionAction(CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, APPROVER_ACCOUNT_ID), message: []};
+            // When the trip room checks which actions to show
+            // Then it still shows, rather than reading as a deleted message
+            expect(ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true)).toBe(true);
+        });
+
+        it.each([
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, expected: 'approved Flight to Oslo'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED, expected: 'rejected Flight to Oslo'},
+        ])('names the booking after the approver when they $decision it in Expensify', ({decision, expected}) => {
+            // Given a decision the approver made in Expensify, which shows under their name
+            const action = buildDecisionAction(decision, APPROVER_ACCOUNT_ID);
+            // When the trip room message is built
+            // Then it reads as the approver's action on that booking
+            expect(ReportActionsUtils.getTravelBookingDecisionMessage(translateLocal, action)).toBe(expected);
+        });
+
+        it.each([
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, expected: 'Flight to Oslo was approved'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED, expected: 'Flight to Oslo was rejected'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.AUTO_APPROVED, expected: 'Flight to Oslo was approved automatically'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.CANCELED, expected: "Flight to Oslo was canceled because it wasn't approved in time"},
+        ])('says what happened to the booking when Concierge posts a $decision decision', ({decision, expected}) => {
+            // Given a decision made in Spotnana or by the deadline, which Concierge posts
+            const action = buildDecisionAction(decision, CONST.ACCOUNT_ID.CONCIERGE);
+            // When the trip room message is built
+            // Then it names the booking without crediting Concierge with the decision
+            expect(ReportActionsUtils.getTravelBookingDecisionMessage(translateLocal, action)).toBe(expected);
+        });
+
+        it.each([
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, actorAccountID: APPROVER_ACCOUNT_ID, expected: 'approved a booking'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED, actorAccountID: APPROVER_ACCOUNT_ID, expected: 'rejected a booking'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, expected: 'A booking was approved'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.CANCELED, actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, expected: "A booking was canceled because it wasn't approved in time"},
+        ])('falls back to "a booking" for a $decision decision without a booking title', ({decision, actorAccountID, expected}) => {
+            // Given a decision the backend sent without bookingTitle, because it couldn't find one
+            const action = {...buildDecisionAction(decision, actorAccountID), originalMessage: {pnrID: '1234567890', decision}};
+            // When the trip room message is built
+            // Then it still reads as a full sentence instead of ending after the verb
+            expect(ReportActionsUtils.getTravelBookingDecisionMessage(translateLocal, action)).toBe(expected);
         });
     });
 
@@ -10689,6 +11298,106 @@ describe('ReportActionsUtils', () => {
             // When the trip room message is built
             // Then it still reads as a booking instead of falling through to the generic "was updated" copy
             expect(ReportActionsUtils.getTravelUpdateMessage(translateLocal, action, formatDate)).toBe('Your flight reservation has been booked.');
+        });
+    });
+
+    describe('getDismissedViolationMessageText', () => {
+        it('returns the key path without translating a dismissal pair that has no text', () => {
+            // Given a dismissal reason that no language has text for, and a translator that counts its calls
+            let translateCalls = 0;
+            const countingTranslate: LocalizedTranslate = (path, ...parameters) => {
+                translateCalls += 1;
+                return translateLocal(path, ...parameters);
+            };
+
+            // When the message is built for that pair
+            const message = ReportActionsUtils.getDismissedViolationMessageText(countingTranslate, {violationName: CONST.VIOLATIONS.RTER, reason: 'unknownReason'});
+
+            // Then it shows the same key path production showed before, without asking for a translation that does not exist
+            expect(message).toBe('violationDismissal.rter.unknownReason');
+            expect(translateCalls).toBe(0);
+        });
+    });
+
+    describe('getWorkspaceDescriptionUpdatedMessage', () => {
+        it('names the rooms of a cleared description from the map it is given', () => {
+            // Given a workspace description changelog without a new description, whose message mentions a room by reportID
+            const roomReportID = '123';
+            const action = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION,
+                originalMessage: {oldDescription: `<mention-report reportID="${roomReportID}" />`, newDescription: ''},
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: `removed the description (previously <mention-report reportID="${roomReportID}" />)`, text: ''}],
+            });
+
+            // When building the message with the room's name
+            const message = ReportActionsUtils.getWorkspaceDescriptionUpdatedMessage(translateLocal, action, {[roomReportID]: '#announce'});
+
+            // Then the message, which falls back to the action's own HTML and converts it to text, names the room instead of showing #Hidden
+            expect(message).toBe('removed the description (previously #announce)');
+        });
+
+        it('names the rooms of a cleared description in the fragments the chat renders', () => {
+            // Given a workspace description changelog without a new description, whose message mentions a room by reportID
+            const roomReportID = '123';
+            const action = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DESCRIPTION,
+                originalMessage: {oldDescription: `<mention-report reportID="${roomReportID}" />`, newDescription: ''},
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: `removed the description (previously <mention-report reportID="${roomReportID}" />)`, text: ''}],
+            });
+
+            // When the chat builds the fragments with the room's name
+            const [fragment] = ReportActionsUtils.getReportActionMessageFragments(translateLocal, action, false, {[roomReportID]: '#announce'});
+
+            // Then the fragment, whose HTML holds text the message was already converted to, names the room instead of showing #Hidden
+            expect(fragment.html).toBe('<muted-text>removed the description (previously #announce)</muted-text>');
+        });
+    });
+
+    describe('canReportActionTriggerUnreadMarker', () => {
+        const CURRENT_USER_ACCOUNT_ID = 1;
+        const OTHER_USER_ACCOUNT_ID = 2;
+
+        function buildReportPreview(actionableForAccountIDs?: number[]) {
+            return createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2025-01-01 00:00:00.000',
+                message: [{type: 'COMMENT', html: 'preview', text: 'preview'}],
+                originalMessage: {linkedReportID: '2', actionableForAccountIDs},
+            });
+        }
+
+        it('does not let an ordinary submission preview trigger the marker', () => {
+            // Given a report preview with no actionable recipients, as an ordinary submission produces
+            const reportAction = buildReportPreview();
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it cannot, matching the backend keeping the chat read
+            expect(result).toBe(false);
+        });
+
+        it('lets a preview actionable for the current user trigger the marker', () => {
+            // Given a report preview actionable for the current user
+            const reportAction = buildReportPreview([CURRENT_USER_ACCOUNT_ID]);
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it can
+            expect(result).toBe(true);
+        });
+
+        it('does not let a preview actionable only for another user trigger the marker', () => {
+            // Given a report preview actionable only for a different user
+            const reportAction = buildReportPreview([OTHER_USER_ACCOUNT_ID]);
+
+            // When checking whether it can trigger the in-chat unread marker for the current user
+            const result = ReportActionsUtils.canReportActionTriggerUnreadMarker(reportAction, CURRENT_USER_ACCOUNT_ID);
+
+            // Then it cannot
+            expect(result).toBe(false);
         });
     });
 });

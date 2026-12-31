@@ -110,7 +110,7 @@ const createNormalizedConfigs = (
             }
 
             for (const nestedConfig of Object.keys(config.screens)) {
-                const result = createNormalizedConfigs(nestedConfig, config.screens as PathConfigMap<object>, routeNames, initials, [...parentScreens], pattern ?? parentPattern);
+                const result = createNormalizedConfigs(nestedConfig, config.screens, routeNames, initials, [...parentScreens], pattern ?? parentPattern);
 
                 configs.push(...result);
             }

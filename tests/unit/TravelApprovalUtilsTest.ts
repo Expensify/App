@@ -1,11 +1,14 @@
 import {
     canApproveAnyBooking,
     canApproveBooking,
+    getApprovableBookingIDs,
     getBookingDeadlineDate,
     getBookingStatusBadge,
     getEarliestOutstandingBooking,
+    getTripApproverAccountID,
     getTripDeadlineText,
     getTripStatusFromBookings,
+    hasOutstandingBooking,
 } from '@libs/TravelApprovalUtils';
 
 import type {ThemeColors} from '@styles/theme/types';
@@ -21,6 +24,9 @@ const APPROVER_ACCOUNT_ID = 24680;
 const OTHER_ACCOUNT_ID = 13579;
 const HOTEL_PNR_ID = 'pnr-hotel-oslo-001';
 const FLIGHT_PNR_ID = 'pnr-flight-oslo-2661';
+const APPROVED_PNR_ID = 'pnr-approved';
+const OTHER_APPROVER_PNR_ID = 'pnr-other-approver';
+const PASSED_PNR_ID = 'pnr-passed';
 
 // 10:00 in Oslo (UTC+1 in December)
 const NOW = new Date('2026-12-10T09:00:00Z');
@@ -111,6 +117,39 @@ describe('TravelApprovalUtils', () => {
         });
     });
 
+    describe('hasOutstandingBooking', () => {
+        it('is true only while a booking in the trip still waits for a decision', () => {
+            // Given a trip with an outstanding booking, one where every booking is decided, and one without approval data
+            const waitingTrip = buildTripData({[HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED}), [FLIGHT_PNR_ID]: buildBooking()});
+            const decidedTrip = buildTripData({[HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED})});
+
+            // When we check whether deadline lines need to count down
+            // Then only the trip with a booking still waiting does
+            expect(hasOutstandingBooking(waitingTrip)).toBe(true);
+            expect(hasOutstandingBooking(decidedTrip)).toBe(false);
+            expect(hasOutstandingBooking(undefined)).toBe(false);
+        });
+    });
+
+    describe('getApprovableBookingIDs', () => {
+        it('returns only the bookings the user can decide right now, which is what Approve all sends', () => {
+            // Given a trip with two outstanding bookings for the approver, one already approved, one for someone else and one past its deadline
+            const tripData = buildTripData({
+                [HOTEL_PNR_ID]: buildBooking(),
+                [FLIGHT_PNR_ID]: buildBooking(),
+                [APPROVED_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED}),
+                [OTHER_APPROVER_PNR_ID]: buildBooking({approverAccountIDs: [OTHER_ACCOUNT_ID]}),
+                [PASSED_PNR_ID]: buildBooking({deadline: {iso8601: '2026-12-10T09:00:00', zoneId: 'Europe/Oslo'}}),
+            });
+
+            // When we work out what Approve all would approve
+            // Then it's exactly the two bookings waiting on the approver, so nothing decided, someone else's or too late is sent
+            expect(getApprovableBookingIDs(tripData, APPROVER_ACCOUNT_ID, NOW)).toEqual([HOTEL_PNR_ID, FLIGHT_PNR_ID]);
+            expect(getApprovableBookingIDs(tripData, OTHER_ACCOUNT_ID, NOW)).toEqual([OTHER_APPROVER_PNR_ID]);
+            expect(getApprovableBookingIDs(undefined, APPROVER_ACCOUNT_ID, NOW)).toEqual([]);
+        });
+    });
+
     describe('canApproveAnyBooking', () => {
         it('is true when any booking in the trip waits on the user', () => {
             // Given a trip with an approved hotel and an outstanding flight the user approves
@@ -136,6 +175,57 @@ describe('TravelApprovalUtils', () => {
         });
     });
 
+    describe('getTripApproverAccountID', () => {
+        it('shows who the trip waits on first, then who decided, then who was asked', () => {
+            // Given an outstanding flight waiting on the approver, and an approved hotel another account decided
+            const waitingTrip = buildTripData({
+                [HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, decidedByAccountID: OTHER_ACCOUNT_ID}),
+                [FLIGHT_PNR_ID]: buildBooking(),
+            });
+
+            // When we pick the approver Spend shows for each trip
+            // Then the trip waiting on someone shows them, since that's who has to act
+            expect(getTripApproverAccountID(waitingTrip, undefined, NOW)).toBe(APPROVER_ACCOUNT_ID);
+
+            // And a decided trip shows who decided, and an undecided one past its deadline shows who was asked
+            expect(
+                getTripApproverAccountID(
+                    buildTripData({[HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, decidedByAccountID: OTHER_ACCOUNT_ID})}),
+                    undefined,
+                    NOW,
+                ),
+            ).toBe(OTHER_ACCOUNT_ID);
+            expect(getTripApproverAccountID(buildTripData({[HOTEL_PNR_ID]: buildBooking({deadline: {iso8601: '2026-12-10T09:00:00', zoneId: 'Europe/Oslo'}})}), undefined, NOW)).toBe(
+                APPROVER_ACCOUNT_ID,
+            );
+            expect(getTripApproverAccountID(undefined, undefined, NOW)).toBeUndefined();
+        });
+
+        it('shows who an outstanding booking waits on even when it has no deadline', () => {
+            // Given an approved hotel another account decided, and an outstanding flight with no deadline, which its approver can still act on
+            const tripData = buildTripData({
+                [HOTEL_PNR_ID]: buildBooking({status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED, decidedByAccountID: OTHER_ACCOUNT_ID}),
+                [FLIGHT_PNR_ID]: buildBooking({deadline: undefined}),
+            });
+
+            // When we pick the approver Spend shows for the trip
+            // Then it's the flight's approver, the same person the row offers Review to
+            expect(canApproveAnyBooking(tripData, APPROVER_ACCOUNT_ID, NOW)).toBe(true);
+            expect(getTripApproverAccountID(tripData, undefined, NOW)).toBe(APPROVER_ACCOUNT_ID);
+        });
+
+        it('shows the user when a booking waits on them along with other approvers', () => {
+            // Given an outstanding booking any of two approvers can decide, with the user second
+            const tripData = buildTripData({[HOTEL_PNR_ID]: buildBooking({approverAccountIDs: [OTHER_ACCOUNT_ID, APPROVER_ACCOUNT_ID]})});
+
+            // When each of them, and someone else, looks at the trip in Spend
+            // Then each approver sees themselves, matching the Review they get, and anyone else sees the first approver
+            expect(getTripApproverAccountID(tripData, APPROVER_ACCOUNT_ID, NOW)).toBe(APPROVER_ACCOUNT_ID);
+            expect(getTripApproverAccountID(tripData, OTHER_ACCOUNT_ID, NOW)).toBe(OTHER_ACCOUNT_ID);
+            expect(getTripApproverAccountID(tripData, 999, NOW)).toBe(OTHER_ACCOUNT_ID);
+        });
+    });
+
     describe('deadline', () => {
         it('reads the saved deadline in its own time zone', () => {
             // Given the same local deadline saved in two different time zones
@@ -146,6 +236,19 @@ describe('TravelApprovalUtils', () => {
             // Then each is noon in its own zone, so they are six hours apart
             expect(getBookingDeadlineDate(osloBooking)?.toISOString()).toBe('2026-12-10T11:00:00.000Z');
             expect(getBookingDeadlineDate(newYorkBooking)?.toISOString()).toBe('2026-12-10T17:00:00.000Z');
+        });
+
+        it('reads a deadline that already carries its UTC offset as that instant', () => {
+            // Given deadlines sent with a trailing Z, as staging sends them, and with an explicit offset
+            const utcBooking = buildBooking({deadline: {iso8601: '2026-12-02T19:00:00Z', zoneId: 'UTC'}});
+            const fractionalBooking = buildBooking({deadline: {iso8601: '2026-12-03T00:51:46.52434259Z', zoneId: 'UTC'}});
+            const offsetBooking = buildBooking({deadline: {iso8601: '2026-12-10T12:00:00+01:00', zoneId: 'Europe/Oslo'}});
+
+            // When the deadlines are read
+            // Then the offset in the string wins, so the device's own time zone doesn't shift them
+            expect(getBookingDeadlineDate(utcBooking)?.toISOString()).toBe('2026-12-02T19:00:00.000Z');
+            expect(getBookingDeadlineDate(fractionalBooking)?.toISOString()).toBe('2026-12-03T00:51:46.524Z');
+            expect(getBookingDeadlineDate(offsetBooking)?.toISOString()).toBe('2026-12-10T11:00:00.000Z');
         });
 
         it('says when a soft approval auto-approves and a hard approval auto-cancels', () => {

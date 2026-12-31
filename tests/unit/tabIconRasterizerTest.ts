@@ -23,7 +23,7 @@ describe('getTabIconFrame', () => {
         const accessoryWidth = ACCESSORY_WIDTH;
 
         // When its frame is laid out
-        const frame = getTabIconFrame(STACKED_LAYOUT, GLYPH_SIZE, accessoryWidth, LABEL_GAP, LABEL_WIDTH, LABEL_HEIGHT, true, SCALE);
+        const frame = getTabIconFrame(STACKED_LAYOUT, {contentSize: GLYPH_SIZE, accessoryWidth, label: {gap: LABEL_GAP, width: LABEL_WIDTH, height: LABEL_HEIGHT}}, SCALE);
 
         // Then the canvas makes room for the accessory on both sides, so the glyph stays in the middle of the bar item,
         // centered over the label like every other tab
@@ -37,7 +37,7 @@ describe('getTabIconFrame', () => {
         const accessoryWidth = 0;
 
         // When its frame is laid out
-        const frame = getTabIconFrame(STACKED_LAYOUT, GLYPH_SIZE, accessoryWidth, LABEL_GAP, LABEL_WIDTH, LABEL_HEIGHT, true, SCALE);
+        const frame = getTabIconFrame(STACKED_LAYOUT, {contentSize: GLYPH_SIZE, accessoryWidth, label: {gap: LABEL_GAP, width: LABEL_WIDTH, height: LABEL_HEIGHT}}, SCALE);
 
         // Then the canvas is as wide as the wider of the two, so the icon is not widened for an accessory it does not draw
         expect(frame.canvasWidth).toBe(Math.max(GLYPH_SIZE, LABEL_WIDTH));
@@ -48,7 +48,7 @@ describe('getTabIconFrame', () => {
         const accessoryWidth = ACCESSORY_WIDTH;
 
         // When its frame is laid out
-        const frame = getTabIconFrame(INLINE_LAYOUT, GLYPH_SIZE, accessoryWidth, LABEL_GAP, LABEL_WIDTH, LABEL_HEIGHT, true, SCALE);
+        const frame = getTabIconFrame(INLINE_LAYOUT, {contentSize: GLYPH_SIZE, accessoryWidth, label: {gap: LABEL_GAP, width: LABEL_WIDTH, height: LABEL_HEIGHT}}, SCALE);
 
         // Then the glyph keeps the box every tab gives it and the label starts after the accessory, so the two never overlap
         expect(frame.contentLeft).toBe((ICON_BOX_SIZE - GLYPH_SIZE) / 2);
@@ -61,7 +61,7 @@ describe('getTabIconFrame', () => {
         const accessoryWidth = ACCESSORY_WIDTH;
 
         // When its frame is laid out
-        const frame = getTabIconFrame(INLINE_LAYOUT, GLYPH_SIZE, accessoryWidth, LABEL_GAP, 0, 0, false, SCALE);
+        const frame = getTabIconFrame(INLINE_LAYOUT, {contentSize: GLYPH_SIZE, accessoryWidth}, SCALE);
 
         // Then the canvas holds the glyph and the accessory only, with no room left for a label gap
         expect(frame.canvasWidth).toBe(GLYPH_SIZE + ACCESSORY_WIDTH);
@@ -73,7 +73,7 @@ describe('getTabIconFrame', () => {
         const layout: TabIconLayout = {glyphSize: GLYPH_SIZE, iconBoxSize: GLYPH_SIZE, direction: 'stacked', accessoryPlacement: 'pillEdge', pillWidth};
 
         // When its frame is laid out
-        const frame = getTabIconFrame(layout, GLYPH_SIZE, getAccessoryWidth(layout, GLYPH_SIZE, SCALE), 0, 0, 0, false, SCALE);
+        const frame = getTabIconFrame(layout, {contentSize: GLYPH_SIZE, accessoryWidth: getAccessoryWidth(layout, GLYPH_SIZE, SCALE)}, SCALE);
 
         // Then the icon spans the pill with the glyph in its middle, so the glyph stays where every other item draws its own
         expect(frame.canvasWidth).toBe(pillWidth);

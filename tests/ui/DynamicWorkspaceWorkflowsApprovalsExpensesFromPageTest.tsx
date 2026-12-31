@@ -2,6 +2,7 @@ import {act, render} from '@testing-library/react-native';
 
 import ApproverSelectionList from '@components/ApproverSelectionList';
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -38,6 +39,9 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 const POLICY_ID = 'workflow-expenses-from-test-policy';
 const ADMIN_EMAIL = 'admin@example.com';
+const ADMIN_ACCOUNT_ID = 1;
+const NEW_MEMBER_EMAIL = 'new@example.com';
+const STAFF_EMAILS = ['guide@team.expensify.com', 'staff@expensify.com'];
 const BOB_EMAIL = 'bob@example.com';
 const CAROL_EMAIL = 'carol@example.com';
 const INVITEE_EMAIL = 'invitee@example.com';
@@ -119,7 +123,7 @@ async function addPhoneMemberToWorkspace() {
 
 function getPage() {
     return (
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
             <DynamicWorkspaceWorkflowsApprovalsExpensesFromPage
                 // @ts-expect-error - the page only reads route.params
                 route={{params: {policyID: POLICY_ID}}}
@@ -214,12 +218,158 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
             await Onyx.set(ONYXKEYS.IS_LOADING_REPORT_DATA, false);
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, buildPolicy());
             await Onyx.merge(ONYXKEYS.SESSION, {email: ADMIN_EMAIL, accountID: 1});
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ADMIN_ACCOUNT_ID]: {accountID: ADMIN_ACCOUNT_ID, login: ADMIN_EMAIL}});
         });
         await waitForBatchedUpdatesWithAct();
     });
 
+    it('hides both staff domains from new candidates but preserves selected staff', async () => {
+        // Given a customer workspace with staff members, one already selected in the workflow
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                employeeList: Object.fromEntries(STAFF_EMAILS.map((email) => [email, {email}])),
+            });
+        });
+
+        // When editing the workflow
+        await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.EDIT, [STAFF_EMAILS[0]]);
+
+        // Then the existing selection remains, while unselected staff cannot be added
+        const options = jest.mocked(ApproverSelectionList).mock.lastCall?.[0].allApprovers ?? [];
+        expect(options.find((option) => option.login === STAFF_EMAILS[0])?.isSelected).toBe(true);
+        expect(options.some((option) => option.login === STAFF_EMAILS[1])).toBe(false);
+        expect(options.some((option) => option.login === BOB_EMAIL)).toBe(true);
+    });
+
+    it.each(['owner', 'viewer'])('shows staff when the %s is Expensify staff', async (staffRole) => {
+        // Given staff members and a staff owner or viewer, for whom the visibility exception applies
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                ...(staffRole === 'owner' ? {owner: STAFF_EMAILS[0]} : {}),
+                employeeList: Object.fromEntries(STAFF_EMAILS.map((email) => [email, {email}])),
+            });
+            if (staffRole === 'viewer') {
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ADMIN_ACCOUNT_ID]: {login: STAFF_EMAILS[0]}});
+            }
+        });
+
+        // When opening the member picker
+        await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.CREATE, []);
+
+        // Then both staff domains remain available
+        const logins = jest.mocked(ApproverSelectionList).mock.lastCall?.[0].allApprovers.map((option) => option.login);
+        expect(logins).toEqual(expect.arrayContaining(STAFF_EMAILS));
+    });
+
+    it.each(STAFF_EMAILS)('filters staff contacts and typed invitations for %s without blocking ordinary invites', async (email) => {
+        // Given search results that include staff and a customer contact, plus a typed staff invitation
+        const searchResult = buildSearchSelector();
+        jest.mocked(usePersonalDetailSearchSelector).mockReturnValue({
+            ...searchResult,
+            debouncedSearchTerm: email,
+            availableOptions: {
+                ...searchResult.availableOptions,
+                personalDetails: [email, 'invite@example.com'].map((login, index) => ({login, text: login, keyForList: login, accountID: index + 10})),
+                userToInvite: {login: email, text: email, keyForList: email, accountID: 20},
+            },
+        });
+
+        // When opening the picker with those results
+        await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.CREATE, []);
+
+        // Then staff cannot enter through either search path, but the ordinary contact can
+        const logins = jest.mocked(ApproverSelectionList).mock.lastCall?.[0].allApprovers.map((option) => option.login);
+        expect(logins).not.toContain(email);
+        expect(logins).toContain('invite@example.com');
+    });
+
+    it('updates live candidates for new members and pending deletions', async () => {
+        // Given an open picker
+        await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.CREATE, []);
+
+        // When a member is invited and another is removed while the picker is open
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                employeeList: {
+                    [NEW_MEMBER_EMAIL]: {email: NEW_MEMBER_EMAIL},
+                    [BOB_EMAIL]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+                    [STAFF_EMAILS[0]]: {email: STAFF_EMAILS[0]},
+                },
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the new customer appears immediately, without reviving removed members or hidden staff
+        const logins = jest.mocked(ApproverSelectionList).mock.lastCall?.[0].allApprovers.map((option) => option.login);
+        expect(logins).toContain(NEW_MEMBER_EMAIL);
+        expect(logins).not.toContain(BOB_EMAIL);
+        expect(logins).not.toContain(STAFF_EMAILS[0]);
+    });
+
+    it('shows the empty state when only hidden staff are eligible', async () => {
+        // Given a customer workspace with no visible employees
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                ...buildPolicy(),
+                employeeList: Object.fromEntries(STAFF_EMAILS.map((email) => [email, {email}])),
+            });
+        });
+
+        // When opening a new workflow
+        await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.CREATE, []);
+
+        // Then hidden staff do not prevent the empty state
+        expect(jest.mocked(ApproverSelectionList).mock.lastCall?.[0].shouldShowListEmptyContent).toBe(true);
+        await pressSave();
+        expect(Navigation.goBack).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it.each(['typed invitation', 'contact'])('stages a selected %s when all workspace employees are hidden staff', async (inviteSource) => {
+        // Given no visible employees and an ordinary non-member returned by search
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                ...buildPolicy(),
+                employeeList: Object.fromEntries(STAFF_EMAILS.map((email) => [email, {email}])),
+            });
+        });
+        const invitee: OptionData = {
+            keyForList: INVITEE_EMAIL,
+            login: INVITEE_EMAIL,
+            text: INVITEE_EMAIL,
+            accountID: INVITEE_ACCOUNT_ID,
+            icons: [{source: 'avatar', id: INVITEE_ACCOUNT_ID, type: CONST.ICON_TYPE_AVATAR}],
+        };
+        jest.mocked(usePersonalDetailSearchSelector).mockReturnValue(
+            buildSearchSelector(INVITEE_EMAIL, inviteSource === 'contact' ? [invitee] : [], inviteSource === 'typed invitation' ? invitee : null),
+        );
+        await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.CREATE, [], {isInitialFlow: true});
+        expect(jest.mocked(ApproverSelectionList).mock.lastCall?.[0].shouldShowListEmptyContent).toBe(true);
+
+        // When selecting the only invitee, removing them, and selecting them again
+        await selectMember(INVITEE_EMAIL);
+        expect(jest.mocked(ApproverSelectionList).mock.lastCall?.[0].shouldShowListEmptyContent).toBe(false);
+        await act(async () => {
+            jest.mocked(ApproverSelectionList).mock.lastCall?.[0].onSelectApprover?.([]);
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(jest.mocked(ApproverSelectionList).mock.lastCall?.[0].shouldShowListEmptyContent).toBe(true);
+        await selectMember(INVITEE_EMAIL);
+        await pressSave();
+
+        // Then submission opens invitations and stages the invitee instead of closing the picker
+        expect(Navigation.goBack).not.toHaveBeenCalled();
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        const workflow = await getOnyxValue(ONYXKEYS.APPROVAL_WORKFLOW);
+        expect(workflow?.pendingInviteMembers?.map((member) => member.email)).toEqual([INVITEE_EMAIL]);
+        await expect(getOnyxValue(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${POLICY_ID}`)).resolves.toEqual({[INVITEE_EMAIL]: INVITEE_ACCOUNT_ID});
+    });
+
     it('warns before moving everyone into a new workflow and adds the last member once confirmed', async () => {
         // Given a new workflow that already has every workspace member except Carol
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {employeeList: {[STAFF_EMAILS[0]]: {email: STAFF_EMAILS[0]}}});
+        });
         await renderPage(CONST.APPROVAL_WORKFLOW.ACTION.CREATE, [ADMIN_EMAIL, BOB_EMAIL]);
 
         // When the admin selects Carol, the last member left

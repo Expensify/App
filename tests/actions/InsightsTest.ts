@@ -1,5 +1,5 @@
 import {getInsights} from '@libs/actions/Insights';
-import {makeRequestWithSideEffects} from '@libs/API';
+import {makeRequestWithSideEffects, waitForWrites} from '@libs/API';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -39,6 +39,7 @@ describe('actions/Insights', () => {
 
     beforeEach(async () => {
         jest.mocked(makeRequestWithSideEffects).mockReset();
+        jest.mocked(waitForWrites).mockReturnValue(Promise.resolve());
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -119,5 +120,19 @@ describe('actions/Insights', () => {
 
         // Then no levels are stored, since there is no response to trust
         expect(await getOnyxValue(RESPONSE_TAG_LEVELS_KEY)).toBeUndefined();
+    });
+    it('sends the Home request without waiting for pending writes', async () => {
+        // Given pending writes that never finish
+        jest.mocked(waitForWrites).mockReturnValue(new Promise(() => {}));
+        jest.mocked(makeRequestWithSideEffects).mockResolvedValue(makeResponse(ONE_LEVEL));
+
+        // When Home and the Spend dashboard request their charts
+        getInsights(CONST.INSIGHTS.DASHBOARD.SPEND, HASH, '{"home":true}', [], CONST.SEARCH.DATA_TYPES.EXPENSE, 'home', INPUT_QUERY, true);
+        requestSpendDashboard('dashboard');
+        await waitForBatchedUpdates();
+
+        // Then only Home's request is sent, so Home's chart doesn't wait for OpenApp, and the dashboard's request still waits
+        expect(makeRequestWithSideEffects).toHaveBeenCalledTimes(1);
+        expect(makeRequestWithSideEffects).toHaveBeenCalledWith(expect.anything(), {jsonQuery: '{"home":true}'}, expect.anything());
     });
 });

@@ -8,9 +8,10 @@ import type {Middleware, MiddlewareHookResult} from './types';
  * @template T - The type of items in the data array.
  * @param item - The item to check.
  * @param searchString - The search string to check against.
+ * @param data - The rows remaining after earlier middleware, such as filtering.
  * @returns True if the item matches the search string, false otherwise.
  */
-type IsItemInSearchCallback<T> = (item: T, searchString: string) => boolean;
+type IsItemInSearchCallback<T> = (item: T, searchString: string, data: T[]) => boolean;
 
 /**
  * Props for the searching middleware.
@@ -118,7 +119,7 @@ function search<T>({data, activeSearchString, isItemInSearch}: SearchingMiddlewa
         return cachedEntry.searchedData as T[];
     }
 
-    const searchedData = data.filter((item) => isItemInSearch(item, trimmedSearchString));
+    const searchedData = data.filter((item) => isItemInSearch(item, trimmedSearchString, data));
     searchedDataCache.set(data, {searchString: trimmedSearchString, isItemInSearch, searchedData});
 
     return searchedData;
