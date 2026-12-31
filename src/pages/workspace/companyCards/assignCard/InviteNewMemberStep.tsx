@@ -1,6 +1,7 @@
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import type {WithCurrentUserPersonalDetailsProps} from '@components/withCurrentUserPersonalDetails';
 import withCurrentUserPersonalDetails from '@components/withCurrentUserPersonalDetails';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsList from '@hooks/useCardsList';
@@ -154,4 +155,4 @@ function InviteNewMemberStep({route, currentUserPersonalDetails}: InviteeNewMemb
     );
 }
 
-export default withCurrentUserPersonalDetails(InviteNewMemberStep);
+export default withLimitedCopilotNoAccess(withCurrentUserPersonalDetails(InviteNewMemberStep));

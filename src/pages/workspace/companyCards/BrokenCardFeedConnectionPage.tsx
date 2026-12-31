@@ -1,3 +1,5 @@
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
+
 import useCardFeeds from '@hooks/useCardFeeds';
 import useOnyx from '@hooks/useOnyx';
 
@@ -78,4 +80,5 @@ function BrokenCardFeedConnectionPage({route, policy}: BrokenCardFeedConnectionP
     );
 }
 
-export default withPolicyAndFullscreenLoading(BrokenCardFeedConnectionPage);
+// Reconnecting a feed sends UpdateCompanyCardFeedSettings, which Auth rejects for a Limited Copilot.
+export default withLimitedCopilotNoAccess(withPolicyAndFullscreenLoading(BrokenCardFeedConnectionPage));

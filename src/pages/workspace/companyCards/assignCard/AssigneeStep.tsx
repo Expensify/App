@@ -4,6 +4,7 @@ import SelectionList from '@components/SelectionList';
 import UserListItem from '@components/SelectionList/ListItem/UserListItem';
 import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useInitialSelection from '@hooks/useInitialSelection';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -364,4 +365,4 @@ function AssigneeStep({route}: AssigneeStepProps) {
     );
 }
 
-export default AssigneeStep;
+export default withLimitedCopilotNoAccess(AssigneeStep);

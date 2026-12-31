@@ -7,6 +7,7 @@ import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWith
 import ScreenWrapper from '@components/ScreenWrapper';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
@@ -122,4 +123,4 @@ function CardNameStep({route}: CardNameStepProps) {
     );
 }
 
-export default CardNameStep;
+export default withLimitedCopilotNoAccess(CardNameStep);
