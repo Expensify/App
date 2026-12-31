@@ -119,3 +119,24 @@ jobs:
           NOTE: ${{ inputs.note }}
           ANDROID_SENTRY_URL: ${{ inputs.android_sentry_url }}
           IOS_SENTRY_URL: ${{ inputs.ios_sentry_url }}
+
+      # Melvin needs the whole staging release, even if an individual PR comment failed.
+      - name: Prepare staging review manifest
+        if: ${{ !cancelled() && github.repository == 'Expensify/App' && inputs.env == 'staging' && steps.getPullRequestList.outcome == 'success' }}
+        id: stagingManifest
+        env:
+          VERSION: ${{ inputs.version }}
+          PREVIOUS_TAG: ${{ steps.getPullRequestList.outputs.PREVIOUS_TAG }}
+          PR_LIST: ${{ steps.getPullRequestList.outputs.PR_LIST }}
+        run: |
+          jq -n --arg version "$VERSION" --arg previousTag "$PREVIOUS_TAG" --argjson prs "$PR_LIST" --arg runId "$GITHUB_RUN_ID" \
+            '{version: $version, previousTag: $previousTag, tag: ($version + "-staging"), prs: $prs, runId: $runId}' > "$RUNNER_TEMP/staging-review.json"
+
+      - name: Upload staging review manifest
+        if: ${{ !cancelled() && steps.stagingManifest.outcome == 'success' }}
+        uses: actions/upload-artifact@v6.0.0
+        with:
+          name: staging-review
+          path: ${{ runner.temp }}/staging-review.json
+          if-no-files-found: error
+          overwrite: true
