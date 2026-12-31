@@ -5,7 +5,6 @@ import {startMoneyRequest} from '@userActions/IOU/MoneyRequest';
 import type {IOUType} from '@src/CONST';
 import CONST from '@src/CONST';
 import type {Transaction} from '@src/types/onyx';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -20,11 +19,11 @@ type MoneyRequestInitializerProps = {
 
 /**
  * Side-effect-only component that initializes a money request (calls startMoneyRequest)
- * on mount when the transaction has no participants yet.
+ * on mount when there is no initialized transaction. Participants can arrive later through Onyx.
  */
 function MoneyRequestInitializer({transaction, iouType, reportID, draftTransactionIDs}: MoneyRequestInitializerProps) {
     useEffect(() => {
-        if (transaction?.transactionID && (!transaction?.isFromGlobalCreate || !isEmptyObject(transaction?.participants))) {
+        if (transaction?.transactionID) {
             return;
         }
 

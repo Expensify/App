@@ -4,6 +4,7 @@ import {setTransactionReport} from '@libs/actions/Transaction';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {getReportOrDraftReport, isMoneyRequestReport} from '@libs/ReportUtils';
+import {getIsFromGlobalCreate} from '@libs/TransactionUtils';
 
 import {setMoneyRequestCurrency, setMoneyRequestParticipants} from '@userActions/IOU/MoneyRequest';
 
@@ -52,8 +53,10 @@ function useParticipantPickerState({transaction, iouType, action, reportID, repo
     const defaultParticipants = hasSelectedParticipants || !sourceReportID ? getEmptyArray<Participant>() : resolvedDefaultParticipants;
 
     const transactionParticipants = transaction?.participants ?? [];
+    // Global invoices already ask for a recipient before confirmation. Onyx may still be saving that choice.
+    const isGlobalInvoice = iouType === CONST.IOU.TYPE.INVOICE && getIsFromGlobalCreate(transaction);
     const shouldAutoOpenParticipantPicker =
-        !!transaction?.transactionID && transactionParticipants.length === 0 && defaultParticipants.length === 0 && !isLoadingDefaultParticipants && isManualRequest;
+        !!transaction?.transactionID && transactionParticipants.length === 0 && defaultParticipants.length === 0 && !isLoadingDefaultParticipants && isManualRequest && !isGlobalInvoice;
     const activeTransactionID = transaction?.transactionID;
 
     const openParticipantPicker = () => {
