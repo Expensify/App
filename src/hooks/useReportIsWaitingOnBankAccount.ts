@@ -9,7 +9,7 @@ import type {SearchReport} from '@src/types/onyx/SearchResults';
 
 import useOnyxState, {useSearchSnapshotKey} from './useOnyxState';
 
-function isSearchReportWaitingOnBankAccount(report: SearchReport | undefined): boolean {
+function hasSnapshotWaitingFlag(report: SearchReport | undefined): boolean {
     return !!report?.isWaitingOnBankAccount;
 }
 
@@ -22,7 +22,7 @@ function useReportIsWaitingOnBankAccount(reportID: string | undefined): boolean 
         }
 
         // Search snapshots send this flag on the report instead of in its name value pairs, so read it there while on Search
-        return !!snapshotKey && isSearchReportWaitingOnBankAccount(state[`${ONYXKEYS.COLLECTION.REPORT}${onyxID}`]);
+        return !!snapshotKey && hasSnapshotWaitingFlag(state[`${ONYXKEYS.COLLECTION.REPORT}${onyxID}`]);
     });
 }
 
