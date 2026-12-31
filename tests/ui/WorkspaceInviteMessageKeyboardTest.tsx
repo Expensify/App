@@ -81,7 +81,13 @@ jest.mock('@src/SplashScreenStateContext', () => ({
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: true, isSmallScreenWidth: true}));
 jest.mock('@hooks/useAccessibilityFocus', () => jest.fn());
 
-const mockScroll = {startScrolling: jest.fn(), stopScrolling: jest.fn(), scrollToMessage: jest.fn()};
+const mockScroll = {
+    scrollViewRef: {current: null},
+    messageBoxRef: {current: null},
+    startScrolling: jest.fn(),
+    stopScrolling: jest.fn(),
+    scrollToMessage: jest.fn(),
+};
 jest.mock('@pages/workspace/members/useScrollToInviteMessage', () => () => mockScroll);
 
 // The card steps nest one screen in another, so there can be several
@@ -199,6 +205,10 @@ describe('WorkspaceInviteMessageComponent - Keyboard', () => {
         // Given the page is open
         await renderPage();
         const message = screen.getByLabelText(translateLocal('workspace.inviteMessage.personalMessagePrompt'));
+
+        // Then the form's scroll view and the message are connected, because without them nothing scrolls
+        expect(mockScroll.scrollViewRef.current).not.toBeNull();
+        expect(mockScroll.messageBoxRef.current).not.toBeNull();
 
         // When the admin taps the message
         fireEvent(message, 'focus');
