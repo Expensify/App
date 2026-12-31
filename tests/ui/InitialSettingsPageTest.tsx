@@ -36,6 +36,14 @@ import createRandomPolicy from '../utils/collections/policies';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
+let mockFocusedMenuScreen: string | undefined;
+const mockFocusListeners = new Set<() => void>();
+
+function mockSubscribeToFocus(listener: () => void) {
+    mockFocusListeners.add(listener);
+    return () => mockFocusListeners.delete(listener);
+}
+
 jest.mock('@libs/Navigation/Navigation', () => ({
     navigate: jest.fn(),
     goBack: jest.fn(),
@@ -47,9 +55,15 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 
 jest.mock('@react-navigation/native', () => {
     const actualNav = jest.requireActual<typeof ReactNavigation>('@react-navigation/native');
+    const {useSyncExternalStore} = jest.requireActual<typeof React>('react');
+    function useNavigationState(selector: (state: ReactNavigation.NavigationState) => unknown) {
+        const focusedScreen = useSyncExternalStore(mockSubscribeToFocus, () => mockFocusedMenuScreen);
+        return actualNav.useNavigationState((state) => selector(focusedScreen ? {...state, index: 0, routes: [{key: focusedScreen, name: focusedScreen}]} : state));
+    }
     return {
         ...actualNav,
         useRoute: jest.fn(() => ({params: {}})),
+        useNavigationState,
         createNavigationContainerRef: () => ({
             getState: () => jest.fn(),
         }),
@@ -115,6 +129,7 @@ jest.mock('@components/MenuItem', () => {
         isBadgeSuccess,
         isBadgeCondensed,
         onPress,
+        focused,
     }: {
         title: string;
         brickRoadIndicator?: string;
@@ -122,11 +137,12 @@ jest.mock('@components/MenuItem', () => {
         isBadgeSuccess?: boolean;
         isBadgeCondensed?: boolean;
         onPress?: () => void;
+        focused?: boolean;
     }) =>
         ReactMock.createElement(
             ReactMock.Fragment,
             null,
-            ReactMock.createElement(Text, {testID: `menu-item-${String(title)}`, onPress}, title),
+            ReactMock.createElement(Text, {testID: `menu-item-${String(title)}`, onPress, accessibilityState: {selected: focused}}, title),
             brickRoadIndicator ? ReactMock.createElement(Text, {testID: `decoration-${String(title)}-rbr`}, brickRoadIndicator) : null,
             badgeText ? ReactMock.createElement(Text, {testID: `decoration-${String(title)}-badge`}, badgeText) : null,
             isBadgeSuccess ? ReactMock.createElement(Text, {testID: `decoration-${String(title)}-badge-success`}) : null,
@@ -175,6 +191,7 @@ describe('InitialSettingsPage - agent account', () => {
     });
 
     afterEach(async () => {
+        mockFocusedMenuScreen = undefined;
         await Onyx.clear();
         await waitForBatchedUpdatesWithAct();
         jest.clearAllMocks();
@@ -214,6 +231,28 @@ describe('InitialSettingsPage - agent account', () => {
             expect(screen.getByTestId('menu-item-Preferences')).toBeDefined();
             expect(screen.getByTestId('menu-item-Security')).toBeDefined();
         });
+    });
+
+    it('marks only the focused Account destination as selected', async () => {
+        // Given Preferences is the focused destination in the Account navigator
+        await setupUser('testbot_123@expensify.ai', true);
+        mockFocusedMenuScreen = SCREENS.SETTINGS.PREFERENCES.ROOT;
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.getByTestId('menu-item-Preferences')).toBeSelected();
+        expect(screen.getByTestId('menu-item-Security')).not.toBeSelected();
+
+        // When the navigator focuses Security
+        act(() => {
+            mockFocusedMenuScreen = SCREENS.SETTINGS.SECURITY;
+            for (const listener of mockFocusListeners) {
+                listener();
+            }
+        });
+
+        // Then selection follows the destination, not the execution guard
+        expect(screen.getByTestId('menu-item-Preferences')).not.toBeSelected();
+        expect(screen.getByTestId('menu-item-Security')).toBeSelected();
     });
 
     it('shows Copilot for agent account', async () => {

@@ -15,7 +15,6 @@ type SettingsMenuItemProps = {
     item: MenuData;
     isFocused: boolean;
     keyTitle: string | undefined;
-    isExecuting: boolean;
     isScreenFocused: boolean;
     onPress: () => void;
     wrapperStyle: StyleProp<ViewStyle>;
@@ -24,7 +23,7 @@ type SettingsMenuItemProps = {
     flatNavRowProps: FlatNavSidebarRowProps;
 };
 
-function SettingsMenuItem({item, isFocused, keyTitle, isExecuting, isScreenFocused, onPress, wrapperStyle, flatNavRowProps}: SettingsMenuItemProps) {
+function SettingsMenuItem({item, isFocused, keyTitle, isScreenFocused, onPress, wrapperStyle, flatNavRowProps}: SettingsMenuItemProps) {
     const popoverAnchor = useRef(null);
     const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle, pressedStyle} = flatNavRowProps;
 
@@ -64,7 +63,6 @@ function SettingsMenuItem({item, isFocused, keyTitle, isExecuting, isScreenFocus
             hoveredTitleStyle={hoveredTitleStyle}
             title={keyTitle}
             icon={item.icon}
-            disabled={isExecuting && !isFocused}
             onPress={onPress}
             linkRoute={item.route}
             iconStyles={item.iconStyles}
@@ -86,7 +84,6 @@ function SettingsMenuItem({item, isFocused, keyTitle, isExecuting, isScreenFocus
             iconRight={item.iconRight}
             shouldShowRightIcon={item.shouldShowRightIcon}
             shouldIconUseAutoWidthStyle
-            shouldGreyOutWhenDisabled={false}
         />
     );
 }

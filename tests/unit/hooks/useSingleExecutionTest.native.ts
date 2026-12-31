@@ -1,5 +1,7 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import type {UseSingleExecution} from '@hooks/useSingleExecution/types';
+
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
 import type {PropsWithChildren} from 'react';
@@ -7,11 +9,6 @@ import type {PropsWithChildren} from 'react';
 import {Activity, createElement} from 'react';
 
 type NavigationListener = (event: {data: Record<string, unknown>}) => void;
-type UseSingleExecution = () => {
-    isExecuting: boolean;
-    singleExecution: <T extends unknown[]>(action: (...params: T) => void | Promise<void>) => (...params: T) => void;
-};
-
 const mockNavigationRef = {
     currentRouteKey: 'route-a' as string | undefined,
     listeners: {} as Partial<Record<string, NavigationListener[]>>,
@@ -104,6 +101,30 @@ describe('useSingleExecution (native)', () => {
         });
 
         expect(action).toHaveBeenCalledTimes(1);
+    });
+
+    it('guards different actions without rendering when execution state is not tracked', () => {
+        // Given that two rows share a single guard without observing its lock state
+        const render = jest.fn(() => useSingleExecution({shouldTrackExecution: false}));
+        const {result} = renderHook(render);
+        const firstAction = jest.fn();
+        const secondAction = jest.fn();
+
+        // When a second row is pressed both immediately and before the lock releases
+        act(() => {
+            result.current.singleExecution(firstAction)();
+            result.current.singleExecution(secondAction)();
+        });
+        act(() => result.current.singleExecution(secondAction)());
+
+        // Then the second action runs only after release, without any guard-driven render
+        expect(firstAction).toHaveBeenCalledTimes(1);
+        expect(secondAction).not.toHaveBeenCalled();
+        act(() => jest.advanceTimersByTime(0));
+        act(() => result.current.singleExecution(secondAction)());
+        expect(secondAction).toHaveBeenCalledTimes(1);
+        act(() => jest.advanceTimersByTime(0));
+        expect(render).toHaveBeenCalledTimes(1);
     });
 
     it('ignores stale release callbacks after Activity hides the hook and a second async action starts', async () => {
