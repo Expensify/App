@@ -3126,7 +3126,8 @@ function buildUserReadableQueryString({
     ] as const) {
         const columnList = [columnsValue ?? []].flat();
         if (columnList.length > 0) {
-            title += ` ${getUserFriendlyKey(key)}:${columnList.map((column) => getUserFriendlyValue(column)).join(',')}`;
+            // A report field column is named after its field, so a comma or quote in its name must not change how the query is parsed
+            title += ` ${getUserFriendlyKey(key)}:${columnList.map((column) => sanitizeFilterValue(getUserFriendlyValue(column))).join(',')}`;
         }
     }
 

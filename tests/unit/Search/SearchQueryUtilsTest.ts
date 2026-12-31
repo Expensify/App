@@ -61,6 +61,7 @@ import {
     isSearchRootParams,
     serializeQueryJSONForBackend,
     resolvePolicyIDFromName,
+    sanitizeFilterValue,
     sanitizeSearchValue,
     sanitizeTagParentValue,
     shouldHighlight,
@@ -2223,6 +2224,38 @@ describe('SearchQueryUtils', () => {
             // Then the search still matches the tag under the same parent, instead of another parent or every parent
             expect(searchedQueryJSON?.tagLevel).toBe(3);
             expect(searchedQueryJSON?.tagParent).toBe(tagParent);
+        });
+
+        test('keeps a column named with a comma as one column', () => {
+            // Given a saved report search showing and pinning a report field whose name has a comma, without typed filters
+            const queryJSON = buildSearchQueryJSON('type:expense-report columns:"reportField-cost,-center",total leftPinnedColumns:"reportField-cost,-center"');
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const searchedQueryJSON = searchAgainFromSearchBox(queryJSON);
+
+            // Then the comma stays inside the column name, so the column and its pin aren't lost
+            expect(searchedQueryJSON?.columns).toEqual(['reportField-cost,-center', 'total']);
+            expect([searchedQueryJSON?.leftPinnedColumns].flat()).toEqual(['reportField-cost,-center']);
+        });
+
+        test('keeps the filters after a column named with quotes', () => {
+            // Given a saved report search showing a report field named a"b"c and narrowed to a title that needs quotes, without typed filters
+            const queryJSON = buildSearchQueryJSON(`type:expense-report columns:${sanitizeFilterValue('reportField-a"b"c')},total title:"foo bar"`);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const searchedQueryJSON = searchAgainFromSearchBox(queryJSON);
+
+            // Then the quotes in the column name don't swallow the title filter
+            expect(searchedQueryJSON?.columns).toEqual(['reportField-a"b"c', 'total']);
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE).value).toEqual(['foo bar']);
         });
 
         test('keeps the filters after a tag parent with a quote in the middle', () => {
