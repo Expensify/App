@@ -300,6 +300,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
                 conciergeChat,
                 rules,
                 isChatIOUReportArchived: isChatReportArchived,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
             });
         }
     };
@@ -312,14 +313,25 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
         bankAccountList,
         currentUserLogin ?? '',
         accountID,
-        undefined,
+        Object.values(reportTransactions),
         false,
         isChatReportArchived,
         invoiceReceiverPolicy,
     );
     const onlyShowPayElsewhere =
         !canIOUBePaid &&
-        canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, undefined, true, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaidAction(
+            moneyRequestReport,
+            chatReport,
+            policy,
+            bankAccountList,
+            currentUserLogin ?? '',
+            accountID,
+            Object.values(reportTransactions),
+            true,
+            isChatReportArchived,
+            invoiceReceiverPolicy,
+        );
     const shouldShowPayButton = canIOUBePaid || onlyShowPayElsewhere;
     const {isBankPayBlocked, showReportBankPaySkippedModal} = useReportBankPaySkippedModal({bankAccountList, report: moneyRequestReport, policy, onlyShowPayElsewhere});
     const hasOnlyPendingTransactions = moneyReportTransactions.length > 0 && moneyReportTransactions.every((t) => isPending(t));
@@ -623,6 +635,8 @@ function MoneyReportHeaderSecondaryActions(props: MoneyReportHeaderSecondaryActi
             // RHPReportScreen remounts this tree on setParams arrow-nav without firing a transition,
             // so we must not wait for one — see https://github.com/Expensify/App/issues/88931.
             waitForUpcomingTransition={false}
+            // A preloaded Inbox tab freezes right after its first render, so a deferred menu would mount during the tap that opens it.
+            shouldMountInPreloadedTab
         >
             <MoneyReportHeaderSecondaryActionsInner {...props} />
         </NavigationDeferredMount>

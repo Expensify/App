@@ -26607,9 +26607,9 @@ async function run() {
     const { data: workflowRuns } = await GithubUtils_default.octokit.actions.listWorkflowRuns({
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
-      /* eslint-disable-next-line @typescript-eslint/naming-convention */
+      /* eslint-disable-next-line hosted/naming-convention */
       workflow_id: DEPLOY_WORKFLOW,
-      /* eslint-disable-next-line @typescript-eslint/naming-convention */
+      /* eslint-disable-next-line hosted/naming-convention */
       head_sha: taggedSHA,
       branch: STAGING_BRANCH
     });
@@ -26622,9 +26622,9 @@ async function run() {
     const { data: jobsResponse } = await GithubUtils_default.octokit.actions.listJobsForWorkflowRun({
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
-      /* eslint-disable-next-line @typescript-eslint/naming-convention */
+      /* eslint-disable-next-line hosted/naming-convention */
       run_id: deployRun.id,
-      /* eslint-disable-next-line @typescript-eslint/naming-convention */
+      /* eslint-disable-next-line hosted/naming-convention */
       per_page: 100
     });
     const jobs = jobsResponse.jobs;
