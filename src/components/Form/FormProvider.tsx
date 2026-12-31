@@ -74,6 +74,9 @@ type FormProviderProps<TFormID extends OnyxFormKey = OnyxFormKey> = FormProps<TF
     /** Should validate function be called when input loose focus */
     shouldValidateOnBlur?: boolean;
 
+    /** Returns true when a blur event must not mark the input touched or run blur validation, such as while an external picker is open */
+    shouldSkipBlur?: () => boolean;
+
     /** Should validate function be called when the value of the input is changed */
     shouldValidateOnChange?: boolean;
 
@@ -150,6 +153,7 @@ function FormProvider({
     formID,
     validate,
     shouldValidateOnBlur = true,
+    shouldSkipBlur,
     shouldValidateOnChange = true,
     children,
     enabledWhenOffline = false,
@@ -523,7 +527,7 @@ function FormProvider({
                 },
                 onBlur: (event) => {
                     // Only run validation when user proactively blurs the input.
-                    if (Visibility.isVisible() && Visibility.hasFocus()) {
+                    if (Visibility.isVisible() && Visibility.hasFocus() && !shouldSkipBlur?.()) {
                         const relatedTarget = event && 'relatedTarget' in event.nativeEvent && event?.nativeEvent?.relatedTarget;
                         const relatedTargetId = relatedTarget && 'id' in relatedTarget && typeof relatedTarget.id === 'string' && relatedTarget.id;
                         // We delay the validation in order to prevent Checkbox loss of focus when
@@ -596,6 +600,7 @@ function FormProvider({
             submit,
             setTouchedInput,
             shouldValidateOnBlur,
+            shouldSkipBlur,
             onValidate,
             hasServerError,
             setIsBlurred,
