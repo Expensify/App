@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -18,7 +18,7 @@ import createMock from '../../utils/createMock';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 type Option = {value: string; text: string; isSelected?: boolean};
-type SelectionProps = {data: Option[]; shouldBeBlocked: boolean; title: string; onSelectRow: (item: Option) => void};
+type SelectionProps = {data: Option[]; shouldBeBlocked: boolean; title: string; onSelectRow: (item: Option) => void; confirmButtonOptions: {onConfirm: () => void}};
 type PageProps = React.ComponentProps<typeof BusinessCentralBankAccountSelectPage>;
 type PageRoute = PageProps['route'];
 
@@ -55,6 +55,20 @@ jest.mock('@pages/workspace/withPolicyConnections', () => (WrappedComponent: Rea
 
 const writeSpy = jest.spyOn(API, 'write');
 
+function getLatestProps() {
+    const props = mockSelectionScreen.mock.calls.at(-1)?.at(0);
+    if (!props) {
+        throw new Error('Expected bank account selection screen');
+    }
+    return props;
+}
+
+// Selecting a row only stages it until the admin presses Save.
+function selectAndSave(props: SelectionProps, index: number) {
+    act(() => props.onSelectRow(props.data[index]));
+    act(() => getLatestProps().confirmButtonOptions.onConfirm());
+}
+
 async function renderPage(route: PageRoute) {
     render(
         <BusinessCentralBankAccountSelectPage
@@ -64,11 +78,7 @@ async function renderPage(route: PageRoute) {
         />,
     );
     await waitForBatchedUpdatesWithAct();
-    const props = mockSelectionScreen.mock.calls.at(-1)?.at(0);
-    if (!props) {
-        throw new Error('Expected bank account selection screen');
-    }
-    return props;
+    return getLatestProps();
 }
 
 function getRoute(settingName: string): PageRoute {
@@ -154,9 +164,9 @@ describe('BusinessCentralBankAccountSelectPage', () => {
         }
         sync.syncTravelInvoicingSettlements = true;
 
-        // When the picker opens and the admin selects the second bank account
+        // When the picker opens and the admin selects the second bank account and saves
         const props = await renderPage(getRoute(CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID));
-        props.onSelectRow(props.data[1]);
+        selectAndSave(props, 1);
 
         // Then the page is not blocked, lists both accounts with the current one selected, and sends the travel billing command
         expect(props.shouldBeBlocked).toBe(false);
@@ -173,9 +183,9 @@ describe('BusinessCentralBankAccountSelectPage', () => {
 
     it('falls back to the reimbursement bank account for an unknown setting', async () => {
         // Given a route whose setting name is not one of the bank account settings
-        // When the picker opens and the admin selects the second bank account
+        // When the picker opens and the admin selects the second bank account and saves
         const props = await renderPage(getRoute('unknownSetting'));
-        props.onSelectRow(props.data[1]);
+        selectAndSave(props, 1);
 
         // Then it behaves like the reimbursement picker instead of throwing
         expect(props.title).toBe('workspace.businessCentral.advanced.reimbursementBankAccount.label');
@@ -198,7 +208,7 @@ describe('BusinessCentralBankAccountSelectPage', () => {
         // When it is turned on and the picker opens again, then the admin selects the second bank account
         sync.syncReimbursedReports = true;
         const props = await renderPage(getRoute(CONST.BUSINESS_CENTRAL_CONFIG.REIMBURSEMENT_BANK_ACCOUNT_ID));
-        props.onSelectRow(props.data[1]);
+        selectAndSave(props, 1);
 
         // Then the page is blocked only while the sync is off, and the reimbursement command is sent
         expect(blockedProps.shouldBeBlocked).toBe(true);
@@ -218,9 +228,9 @@ describe('BusinessCentralBankAccountSelectPage', () => {
         }
         sync.syncExpensifyCardSettlements = true;
 
-        // When the picker opens and the admin selects the second bank account
+        // When the picker opens and the admin selects the second bank account and saves
         const props = await renderPage(getRoute(CONST.BUSINESS_CENTRAL_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID));
-        props.onSelectRow(props.data[1]);
+        selectAndSave(props, 1);
 
         // Then the page is blocked, and the settlements command is sent
         expect(props.shouldBeBlocked).toBe(true);
