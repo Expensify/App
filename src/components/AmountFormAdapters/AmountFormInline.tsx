@@ -31,7 +31,6 @@ function AmountFormInline({
     onInputChange,
     onCurrencyButtonPress,
     isCurrencyPickerVisible = false,
-    shouldSkipBlur,
     label,
     decimals: decimalsProp,
     hideCurrencySymbol = false,
@@ -112,8 +111,8 @@ function AmountFormInline({
             return;
         }
         isFieldFocusedRef.current = false;
-        // Opening a picker moves focus off the field, so skip forwarding blur while the picker is opening or open.
-        if (isCurrencyPickerVisible || isOpeningCurrencyPickerRef.current || shouldSkipBlur?.()) {
+        // Opening the currency picker moves focus off the field, so skip forwarding blur while the picker is opening or open.
+        if (isCurrencyPickerVisible || isOpeningCurrencyPickerRef.current) {
             isOpeningCurrencyPickerRef.current = false;
             return;
         }

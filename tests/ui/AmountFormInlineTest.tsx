@@ -194,31 +194,6 @@ describe('AmountFormInline', () => {
             expect(onBlur).toHaveBeenCalledTimes(1);
         });
 
-        it('skips forwarding blur while shouldSkipBlur returns true and resumes once it returns false', async () => {
-            // Given a rendered AmountFormInline with an onBlur callback and a shouldSkipBlur predicate
-            const onBlur = jest.fn();
-            let isSkippingBlur = true;
-            renderForm({value: '', label: 'Amount', onBlur, shouldSkipBlur: () => isSkippingBlur});
-            await waitForBatchedUpdatesWithAct();
-
-            const input = screen.getByLabelText('Amount');
-            fireEvent(input, 'focus');
-
-            // When the input blurs while shouldSkipBlur returns true
-            fireEvent(input, 'blur');
-
-            // Then onBlur is not forwarded
-            expect(onBlur).not.toHaveBeenCalled();
-
-            // When shouldSkipBlur returns false and the input focuses and blurs again
-            isSkippingBlur = false;
-            fireEvent(input, 'focus');
-            fireEvent(input, 'blur');
-
-            // Then onBlur forwards normally
-            expect(onBlur).toHaveBeenCalledTimes(1);
-        });
-
         it('forwards submit editing', async () => {
             // Given an AmountFormInline with an onSubmitEditing callback
             const onSubmitEditing = jest.fn();
