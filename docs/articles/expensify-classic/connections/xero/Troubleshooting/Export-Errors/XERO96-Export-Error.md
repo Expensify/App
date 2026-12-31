@@ -44,13 +44,6 @@ Follow the steps below to update the amounts and retry the export.
 5. Select **Save**.
 6. Select **Approve**.
 
-## How to retry the export
-
-1. Open the report.
-2. Retry exporting to Xero.
-
-If every expense has an amount, the export should complete successfully. If **Auto Sync** is enabled, the report exports automatically after it's approved.
-
 ---
 
 # FAQ
@@ -62,3 +55,7 @@ No. The XERO96 error stops the export before anything is sent to Xero, so export
 ## Does this error affect reimbursable expenses?
 
 Only non-reimbursable expenses with a zero amount cause this error. However, the whole report is held back, so reimbursable expenses on the same report are not exported until the amounts are updated.
+
+## Can I fix this error after the report is paid?
+
+Yes, if the report wasn't reimbursed via ACH. Select **Unapprove**, then update the amounts. Reports with **Paid: Confirmed** status can't be reopened, so ask your Xero admin or accountant to check which of its transactions are missing from Xero and enter them in Xero manually.
