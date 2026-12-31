@@ -776,7 +776,6 @@ type GetSectionsParams = {
     cardFeeds?: OnyxCollection<OnyxTypes.CardFeeds>;
     cardList?: OnyxEntry<OnyxTypes.CardList>;
     nonPersonalAndWorkspaceCardList?: OnyxEntry<OnyxTypes.CardList>;
-    customCardNames?: Record<number, string>;
     visibleReportActionsData?: OnyxTypes.VisibleReportActions;
     conciergeReportID: string | undefined;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;

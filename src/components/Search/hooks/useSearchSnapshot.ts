@@ -214,7 +214,6 @@ function useSearchSnapshot({queryJSON, searchResults, transactions, reportAction
     const [cardFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
     const personalAndWorkspaceCards = usePersonalAndWorkspaceCardList();
     const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList();
-    const [customCardNames] = useOnyx(ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [policyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
     const [policyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);

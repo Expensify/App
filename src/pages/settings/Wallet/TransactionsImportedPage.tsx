@@ -119,15 +119,13 @@ function TransactionsImportedPage({route}: TransactionsImportedPageProps) {
         }
 
         setIsImporting(true);
-        const [session, cardList, customCardNames] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CARD_LIST, ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES]);
+        const [session, cardList] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CARD_LIST]);
         const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
         // If existingCardID is provided, add transactions to that card instead of creating a new one
         const cardIDNumber = existingCardID ? Number(existingCardID) : undefined;
         const previouslySavedLayout = cardIDNumber && savedColumnLayouts ? savedColumnLayouts[String(cardIDNumber)] : undefined;
         // Re-uploading a file to an existing card skips the settings step, so keep the configuration the card was imported with
-        const existingCardSettings = cardIDNumber
-            ? getExistingCardImportSettings(cardByIdSelector(String(cardIDNumber))(cardList), previouslySavedLayout, customCardNames?.[String(cardIDNumber)])
-            : undefined;
+        const existingCardSettings = cardIDNumber ? getExistingCardImportSettings(cardByIdSelector(String(cardIDNumber))(cardList), previouslySavedLayout) : undefined;
         const importFinalModal = await importTransactionsFromCSV(spreadsheet, accountID, cardIDNumber, previouslySavedLayout, existingCardSettings);
         const didShowImportFinalModal = await showImportSpreadsheetConfirmModal(importFinalModal, {shouldHandleNavigationBack: false});
         if (!didShowImportFinalModal) {
