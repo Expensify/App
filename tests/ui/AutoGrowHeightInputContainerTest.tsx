@@ -1238,7 +1238,7 @@ describe('AutoGrowHeightInputContainer', () => {
                     renderedMaxAutoGrowHeight = maxAutoGrowHeight;
                     return (
                         <View
-                            testID="android-unresized-height"
+                            testID="android-not-resized-height"
                             accessibilityLabel={String(maxAutoGrowHeight)}
                         />
                     );
@@ -1254,10 +1254,10 @@ describe('AutoGrowHeightInputContainer', () => {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the test renderer types mounted instances as any; this is React Native's mocked scroll view, whose native node the container measures once the keyboard is shown
         const nativeScrollView = nativeScrollViewElement.instance as {getNativeScrollRef: jest.Mock};
         fireEvent(container, 'layout', {nativeEvent: {layout: {height: 800, width: 300}}});
-        await waitFor(() => expect(screen.getByTestId('android-unresized-height').props.accessibilityLabel).toBe('776'));
+        await waitFor(() => expect(screen.getByTestId('android-not-resized-height').props.accessibilityLabel).toBe('776'));
         isKeyboardActive = true;
         rerender(renderInput());
-        expect(screen.getByTestId('android-unresized-height').props.accessibilityLabel).toBe('476');
+        expect(screen.getByTestId('android-not-resized-height').props.accessibilityLabel).toBe('476');
 
         // When the keyboard is shown and the slot still measures 800px, so Android emitted no new layout
         nativeScrollView.getNativeScrollRef.mockReturnValueOnce({measure: (callback: MeasureOnSuccessCallback) => callback(0, 0, 300, 800, 0, 0)});
@@ -1265,7 +1265,7 @@ describe('AutoGrowHeightInputContainer', () => {
         rerender(renderInput());
 
         // Then the input fills the slot again instead of staying sized for a keyboard that did not shrink it
-        await waitFor(() => expect(screen.getByTestId('android-unresized-height').props.accessibilityLabel).toBe('776'));
+        await waitFor(() => expect(screen.getByTestId('android-not-resized-height').props.accessibilityLabel).toBe('776'));
     });
 
     it('does not re-measure when settled content differs from the allocation only by rounding', async () => {
