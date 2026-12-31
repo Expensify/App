@@ -100,7 +100,15 @@ import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilte
 import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
-import {getExcludedViolationsSegment, isKeywordReadAsReportID, isReportFilterReplacedByText, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
+import {
+    getExcludedViolationsSegment,
+    isKeywordReadAsReportID,
+    isReportFilterReplacedByText,
+    sanitizeFilterValue,
+    sanitizeSearchValue,
+    sanitizeSearchValuePreservingEscapes,
+    sanitizeTagParentValue,
+} from './SearchQueryValueUtils';
 import {getTravelPlatformDisplayName, getTravelTypeDisplayName, isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import {hashText} from './UserUtils';
@@ -351,46 +359,6 @@ const userFriendlyValuesByKey = new Map(Object.entries(CONST.SEARCH.SEARCH_USER_
 /** Converts a value to its user-friendly spelling only for keys that read that spelling back, so a merchant named `drafts` stays `drafts` */
 function getUserFriendlyValueForKey(key: string, value: string): string {
     return userFriendlyValuesByKey.get(key)?.has(value) ? getUserFriendlyValue(value) : value;
-}
-
-function sanitizeSearchValuePreservingEscapes(str: string) {
-    let escaped = '';
-
-    for (let index = 0; index < str.length; index++) {
-        const char = str.at(index) ?? '';
-        if (char !== '\\') {
-            escaped += /["“”]/.test(char) ? `\\${char}` : char;
-            continue;
-        }
-
-        let nextIndex = index;
-        while (str.at(nextIndex) === '\\') {
-            nextIndex++;
-        }
-
-        const backslashCount = nextIndex - index;
-        const nextChar = str.at(nextIndex);
-        if (nextChar === ',') {
-            escaped += `${'\\'.repeat(backslashCount)}${nextChar}`;
-            index = nextIndex;
-            continue;
-        }
-
-        if (nextChar && /["“”]/.test(nextChar)) {
-            escaped += `${'\\'.repeat(backslashCount + (backslashCount % 2 === 0 ? 1 : 0))}${nextChar}`;
-            index = nextIndex;
-            continue;
-        }
-
-        escaped += '\\'.repeat(backslashCount + (backslashCount % 2));
-        index = nextIndex - 1;
-    }
-
-    if (escaped.includes(' ') || escaped.includes(`\xA0`) || escaped.includes(',')) {
-        return `"${escaped}"`;
-    }
-
-    return escaped;
 }
 
 const syntaxKeyPattern = `-?(?:${Object.values(CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS).join('|')}|report-?field(?:-[^\\s:><=]+)+)`;
