@@ -106,6 +106,7 @@ function ReportActionItemSingle({
     } = useActionAvatar({action, report: potentialIOUReport ?? report, shouldUseRealActor: isOnSearch});
     const delegateAccountID = getDelegateAccountIDFromReportAction(action);
     const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(action);
+    const supportAccountID = getSupportAccountIDFromReportAction(action);
     const mainAccountID = delegateAccountID ? (reportPreviewSenderID ?? potentialIOUReport?.ownerAccountID ?? action?.childOwnerAccountID) : undefined;
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
 
@@ -255,7 +256,7 @@ function ReportActionItemSingle({
                     />
                 )}
                 {!!humanAgentAccountID && <HumanAgentAssistedByText action={action} />}
-                {!!getSupportAccountIDFromReportAction(action) && <Text style={[styles.chatDelegateMessage]}>{translate('reportAction.viaExpensifySupport')}</Text>}
+                {!!supportAccountID && <Text style={[styles.chatDelegateMessage]}>{translate('reportAction.viaExpensifySupport')}</Text>}
                 {hasVacationDelegate && <VacationDelegateText action={action} />}
                 <View style={hasBeenFlagged ? styles.blockquote : {}}>{children}</View>
             </View>
