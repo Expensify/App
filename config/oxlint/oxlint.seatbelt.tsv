@@ -863,10 +863,7 @@
 "../../tests/unit/components/HTMLEngineProvider/VictoryChartAttributesParsers.test.ts"	"rulesdir/no-raw-typography"	1
 "../../tests/unit/components/MoneyReportTransactionThreadContext.test.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	2
 "../../tests/unit/ComposerLocalTimeTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/CopyPolicySettingsConfirmTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/CopyPolicySettingsNavigationTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	2
-"../../tests/unit/CopyPolicySettingsUpgradeTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
-"../../tests/unit/CopyPolicySettingsUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/CreateReportMenuItemTest.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/DateUtilsTest.ts"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../tests/unit/DecisionModalTest.tsx"	"@typescript-eslint/no-deprecated/DecisionModal"	1
