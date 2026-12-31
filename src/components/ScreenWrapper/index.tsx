@@ -91,7 +91,7 @@ type ScreenWrapperProps = Omit<ScreenWrapperContainerProps, 'children'> &
 
         focusTrapSettings?: FocusTrapForScreenProps['focusTrapSettings'];
 
-        /** On mobile web, a screen that opens in the RHP moves focus to its first control for screen readers. Disable it for a tab inside another screen, which already does that. */
+        /** On mobile web, a screen that opens in the RHP moves focus to its first control for screen readers. Disable it for a tab or step inside another screen, which already does that. */
         shouldMoveAccessibilityFocus?: boolean;
 
         /** Called when navigated Screen's transition is finished. It does not fire when user exit the page. */
