@@ -2,14 +2,13 @@ import {ScrollOffsetContext} from '@components/ScrollOffsetContextProvider';
 import ScrollView from '@components/ScrollView';
 import {useSearchQueryContext, useSearchSelectionActions} from '@components/Search/SearchContext';
 
-import useApproveTripsCount from '@hooks/useApproveTripsCount';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useSearchMenuBadgeCounts from '@hooks/useSearchMenuBadgeCounts';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useTodoCounts from '@hooks/useTodoCounts';
 
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import navigateToCannedSpendSearch, {getCannedSpendSearchRoute} from '@libs/SearchNavigationUtils';
@@ -92,9 +91,7 @@ function SearchTypeMenuWide() {
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     // Intentionally left enabled (no focus freeze): the wide menu renders in the search navigator's ExtraContent
     // slot, where useIsFocused() does not track visibility, so freezing on it would be unreliable.
-    const {counts: todoCounts} = useTodoCounts();
-    const approveTripsCount = useApproveTripsCount(typeMenuSections.some((section) => section.menuItems.some((item) => item.key === CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS)));
-    const reportCounts = {...todoCounts, [CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS]: approveTripsCount};
+    const reportCounts = useSearchMenuBadgeCounts(typeMenuSections);
 
     const route = useRoute();
     const scrollViewRef = useRef<ComponentRef<typeof RNScrollView>>(null);
