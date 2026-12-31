@@ -1,5 +1,6 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
+import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -386,6 +387,7 @@ describe('HeaderView', () => {
         // Then the joinRoom action should be called with the fields it joins by. The header subscribes to a projection without
         // the chat heartbeat fields (`last*`), so the call gets that projection rather than the stored object.
         fireEvent.press(joinButton);
+        await waitForBatchedUpdatesWithAct();
         expect(joinRoom).toHaveBeenCalledWith(
             expect.objectContaining({
                 reportID: report.reportID,
@@ -395,6 +397,38 @@ describe('HeaderView', () => {
             }),
             currentUserAccountID,
         );
+    });
+
+    it.each([
+        {name: 'shows the spinner before joining the room, for a signed-in user', authTokenType: undefined, shouldSpin: true},
+        {name: 'opens the sign-in page without a spinner, for an anonymous user', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS, shouldSpin: false},
+    ])('$name', async ({authTokenType, shouldSpin}) => {
+        // Given the header of a room the user can join
+        const report = {
+            ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_ROOM),
+            reportName: 'Test Room',
+            notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN,
+        };
+        await Onyx.multiSet({[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const]: report, [ONYXKEYS.SESSION]: {accountID: currentUserAccountID, authTokenType}});
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <HeaderView
+                    onNavigationMenuButtonClicked={() => {}}
+                    reportID={report.reportID}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        const spinnersBefore = screen.UNSAFE_queryAllByType(ActivityIndicator).length;
+
+        // When the user presses Join, before any work can start
+        fireEvent.press(screen.getByText(translateLocal('common.join')));
+
+        // Then only a user who really joins sees a spinner, because joining updates the room and signing in only opens a page
+        expect(screen.UNSAFE_queryAllByType(ActivityIndicator).length - spinnersBefore).toBe(shouldSpin ? 1 : 0);
+        expect(joinRoom).not.toHaveBeenCalled();
+        await waitForBatchedUpdatesWithAct();
+        expect(joinRoom).toHaveBeenCalledTimes(shouldSpin ? 1 : 0);
     });
 
     it('should display correct title for report with CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS parent action', async () => {

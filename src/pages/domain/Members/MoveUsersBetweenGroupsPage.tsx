@@ -9,6 +9,7 @@ import Text from '@components/Text';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {changeDomainSecurityGroup, clearDomainMembersSelectedForMove} from '@libs/actions/Domain';
@@ -24,6 +25,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {domainNameSelector, groupsSelector} from '@selectors/Domain';
 import React, {useEffect, useState} from 'react';
@@ -35,7 +37,7 @@ import useDomainGroupOptions from './useDomainGroupOptions';
 
 type MoveUsersBetweenGroupsPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.DOMAIN.MEMBERS_MOVE_TO_GROUP>;
 
-function MoveUsersBetweenGroupsPage({route}: MoveUsersBetweenGroupsPageProps) {
+function MoveUsersBetweenGroupsPage({route, navigation}: MoveUsersBetweenGroupsPageProps) {
     const {domainAccountID} = route.params;
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -65,7 +67,7 @@ function MoveUsersBetweenGroupsPage({route}: MoveUsersBetweenGroupsPageProps) {
         setSelectedGroupId(item.value);
     };
 
-    const moveSelectedMembersToGroup = () => {
+    const moveSelectedMembersToGroup = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (!selectedGroupId || !selectedMemberAccountIDs?.length || !domainName) {
             return;
         }
@@ -75,22 +77,28 @@ function MoveUsersBetweenGroupsPage({route}: MoveUsersBetweenGroupsPageProps) {
             return;
         }
 
-        for (const accountIDString of selectedMemberAccountIDs) {
-            const accountID = Number(accountIDString);
-            const memberLogin = getLoginByAccountID(accountID, personalDetails);
-            const currentGroup = securityGroups?.find((g) => !!g.details.shared?.[accountIDString]);
-            const currentGroupData = currentGroup ? {key: `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${currentGroup.id}` as const, securityGroup: currentGroup.details} : undefined;
-            const newSecurityGroupKey: `${typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${string}` = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${selectedGroupId}`;
+        const moveMembersAndClose = () => {
+            for (const accountIDString of selectedMemberAccountIDs) {
+                const accountID = Number(accountIDString);
+                const memberLogin = getLoginByAccountID(accountID, personalDetails);
+                const currentGroup = securityGroups?.find((g) => !!g.details.shared?.[accountIDString]);
+                const currentGroupData = currentGroup ? {key: `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${currentGroup.id}` as const, securityGroup: currentGroup.details} : undefined;
+                const newSecurityGroupKey: `${typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${string}` = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${selectedGroupId}`;
 
-            if (!memberLogin || !currentGroupData || newSecurityGroupKey === currentGroupData.key) {
-                continue;
+                if (!memberLogin || !currentGroupData || newSecurityGroupKey === currentGroupData.key) {
+                    continue;
+                }
+
+                changeDomainSecurityGroup(domainAccountID, domainName, memberLogin, accountID, currentGroupData.key, currentGroupData.securityGroup, newSecurityGroupKey);
             }
 
-            changeDomainSecurityGroup(domainAccountID, domainName, memberLogin, accountID, currentGroupData.key, currentGroupData.securityGroup, newSecurityGroupKey);
-        }
-
-        clearDomainMembersSelectedForMove();
-        Navigation.goBack(ROUTES.DOMAIN_MEMBERS.getRoute(domainAccountID));
+            clearDomainMembersSelectedForMove();
+            // On a busy device the user can leave before this runs, and going back again would close the screen they went to
+            if (navigation.isFocused()) {
+                Navigation.goBack(ROUTES.DOMAIN_MEMBERS.getRoute(domainAccountID));
+            }
+        };
+        return startWithLoading ? startWithLoading(moveMembersAndClose) : moveMembersAndClose();
     };
 
     return (

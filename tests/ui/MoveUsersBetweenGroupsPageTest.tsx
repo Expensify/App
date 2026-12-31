@@ -107,7 +107,11 @@ describe.each(['single', 'bulk'] as const)('%s member destination group picker',
                 />,
             );
         }
-        return render(<MoveUsersBetweenGroupsPage {...createMock<BulkPageProps>({route: {key: 'bulk', name: SCREENS.DOMAIN.MEMBERS_MOVE_TO_GROUP, params: {domainAccountID: 1}}})} />);
+        return render(
+            <MoveUsersBetweenGroupsPage
+                {...createMock<BulkPageProps>({route: {key: 'bulk', name: SCREENS.DOMAIN.MEMBERS_MOVE_TO_GROUP, params: {domainAccountID: 1}}, navigation: {isFocused: () => true}})}
+            />,
+        );
     }
 
     beforeEach(() => {

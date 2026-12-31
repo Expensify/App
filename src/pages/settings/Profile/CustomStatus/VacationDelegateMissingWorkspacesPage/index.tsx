@@ -11,6 +11,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearDraftValues} from '@libs/actions/FormActions';
@@ -28,7 +29,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NavigationAction} from '@react-navigation/native';
 
-import {usePreventRemove} from '@react-navigation/native';
+import {useNavigation, usePreventRemove} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 
 import MissingWorkspacesFooter from './MissingWorkspacesFooter';
@@ -42,6 +43,7 @@ type ScreenInput = {
 };
 
 function VacationDelegateMissingWorkspacesPage() {
+    const navigation = useNavigation();
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -105,33 +107,40 @@ function VacationDelegateMissingWorkspacesPage() {
         return <NotFoundPage />;
     }
 
-    const submit = (policiesToInvite?: Policy[]) => {
+    const submit = (policiesToInvite?: Policy[], startWithLoading?: StartWithLoading) => {
         if (isSubmittingRef.current) {
             return;
         }
 
         isSubmittingRef.current = true;
 
-        if (policiesToInvite?.length) {
-            inviteVacationDelegateToWorkspaces({
-                delegate,
-                policies: policiesToInvite,
-                inviter: {
-                    accountID: currentUserPersonalDetails.accountID,
-                    displayName: currentUserPersonalDetails.displayName,
-                    email: currentUserPersonalDetails.email,
-                    avatar: currentUserPersonalDetails.avatar,
-                },
-                personalDetailsByLogins: getPersonalDetailsByLogin(),
-                translate,
-                formatPhoneNumber,
-            });
-        }
-
         setSubmittedInput({delegate, clearAfter, policyDiff});
-        setVacationDelegate({creator, delegate, clearAfter, currentDelegate: previousDelegate, currentClearAfter: previousClearAfter, shouldOverridePolicyDiffWarning: true});
-        clearDraftValues(ONYXKEYS.FORMS.VACATION_DELEGATE_FORM);
-        Navigation.dismissModal();
+
+        const saveAndClose = () => {
+            if (policiesToInvite?.length) {
+                inviteVacationDelegateToWorkspaces({
+                    delegate,
+                    policies: policiesToInvite,
+                    inviter: {
+                        accountID: currentUserPersonalDetails.accountID,
+                        displayName: currentUserPersonalDetails.displayName,
+                        email: currentUserPersonalDetails.email,
+                        avatar: currentUserPersonalDetails.avatar,
+                    },
+                    personalDetailsByLogins: getPersonalDetailsByLogin(),
+                    translate,
+                    formatPhoneNumber,
+                });
+            }
+
+            setVacationDelegate({creator, delegate, clearAfter, currentDelegate: previousDelegate, currentClearAfter: previousClearAfter, shouldOverridePolicyDiffWarning: true});
+            clearDraftValues(ONYXKEYS.FORMS.VACATION_DELEGATE_FORM);
+            // On a busy device the user can leave before this runs, and closing the panel would also close the screen they went to
+            if (navigation.isFocused()) {
+                Navigation.dismissModal();
+            }
+        };
+        return startWithLoading ? startWithLoading(saveAndClose) : saveAndClose();
     };
 
     return (
@@ -167,7 +176,7 @@ function VacationDelegateMissingWorkspacesPage() {
             <MissingWorkspacesFooter
                 canInvite={canInvite}
                 isInviteDisabled={hasUnresolvedAdminPolicy}
-                onInvite={() => submit(adminWorkspaces)}
+                onInvite={(event, startWithLoading) => submit(adminWorkspaces, startWithLoading)}
                 onSkip={() => submit()}
             />
         </ScreenWrapper>

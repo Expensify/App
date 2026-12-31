@@ -14,6 +14,7 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -35,6 +36,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
@@ -163,7 +165,7 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
         setOnboardingPolicyID(groupPolicy.id);
     }, [groupPolicy, onboardingPolicyID]);
 
-    const submitInterestedFeatures = async () => {
+    const submitInterestedFeatures = async (event?: PressEvent, startWithLoading?: StartWithLoading) => {
         const featuresMap: OnboardingFeatureMapItem[] = features.map((feature) => ({
             id: feature.id,
             enabled: selectedFeatures.has(feature.id),
@@ -179,9 +181,12 @@ function BaseOnboardingInterestedFeatures({shouldUseNativeStyles}: BaseOnboardin
             return;
         }
 
-        setOnboardingUserReportedIntegration(null);
-        setOnboardingAccountingDraft(null);
-        await completeOnboardingFlow({featuresMap});
+        const finishOnboarding = async () => {
+            setOnboardingUserReportedIntegration(null);
+            setOnboardingAccountingDraft(null);
+            await completeOnboardingFlow({featuresMap});
+        };
+        await (startWithLoading ? startWithLoading(finishOnboarding) : finishOnboarding());
     };
 
     // Create items for enabled features, title-only per the mocks

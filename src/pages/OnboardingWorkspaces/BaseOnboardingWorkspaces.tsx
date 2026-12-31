@@ -20,6 +20,7 @@ import useOnboardingMessages from '@hooks/useOnboardingMessages';
 import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useReturnToOriginReport from '@hooks/useReturnToOriginReport';
 import useTheme from '@hooks/useTheme';
@@ -40,6 +41,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {JoinablePolicy} from '@src/types/onyx/JoinablePolicies';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {useFocusEffect, useNavigationState} from '@react-navigation/native';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
@@ -384,7 +386,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         });
     }, [isJoiningCompanyWorkspace, joinablePoliciesLoading, joinablePoliciesLength, defaultPolicy?.id, defaultPolicy?.name, defaultPolicy?.owner, defaultPolicy?.type]);
 
-    const skipJoiningWorkspaces = () => {
+    const skipJoiningWorkspaces = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
         setOnboardingErrorMessage(null);
 
         if (isEmployerWithSubmit) {
@@ -405,33 +407,35 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                 return;
             }
 
-            completeOnboarding({
-                engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
-                onboardingMessage: joinWorkspaceMessages.joinWorkspace,
-                firstName: onboardingPersonalDetails?.firstName ?? '',
-                lastName: onboardingPersonalDetails?.lastName ?? '',
-                companySize: onboardingCompanySize,
-                introSelected,
-                isSelfTourViewed,
-                conciergeChat,
-                companyDomain: session?.email ? getEmailDomain(session.email) : '',
-                workEmail: session?.email ?? '',
-                currentUserAccountID,
-                delegateAccountID,
-            });
-            setOnboardingAdminsChatReportID();
+            const finishWithoutWorkspace = () => {
+                completeOnboarding({
+                    engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
+                    onboardingMessage: joinWorkspaceMessages.joinWorkspace,
+                    firstName: onboardingPersonalDetails?.firstName ?? '',
+                    lastName: onboardingPersonalDetails?.lastName ?? '',
+                    companySize: onboardingCompanySize,
+                    introSelected,
+                    isSelfTourViewed,
+                    conciergeChat,
+                    companyDomain: session?.email ? getEmailDomain(session.email) : '',
+                    workEmail: session?.email ?? '',
+                    currentUserAccountID,
+                    delegateAccountID,
+                });
+                setOnboardingAdminsChatReportID();
 
-            navigateAfterOnboardingWithMicrotaskQueue(
-                isSmallScreenWidth,
-                isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
-                conciergeReportID,
-                reportNameValuePairs,
-                isAnonymousUser,
-                undefined,
-                undefined,
-                false,
-            );
-            return;
+                navigateAfterOnboardingWithMicrotaskQueue(
+                    isSmallScreenWidth,
+                    isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
+                    conciergeReportID,
+                    reportNameValuePairs,
+                    isAnonymousUser,
+                    undefined,
+                    undefined,
+                    false,
+                );
+            };
+            return startWithLoading ? startWithLoading(finishWithoutWorkspace) : finishWithoutWorkspace();
         }
 
         if (isVsb || isSmb) {
