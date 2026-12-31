@@ -228,8 +228,7 @@ describe('MoneyRequestView receipt visibility with a wide RHP open', () => {
         });
     });
 
-    it('exits the pending rate state when the destination rate arrives without a full policy snapshot', async () => {
-        // Given a mounted distance expense that moves to a workspace whose rates are uncached
+    async function moveExpenseToUncachedWorkspace() {
         mockedUseWideRHPState.mockReturnValue(defaultWideRHPStateContextValue);
         await setupTestData();
         const destinationPolicy: Policy = {...expensePolicy, id: 'destination-policy', outputCurrency: 'AFN', isFromFullPolicy: false};
@@ -252,6 +251,26 @@ describe('MoneyRequestView receipt visibility with a wide RHP open', () => {
             });
         });
         rerender(moneyRequestView(destinationPolicy));
+        return {destinationPolicy, destinationPolicyKey, rateID, rerender};
+    }
+
+    it('exits the pending rate state when the full policy snapshot arrives without the selected rate', async () => {
+        // Given a moved expense whose rate cannot be checked until the destination settings arrive
+        const {destinationPolicy} = await moveExpenseToUncachedWorkspace();
+        expect(await screen.findByText('iou.fieldPending')).toBeOnTheScreen();
+        expect(screen.queryByText('common.rateOutOfPolicy')).not.toBeOnTheScreen();
+
+        // When the full snapshot arrives without the selected rate
+        await act(async () => Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${destinationPolicy.id}`, {lastModified: 123}));
+
+        // Then the missing rate is out of policy and the expense no longer shows Pending
+        expect(await screen.findByText('common.rateOutOfPolicy')).toBeOnTheScreen();
+        expect(screen.queryByText('iou.fieldPending')).not.toBeOnTheScreen();
+    });
+
+    it('exits the pending rate state when the destination rate arrives without a full policy snapshot', async () => {
+        // Given a mounted distance expense that moves to a workspace whose rates are uncached
+        const {destinationPolicy, destinationPolicyKey, rateID, rerender} = await moveExpenseToUncachedWorkspace();
         expect(screen.queryByText('common.rateOutOfPolicy')).not.toBeOnTheScreen();
 
         // When OpenReport supplies the exact rate without a full-policy marker, the same view displays it
