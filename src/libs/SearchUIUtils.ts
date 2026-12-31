@@ -776,7 +776,6 @@ type GetSectionsParams = {
     cardFeeds?: OnyxCollection<OnyxTypes.CardFeeds>;
     cardList?: OnyxEntry<OnyxTypes.CardList>;
     nonPersonalAndWorkspaceCardList?: OnyxEntry<OnyxTypes.CardList>;
-    customCardNames?: Record<number, string>;
     visibleReportActionsData?: OnyxTypes.VisibleReportActions;
     conciergeReportID: string | undefined;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
@@ -4043,7 +4042,6 @@ function getCardSections(
     queryJSON: SearchQueryJSON | undefined,
     translate: LocalizedTranslate,
     cardFeeds?: OnyxCollection<OnyxTypes.CardFeeds>,
-    customCardNames?: Record<number, string>,
     cardList?: OnyxEntry<OnyxTypes.CardList>,
     nonPersonalAndWorkspaceCardList?: OnyxEntry<OnyxTypes.CardList>,
 ): [TransactionCardGroupListItemType[], number, boolean] {
@@ -4061,12 +4059,13 @@ function getCardSections(
 
             const card = cardList?.[cardGroup.cardID];
             // Travel cards are skipped because Search sends a fixed label for them instead of a title.
-            let expensifyCardTitle: string | undefined;
-            if (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK && !isTravelCardTransaction(cardGroup.feedCountry, card)) {
-                expensifyCardTitle = card?.nameValuePairs?.cardTitle ?? getSearchExpensifyCardTitle(cardGroup.cardName);
-            }
-            let formattedCardName = customCardNames?.[cardGroup.cardID] ?? expensifyCardTitle;
-            if (formattedCardName === undefined) {
+            const resolvedName = isTravelCardTransaction(cardGroup.feedCountry, card)
+                ? undefined
+                : (card?.nameValuePairs?.cardTitle ?? (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK ? getSearchExpensifyCardTitle(cardGroup.cardName) : undefined));
+            let formattedCardName: string;
+            if (resolvedName !== undefined) {
+                formattedCardName = cardGroup.lastFourPAN ? formattedCardNameWithDotAndLastFour(resolvedName, cardGroup.lastFourPAN) : resolvedName;
+            } else {
                 const cached = cardDescriptionByCardID.get(cardGroup.cardID);
                 if (cached !== undefined) {
                     formattedCardName = cached;
@@ -4082,8 +4081,6 @@ function getCardSections(
                     );
                     cardDescriptionByCardID.set(cardGroup.cardID, formattedCardName);
                 }
-            } else if (cardGroup.lastFourPAN) {
-                formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
             }
 
             let formattedFeedName: string;
@@ -4567,7 +4564,6 @@ function getSections({
     cardFeeds,
     cardList,
     nonPersonalAndWorkspaceCardList,
-    customCardNames,
     visibleReportActionsData,
     conciergeReportID,
     onyxPersonalDetailsList,
@@ -4620,7 +4616,7 @@ function getSections({
             case CONST.SEARCH.GROUP_BY.FROM:
                 return getMemberSections(data, queryJSON, formatPhoneNumber, translate, onyxPersonalDetailsList);
             case CONST.SEARCH.GROUP_BY.CARD:
-                return getCardSections(data, queryJSON, translate, cardFeeds, customCardNames, cardList, nonPersonalAndWorkspaceCardList);
+                return getCardSections(data, queryJSON, translate, cardFeeds, cardList, nonPersonalAndWorkspaceCardList);
             case CONST.SEARCH.GROUP_BY.WITHDRAWAL_ID:
                 return getWithdrawalIDSections(data, queryJSON);
             case CONST.SEARCH.GROUP_BY.CATEGORY:
