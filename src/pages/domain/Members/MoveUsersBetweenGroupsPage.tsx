@@ -77,19 +77,20 @@ function MoveUsersBetweenGroupsPage({route, navigation}: MoveUsersBetweenGroupsP
             return;
         }
 
+        const newSecurityGroupKey: `${typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${string}` = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${selectedGroupId}`;
+        const membersToMove = selectedMemberAccountIDs.flatMap((accountIDString) => {
+            const accountID = Number(accountIDString);
+            const memberLogin = getLoginByAccountID(accountID, personalDetails);
+            const currentGroup = securityGroups?.find((g) => !!g.details.shared?.[accountIDString]);
+            if (!memberLogin || !currentGroup || currentGroup.id === selectedGroupId) {
+                return [];
+            }
+            return [{accountID, memberLogin, currentGroupKey: `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${currentGroup.id}` as const, currentGroup: currentGroup.details}];
+        });
+
         const moveMembersAndClose = () => {
-            for (const accountIDString of selectedMemberAccountIDs) {
-                const accountID = Number(accountIDString);
-                const memberLogin = getLoginByAccountID(accountID, personalDetails);
-                const currentGroup = securityGroups?.find((g) => !!g.details.shared?.[accountIDString]);
-                const currentGroupData = currentGroup ? {key: `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${currentGroup.id}` as const, securityGroup: currentGroup.details} : undefined;
-                const newSecurityGroupKey: `${typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${string}` = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${selectedGroupId}`;
-
-                if (!memberLogin || !currentGroupData || newSecurityGroupKey === currentGroupData.key) {
-                    continue;
-                }
-
-                changeDomainSecurityGroup(domainAccountID, domainName, memberLogin, accountID, currentGroupData.key, currentGroupData.securityGroup, newSecurityGroupKey);
+            for (const {accountID, memberLogin, currentGroupKey, currentGroup} of membersToMove) {
+                changeDomainSecurityGroup(domainAccountID, domainName, memberLogin, accountID, currentGroupKey, currentGroup, newSecurityGroupKey);
             }
 
             clearDomainMembersSelectedForMove();
@@ -98,7 +99,7 @@ function MoveUsersBetweenGroupsPage({route, navigation}: MoveUsersBetweenGroupsP
                 Navigation.goBack(ROUTES.DOMAIN_MEMBERS.getRoute(domainAccountID));
             }
         };
-        return startWithLoading ? startWithLoading(moveMembersAndClose) : moveMembersAndClose();
+        return startWithLoading && membersToMove.length > 0 ? startWithLoading(moveMembersAndClose) : moveMembersAndClose();
     };
 
     return (

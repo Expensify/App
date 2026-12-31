@@ -343,6 +343,7 @@ function ChatActionableButtons({action, originalReportID, reportID, hasPendingFo
 
         return (
             <ConciergeOptionsButtons
+                key={action.reportActionID}
                 action={action}
                 actionOwnerReport={actionOwnerReport}
                 reportID={reportID}
@@ -356,6 +357,7 @@ function ChatActionableButtons({action, originalReportID, reportID, hasPendingFo
     if (followups?.length && actionOwnerReport) {
         return (
             <SuggestedFollowupButtons
+                key={action.reportActionID}
                 action={action}
                 actionOwnerReport={actionOwnerReport}
                 reportID={reportID}

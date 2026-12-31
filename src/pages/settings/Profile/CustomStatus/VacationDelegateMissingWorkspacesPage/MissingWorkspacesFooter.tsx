@@ -16,7 +16,7 @@ type MissingWorkspacesFooterProps = {
     /** One of the workspaces to invite into has not loaded, so the invite cannot be built yet */
     isInviteDisabled: boolean;
 
-    onInvite: ButtonProps['onPress'];
+    onInvite: NonNullable<ButtonProps['onPress']>;
 
     /** Sets the delegate without inviting them into the workspaces the user administers, backing both Skip and Confirm */
     onSkip: () => void;

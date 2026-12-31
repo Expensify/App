@@ -352,6 +352,8 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
 
     const joinButton = (
         <Button
+            // The header stays mounted when another chat opens, and that room must not start with the spinner of this one
+            key={reportID}
             sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.JOIN_BUTTON}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             onPress={join}

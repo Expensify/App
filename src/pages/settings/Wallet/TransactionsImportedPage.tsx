@@ -120,9 +120,11 @@ function TransactionsImportedPage({route}: TransactionsImportedPageProps) {
             return;
         }
 
+        // Read at the press and not when the import runs, so the file goes to the account that was signed in at the press
+        const storedValues = Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CARD_LIST, ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES]);
         const importAndShowResult = async () => {
             setIsImporting(true);
-            const [session, cardList, customCardNames] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CARD_LIST, ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES]);
+            const [session, cardList, customCardNames] = await storedValues;
             const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
             // If existingCardID is provided, add transactions to that card instead of creating a new one
             const cardIDNumber = existingCardID ? Number(existingCardID) : undefined;

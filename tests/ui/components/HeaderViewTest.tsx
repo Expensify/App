@@ -432,6 +432,39 @@ describe('HeaderView', () => {
         expect(joinRoom).toHaveBeenCalledTimes(shouldSpin ? 1 : 0);
     });
 
+    it('does not keep the spinner of Join when another room opens in the same header', async () => {
+        // Given two rooms the user can join
+        const [first, second] = [1, 2].map((index) => ({
+            ...createRandomReport(index, CONST.REPORT.CHAT_TYPE.POLICY_ROOM),
+            reportName: `Room ${index}`,
+            notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN,
+        }));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${first.reportID}`, first);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${second.reportID}`, second);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
+        const buildHeader = (reportID: string) => (
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <HeaderView
+                    onNavigationMenuButtonClicked={() => {}}
+                    reportID={reportID}
+                />
+            </ComposeProviders>
+        );
+        const {rerender} = render(buildHeader(first.reportID));
+        await waitForBatchedUpdatesWithAct();
+        const spinnersBefore = screen.UNSAFE_queryAllByType(ActivityIndicator).length;
+
+        // When the user presses Join and opens the other room before the first join has started
+        fireEvent.press(screen.getByText(translateLocal('common.join')));
+        rerender(buildHeader(second.reportID));
+
+        // Then the other room can be joined too, because nobody pressed its button yet
+        expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(spinnersBefore);
+        fireEvent.press(screen.getByText(translateLocal('common.join')));
+        await waitForBatchedUpdatesWithAct();
+        expect(jest.mocked(joinRoom).mock.calls.map(([report]) => report?.reportID)).toEqual([first.reportID, second.reportID]);
+    });
+
     it('should display correct title for report with CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS parent action', async () => {
         // Given a chat thread with a CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS parent action
         const originalReportID = '100';

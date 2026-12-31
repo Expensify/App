@@ -42,7 +42,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {JoinablePolicy} from '@src/types/onyx/JoinablePolicies';
 
-import {useFocusEffect, useNavigationState} from '@react-navigation/native';
+import {useFocusEffect, useNavigation, useNavigationState} from '@react-navigation/native';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React, {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -52,6 +52,7 @@ import type {BaseOnboardingWorkspacesProps} from './types';
 const SKIP_BUTTON = 'skip';
 
 function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboardingWorkspacesProps) {
+    const navigation = useNavigation();
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow']);
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -171,7 +172,10 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         setOnboardingPolicyID(policy.policyID);
 
         if (isJoiningCompanyWorkspace && !onboardingPersonalDetails?.firstName?.trim()) {
-            Navigation.navigate(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(), {forceReplace: true});
+            // The user can go back while the spinner is drawn, and the name step would replace the step they went back to
+            if (navigation.isFocused()) {
+                Navigation.navigate(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(), {forceReplace: true});
+            }
             return;
         }
 
@@ -224,20 +228,29 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         }
 
         if (isConciergeTaskFlow) {
-            returnToOriginReport();
+            if (navigation.isFocused()) {
+                returnToOriginReport();
+            }
             return;
         }
 
         finishOnboarding(policy);
     };
 
-    const startJoiningWorkspace = (policy: JoinablePolicy) => {
+    const pressFinishingButton = (button: string, finish: () => void | Promise<void>) => {
         if (isFinishingOnboarding.current) {
             return;
         }
-        // Set on the press and not when the join runs, because the list can already change while the spinner is drawn
-        isFinishingOnboarding.current = !isConciergeTaskFlow;
-        pressButton(policy.policyID, () => handleJoinWorkspace(policy));
+        // Set on the press and not when the work runs, because the list can already change while the spinner is drawn
+        isFinishingOnboarding.current = true;
+        pressButton(button, async () => {
+            try {
+                await finish();
+            } catch (error) {
+                isFinishingOnboarding.current = false;
+                throw error;
+            }
+        });
     };
 
     const allPolicyIDItems = Object.values(joinablePolicies ?? {})
@@ -259,7 +272,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={CONST.BUTTON_SIZE.MEDIUM}
                     isLoading={isButtonLoading(policyInfo.policyID)}
-                    onPress={() => startJoiningWorkspace(policyInfo)}
+                    onPress={() => pressFinishingButton(policyInfo.policyID, () => handleJoinWorkspace(policyInfo))}
                     sentryLabel={CONST.SENTRY_LABEL.ONBOARDING.JOIN_WORKSPACE}
                 >
                     <Button.Text>{policyInfo.automaticJoiningEnabled ? translate('workspace.workspaceList.joinNow') : translate('workspace.workspaceList.askToJoin')}</Button.Text>
@@ -393,10 +406,13 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
     }, [isJoiningCompanyWorkspace, joinablePoliciesLoading, joinablePoliciesLength, defaultPolicy?.id, defaultPolicy?.name, defaultPolicy?.owner, defaultPolicy?.type]);
 
     const skipJoiningWorkspaces = () => {
+        if (isFinishingOnboarding.current) {
+            return;
+        }
         setOnboardingErrorMessage(null);
 
         if (isEmployerWithSubmit) {
-            autoCreateSubmitWorkspace(onboardingPersonalDetails?.firstName ?? '', onboardingPersonalDetails?.lastName ?? '');
+            pressFinishingButton(SKIP_BUTTON, () => autoCreateSubmitWorkspace(onboardingPersonalDetails?.firstName ?? '', onboardingPersonalDetails?.lastName ?? ''));
             return;
         }
 
@@ -413,7 +429,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                 return;
             }
 
-            pressButton(SKIP_BUTTON, () => {
+            pressFinishingButton(SKIP_BUTTON, () => {
                 completeOnboarding({
                     engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
                     onboardingMessage: joinWorkspaceMessages.joinWorkspace,

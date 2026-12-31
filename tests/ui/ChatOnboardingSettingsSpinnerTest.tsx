@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 
 import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
@@ -14,6 +14,7 @@ import type * as DomainActions from '@libs/actions/Domain';
 import type * as ImportTransactionsActions from '@libs/actions/ImportTransactions';
 import type * as SuggestedFollowupActions from '@libs/actions/Report/SuggestedFollowup';
 import type * as VacationDelegateActions from '@libs/actions/VacationDelegate';
+import KeyboardShortcut from '@libs/KeyboardShortcut';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
@@ -21,6 +22,7 @@ import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigati
 import type {OnboardingModalNavigatorParamList, SettingsNavigatorParamList} from '@libs/Navigation/types';
 
 import MoveUsersBetweenGroupsPage from '@pages/domain/Members/MoveUsersBetweenGroupsPage';
+import ActionContentRouter from '@pages/inbox/report/actionContents/ActionContentRouter';
 import ChatActionableButtons from '@pages/inbox/report/actionContents/ChatActionableButtons';
 import MentionWhisperContent from '@pages/inbox/report/actionContents/MentionWhisperContent';
 import OnboardingAccounting from '@pages/OnboardingAccounting';
@@ -69,6 +71,7 @@ jest.mock('@userActions/Report', () => ({
     ...jest.requireActual<typeof ReportActions>('@userActions/Report'),
     resolveActionableMentionWhisper: (report: unknown, action: unknown, resolution: string) => mockWork(resolution),
     resolveConciergeCategoryOptions: (report: unknown, reportID: unknown, actionID: unknown, option: string) => mockWork(option),
+    resolveConciergeDescriptionOptions: (report: unknown, reportID: unknown, actionID: unknown, option: string) => mockWork(option),
     completeOnboarding: () => mockWork('complete onboarding'),
 }));
 jest.mock('@libs/actions/Report/SuggestedFollowup', () => ({
@@ -92,15 +95,14 @@ jest.mock('@userActions/Policy/Member', () => ({
 jest.mock('@libs/actions/ImportTransactions', () => ({
     ...jest.requireActual<typeof ImportTransactionsActions>('@libs/actions/ImportTransactions'),
     __esModule: true,
-    default: () => mockWork('import'),
+    default: (spreadsheet: unknown, accountID: number) => mockWork(`import for ${accountID}`),
 }));
 jest.mock('@hooks/useImportSpreadsheetConfirmModal', () => () => mockShowImportResult);
-jest.mock('@hooks/useCompleteOnboarding', () => () => ({completeOnboardingFlow: () => mockWork('complete onboarding'), isLoading: false}));
 
 TestHelper.setupGlobalFetchMock();
 
 type TestStackParamList = SettingsNavigatorParamList &
-    OnboardingModalNavigatorParamList & {Home: undefined; Previous: undefined; Whisper: undefined; Options: undefined; Followups: undefined};
+    OnboardingModalNavigatorParamList & {Home: undefined; Previous: undefined; Whisper: undefined; Options: undefined; Descriptions: undefined; Followups: undefined};
 
 const Stack = createPlatformStackNavigator<TestStackParamList>();
 const translate = TestHelper.translateLocal;
@@ -121,6 +123,9 @@ const whisper = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONA
     message: [{type: 'COMMENT', html: 'message', text: 'message'}],
     originalMessage: {inviteeAccountIDs: [MEMBER_ACCOUNT_ID], inviteeEmails: [MEMBER_EMAIL], whisperedTo: [ACCOUNT_ID]},
 });
+
+const FOLLOWUPS_HTML =
+    'Answer<followup-list><followup><followup-text>How do I submit?</followup-text></followup><followup><followup-text>How do I approve?</followup-text></followup></followup-list>';
 
 function WhisperScreen() {
     return (
@@ -144,12 +149,21 @@ function OptionsScreen() {
     );
 }
 
-function FollowupsScreen() {
-    const html =
-        'Answer<followup-list><followup><followup-text>How do I submit?</followup-text></followup><followup><followup-text>How do I approve?</followup-text></followup></followup-list>';
+function DescriptionsScreen() {
     return (
         <ChatActionableButtons
-            action={buildAction({actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, message: [{type: 'COMMENT', html, text: 'Answer'}]})}
+            action={buildAction({actionName: CONST.REPORT.ACTIONS.TYPE.CONCIERGE_DESCRIPTION_OPTIONS, originalMessage: {options: ['Client dinner', 'Team lunch']}})}
+            originalReportID={REPORT_ID}
+            reportID={REPORT_ID}
+            hasPendingFollowupListSkeleton={false}
+        />
+    );
+}
+
+function FollowupsScreen() {
+    return (
+        <ChatActionableButtons
+            action={buildAction({actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, message: [{type: 'COMMENT', html: FOLLOWUPS_HTML, text: 'Answer'}]})}
             originalReportID={REPORT_ID}
             reportID={REPORT_ID}
             hasPendingFollowupListSkeleton={false}
@@ -186,12 +200,32 @@ const joinWorkspaceSkip: SpinnerCase = {
     buttonText: () => translate('onboarding.skipForNow'),
     onyxData: joinIntent,
 };
+const employeeSkip: SpinnerCase = {
+    ...joinWorkspaceSkip,
+    name: 'Skip on Join a workspace as an employee',
+    onyxData: {...joinIntent, [ONYXKEYS.ONBOARDING_PURPOSE_SELECTED]: CONST.ONBOARDING_CHOICES.EMPLOYER},
+};
 const askToJoin: SpinnerCase = {...joinWorkspaceSkip, name: 'Ask to join on Join a workspace', buttonText: () => translate('workspace.workspaceList.askToJoin')};
+const joinablePolicy = {policyID: 'A1', policyOwner: 'boss@test.com', policyName: 'Boss Co', employeeCount: 12, automaticJoiningEnabled: true, hasPendingAccess: false};
+const joinNow: SpinnerCase = {
+    ...joinWorkspaceSkip,
+    name: 'Join now on Join a workspace',
+    buttonText: () => translate('workspace.workspaceList.joinNow'),
+    onyxData: {...joinIntent, [ONYXKEYS.JOINABLE_POLICIES]: {A1: joinablePolicy}},
+};
 const workEmailSkip: SpinnerCase = {name: 'Skip on Work email', screenName: SCREENS.ONBOARDING.WORK_EMAIL, buttonText: () => translate('common.skip'), onyxData: joinIntent};
+const manageTeam: OnyxMultiSetInput = {
+    [ONYXKEYS.NVP_ONBOARDING]: {hasCompletedGuidedSetupFlow: false},
+    [ONYXKEYS.ONBOARDING_PURPOSE_SELECTED]: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
+    [ONYXKEYS.ONBOARDING_COMPANY_SIZE]: CONST.ONBOARDING_COMPANY_SIZE.SMALL,
+    // The workspace exists already, so finishing only sends the completion
+    [ONYXKEYS.ONBOARDING_POLICY_ID]: POLICY_ID,
+};
 const featuresContinue: SpinnerCase = {
     name: 'Continue on Features',
     screenName: SCREENS.ONBOARDING.INTERESTED_FEATURES,
     buttonText: () => translate('common.continue'),
+    onyxData: manageTeam,
     prepare: async () => {
         fireEvent.press(screen.getByRole(CONST.ROLE.CHECKBOX, {name: translate('workspace.moreFeatures.connections.title')}));
         await waitForBatchedUpdatesWithAct();
@@ -201,7 +235,7 @@ const accountingContinue: SpinnerCase = {
     name: 'Continue on Accounting',
     screenName: SCREENS.ONBOARDING.ACCOUNTING,
     buttonText: () => translate('common.continue'),
-    onyxData: {[ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: {integration: 'xero'}},
+    onyxData: {...manageTeam, [ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: {integration: 'xero'}},
 };
 const moveMembers: SpinnerCase = {
     name: 'Move domain members',
@@ -220,6 +254,8 @@ const inviteDelegate: SpinnerCase = {
 };
 const inviteToChat: SpinnerCase = {name: 'Invite to chat', screenName: 'Whisper', buttonText: () => translate('actionableMentionWhisperOptions.inviteToChat')};
 const conciergeOption: SpinnerCase = {name: 'Concierge option', screenName: 'Options', buttonText: () => '1 - Travel'};
+const dismissWhisper: SpinnerCase = {name: 'Do nothing', screenName: 'Whisper', buttonText: () => translate('actionableMentionWhisperOptions.nothing')};
+const descriptionOption: SpinnerCase = {name: 'Concierge description option', screenName: 'Descriptions', buttonText: () => '1 - Client dinner'};
 const suggestedFollowup: SpinnerCase = {name: 'Suggested follow-up', screenName: 'Followups', buttonText: () => 'How do I submit?'};
 const importTransactions: SpinnerCase = {
     name: 'Import card transactions',
@@ -240,10 +276,14 @@ const importTransactions: SpinnerCase = {
 };
 const CASES: SpinnerCase[] = [
     inviteToChat,
+    dismissWhisper,
     conciergeOption,
+    descriptionOption,
     suggestedFollowup,
     joinWorkspaceSkip,
+    employeeSkip,
     askToJoin,
+    joinNow,
     workEmailSkip,
     featuresContinue,
     accountingContinue,
@@ -286,6 +326,10 @@ const openPage = async ({screenName, params, onyxData, prepare}: SpinnerCase) =>
                     <Stack.Screen
                         name="Options"
                         component={OptionsScreen}
+                    />
+                    <Stack.Screen
+                        name="Descriptions"
+                        component={DescriptionsScreen}
                     />
                     <Stack.Screen
                         name="Followups"
@@ -414,11 +458,11 @@ describe('Chat, onboarding and settings buttons spinner', () => {
         });
     });
 
-    // The import is left out, because its request reports a failure in its result and never throws
-    describe.each(CASES.filter((spinnerCase) => spinnerCase !== importTransactions))('$name', (spinnerCase) => {
-        it('clears the spinner when the work throws', async () => {
-            // Given work that throws
-            const alertSpy = jest.spyOn(Log, 'alert').mockImplementation(() => {});
+    // Two are left out: an import reports a failure in its result, and an employee moves on to Concierge even when finishing onboarding fails
+    describe.each(CASES.filter((spinnerCase) => spinnerCase !== importTransactions && spinnerCase !== employeeSkip))('$name', (spinnerCase) => {
+        it('clears the spinner when the work throws, and the button works again', async () => {
+            // Given work that throws the first time
+            jest.spyOn(Log, 'alert').mockImplementation(() => {});
             jest.spyOn(Log, 'warn').mockImplementation(() => {});
             mockWork.mockImplementationOnce(() => {
                 throw new Error('work failed');
@@ -428,11 +472,13 @@ describe('Chat, onboarding and settings buttons spinner', () => {
             // When the user presses the button
             pressButton(spinnerCase);
             await waitFor(() => expect(mockWork).toHaveBeenCalledTimes(1));
-            await waitForBatchedUpdatesWithAct();
 
             // Then the spinner is gone, because one that stays would look like the work is still going on
             await waitFor(() => expect(isSpinning()).toBe(false));
-            expect(alertSpy.mock.calls.length).toBeLessThanOrEqual(1);
+
+            // And a second press does the work, because a button that looks normal has to work
+            pressButton(spinnerCase);
+            await waitFor(() => expect(mockWork).toHaveBeenCalledTimes(2));
         });
     });
 
@@ -481,6 +527,242 @@ describe('Chat, onboarding and settings buttons spinner', () => {
         // Then only the first one counts, because onboarding is finished once and the user must not end up in a workspace they pressed by accident
         expect(mockJoin.mock.calls).toEqual(joined);
         expect(mockWork).toHaveBeenCalledTimes(1);
+    });
+
+    it('Concierge option keeps the spinner on the answer that is sent when two are pressed before the next render', async () => {
+        // Given a question with two answers
+        await openPage(conciergeOption);
+        const travel = screen.getByRole(CONST.ROLE.BUTTON, {name: '1 - Travel'});
+        const meals = screen.getByRole(CONST.ROLE.BUTTON, {name: '2 - Meals'});
+
+        // When both presses arrive before React renders the first one
+        stopTimers();
+        // eslint-disable-next-line testing-library/no-unnecessary-act -- each press renders by itself without it, and this is about two presses in one render
+        act(() => {
+            fireEvent.press(travel);
+            fireEvent.press(meals);
+        });
+
+        // Then the first answer spins and is the one that is sent, because anything else would show the wrong choice
+        expect(within(travel).UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(1);
+        expect(within(meals).UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(0);
+        await restartTimers();
+        expect(mockWork.mock.calls).toEqual([['Travel']]);
+    });
+
+    it.each([
+        {spinnerCase: inviteToChat, action: whisper},
+        {spinnerCase: conciergeOption, action: buildAction({actionName: CONST.REPORT.ACTIONS.TYPE.CONCIERGE_CATEGORY_OPTIONS, originalMessage: {options: ['Travel', 'Meals']}})},
+        {spinnerCase: suggestedFollowup, action: buildAction({actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, message: [{type: 'COMMENT', html: FOLLOWUPS_HTML, text: 'Answer'}]})},
+    ])('$spinnerCase.name does not pass its spinner on to the next message shown in the same row', async ({spinnerCase, action}) => {
+        // Given a row that the message list reuses for another message without mounting it again
+        const renderRow = (reportActionID: string) => (
+            <ComposeProviders
+                components={[
+                    OnyxListItemProvider,
+                    LocaleContextProvider,
+                    HTMLEngineProvider,
+                    CurrentUserPersonalDetailsProvider,
+                    PersonalDetailsByLoginProvider,
+                    CurrentReportIDContextProvider,
+                ]}
+            >
+                <NavigationContainer>
+                    <ActionContentRouter
+                        action={{...action, reportActionID}}
+                        report={report}
+                        chatReport={undefined}
+                        iouReport={undefined}
+                        originalReportID={REPORT_ID}
+                        reportID={REPORT_ID}
+                        displayAsGroup={false}
+                        draftMessage={undefined}
+                        isWhisper={false}
+                        hovered={false}
+                        isHidden={false}
+                        updateHiddenState={() => {}}
+                        isHarvestCreatedExpenseReport={false}
+                        isOnSearch={false}
+                        isLatestConciergeFeedbackAction={false}
+                        setIsPaymentMethodPopoverActive={() => {}}
+                    />
+                </NavigationContainer>
+            </ComposeProviders>
+        );
+        const {rerender} = render(renderRow('1'));
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user answers the first message and its row shows the next one before the work has started
+        stopTimers();
+        pressButton(spinnerCase);
+        expect(isSpinning()).toBe(true);
+        rerender(renderRow('2'));
+
+        // Then the next message has no spinner and can be answered, because nobody pressed it yet
+        expect(isSpinning()).toBe(false);
+        pressButton(spinnerCase);
+        await restartTimers();
+        expect(mockWork).toHaveBeenCalledTimes(2);
+    });
+
+    it('Skip on Join a workspace finishes onboarding once when the last workspace disappears before it has started', async () => {
+        // Given a finished lookup with one workspace
+        await openPage({...joinWorkspaceSkip, onyxData: {...joinIntent, [ONYXKEYS.VALIDATE_USER_AND_GET_ACCESSIBLE_POLICIES]: {loading: false}}});
+
+        // When the user presses Skip and the list is empty before the work has started
+        stopTimers();
+        pressButton(joinWorkspaceSkip);
+        act(() => {
+            Onyx.set(ONYXKEYS.JOINABLE_POLICIES, {});
+        });
+        await flushPromises();
+
+        // Then the empty list doesn't finish onboarding by itself, because the user already chose to
+        expect(mockWork).not.toHaveBeenCalled();
+        await restartTimers();
+        expect(mockWork.mock.calls).toEqual([['complete onboarding']]);
+    });
+
+    it.each([
+        {name: 'an employee', onyxData: {[ONYXKEYS.ONBOARDING_PURPOSE_SELECTED]: CONST.ONBOARDING_CHOICES.EMPLOYER}},
+        {
+            name: 'a small business',
+            onyxData: {
+                [ONYXKEYS.ONBOARDING_PURPOSE_SELECTED]: null,
+                [ONYXKEYS.NVP_ONBOARDING]: {hasCompletedGuidedSetupFlow: false, signupQualifier: CONST.ONBOARDING_SIGNUP_QUALIFIERS.SMB},
+            },
+        },
+    ])('Skip is ignored while the join of $name waits', async ({onyxData}) => {
+        // Given someone for whom Skip does something else than for a user who joins their company
+        await openPage({...askToJoin, onyxData: {...joinIntent, ...onyxData}});
+        navigateSpy.mockClear();
+
+        // When they press Ask to join and then Skip before the join has started
+        stopTimers();
+        pressButton(askToJoin);
+        pressButton(joinWorkspaceSkip);
+
+        // Then only the join counts, because Skip would open another step or finish onboarding a second time
+        expect(navigateSpy).not.toHaveBeenCalled();
+        await restartTimers();
+        expect(mockJoin.mock.calls).toEqual([['A1']]);
+        expect(mockWork).toHaveBeenCalledTimes(1);
+    });
+
+    it('Ask to join can be pressed again when the join itself throws', async () => {
+        // Given a join that throws the first time
+        jest.spyOn(Log, 'alert').mockImplementation(() => {});
+        mockJoin.mockImplementationOnce(() => {
+            throw new Error('join failed');
+        });
+        await openPage(askToJoin);
+        pressButton(askToJoin);
+        await waitFor(() => expect(mockJoin).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(isSpinning()).toBe(false));
+
+        // When the user presses the button again
+        pressButton(askToJoin);
+
+        // Then the join is sent and onboarding is finished, because the first try did neither
+        await waitFor(() => expect(mockWork).toHaveBeenCalledTimes(1));
+        expect(mockJoin).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+        {
+            name: 'opened from a Concierge task',
+            spinnerCase: {
+                ...askToJoin,
+                params: {backTo: '', isJoinWorkspaceTask: 'true'},
+                onyxData: {...joinIntent, [ONYXKEYS.NVP_ONBOARDING]: {hasCompletedGuidedSetupFlow: true}},
+            },
+        },
+        {name: 'without a saved name', spinnerCase: {...askToJoin, onyxData: {...joinIntent, [ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM]: null}}},
+    ])('Ask to join $name still joins when the user leaves first, and moves them nowhere', async ({spinnerCase}) => {
+        // Given the list of workspaces
+        const dismissWithReportSpy = jest.spyOn(Navigation, 'dismissModalWithReport').mockImplementation(() => {});
+        await openPage(spinnerCase);
+
+        // When the user presses Ask to join and leaves before the join has started
+        stopTimers();
+        pressButton(spinnerCase);
+        await flushPromises();
+        act(() => navigationRef.goBack());
+        navigateSpy.mockClear();
+        await restartTimers();
+
+        // Then the join is sent, and the screen they went to stays as it is
+        expect(mockJoin.mock.calls).toEqual([['A1']]);
+        expect(navigateSpy).not.toHaveBeenCalled();
+        expect(dismissModalSpy).not.toHaveBeenCalled();
+        expect(dismissWithReportSpy).not.toHaveBeenCalled();
+    });
+
+    it('Move domain members closes without a spinner when everyone is in the group already', async () => {
+        // Given the group the selected member is in
+        const spinnerCase: SpinnerCase = {...moveMembers, prepare: () => pressText('Everyone')};
+        await openPage(spinnerCase);
+
+        // When the user presses Save, with the timers stopped so that a spinner would stay
+        stopTimers();
+        pressButton(spinnerCase);
+
+        // Then the page closes at once, because there is nothing to save
+        expect(isSpinning()).toBe(false);
+        expect(goBackSpy).toHaveBeenCalledTimes(1);
+        await restartTimers();
+        expect(mockWork).not.toHaveBeenCalled();
+    });
+
+    it('Import card transactions uses the account that was signed in at the press', async () => {
+        // Given a file opened by one account
+        await openPage(importTransactions);
+
+        // When another account is signed in before the import has started
+        stopTimers();
+        pressButton(importTransactions);
+        await flushPromises();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: MEMBER_ACCOUNT_ID, email: MEMBER_EMAIL});
+        });
+        await restartTimers();
+
+        // Then the file never goes to the other account
+        expect(mockWork.mock.calls).toEqual([[`import for ${ACCOUNT_ID}`]]);
+    });
+
+    describe.each([featuresContinue, accountingContinue, moveMembers, importTransactions])('$name with Enter', (spinnerCase) => {
+        it('shows the spinner before the work starts and does it once', async () => {
+            // Given the page, and the Enter handlers that are subscribed while it is open
+            let enterHandlers: Array<Parameters<typeof KeyboardShortcut.subscribe>[1]> = [];
+            const subscribe = KeyboardShortcut.subscribe;
+            jest.spyOn(KeyboardShortcut, 'subscribe').mockImplementation((...args) => {
+                const [key, handler, , modifiers] = args;
+                const unsubscribe = subscribe(...args);
+                if (key !== CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey || (Array.isArray(modifiers) && modifiers.length > 0)) {
+                    return unsubscribe;
+                }
+                enterHandlers.push(handler);
+                return () => {
+                    enterHandlers = enterHandlers.filter((current) => current !== handler);
+                    unsubscribe();
+                };
+            });
+            await openPage(spinnerCase);
+
+            // When the user presses Enter and then the button before the work has started
+            stopTimers();
+            act(() => enterHandlers.at(-1)?.());
+            const isSpinningAfterEnter = isSpinning();
+            pressButton(spinnerCase);
+            await flushPromises();
+
+            // Then the key acts like the button, and both together do the work once
+            expect(isSpinningAfterEnter).toBe(true);
+            expect(mockWork).not.toHaveBeenCalled();
+            await restartTimers();
+            expect(mockWork).toHaveBeenCalledTimes(1);
+        });
     });
 
     it.each([

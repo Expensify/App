@@ -114,26 +114,31 @@ function VacationDelegateMissingWorkspacesPage() {
 
         isSubmittingRef.current = true;
 
-        setSubmittedInput({delegate, clearAfter, policyDiff});
-
         const saveAndClose = () => {
-            if (policiesToInvite?.length) {
-                inviteVacationDelegateToWorkspaces({
-                    delegate,
-                    policies: policiesToInvite,
-                    inviter: {
-                        accountID: currentUserPersonalDetails.accountID,
-                        displayName: currentUserPersonalDetails.displayName,
-                        email: currentUserPersonalDetails.email,
-                        avatar: currentUserPersonalDetails.avatar,
-                    },
-                    personalDetailsByLogins: getPersonalDetailsByLogin(),
-                    translate,
-                    formatPhoneNumber,
-                });
-            }
+            try {
+                if (policiesToInvite?.length) {
+                    inviteVacationDelegateToWorkspaces({
+                        delegate,
+                        policies: policiesToInvite,
+                        inviter: {
+                            accountID: currentUserPersonalDetails.accountID,
+                            displayName: currentUserPersonalDetails.displayName,
+                            email: currentUserPersonalDetails.email,
+                            avatar: currentUserPersonalDetails.avatar,
+                        },
+                        personalDetailsByLogins: getPersonalDetailsByLogin(),
+                        translate,
+                        formatPhoneNumber,
+                    });
+                }
 
-            setVacationDelegate({creator, delegate, clearAfter, currentDelegate: previousDelegate, currentClearAfter: previousClearAfter, shouldOverridePolicyDiffWarning: true});
+                setSubmittedInput({delegate, clearAfter, policyDiff});
+                setVacationDelegate({creator, delegate, clearAfter, currentDelegate: previousDelegate, currentClearAfter: previousClearAfter, shouldOverridePolicyDiffWarning: true});
+            } catch (error) {
+                // Without this neither button would work again after the spinner is gone
+                isSubmittingRef.current = false;
+                throw error;
+            }
             clearDraftValues(ONYXKEYS.FORMS.VACATION_DELEGATE_FORM);
             // On a busy device the user can leave before this runs, and closing the panel would also close the screen they went to
             if (navigation.isFocused()) {
