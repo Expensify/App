@@ -13,7 +13,7 @@ import type {Report, TaxRates} from '@src/types/onyx';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {addYears, endOfMonth, format, isAfter, isBefore, isSameDay, isValid, isWithinInterval, parse, parseISO, startOfDay, subYears} from 'date-fns';
+import {addYears, format, isAfter, isBefore, isSameDay, isValid, isWithinInterval, parse, parseISO, startOfDay, subYears} from 'date-fns';
 import {CONST as COMMON_CONST, PUBLIC_DOMAINS_SET, Str, TLD_REGEX, Url} from 'expensify-common';
 import isEmpty from 'lodash/isEmpty';
 import isObject from 'lodash/isObject';
@@ -217,9 +217,7 @@ function isValidExpirationDate(string: string): boolean {
         return false;
     }
 
-    // Use the last of the month to check if the expiration date is in the future or not
-    const expirationDate = `${getYearFromExpirationDateString(string)}-${getMonthFromExpirationDateString(string)}-01`;
-    return isAfter(new Date(expirationDate), endOfMonth(new Date()));
+    return !DateUtils.isCardExpired(Number(getMonthFromExpirationDateString(string)), Number(getYearFromExpirationDateString(string)));
 }
 
 /**

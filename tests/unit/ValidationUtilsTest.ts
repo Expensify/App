@@ -284,6 +284,21 @@ describe('ValidationUtils', () => {
             expect(isValid).toBe(false);
         });
 
+        test('Should accept a card until the end of the month it expires in', () => {
+            // Given times around the change of month and year, because a card stays valid through the last day of its expiry month
+            jest.setSystemTime(new Date(2026, 11, 23, 10));
+            expect(isValidExpirationDate('11/26')).toBe(false);
+            expect(isValidExpirationDate('12/26')).toBe(true);
+            expect(isValidExpirationDate('01/27')).toBe(true);
+
+            jest.setSystemTime(new Date(2026, 11, 31, 23, 59));
+            expect(isValidExpirationDate('12/26')).toBe(true);
+
+            jest.setSystemTime(new Date(2027, 0, 1));
+            expect(isValidExpirationDate('12/26')).toBe(false);
+            expect(isValidExpirationDate('01/27')).toBe(true);
+        });
+
         test('Should return false for an invalid expiration date format', () => {
             const invalidExpirationDate = '2006'; // Invalid format, missing YYMM
             const isValid = isValidExpirationDate(invalidExpirationDate);
