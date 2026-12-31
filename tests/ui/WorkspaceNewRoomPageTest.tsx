@@ -12,8 +12,15 @@ import ValuePicker from '@components/ValuePicker';
 import type {ValuePickerProps, ValueSelectorModalProps} from '@components/ValuePicker/types';
 import type * as ValueSelectionListModule from '@components/ValuePicker/ValueSelectionList';
 
+import useAccessibilityFocus from '@hooks/useAccessibilityFocus';
+import * as useResponsiveLayoutModule from '@hooks/useResponsiveLayout';
+import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
+
 import type * as ReportActionsModule from '@libs/actions/Report';
 import {addPolicyReport} from '@libs/actions/Report';
+import * as Browser from '@libs/Browser';
+import * as getPlatformModule from '@libs/getPlatform';
+import {NarrowPaneContextProvider} from '@libs/Navigation/AppNavigator/Navigators/NarrowPaneContext';
 
 import WorkspaceNewRoomPage from '@pages/workspace/WorkspaceNewRoomPage';
 
@@ -47,6 +54,7 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('@hooks/useScreenWrapperTransitionStatus', () => ({__esModule: true, default: () => ({didScreenTransitionEnd: true})}));
 jest.mock('@src/hooks/useResponsiveLayout');
+jest.mock('@hooks/useAccessibilityFocus', () => jest.fn());
 jest.mock('@libs/actions/Report', () => ({
     ...jest.requireActual<typeof ReportActionsModule>('@libs/actions/Report'),
     addPolicyReport: jest.fn<ReturnType<typeof addPolicyReport>, Parameters<typeof addPolicyReport>>(),
@@ -375,5 +383,27 @@ describe('WorkspaceNewRoomPage option state and submit', () => {
 
         // Then nothing takes focus, because the keyboard would hide the Create room button before the user has seen the other fields
         expect(focus).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        ['leaves the focus of the Room tab to Start chat', undefined, false],
+        ['moves focus to the header of the page opened from workspace Rooms', memberPolicy.id, true],
+    ])('%s on mobile web', async (_name, policyID, shouldMoveAccessibilityFocus) => {
+        // Given a phone browser, where a page that opens moves focus to its first control for screen readers
+        jest.spyOn(getPlatformModule, 'default').mockReturnValue(CONST.PLATFORM.WEB);
+        jest.spyOn(Browser, 'isMobile').mockReturnValue(true);
+        jest.spyOn(useResponsiveLayoutModule, 'default').mockReturnValue(createMock<ResponsiveLayoutResult>({shouldUseNarrowLayout: true, isSmallScreenWidth: true}));
+
+        // When the page opens
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider, NarrowPaneContextProvider]}>
+                <WorkspaceNewRoomPage policyID={policyID} />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only the page with its own header does that. The first control of the tab is the room name, which would show
+        // its required error as soon as focus moves on
+        expect(jest.mocked(useAccessibilityFocus)).toHaveBeenLastCalledWith(expect.objectContaining({shouldMoveAccessibilityFocus}));
     });
 });

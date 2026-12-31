@@ -7,6 +7,12 @@ import {ModalProvider} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import PersonalDetailsByLoginProvider from '@components/PersonalDetailsByLoginProvider';
 
+import useAccessibilityFocus from '@hooks/useAccessibilityFocus';
+
+import * as Browser from '@libs/Browser';
+import * as getPlatformModule from '@libs/getPlatform';
+import {NarrowPaneContextProvider} from '@libs/Navigation/AppNavigator/Navigators/NarrowPaneContext';
+
 import CompanyCardInviteStep from '@pages/workspace/companyCards/assignCard/InviteNewMemberStep';
 import ExpensifyCardInviteStep from '@pages/workspace/expensifyCard/issueNew/InviteNewMemberStep';
 import WorkspaceInviteMessageComponent from '@pages/workspace/members/WorkspaceInviteMessageComponent';
@@ -20,7 +26,6 @@ import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type * as NativeNavigation from '@react-navigation/native';
 import type {ComponentProps} from 'react';
 import type ReactNative from 'react-native';
-import type {ReactTestInstance} from 'react-test-renderer';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
@@ -73,6 +78,7 @@ jest.mock('@src/SplashScreenStateContext', () => ({
 }));
 
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: true, isSmallScreenWidth: true}));
+jest.mock('@hooks/useAccessibilityFocus', () => jest.fn());
 
 // The card steps nest one screen in another, so there can be several
 const mockKeyboardAvoidingViewProps: KeyboardAvoidingViewProps[] = [];
@@ -97,7 +103,7 @@ const policy = createMock<Policy>({
 });
 const currentUserPersonalDetails = createMock<CurrentUserPersonalDetails>({accountID: ADMIN_ACCOUNT_ID, login: ADMIN_EMAIL, email: ADMIN_EMAIL, displayName: 'admin'});
 
-const membersPage = (
+const renderMembersPage = () => (
     <WorkspaceInviteMessageComponent
         policy={policy}
         policyID={POLICY_ID}
@@ -105,22 +111,28 @@ const membersPage = (
         currentUserPersonalDetails={currentUserPersonalDetails}
     />
 );
-const pages: Array<[string, React.ReactElement]> = [
-    ['workspace members', membersPage],
-    ['company card', <CompanyCardInviteStep {...createMock<ComponentProps<typeof CompanyCardInviteStep>>({route: {params: {policyID: POLICY_ID, feed: 'vcf', cardID: '1'}}})} />],
-    ['Expensify Card', <ExpensifyCardInviteStep {...createMock<ComponentProps<typeof ExpensifyCardInviteStep>>({policy, route: {params: {policyID: POLICY_ID}}})} />],
+const pages: Array<[string, () => React.ReactElement]> = [
+    ['workspace members', renderMembersPage],
+    ['company card', () => <CompanyCardInviteStep {...createMock<ComponentProps<typeof CompanyCardInviteStep>>({route: {params: {policyID: POLICY_ID, feed: 'vcf#1', cardID: '1'}}})} />],
+    ['Expensify Card', () => <ExpensifyCardInviteStep {...createMock<ComponentProps<typeof ExpensifyCardInviteStep>>({route: {params: {policyID: POLICY_ID}}})} />],
 ];
 
-function isPinnedToBottom(node: ReactTestInstance | null): boolean {
-    return !!node && (StyleSheet.flatten<ReactNative.ViewStyle>(node.props.style)?.position === 'absolute' || isPinnedToBottom(node.parent));
+type TestNode = ReturnType<typeof screen.getByText>;
+
+function isPinnedToBottom(node: TestNode | null): boolean {
+    if (!node) {
+        return false;
+    }
+    const {style} = node.props as {style?: ReactNative.StyleProp<ReactNative.ViewStyle>};
+    return StyleSheet.flatten(style)?.position === 'absolute' || isPinnedToBottom(node.parent);
 }
 
-async function renderPage(page = membersPage) {
+async function renderPage(renderContent = renderMembersPage) {
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, PersonalDetailsByLoginProvider]}>
             <PortalProvider>
                 <ModalProvider>
-                    <NavigationContainer>{page}</NavigationContainer>
+                    <NavigationContainer>{renderContent()}</NavigationContainer>
                 </ModalProvider>
             </PortalProvider>
         </ComposeProviders>,
@@ -168,11 +180,11 @@ describe('WorkspaceInviteMessageComponent - Keyboard', () => {
         expect(focus).not.toHaveBeenCalled();
     });
 
-    it.each(pages)('ends the %s form at the top of the keyboard', async (_name, page) => {
+    it.each(pages)('ends the %s form at the top of the keyboard', async (_name, renderContent) => {
         // Given a phone, where the keyboard takes part of the page
 
         // When the page opens
-        await renderPage(page);
+        await renderPage(renderContent);
         expect(screen.getByLabelText(translateLocal('workspace.inviteMessage.personalMessagePrompt'))).toBeOnTheScreen();
 
         // Then the bottom safe area isn't taken off the space left for the keyboard. Android scrolls to the line being typed
@@ -181,16 +193,35 @@ describe('WorkspaceInviteMessageComponent - Keyboard', () => {
         expect(mockKeyboardAvoidingViewProps.map((props) => props.shouldOffsetBottomSafeAreaPadding)).not.toContain(true);
     });
 
-    it.each(pages)('keeps the offline indicator below the %s form', async (_name, page) => {
+    it.each(pages)('keeps the offline indicator below the %s form', async (_name, renderContent) => {
         // Given a phone without a connection
         await act(async () => {
             await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
         });
 
         // When the page opens
-        await renderPage(page);
+        await renderPage(renderContent);
 
         // Then the indicator has its own space instead of floating over the bottom of the form, where the line being typed is
         expect(isPinnedToBottom(screen.getByText(translateLocal('common.youAppearToBeOffline')))).toBe(false);
+    });
+
+    it.each(pages)('moves focus to the header of the %s page on mobile web, not to a field', async (_name, renderContent) => {
+        // Given a phone browser, where a page that opens moves focus to its first control for screen readers
+        jest.spyOn(getPlatformModule, 'default').mockReturnValue(CONST.PLATFORM.WEB);
+        jest.spyOn(Browser, 'isMobile').mockReturnValue(true);
+
+        // When the page opens
+        await renderPage(() => <NarrowPaneContextProvider>{renderContent()}</NarrowPaneContextProvider>);
+
+        // Then only the screen with the header does that. In the card steps the form is in a screen of its own without a header,
+        // and its first control can be the message
+        const screensThatMoveFocus = new Set(
+            jest
+                .mocked(useAccessibilityFocus)
+                .mock.calls.filter(([{shouldMoveAccessibilityFocus}]) => shouldMoveAccessibilityFocus)
+                .map(([{ref}]) => ref),
+        );
+        expect(screensThatMoveFocus.size).toBe(1);
     });
 });

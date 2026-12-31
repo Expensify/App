@@ -61,7 +61,7 @@ describe('NewChatSelectorPage', () => {
             });
         });
 
-        // Then the keyboard closes and no field takes focus, so every field and the Create room button are in sight
+        // Then the keyboard closes and the room name isn't focused, because the keyboard would cover part of the form
         expect(mockFocusRoomName).not.toHaveBeenCalled();
         expect(dismiss).toHaveBeenCalledTimes(1);
     });

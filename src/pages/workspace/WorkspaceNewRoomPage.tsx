@@ -253,6 +253,8 @@ function WorkspaceNewRoomPage({policyID: lockedPolicyID}: WorkspaceNewRoomPagePr
                       keyboardVerticalOffset: headerAreaHeight + variables.tabSelectorButtonHeight + variables.tabSelectorButtonPadding,
                       // Disable the focus trap of this page to activate the parent focus trap in `NewChatSelectorPage`.
                       focusTrapSettings: {active: false},
+                      // Otherwise the room name, the first control here, would get and lose focus and show its required error
+                      shouldMoveAccessibilityFocus: false,
                   })}
             testID="WorkspaceNewRoomPage"
             // Android scrolls to the line being typed only as far as the bottom of this page, so the page can't continue behind the keyboard or the offline indicator

@@ -35,7 +35,7 @@ function NewChatSelectorPage() {
         setActiveTabContainerElement(activeTabElement ?? null);
     };
 
-    // We're focusing the input using internal onPageSelected to fix input focus inconsistencies.
+    // We're focusing the chat search using internal onPageSelected to fix input focus inconsistencies. The room form doesn't focus a field, so all of it stays in sight.
     // More info: https://github.com/Expensify/App/issues/59388
     const onTabSelectFocusHandler = ({index}: {index: number}) => {
         // We requestAnimationFrame since the function is called in the animate block in the web implementation

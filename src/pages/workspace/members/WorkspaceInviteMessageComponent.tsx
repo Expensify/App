@@ -426,6 +426,8 @@ function WorkspaceInviteMessageComponent({
                 shouldKeyboardOffsetBottomSafeAreaPadding={false}
                 shouldMobileOfflineIndicatorStickToBottom={false}
                 disableOfflineIndicatorSafeAreaPadding
+                // Without a back button this is a step of a page that has its own header and moves focus there
+                shouldMoveAccessibilityFocus={shouldShowBackButton}
             >
                 {shouldShowBackButton && (
                     <HeaderWithBackButtonAndTitle
