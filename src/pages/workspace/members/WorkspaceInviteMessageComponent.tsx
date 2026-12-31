@@ -81,6 +81,8 @@ import React, {useEffect, useRef, useState} from 'react';
 import {Keyboard, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
+import useScrollToInviteMessage from './useScrollToInviteMessage';
+
 type WorkspaceInviteMessageComponentProps = {
     policy: OnyxEntry<Policy>;
     policyID: string;
@@ -142,6 +144,7 @@ function WorkspaceInviteMessageComponent({
     });
 
     const [welcomeNote, setWelcomeNote] = useState<string>();
+    const {scrollViewRef, messageBoxRef, startScrolling, stopScrolling, scrollToMessage} = useScrollToInviteMessage();
 
     const [invitedEmailsToAccountIDsDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`);
     const [workspaceInviteMessageDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MESSAGE_DRAFT}${policyID}`);
@@ -438,6 +441,7 @@ function WorkspaceInviteMessageComponent({
                 )}
                 <FormProvider
                     style={[styles.flexGrow1, styles.ph5]}
+                    scrollViewRef={scrollViewRef}
                     formID={ONYXKEYS.FORMS.WORKSPACE_INVITE_MESSAGE_FORM}
                     validate={validate}
                     onSubmit={sendInvitation}
@@ -535,23 +539,32 @@ function WorkspaceInviteMessageComponent({
                         <View style={[styles.mb3]}>
                             <Text style={[styles.textSupportingNormal]}>{translate('workspace.inviteMessage.inviteMessagePrompt')}</Text>
                         </View>
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            role={CONST.ROLE.PRESENTATION}
-                            inputID={INPUT_IDS.WELCOME_MESSAGE}
-                            label={translate('workspace.inviteMessage.personalMessagePrompt')}
-                            accessibilityLabel={translate('workspace.inviteMessage.personalMessagePrompt')}
-                            autoComplete="off"
-                            type="markdown"
-                            autoCorrect={false}
-                            autoGrowHeight
-                            maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
-                            value={welcomeNote}
-                            onChangeText={(text: string) => {
-                                setWelcomeNote(text);
-                            }}
-                            shouldSaveDraft
-                        />
+                        <View
+                            ref={messageBoxRef}
+                            testID="invite-message-box"
+                            onLayout={() => scrollToMessage({shouldIgnoreEarlierDrag: true})}
+                        >
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                role={CONST.ROLE.PRESENTATION}
+                                inputID={INPUT_IDS.WELCOME_MESSAGE}
+                                label={translate('workspace.inviteMessage.personalMessagePrompt')}
+                                accessibilityLabel={translate('workspace.inviteMessage.personalMessagePrompt')}
+                                autoComplete="off"
+                                type="markdown"
+                                autoCorrect={false}
+                                autoGrowHeight
+                                maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
+                                value={welcomeNote}
+                                onChangeText={(text: string) => {
+                                    setWelcomeNote(text);
+                                    scrollToMessage({shouldScrollOnlyAfterDrag: true});
+                                }}
+                                onFocus={startScrolling}
+                                onBlur={stopScrolling}
+                                shouldSaveDraft
+                            />
+                        </View>
                         <PressableWithoutFeedback
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.INVITE_MESSAGE_PRIVACY_LINK}
                             onPress={openPrivacyURL}

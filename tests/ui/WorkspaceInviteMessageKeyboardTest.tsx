@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import type {KeyboardAvoidingViewProps} from '@components/KeyboardAvoidingView/types';
@@ -80,6 +80,9 @@ jest.mock('@src/SplashScreenStateContext', () => ({
 
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: true, isSmallScreenWidth: true}));
 jest.mock('@hooks/useAccessibilityFocus', () => jest.fn());
+
+const mockScroll = {startScrolling: jest.fn(), stopScrolling: jest.fn(), scrollToMessage: jest.fn()};
+jest.mock('@pages/workspace/members/useScrollToInviteMessage', () => () => mockScroll);
 
 // The card steps nest one screen in another, so there can be several
 const mockKeyboardAvoidingViewProps: KeyboardAvoidingViewProps[] = [];
@@ -190,6 +193,37 @@ describe('WorkspaceInviteMessageComponent - Keyboard', () => {
         // only as far as the bottom of the form, so a form that continues behind the keyboard hides that line
         expect(mockKeyboardAvoidingViewProps.length).toBeGreaterThan(0);
         expect(mockKeyboardAvoidingViewProps.map((props) => props.shouldOffsetBottomSafeAreaPadding)).not.toContain(true);
+    });
+
+    it('scrolls to the message when it is focused, grows or changes after a drag', async () => {
+        // Given the page is open
+        await renderPage();
+        const message = screen.getByLabelText(translateLocal('workspace.inviteMessage.personalMessagePrompt'));
+
+        // When the admin taps the message
+        fireEvent(message, 'focus');
+
+        // Then the form starts to follow it
+        expect(mockScroll.startScrolling).toHaveBeenCalledTimes(1);
+
+        // When a new line makes it taller, even after the admin dragged the form
+        fireEvent(screen.getByTestId('invite-message-box'), 'layout', {nativeEvent: {layout: {x: 0, y: 0, width: 350, height: 90}}});
+
+        // Then the form scrolls to it again
+        expect(mockScroll.scrollToMessage).toHaveBeenLastCalledWith({shouldIgnoreEarlierDrag: true});
+
+        // When the admin types
+        fireEvent.changeText(message, 'Welcome');
+
+        // Then the form only scrolls if it was dragged away, so typing doesn't move it
+        expect(mockScroll.scrollToMessage).toHaveBeenLastCalledWith({shouldScrollOnlyAfterDrag: true});
+
+        // When the message loses focus
+        fireEvent(message, 'blur');
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the form stops following it
+        expect(mockScroll.stopScrolling).toHaveBeenCalledTimes(1);
     });
 
     it.each(pages)('keeps the offline indicator below the %s form', async (_name, renderContent) => {
