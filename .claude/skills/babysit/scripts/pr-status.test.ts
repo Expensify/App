@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- fixtures mirror GitHub's snake_case REST fields */
+/* eslint-disable hosted/naming-convention -- fixtures mirror GitHub's snake_case REST fields */
 import {describe, expect, test} from 'bun:test';
 
 import summarize from './pr-status';

@@ -1,8 +1,9 @@
-import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import useIsInPreloadedTab from '@hooks/useIsInPreloadedTab';
+import useRunAfterTransitionsOnMount from '@hooks/useRunAfterTransitionsOnMount';
 
 import type {ReactNode} from 'react';
 
-import {startTransition, useEffect, useRef, useState} from 'react';
+import {startTransition, useState} from 'react';
 
 type NavigationDeferredMountProps = {
     /** Shown until `children` hydrate. Render something cheap with stable sizing to avoid layout jumps. */
@@ -22,6 +23,9 @@ type NavigationDeferredMountProps = {
      * unresponsive) for up to `MAX_TRANSITION_START_WAIT_MS`.
      */
     waitForUpcomingTransition?: boolean;
+
+    /** If true, `children` mount right away in a preloaded tab, which can freeze before the deferred swap commits. Default: false. */
+    shouldMountInPreloadedTab?: boolean;
 };
 
 /**
@@ -33,18 +37,10 @@ type NavigationDeferredMountProps = {
  * actions, dropdowns rendered on a freshly navigated screen) where the hydrate risks competing with the
  * nav animation frame budget.
  */
-function NavigationDeferredMount({placeholder = null, children, waitForUpcomingTransition = true}: NavigationDeferredMountProps): ReactNode {
-    const [isReady, setIsReady] = useState(false);
-    // One-shot mount-time config — flipping the prop after mount shouldn't retrigger the wait.
-    const waitForUpcomingTransitionRef = useRef(waitForUpcomingTransition);
-
-    useEffect(() => {
-        const handle = TransitionTracker.runAfterTransitions({
-            waitForUpcomingTransition: waitForUpcomingTransitionRef.current,
-            callback: () => startTransition(() => setIsReady(true)),
-        });
-        return () => handle.cancel();
-    }, []);
+function NavigationDeferredMount({placeholder = null, children, waitForUpcomingTransition = true, shouldMountInPreloadedTab = false}: NavigationDeferredMountProps): ReactNode {
+    const isInPreloadedTab = useIsInPreloadedTab();
+    const [isReady, setIsReady] = useState(shouldMountInPreloadedTab && isInPreloadedTab);
+    useRunAfterTransitionsOnMount(() => startTransition(() => setIsReady(true)), {waitForUpcomingTransition});
 
     return isReady ? children : placeholder;
 }
