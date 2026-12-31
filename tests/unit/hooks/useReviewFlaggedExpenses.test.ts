@@ -44,6 +44,13 @@ jest.mock('@hooks/useResponsiveLayout', () => ({
     default: () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}),
 }));
 
+// The view the user chose decides whether a single-expense report can stand in for its expense, so tests switch it.
+let mockShouldUseSingleExpenseTableView = false;
+jest.mock('@hooks/useSingleExpenseReportView', () => ({
+    __esModule: true,
+    default: () => ({shouldUseSingleExpenseTableView: mockShouldUseSingleExpenseTableView}),
+}));
+
 const ACCOUNT_ID = 1;
 
 /**
@@ -77,6 +84,7 @@ describe('useReviewFlaggedExpenses', () => {
     beforeEach(async () => {
         mockIsFocused = true;
         mockShouldUseNarrowLayout = false;
+        mockShouldUseSingleExpenseTableView = false;
         await act(async () => {
             await Onyx.set(ONYXKEYS.SESSION, {accountID: ACCOUNT_ID, email: 'test@example.com'});
         });
@@ -266,6 +274,58 @@ describe('useReviewFlaggedExpenses', () => {
 
         expect(mockSetActiveTransactionIDs).not.toHaveBeenCalled();
         expect(mockNavigate).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the expense, not its report, for a lone flagged expense in a one-transaction report in the table view', async () => {
+        // Given the table view, where a single-expense report shows its expense as a row instead of the expense itself
+        mockShouldUseSingleExpenseTableView = true;
+        await act(async () => {
+            await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}r1`, {transactionCount: 1});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        const {result} = renderHook(() => useReviewFlaggedExpenses());
+        await waitForBatchedUpdatesWithAct();
+
+        // When the lone flagged expense is opened for review
+        await act(async () => {
+            result.current.reviewExpenses();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then it opens the expense to fix, because the report would only show it as a row in the table
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(mockNavigateToTransactionThread).toHaveBeenCalledWith(
+            expect.objectContaining({transactionID: 't1', report: expect.objectContaining({reportID: 'r1'}), siblingTransactionIDs: ['t1'], backTo: ROUTES.HOME}),
+        );
+    });
+
+    it('opens the first expense with every flagged expense in the carousel for one-transaction reports in the table view on wide layout', async () => {
+        // Given the table view on wide layout, where the expense view would open the first single-expense report in the RHP
+        mockShouldUseSingleExpenseTableView = true;
+        mockShouldUseNarrowLayout = false;
+        await act(async () => {
+            await seedFlaggedExpenses({transactionID: 't1', reportID: 'r1'}, {transactionID: 't2', reportID: 'r2'});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}r1`, {transactionCount: 1});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}r2`, {transactionCount: 1});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        const {result} = renderHook(() => useReviewFlaggedExpenses());
+        await waitForBatchedUpdatesWithAct();
+
+        // When the flagged expenses are opened for review
+        await act(async () => {
+            result.current.reviewExpenses();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the first expense opens with both expenses in its carousel, so the arrows step between expenses, not tables
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(mockNavigateToTransactionThread).toHaveBeenCalledWith(
+            expect.objectContaining({transactionID: 't1', siblingTransactionIDs: ['t1', 't2'], carouselSource: 'home:reviewFlagged', backTo: ROUTES.HOME}),
+        );
     });
 
     it('updates the count live while the Home tab stays focused', async () => {
