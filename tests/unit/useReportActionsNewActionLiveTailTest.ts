@@ -12,6 +12,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
 
+import type {ReactNode} from 'react';
+import type * as ReactFreeze from 'react-freeze';
+
+import {createElement} from 'react';
 import Onyx from 'react-native-onyx';
 
 import {createMockReport, getFakeReportAction} from '../utils/ReportTestUtils';
@@ -205,6 +209,45 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(params.resetScrollOffset).toHaveBeenCalledTimes(1);
         expect(params.setIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
         expect(await getPages(params.reportID)).toEqual(OLD_PAGES);
+    });
+
+    it('finishes the jump when the newest page arrives while the screen is hidden', async () => {
+        // Given a screen at a linked action that can be hidden the way the navigators do it, with the real library because its mock never hides anything
+        const {Freeze} = jest.requireActual<typeof ReactFreeze>('react-freeze');
+        const params = buildParams({linkedReportActionID: '2'});
+        let isFrozen = false;
+        const {result, rerender} = renderHook(() => useReportActionsNewActionLiveTail(params), {
+            // eslint-disable-next-line react/no-children-prop -- this file has no JSX, and the type of Freeze requires children in its props
+            wrapper: ({children}: {children: ReactNode}) => createElement(Freeze, {freeze: isFrozen, children}),
+        });
+        await act(waitForBatchedUpdates);
+
+        // When the reader presses the pill and leaves the screen before its request ends
+        act(() => result.current.requestLiveTailJump());
+        await act(waitForBatchedUpdates);
+        isFrozen = true;
+        rerender({});
+        await act(() => finishOpenReport());
+
+        // Then the link is cleared, because the reader asked for the newest messages and expects them when coming back
+        expect(mockNavigationSetParams.mock.calls).toEqual([[{reportActionID: ''}]]);
+    });
+
+    it('gives up the jump when the screen closes', async () => {
+        // Given a jump that waits for the newest page
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result, unmount} = renderHook(() => useReportActionsNewActionLiveTail(params));
+        await act(waitForBatchedUpdates);
+        act(() => result.current.requestLiveTailJump());
+        await act(waitForBatchedUpdates);
+
+        // When the screen closes before the request ends
+        unmount();
+        await act(() => finishOpenReport());
+
+        // Then nothing happens, because in the side panel a late jump would open the panel again
+        expect(mockNavigationSetParams).not.toHaveBeenCalled();
+        expect(params.releaseUnreadAnchor).not.toHaveBeenCalled();
     });
 
     it('does nothing on layout when no scroll is pending', () => {

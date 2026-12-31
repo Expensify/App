@@ -52,6 +52,13 @@ type UseReportActionsNewActionLiveTailParams = {
     releaseUnreadAnchor: () => void;
 };
 
+/** The report and link the screen shows, with the wait for the newest page that was started from them. */
+type LiveTailScope = {
+    reportID: string;
+    linkedReportActionID: string | undefined;
+    newestPageWait?: AbortController;
+};
+
 /** A scroll to the newest message, which runs once the list shows this link, or no link, and the sent action, if any. */
 type PendingScrollToBottom = {
     linkedReportActionID: string | undefined;
@@ -82,18 +89,22 @@ function useReportActionsNewActionLiveTail({
     const isReportLoadPending = useIsReportLoadPending(reportID);
     // The route keeps a cleared link as an empty string, and the side panel drops it, so both mean the list shows no link.
     const shownLinkedReportActionID = linkedReportActionID || undefined;
-    const liveTailScope = useRef<{newestPageWait?: AbortController}>(undefined);
+    const liveTailScope = useRef<LiveTailScope>(undefined);
     const [pendingScrollToBottom, setPendingScrollToBottom] = useState<PendingScrollToBottom>();
 
     // A pending jump belongs to the current report and link. Stop waiting as soon as the screen leaves either.
+    // Freezing a hidden screen also cleans up its layout effects, so compare the values here instead of stopping in a cleanup.
     useLayoutEffect(() => {
-        const scope: NonNullable<typeof liveTailScope.current> = {};
-        liveTailScope.current = scope;
-        return () => {
-            scope.newestPageWait?.abort();
-            liveTailScope.current = undefined;
-        };
+        const scope = liveTailScope.current;
+        if (scope?.reportID === reportID && scope.linkedReportActionID === shownLinkedReportActionID) {
+            return;
+        }
+        scope?.newestPageWait?.abort();
+        liveTailScope.current = {reportID, linkedReportActionID: shownLinkedReportActionID};
     }, [reportID, shownLinkedReportActionID]);
+
+    // Freezing keeps this effect, so its cleanup stops the wait only when the screen is gone.
+    useEffect(() => () => liveTailScope.current?.newestPageWait?.abort(), []);
 
     const openReportAtLiveTail = async (signal?: AbortSignal) => {
         const [conciergeReportID, introSelected, onboarding, session, fullPolicySnapshotData] = await Onyx.multiGet([
