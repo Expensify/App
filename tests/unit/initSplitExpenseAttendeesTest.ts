@@ -5,6 +5,7 @@ import {renderHook} from '@testing-library/react-native';
 
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 
+import useAllReports from '@hooks/useAllReports';
 import useAllTransactions from '@hooks/useAllTransactions';
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -18,6 +19,7 @@ import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Attendee} from '@src/types/onyx/IOU';
+import type Report from '@src/types/onyx/Report';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type Transaction from '@src/types/onyx/Transaction';
 
@@ -195,6 +197,73 @@ describe('initSplitExpense', () => {
             ['live-child2', 150],
         ]);
         unmount();
+    });
+
+    it('preserves a sibling workspace report ID and resolves a search-only self-DM parent report from passed reports', async () => {
+        // Given a self-DM split opened from a transaction thread whose self-DM parent and sibling workspace report only exist in search results
+        const selfDMReport: Report = {
+            reportID: 'search-self-dm',
+            chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+        };
+        const threadReport: Report = {
+            reportID: 'search-thread',
+            parentReportID: selfDMReport.reportID,
+            parentReportActionID: 'action-1',
+        };
+        const workspaceReport: Report = {
+            reportID: 'search-workspace-report',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            policyID: 'policy-1',
+        };
+        const original: Transaction = {
+            transactionID: 'self-dm-original',
+            reportID: CONST.REPORT.SPLIT_REPORT_ID,
+            amount: -200,
+            currency: CONST.CURRENCY.USD,
+            created: '2026-12-01',
+            merchant: 'Coffee',
+        };
+        const selfDMChild: Transaction = {
+            ...original,
+            transactionID: 'self-dm-child1',
+            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            amount: -100,
+            comment: {originalTransactionID: original.transactionID, source: CONST.IOU.TYPE.SPLIT},
+        };
+        const workspaceChild: Transaction = {
+            ...original,
+            transactionID: 'self-dm-child2',
+            reportID: workspaceReport.reportID,
+            amount: -100,
+            comment: {originalTransactionID: original.transactionID, source: CONST.IOU.TYPE.SPLIT},
+        };
+        const searchResultsData: SearchResultDataType = {};
+        searchResultsData[`${ONYXKEYS.COLLECTION.TRANSACTION}${original.transactionID}`] = original;
+        searchResultsData[`${ONYXKEYS.COLLECTION.TRANSACTION}${selfDMChild.transactionID}`] = selfDMChild;
+        searchResultsData[`${ONYXKEYS.COLLECTION.TRANSACTION}${workspaceChild.transactionID}`] = workspaceChild;
+        searchResultsData[`${ONYXKEYS.COLLECTION.REPORT}${selfDMReport.reportID}`] = selfDMReport;
+        searchResultsData[`${ONYXKEYS.COLLECTION.REPORT}${workspaceReport.reportID}`] = workspaceReport;
+        mockSearchResultsData = searchResultsData;
+        const {result: transactionsResult, unmount: unmountTransactions} = renderHook(useAllTransactions);
+        const {result: reportsResult, unmount: unmountReports} = renderHook(useAllReports);
+        await waitForBatchedUpdates();
+
+        // When initSplitExpense receives both merged transactions and merged reports
+        initSplitExpense(selfDMChild, threadReport, undefined, selfDMReport.reportID, undefined, undefined, currencyListActions.getCurrencyDecimals, currencyListActions.getCurrencySymbol, {
+            transactions: transactionsResult.current,
+            reports: reportsResult.current,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the draft uses the search-only self-DM parent report ID while keeping the moved sibling on its workspace report
+        const draft = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${original.transactionID}`);
+        expect(draft?.reportID).toBe(selfDMReport.reportID);
+        expect(draft?.comment?.splitExpenses?.map((split) => [split.transactionID, split.reportID])).toEqual([
+            [selfDMChild.transactionID, selfDMReport.reportID],
+            [workspaceChild.transactionID, workspaceReport.reportID],
+        ]);
+        unmountTransactions();
+        unmountReports();
     });
 
     describe.each([false, true])('attendee preservation with resplit=%s', (isResplit) => {

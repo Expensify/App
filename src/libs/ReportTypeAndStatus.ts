@@ -28,10 +28,6 @@ function isThread(report: OnyxInputOrEntry<Report>): report is Thread {
     return !!(report?.parentReportID && report?.parentReportActionID);
 }
 
-function isReport(value: unknown): value is Report {
-    return typeof value === 'object' && value !== null && 'reportID' in value && typeof value.reportID === 'string';
-}
-
 function isIOUReport(report: OnyxInputOrEntry<Report> | null): boolean {
     return report?.type === CONST.REPORT.TYPE.IOU;
 }
@@ -76,5 +72,5 @@ function isDoneReportStatus(stateNum: number | undefined, statusNum: number | un
     return (stateNum === CONST.REPORT.STATE_NUM.APPROVED || stateNum === CONST.REPORT.STATE_NUM.SUBMITTED) && statusNum === CONST.REPORT.STATUS_NUM.CLOSED;
 }
 
-export {isDoneReportStatus, isProcessingReport, isIOUReport, isInvoiceReport, isOpenExpenseReport, isReport, isSettled, isThread};
+export {isDoneReportStatus, isProcessingReport, isIOUReport, isInvoiceReport, isOpenExpenseReport, isSettled, isThread};
 export type {Thread};

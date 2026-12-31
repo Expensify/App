@@ -1,7 +1,7 @@
 import {openReport} from '@libs/actions/Report';
 import {getReportActionsFromSearchSnapshot} from '@libs/actions/Search';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
-import {isReport, isThread} from '@libs/ReportTypeAndStatus';
+import {isThread} from '@libs/ReportTypeAndStatus';
 import {isSelfDM} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -23,8 +23,10 @@ function getSelfDMReportIDFromSearchData(searchResultsData: SearchResults['data'
     if (!searchResultsData) {
         return undefined;
     }
-    for (const [key, value] of Object.entries(searchResultsData)) {
-        if (isReport(value) && key === `${ONYXKEYS.COLLECTION.REPORT}${value.reportID}` && isSelfDM(value) && !isThread(value)) {
+    const reportKeys = Object.keys(searchResultsData).filter((key): key is `${typeof ONYXKEYS.COLLECTION.REPORT}${string}` => key.startsWith(ONYXKEYS.COLLECTION.REPORT));
+    for (const key of reportKeys) {
+        const value = searchResultsData[key];
+        if (value && isSelfDM(value) && !isThread(value)) {
             return value.reportID;
         }
     }

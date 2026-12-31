@@ -1,7 +1,5 @@
 import {useSearchResultsContext} from '@components/Search/SearchContext';
 
-import {isReport} from '@libs/ReportTypeAndStatus';
-
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report} from '@src/types/onyx';
 
@@ -22,10 +20,15 @@ function useAllReports(): OnyxCollection<Report> {
         return allReportsCollection;
     }
 
+    const reportKeys = Object.keys(data).filter((key): key is `${typeof ONYXKEYS.COLLECTION.REPORT}${string}` => key.startsWith(ONYXKEYS.COLLECTION.REPORT));
+    if (reportKeys.length === 0) {
+        return allReportsCollection;
+    }
+
     const searchReports: Record<string, OnyxEntry<Report>> = {};
-    for (const [key, value] of Object.entries(data)) {
-        // Keys such as `reportActions` and `reportNameValuePairs` share the `report` prefix, so only real report entries are kept
-        if (isReport(value) && key === `${ONYXKEYS.COLLECTION.REPORT}${value.reportID}`) {
+    for (const key of reportKeys) {
+        const value = data[key];
+        if (value) {
             searchReports[key] = value;
         }
     }

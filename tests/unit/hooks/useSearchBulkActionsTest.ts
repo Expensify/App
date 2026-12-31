@@ -318,7 +318,6 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canReject: false,
         canHold: false,
         canSplit: false,
-        hasBeenSplit: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
@@ -416,7 +415,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
         }));
 
         beforeEach(() => {
-            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true, hasBeenSplit: true})};
+            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true})};
             mockCurrentSearchResults = {
                 data: {
                     [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: originalTransaction,
@@ -426,7 +425,14 @@ describe('useSearchBulkActions - CSV export flow', () => {
         });
 
         it('offers Edit splits and reuses the initializer without exposing Delete', async () => {
-            // Given one selected child of a three-way per diem split, with its children loaded in Onyx but no delete permission.
+            // Given one selected child of a three-way per diem split, with its children loaded in Onyx and its report only in search results.
+            const snapshotReport = {reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE};
+            mockCurrentSearchResults = {
+                data: {
+                    ...mockCurrentSearchResults?.data,
+                    [`${ONYXKEYS.COLLECTION.REPORT}report1`]: snapshotReport,
+                },
+            };
             await Promise.all(childTransactions.map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
 
             // When the bulk menu is built and Edit splits is selected.
@@ -436,9 +442,14 @@ describe('useSearchBulkActions - CSV export flow', () => {
             });
             act(() => result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.onSelected?.());
 
-            // Then the existing split initializer receives the selected child, and Delete stays hidden.
-            expect(initSplitExpense).toHaveBeenCalledWith(childTransactions.at(0), undefined, undefined, undefined, undefined, undefined, expect.any(Function), expect.any(Function), {
-                transactions: mockCurrentSearchResults?.data,
+            // Then the existing split initializer receives the selected child, merged transactions, and merged reports, and Delete stays hidden.
+            expect(initSplitExpense).toHaveBeenCalledWith(childTransactions.at(0), snapshotReport, undefined, undefined, undefined, undefined, expect.any(Function), expect.any(Function), {
+                transactions: expect.objectContaining({
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: originalTransaction,
+                }),
+                reports: expect.objectContaining({
+                    [`${ONYXKEYS.COLLECTION.REPORT}report1`]: snapshotReport,
+                }),
             });
             expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(false);
         });
@@ -549,9 +560,9 @@ describe('useSearchBulkActions - CSV export flow', () => {
             // Given cached children but a selection outside the eligible single per diem split case.
             await Promise.all(childTransactions.map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
             if (scenario === 'no split permission') {
-                mockSelectedTransactions = {child1: makeSelectedTransaction({hasBeenSplit: true, canSplit: false})};
+                mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: false})};
             } else if (scenario === 'multiple selections') {
-                mockSelectedTransactions.child2 = makeSelectedTransaction({hasBeenSplit: true, canSplit: true});
+                mockSelectedTransactions.child2 = makeSelectedTransaction({canSplit: true});
             }
 
             // When the bulk action menu is built.
@@ -607,7 +618,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
             const mixedOriginal: Transaction = {...originalTransaction, amount: -100};
             const mixedChild1: Transaction = {...childTransactions[0], transactionID: 'child1', amount: -150};
             const mixedChild2: Transaction = {...childTransactions[1], transactionID: 'child2', amount: 50};
-            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true, hasBeenSplit: true})};
+            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true})};
             mockCurrentSearchResults = {
                 data: {
                     [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: mixedOriginal,
@@ -627,7 +638,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
             // Given an original of -300 with only -200 and +100 loaded (signed sum -100, missing another -200 child).
             const mixedChild1: Transaction = {...childTransactions[0], transactionID: 'child1', amount: -200};
             const mixedChild2: Transaction = {...childTransactions[1], transactionID: 'child2', amount: 100};
-            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true, hasBeenSplit: true})};
+            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true})};
             mockCurrentSearchResults = {
                 data: {
                     [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: originalTransaction,

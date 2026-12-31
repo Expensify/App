@@ -72,7 +72,6 @@ import {getConnectionCompanyID} from '@libs/CopyPolicySettingsUtils';
 import deferModalPresentationAfterPopoverDismiss from '@libs/deferModalPresentationAfterPopoverDismiss';
 import {getExpensifyCardStatementSelection} from '@libs/ExpensifyCardStatementUtils';
 import formatReportNamesAsBulletList from '@libs/formatReportNamesAsBulletList';
-import getPolicyFromSearchData from '@libs/getPolicyFromSearchData';
 import Log from '@libs/Log';
 import {getTransactionsAndReportsFromSearch} from '@libs/MergeTransactionUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -188,6 +187,7 @@ import Onyx from 'react-native-onyx';
 
 import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
+import useAllReports from './useAllReports';
 import useAllReportsTransactionsAndViolations from './useAllReportsTransactionsAndViolations';
 import useAllTransactions from './useAllTransactions';
 import useBulkPayOptions from './useBulkPayOptions';
@@ -491,6 +491,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const allTransactions = useAllTransactions();
+    const allReportsWithSearch = useAllReports();
     const canMoveSelectedTransactions = useCanMoveSelectedTransactions(selectedTransactions, allTransactions);
     const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
@@ -867,9 +868,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         firstTransactionFetchedReport ??
         currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${firstTransaction?.reportID}`] ??
         (isFirstTransactionUnreported ? selfDMReport : undefined);
-    const [firstTransactionLivePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${firstTransactionReport?.policyID}`);
     // The billing restriction check below must also see a policy that only the search snapshot has
-    const firstTransactionPolicy = firstTransactionLivePolicy ?? getPolicyFromSearchData(currentSearchResults?.data, firstTransactionReport?.policyID);
+    const firstTransactionPolicy = getPolicyFromSearchSnapshot(firstTransactionReport?.policyID, currentSearchResults?.data, policies);
     const splitEffectivePolicy = useSplitEffectivePolicy(firstTransactionReport, undefined, firstTransaction);
     const personalPolicy = usePersonalPolicy();
     const restrictedActionPolicyID = useRestrictedActionPolicyID(firstTransactionPolicy);
@@ -3656,7 +3656,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         personalPolicy?.outputCurrency,
                         getCurrencyDecimals,
                         getCurrencySymbol,
-                        {transactions: allTransactions},
+                        {transactions: allTransactions, reports: allReportsWithSearch},
                     );
                 },
             });
@@ -3800,6 +3800,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         getCurrencySymbol,
         amountOwed,
         allTransactions,
+        allReportsWithSearch,
         firstChildTransactionCount,
         areAllFirstSplitsLoaded,
         firstOriginalTransaction,
