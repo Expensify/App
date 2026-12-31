@@ -173,12 +173,13 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const completeSplit = async () => {
         setIsConfirmed(true);
-        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value, which never read a Search snapshot
-        const [quickAction, introSelected, allTransactions, allTransactionViolations] = await Onyx.multiGet([
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces the REPORT_TRANSACTIONS_AND_VIOLATIONS derived value and the getAllReports lookups inside completeSplitBill, neither of which read a Search snapshot
+        const [quickAction, introSelected, allTransactions, allTransactionViolations, allReports] = await Onyx.multiGet([
             ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
             ONYXKEYS.NVP_INTRO_SELECTED,
             ONYXKEYS.COLLECTION.TRANSACTION,
             ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+            ONYXKEYS.COLLECTION.REPORT,
         ]);
         const reportTransactionsAndViolations = getReportTransactionsAndViolationsIndex(allTransactions, allTransactionViolations);
         const hasChatReportTransactions = Object.values((reportID ? reportTransactionsAndViolations?.[reportID]?.transactions : undefined) ?? {}).some(Boolean);
@@ -188,6 +189,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
             chatReportID: reportID,
             reportAction,
             updatedTransaction: draftTransaction,
+            unmodifiedTransaction: transaction,
             sessionAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID,
             isASAPSubmitBetaEnabled,
             quickAction,
@@ -201,6 +203,7 @@ function DynamicSplitBillDetailsPage({report, reportAction}: SplitBillDetailsPag
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             accountIDToName,
             policyDraft,
+            allReports,
         });
         cleanupAfterExpenseCreate({draftTransactionIDs: [CONST.IOU.OPTIMISTIC_TRANSACTION_ID], shouldWaitForUpcomingTransition: true});
         dismissModalAndOpenReportInInboxTab(reportID, undefined, hasChatReportTransactions);

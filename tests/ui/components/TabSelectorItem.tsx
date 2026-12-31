@@ -51,7 +51,7 @@ describe('TabSelectorItem Component', () => {
 
         // Then the tab itself announces the error, since its label overrides its children
         expect(screen.getByRole(CONST.ROLE.TAB, {name: `${title}. ${translateLocal('common.yourReviewIsRequired')}`})).toBeOnTheScreen();
-        expect(screen.getByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).toBeOnTheScreen();
+        expect(screen.getByLabelText(translateLocal('accessibilityHints.error'))).toBeOnTheScreen();
 
         // When the error is resolved
         rerender(
@@ -65,7 +65,7 @@ describe('TabSelectorItem Component', () => {
 
         // Then the tab no longer announces an error after it has been repaired
         expect(screen.getByRole(CONST.ROLE.TAB, {name: title})).toBeOnTheScreen();
-        expect(screen.queryByLabelText(CONST.ACCESSIBILITY_LABELS.ERROR)).not.toBeOnTheScreen();
+        expect(screen.queryByLabelText(translateLocal('accessibilityHints.error'))).not.toBeOnTheScreen();
     });
 
     it('should show tooltip for inactive tab with hidden label', () => {
@@ -190,5 +190,23 @@ describe('TabSelectorItem Component', () => {
         // Then the error is announced without losing or duplicating the group question
         const expectedTitle = `${title}. ${translateLocal('common.yourReviewIsRequired')}`;
         expect(getTabAccessibilityLabel()).toBe(platform === CONST.PLATFORM.WEB ? expectedTitle : `${expectedTitle}, Recipient type`);
+    });
+
+    it('reads the badge as part of the tab name', () => {
+        // Given a tab with a count badge drawn inside it
+        jest.mocked(Tooltip).mockImplementation(({children}) => children);
+
+        // When the tab renders
+        render(
+            <TabSelectorItem
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+                title={title}
+                tabKey={tabKey}
+                badgeText="4"
+            />,
+        );
+
+        // Then the tab's name carries the count, since its label replaces what it draws
+        expect(screen.getByRole(CONST.ROLE.TAB, {name: `${title}, 4`})).toBeOnTheScreen();
     });
 });

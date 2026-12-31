@@ -18,7 +18,7 @@ const mockConfig = {
         STAGING_API_ROOT: 'https://staging.expensify.com/',
         STAGING_SECURE_API_ROOT: 'https://staging-secure.expensify.com/',
         QA_API_ROOT: 'https://qa.exops.io/',
-        QA_SECURE_API_ROOT: 'https://qa-secure.exops.io/',
+        QA_SECURE_API_ROOT: 'https://secure.qa.exops.io/',
         EXPENSIFY_URL: 'https://www.expensify.com/',
         SECURE_EXPENSIFY_URL: 'https://secure.expensify.com/',
     },
@@ -51,7 +51,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
     mockConfig.EXPENSIFY.QA_API_ROOT = 'https://qa.exops.io/';
-    mockConfig.EXPENSIFY.QA_SECURE_API_ROOT = 'https://qa-secure.exops.io/';
+    mockConfig.EXPENSIFY.QA_SECURE_API_ROOT = 'https://secure.qa.exops.io/';
     await Onyx.clear();
     await waitForBatchedUpdates();
 });

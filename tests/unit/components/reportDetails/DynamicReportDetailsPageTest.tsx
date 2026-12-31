@@ -294,11 +294,12 @@ describe('DynamicReportDetailsPage', () => {
             expect(deleteTask).toHaveBeenCalledTimes(1);
         });
 
-        it('should pass the stored Concierge chat and delegate email to deleteTask when an admin confirms the delete', async () => {
+        it('should pass the stored Concierge chat and delegate account ID to deleteTask when an admin confirms the delete', async () => {
             // Given a Concierge chat and a delegate session, because deleteTask posts the cancel action as the delegate and
             // falls back to the Concierge chat when the task was the last report the user opened
             const conciergeReportID = '77';
             const delegateEmail = 'delegate@test.com';
+            const delegateAccountID = 555;
             const deleteTask = jest.spyOn(TaskDeletion, 'deleteTask').mockImplementation(() => {});
             jest.mocked(TransitionTracker.runAfterTransitions).mockImplementation(({callback}) => {
                 callback();
@@ -307,6 +308,7 @@ describe('DynamicReportDetailsPage', () => {
             await act(async () => {
                 await Onyx.set(ONYXKEYS.CONCIERGE_REPORT_ID, conciergeReportID);
                 await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: delegateEmail}});
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[delegateAccountID]: {accountID: delegateAccountID, login: delegateEmail}});
             });
             await renderTaskDetailsAs(CONST.POLICY.ROLE.ADMIN);
 
@@ -317,12 +319,12 @@ describe('DynamicReportDetailsPage', () => {
             });
             await waitForBatchedUpdatesWithAct();
 
-            // Then the delete runs once, and the stored Concierge chat and delegate email still reach deleteTask
+            // Then the delete runs once, and the stored Concierge chat and the delegate's account ID still reach deleteTask
             expect(deleteTask).toHaveBeenCalledTimes(1);
             // conciergeReportID
             expect(deleteTask.mock.lastCall?.[6]).toBe(conciergeReportID);
-            // delegateEmail
-            expect(deleteTask.mock.lastCall?.[7]).toBe(delegateEmail);
+            // delegateAccountID
+            expect(deleteTask.mock.lastCall?.[7]).toBe(delegateAccountID);
         });
 
         it.each([

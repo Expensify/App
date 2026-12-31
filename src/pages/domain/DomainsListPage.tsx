@@ -10,6 +10,8 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePendingAccountMergeApprovals from '@hooks/usePendingAccountMergeApprovals';
+import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearStaleDomainFromFailedCreation} from '@libs/actions/Domain';
@@ -25,6 +27,7 @@ import {accountIDSelector} from '@src/selectors/Session';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {useIsFocused} from '@react-navigation/native';
+import {reviewableMergeRequestIDsByDomainSelector} from '@selectors/Domain';
 import {Str} from 'expensify-common';
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
@@ -44,6 +47,11 @@ function DomainsListPage() {
     const [allDomains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
     const [allDomainErrors] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ERRORS);
     const [allDomainPendingActions] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS);
+    const [reviewableMergeRequestIDsByDomain] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW, {selector: reviewableMergeRequestIDsByDomainSelector});
+    const {isBetaEnabled} = usePermissions();
+    const canUseMergeDomainAccounts = isBetaEnabled(CONST.BETAS.MERGE_DOMAIN_ACCOUNTS);
+    const {domainAccountIDs: pendingAccountMergeDomainAccountIDs} = usePendingAccountMergeApprovals();
+    const pendingAccountMergeDomainAccountIDSet = new Set(pendingAccountMergeDomainAccountIDs);
     const [createDomainForm] = useOnyx(ONYXKEYS.FORMS.CREATE_DOMAIN_FORM);
 
     const failedDomainAccountID = createDomainForm?.domainAccountID;
@@ -98,8 +106,13 @@ function DomainsListPage() {
                 pendingAction: domain.pendingAction,
                 disabled: domain.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
                 brickRoadIndicator: getDomainBrickRoadIndicator(
-                    hasDomainErrors(domainErrors, domain),
-                    hasPendingDomainAdminRequestsToReview(domain, currentUserAccountID, allDomainPendingActions?.[`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domain.accountID}`]),
+                    hasDomainErrors(
+                        domainErrors,
+                        domain,
+                        canUseMergeDomainAccounts ? reviewableMergeRequestIDsByDomain?.[`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domain.accountID}`] : undefined,
+                    ),
+                    hasPendingDomainAdminRequestsToReview(domain, currentUserAccountID, allDomainPendingActions?.[`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domain.accountID}`]) ||
+                        pendingAccountMergeDomainAccountIDSet.has(domain.accountID),
                 ),
                 action: () => navigateToDomain({domainAccountID: domain.accountID, isAdmin: isDomainAdmin}),
             });

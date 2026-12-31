@@ -2,6 +2,7 @@ import {act, render, screen} from '@testing-library/react-native';
 
 import UserAvatar from '@components/Avatar/UserAvatar';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
+import UserDetailsTooltip from '@components/UserDetailsTooltip';
 
 import usePersonalDetailSearchSelector from '@hooks/usePersonalDetailSearchSelector';
 
@@ -32,6 +33,7 @@ jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}))
 jest.mock('@libs/actions/Report', () => ({searchUserInServer: jest.fn()}));
 jest.mock('@components/SelectionList/SelectionListWithSections', () => jest.fn(() => null));
 jest.mock('@components/Avatar/UserAvatar', () => jest.fn(() => null));
+jest.mock('@components/UserDetailsTooltip', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 
 const member: OptionData = {text: 'Jordan Kim', login: 'member@example.com', accountID: 123, keyForList: '123'};
 const guest = createNameOnlyAttendeeOption('Jordan Kim');
@@ -192,5 +194,61 @@ describe('MoneyRequestAttendeeSelector', () => {
         const config = mockSelector.mock.calls.at(-1)?.[0];
         expect(config?.initialSelected).toEqual(new Set([String(member.accountID), String(guest.accountID)]));
         expect(config?.initialExtraOptions).toEqual([{...guest, isSelected: true}]);
+    });
+
+    it.each([
+        {description: 'typing, while the options still match the old search', searchTerm: 'Jordan', debouncedSearchTerm: '', expectedTitles: ['common.contacts']},
+        {description: 'clearing, while the options still match the old search', searchTerm: '', debouncedSearchTerm: 'Jordan', expectedTitles: ['common.contacts', 'common.external']},
+    ])('builds the sections from the debounced search term while $description', async ({searchTerm, debouncedSearchTerm, expectedTitles}) => {
+        // Given the input and the debounced term disagree, as they do for a moment after every keystroke
+        const defaults = mockSelector.getMockImplementation()?.({selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI});
+        if (!defaults) {
+            throw new Error('Missing selector mock');
+        }
+        const typedGuest = createNameOnlyAttendeeOption('Jordan');
+        mockSelector.mockReturnValue({
+            ...defaults,
+            searchTerm,
+            debouncedSearchTerm,
+            availableOptions: {...defaults.availableOptions, personalDetails: [member], userToInvite: typedGuest},
+        });
+
+        // When the picker builds its sections
+        renderSelector();
+        await waitForBatchedUpdatesWithAct();
+        const sections = mockList.mock.calls.at(-1)?.[0]?.sections ?? [];
+
+        // Then the sections follow the options (the debounced term), so nothing regroups early and the list is never empty
+        expect(sections.map((section) => section.title)).toEqual(expectedTitles);
+        expect(sections.length).toBeGreaterThan(0);
+    });
+
+    it.each([true, false])('shows the guest name in the avatar tooltip only when row tooltips are enabled (showTooltip: %s)', async (showTooltip) => {
+        // Given a name-only guest row, which has no personal details to look the name up from
+        const typedGuest = createNameOnlyAttendeeOption('Zed Guest');
+        renderSelector();
+        await waitForBatchedUpdatesWithAct();
+        const Row = mockList.mock.calls.at(-1)?.[0]?.ListItem;
+        if (!Row) {
+            throw new Error('Missing attendee row');
+        }
+        jest.mocked(UserDetailsTooltip).mockClear();
+
+        // When the guest row renders with tooltips on or off
+        render(
+            <Row
+                item={typedGuest}
+                showTooltip={showTooltip}
+                canSelectMultiple
+                onSelectRow={jest.fn()}
+            />,
+        );
+
+        // Then the avatar tooltip falls back to the guest's display name, and is skipped when tooltips are off
+        if (showTooltip) {
+            expect(jest.mocked(UserDetailsTooltip).mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({fallbackUserDetails: {displayName: 'Zed Guest'}}));
+        } else {
+            expect(UserDetailsTooltip).not.toHaveBeenCalled();
+        }
     });
 });

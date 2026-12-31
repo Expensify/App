@@ -1,8 +1,8 @@
 import type LiveSizeVariable from '@src/types/utils/LiveSizeVariable';
 
-import type {DimensionValue} from 'react-native';
+import type {GetSidePanelInsetStyleValue, SubscribeToLiveSidePanelWidth, WriteSidePanelDockProgress} from './types';
 
-/** The side panel is full-screen on native and never docks, so nothing drags its width or insets the page. */
+/** The side panel is only drawn on web, so nothing drags its width or insets the page. */
 const sidePanelWidthVariable: LiveSizeVariable = {
     write: () => {},
     clear: () => {},
@@ -13,14 +13,14 @@ const sidePanelWidthVariable: LiveSizeVariable = {
 
 const getSidePanelWidthStyleValue = sidePanelWidthVariable.getStyleValue;
 
-function writeSidePanelDockProgress() {}
+const writeSidePanelDockProgress: WriteSidePanelDockProgress = () => {};
 
-function subscribeToLiveSidePanelWidth(): () => void {
+const subscribeToLiveSidePanelWidth: SubscribeToLiveSidePanelWidth = () => {
     return () => {};
-}
+};
 
-function getSidePanelInsetStyleValue(): DimensionValue {
+const getSidePanelInsetStyleValue: GetSidePanelInsetStyleValue = () => {
     return 0;
-}
+};
 
 export {getSidePanelInsetStyleValue, getSidePanelWidthStyleValue, sidePanelWidthVariable, subscribeToLiveSidePanelWidth, writeSidePanelDockProgress};

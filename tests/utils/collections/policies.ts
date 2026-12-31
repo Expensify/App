@@ -70,7 +70,7 @@ function createCategoryTaxRulesCollection(policyID: string, category: string, ta
                 {
                     name: CONST.RULES.ACTIONS.SET,
                     field: CONST.RULES.EXPENSE_DEFAULT.FIELD.TAX,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     value: {field_id_TAX: {externalID: taxCode}},
                 },
             ]),

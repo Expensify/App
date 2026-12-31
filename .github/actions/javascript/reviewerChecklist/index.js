@@ -26597,7 +26597,7 @@ function checkIssueForCompletedChecklist(numberOfChecklistItems) {
     combinedComments.push(...reviewComments);
   }).then(() => GithubUtils_default.getAllComments(issue2)).then((comments) => {
     console.log(`Pulled ${comments.length} comments, now adding them to the list...`);
-    combinedComments.push(...comments.filter(Boolean));
+    combinedComments.push(...comments.filter((comment) => !!comment));
   }).then(() => {
     console.log(`Looking through all ${combinedComments.length} comments for the reviewer checklist...`);
     const minCompletedItems = numberOfChecklistItems - 2;
@@ -26640,9 +26640,9 @@ async function hasStandingInternalApproval(orgToken) {
   const reviews = await GithubUtils_default.paginate(GithubUtils_default.octokit.pulls.listReviews, {
     owner,
     repo,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     pull_number: issue2,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     per_page: 100
   });
   const decisiveReviews = reviews.filter((review) => !!review.user?.login && DECISIVE_REVIEW_STATES.has(review.state ?? ""));

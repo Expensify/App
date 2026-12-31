@@ -35,6 +35,7 @@ import usePermissions from './usePermissions';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import usePersonalPolicy from './usePersonalPolicy';
 import useShouldSuppressPromotionalUI from './useShouldSuppressPromotionalUI';
+import useThemeStyles from './useThemeStyles';
 
 const mergeReportsSuggestionDismissedSelector = (dismissedProductTraining: OnyxEntry<DismissedProductTraining>): boolean =>
     !!dismissedProductTraining?.[CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL];
@@ -65,6 +66,7 @@ function didReportWorkflowChange(initialReport: Report, currentReport: Report): 
 }
 
 function useMergeReportsSuggestion() {
+    const styles = useThemeStyles();
     const {showFeatureTrainingModal, closeFeatureTrainingModal} = useFeatureTrainingModal();
     const shouldSuppressPromotionalUI = useShouldSuppressPromotionalUI();
     const session = useSession();
@@ -168,8 +170,11 @@ function useMergeReportsSuggestion() {
         trackOutcome(CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME.SHOWN);
         const result = await showFeatureTrainingModal({
             id: CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL,
+            modalInnerContainerStyle: styles.pt0,
             shouldHandleNavigationBack: true,
             shouldCloseOnConfirm: false,
+            shouldUseScrollView: true,
+            portraitMaxHeightRatio: CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO,
             children: (
                 <MergeReportsSuggestionModalContent
                     onMove={() => {

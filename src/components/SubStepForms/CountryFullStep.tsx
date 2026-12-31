@@ -155,12 +155,13 @@ function CountryFullStep({onBackButtonPress, stepNames, onSubmit, policyID, isCo
                 <InputWrapper
                     InputComponent={PushRowWithModal}
                     optionsList={isUkEuCurrencySupported ? countriesSupportedForExpensifyCard : defaultCountries}
-                    onValueChange={(value) => setUserSelectedCountry(value as string)}
+                    onValueChange={(value) => setUserSelectedCountry(value)}
                     description={translate('common.country')}
                     modalHeaderTitle={translate('countryStep.selectCountry')}
                     searchInputTitle={translate('countryStep.findCountry')}
                     shouldAllowChange={shouldAllowChange}
                     value={selectedCountry}
+                    valueType="string"
                     inputID={COUNTRY}
                     shouldSaveDraft={false}
                 />

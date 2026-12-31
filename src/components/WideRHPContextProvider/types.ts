@@ -44,4 +44,8 @@ type WideRHPActionsContextType = {
     getRHPScreenCountToClose: () => number;
 };
 
-export type {RHPWidth, RHPWidthHint, WideRHPStateContextType, WideRHPActionsContextType};
+type SubscribeToRHPRouteKeys = (listener: () => void) => () => void;
+
+type GetRHPRouteWidth = (routeKey: string | undefined) => RHPWidthHint | undefined;
+
+export type {GetRHPRouteWidth, RHPWidth, RHPWidthHint, SubscribeToRHPRouteKeys, WideRHPStateContextType, WideRHPActionsContextType};
