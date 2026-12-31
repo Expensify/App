@@ -1534,6 +1534,18 @@ type ApprovalActorMarkers = {
     agentZeroRequestID?: string;
 };
 
+/** Model of `travel booking decision` report action, posted in the trip room when a booking is approved, rejected or canceled */
+type OriginalMessageTravelBookingDecision = {
+    /** The booking that was decided */
+    pnrID: string;
+
+    /** The booking's name, like "Flight to Oslo". The backend leaves it out when it can't find one */
+    bookingTitle?: string;
+
+    /** What happened to the booking */
+    decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>;
+};
+
 /** Model of `approved` report action */
 type OriginalMessageApproved = ApprovalActorMarkers & {
     /** Approved expense amount */
@@ -2077,6 +2089,7 @@ type OriginalMessageMap = {
     [CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL]: OriginalMessageTakeControl;
     [CONST.REPORT.ACTIONS.TYPE.TRAVEL_NUDGE]: OriginalMessageTravelNudge;
     [CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE]: OriginalMessageTravelUpdate;
+    [CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION]: OriginalMessageTravelBookingDecision;
     [CONST.REPORT.ACTIONS.TYPE.UNAPPROVED]: OriginalMessageUnapproved;
     [CONST.REPORT.ACTIONS.TYPE.UNHOLD]: never;
     [CONST.REPORT.ACTIONS.TYPE.UNSHARE]: never;

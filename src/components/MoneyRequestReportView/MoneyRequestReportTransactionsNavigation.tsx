@@ -38,7 +38,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {findFocusedRoute, useIsFocused} from '@react-navigation/native';
 import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
-import {guidedSetupAndTourStatusWithStoredFlagSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@selectors/Policy';
 import React, {startTransition, useEffect, useRef} from 'react';
 import {View} from 'react-native';
@@ -183,7 +183,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const personalDetails = usePersonalDetails();
 
     const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
@@ -258,8 +258,7 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
             introSelected,
             conciergeChat,
             currentUserAccountID: accountID,
-            // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
-            hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.storedHasCompletedGuidedSetupFlow,
+            hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
             hasReportActions: true,
             fullPolicySnapshot: parentPolicyID && parentFullPolicySnapshotLastModified ? {policyID: parentPolicyID, lastModified: parentFullPolicySnapshotLastModified} : undefined,
         });

@@ -342,6 +342,10 @@ function canUseMismatchedCurrencyBankAccount(bankAccount: OnyxEntry<OnyxTypes.Ba
     return isCorpayNonUSBankAccount(bankAccount) && bankAccount.accountData?.state === CONST.BANK_ACCOUNT.STATE.OPEN;
 }
 
+function getPolicyACHAccountWithState(achAccount: OnyxEntry<ACHAccount>, reimbursementAccountAchState?: string): OnyxEntry<ACHAccount> {
+    return achAccount && {...achAccount, state: achAccount.state ?? reimbursementAccountAchState};
+}
+
 /**
  * Returns the currency of the bank account linked to the workspace.
  * Uses `achAccount.bankCurrency` first, then the linked account in `bankAccountList`. Returns undefined when neither has a currency.
@@ -388,9 +392,10 @@ function isPolicyBankAccountCurrencyMismatched(
     currency: string | undefined,
     isMismatchedReimbursementCurrencyBetaEnabled: boolean,
     bankAccountList: OnyxEntry<OnyxTypes.BankAccountList>,
+    shouldAllowLockedAccount = false,
 ): boolean {
     return (
-        canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, false, bankAccountList) &&
+        canUseMismatchedCurrencyPolicyBankAccount(achAccount, isMismatchedReimbursementCurrencyBetaEnabled, shouldAllowLockedAccount, bankAccountList) &&
         getPolicyBankAccountCurrency(achAccount, bankAccountList) !== currency
     );
 }
@@ -801,6 +806,7 @@ export {
     showUnlockAlreadyRequestedModal,
     canUseMismatchedCurrencyBankAccount,
     canUseMismatchedCurrencyPolicyBankAccount,
+    getPolicyACHAccountWithState,
     getPolicyBankAccountCurrency,
     isPolicyBankAccountCurrencyMismatched,
     PERSONAL_INFO_STEP,

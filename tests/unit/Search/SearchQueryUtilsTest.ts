@@ -16,6 +16,7 @@ import {
     buildFilterQueryWithSortDefaults,
     buildFilterValuesString,
     buildQueryStringFromFilterFormValues,
+    buildSearchBoxTextQueryJSON,
     buildSearchQueryJSON,
     buildSearchQueryString,
     buildUserReadableQueryString,
@@ -71,7 +72,7 @@ import {
     buildQueryStringWithResetFilters,
     getDisplayDefaultQueryJSON,
 } from '@src/libs/SearchQueryUtils';
-import {getKeywordQueryForSearchInput, getSearchBoxReportReferences} from '@src/libs/SearchQueryValueUtils';
+import {getKeywordQueryForSearchInput} from '@src/libs/SearchQueryValueUtils';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -6006,6 +6007,22 @@ describe('SearchQueryUtils', () => {
         });
     });
 
+    describe('export-failed column parser round trip', () => {
+        test('reads the user-friendly export-failed column as the Export failed column, and keeps it through a round trip', () => {
+            // Given a report query that shows the Export failed column by its user-friendly name and sorts by it
+            const query = `type:expense-report columns:date,export-failed sort-by:${CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED}`;
+
+            // When it is parsed and then rebuilt into a query string and parsed again
+            const parsed = buildSearchQueryJSON(query);
+            const roundTripped = buildSearchQueryJSON(buildSearchQueryString(parsed));
+
+            // Then both parses send the column key that the backend reads, and keep the sort on it
+            expect(parsed?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]);
+            expect(roundTripped?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]);
+            expect(roundTripped?.sortBy).toBe(CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED);
+        });
+    });
+
     describe('shouldResetSort', () => {
         test('returns true when groupBy changes', () => {
             expect(shouldResetSort({newGroupBy: 'week', oldGroupBy: 'month'})).toBe(true);
@@ -7071,83 +7088,119 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('getKeywordQueryWithCurrentSearchContext', () => {
-        it('replaces the report filter made from a short report reference when the search box is edited or cleared', () => {
-            // Given the search box shows its keywords and report references, and is submitted on top of the current search
+        it('keeps the report filter for typed keywords or an empty box, and replaces it with typed short report references', () => {
+            // Given the search box shows only its keywords, and is submitted on top of the current search
             const submitFromSearchBox = (text: string, queryJSON: SearchQueryJSON | undefined) =>
                 queryJSON ? buildSearchQueryJSON(getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(text, queryJSON)) ?? '') : undefined;
             const getReportIDValues = (queryJSON: SearchQueryJSON | undefined) =>
-                queryJSON?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)?.filters.map(({value}) => value);
+                queryJSON?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID).flatMap((filter) => filter.filters.map(({value}) => value));
 
-            // When a reference is typed, then replaced by another, then the box is cleared
-            const firstQueryJSON = submitFromSearchBox('R00321AGdhZN', buildSearchQueryJSON('type:expense status:outstanding'));
-            const secondQueryJSON = submitFromSearchBox('R00XfZH8CO33', firstQueryJSON);
-            const clearedQueryJSON = submitFromSearchBox('', secondQueryJSON);
+            // When a reference is typed, then a keyword, then the box is cleared, then another reference is typed
+            const referenceQueryJSON = submitFromSearchBox('R00321AGdhZN', buildSearchQueryJSON('type:expense status:outstanding'));
+            const keywordQueryJSON = submitFromSearchBox('test', referenceQueryJSON);
+            const clearedQueryJSON = submitFromSearchBox('', keywordQueryJSON);
+            const replacedQueryJSON = submitFromSearchBox('R00XfZH8CO33', clearedQueryJSON);
 
-            // Then the box shows the reference it turned into a report filter, and editing or clearing the box replaces that filter
-            // instead of keeping it next to the new text, which would search a report the user no longer asked for
-            expect(getReportIDValues(firstQueryJSON)).toEqual(['R00321AGdhZN']);
-            expect(firstQueryJSON && getSearchBoxReportReferences(firstQueryJSON)).toEqual(['R00321AGdhZN']);
-            expect(getReportIDValues(secondQueryJSON)).toEqual(['R00XfZH8CO33']);
-            expect(getReportIDValues(clearedQueryJSON)).toBeUndefined();
-            expect(clearedQueryJSON?.flatFilters).toContainEqual(expect.objectContaining({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}));
-        });
-
-        it('keeps a report filter the search box did not make when the box is submitted', () => {
-            // Given an expense search filtered by a numeric report ID, which the search box never writes
-            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:123456');
-
-            // When the search box is submitted with a keyword
-            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('lunch', currentQueryJSON)) : undefined;
-
-            // Then the report filter stays, since only report references shown in the box belong to it
-            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
-            expect(result?.flatFilters).toContainEqual({
-                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
-                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: '123456'}],
+            // Then the report filter stays a pill for keywords and an empty box, since a Report ID chosen in Filters looks the same,
+            // and other references replace it, since both reports would have to match and two different reports match no expense
+            expect(getReportIDValues(referenceQueryJSON)).toEqual(['R00321AGdhZN']);
+            expect(getReportIDValues(keywordQueryJSON)).toEqual(['R00321AGdhZN']);
+            expect(keywordQueryJSON?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'test'}],
             });
+            expect(getReportIDValues(clearedQueryJSON)).toEqual(['R00321AGdhZN']);
+            expect(getReportIDValues(replacedQueryJSON)).toEqual(['R00XfZH8CO33']);
+            expect(replacedQueryJSON?.flatFilters).toContainEqual(expect.objectContaining({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}));
         });
 
-        it('keeps a report filter next to keywords when the search box is resubmitted unchanged', () => {
-            // Given an expense search with a report filter and a keyword, such as a Report ID set in Filters and a word typed in the box
-            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:R00321AGdhZN lunch');
+        it('keeps a Report ID chosen in Filters when a keyword is typed into the search box', () => {
+            // Given an expense search filtered by a short Report ID chosen in Filters, as copied from the report's details
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:R00321AGdhZN');
 
-            // When the box is resubmitted with its keyword, the text it shows
-            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('lunch', currentQueryJSON)) : undefined;
+            // When a keyword is typed into the search box
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('test', currentQueryJSON)) : undefined;
 
-            // Then the report filter stays, since the box would read `lunch R00321AGdhZN` as two keywords and drop the report
-            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            // Then the Report ID filter stays next to the keyword, since the box only replaces it with other typed references
             expect(result?.flatFilters).toContainEqual({
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
                 filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
             });
         });
 
-        it('keeps a report exclusion next to report references when the search box is submitted', () => {
-            // Given an expense search by two references that excludes one of them, such as after a bulk action on all matching expenses
-            const currentQueryJSON = buildSearchQueryJSON('type:expense R00321AGdhZN R00XfZH8CO33 -reportID:R00XfZH8CO33');
+        it('keeps a numeric report filter when short report references are typed into the search box', () => {
+            // Given an expense search filtered by a numeric report ID, which typed references never make
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:123456');
 
-            // When the search box is submitted empty, the text it shows
-            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('', currentQueryJSON)) : undefined;
+            // When a short report reference is typed into the search box
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('R00321AGdhZN', currentQueryJSON)) : undefined;
 
-            // Then the exclusion stays, since the box can't show it and rebuilding the references alone would include that report again
-            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            // Then the numeric filter stays, since typed references replace only a report filter of short references
             expect(result?.flatFilters).toContainEqual({
                 key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
-                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO, value: 'R00XfZH8CO33'}],
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: '123456'}],
             });
         });
 
-        it('keeps two report clauses that both have to match when the search box is submitted', () => {
-            // Given an expense search with a `report-id:` clause and a bare reference, which become two clauses that both have to match
-            const currentQueryJSON = buildSearchQueryJSON('type:expense report-id:R00321AGdhZN R00XfZH8CO33');
+        it('keeps a report filter when references are typed next to a word', () => {
+            // Given an expense search with a report filter of short references
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:R00321AGdhZN');
 
-            // When the search box is submitted empty, the text it shows
-            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('', currentQueryJSON)) : undefined;
+            // When a reference and a word are typed into the search box, which the parser reads as two keywords
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('R00XfZH8CO33 lunch', currentQueryJSON)) : undefined;
 
-            // Then both clauses stay, since the box would write them back as one clause matching either report, which changes the results
-            expect(currentQueryJSON && getSearchBoxReportReferences(currentQueryJSON)).toEqual([]);
+            // Then the report filter stays, since the typed text makes no report filter to replace it
+            expect(result?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        });
+
+        it.each([
+            {description: 'a report exclusion', query: 'type:expense R00321AGdhZN R00XfZH8CO33 -reportID:R00XfZH8CO33'},
+            {description: 'two report clauses that both have to match', query: 'type:expense report-id:R00321AGdhZN R00XfZH8CO33'},
+        ])('keeps $description when short report references are typed into the search box', ({query}) => {
+            // Given an expense search with more than one report clause, such as after a bulk action on all matching expenses
+            const currentQueryJSON = buildSearchQueryJSON(query);
+            const currentReportIDGroups = currentQueryJSON?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID);
+
+            // When a short report reference is typed into the search box
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('R00AAAAAAAAA', currentQueryJSON)) : undefined;
+
+            // Then every clause stays, since the box writes one clause and replacing them would change which reports match
+            for (const group of currentReportIDGroups ?? []) {
+                expect(result?.flatFilters).toContainEqual(group);
+            }
+        });
+
+        it.each([
+            {text: 'R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN'], expectedKeywords: []},
+            {text: 'R00321AGdhZN R00XfZH8CO33', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN', 'R00XfZH8CO33'], expectedKeywords: []},
+            {text: 'R00321AGdhZN "team dinner"', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN'], expectedKeywords: ['team dinner']},
+            {text: 'type:foo R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN'], expectedKeywords: ['type:foo']},
+            {text: 'R00321AGdhZN lunch', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: [], expectedKeywords: ['R00321AGdhZN', 'lunch']},
+            {text: '"R00321AGdhZN"', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: [], expectedKeywords: ['R00321AGdhZN']},
+            {text: 'R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, expectedReportIDs: [], expectedKeywords: ['R00321AGdhZN']},
+        ])('parses search box text $text in a $searchType search as it is submitted', ({text, searchType, expectedReportIDs, expectedKeywords}) => {
+            // Given text submitted from the search box, which keeps only its keywords once its references become the Report ID filter
+            // When it is parsed the way it is submitted
+            const result = buildSearchBoxTextQueryJSON(text, searchType);
+
+            // Then bare short references become a report filter, as the parser decides, even next to quoted or escaped words
+            const getValues = (key: string) => result?.flatFilters.filter((filter) => filter.key === key).flatMap((filter) => filter.filters.map(({value}) => value.toString())) ?? [];
+            expect(getValues(CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)).toEqual(expectedReportIDs);
+            expect(getValues(CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)).toEqual(expectedKeywords);
+        });
+
+        it('replaces a report filter with a short report reference typed next to a quoted phrase', () => {
+            // Given an expense search with a report filter of short references
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:R00321AGdhZN');
+
+            // When another reference is typed next to a quoted phrase, which the parser still reads as a report filter
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('R00XfZH8CO33 "team dinner"', currentQueryJSON)) : undefined;
+
+            // Then the new reference replaces the old one, since both reports would have to match and two different reports match no expense
             expect(result?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)).toEqual([
-                {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}]},
                 {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00XfZH8CO33'}]},
             ]);
         });

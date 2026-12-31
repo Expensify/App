@@ -96,6 +96,9 @@ type TransactionListItemType = ListItem &
         /** The date the report was exported */
         exported?: string;
 
+        /** The date of the current failed export of the report, used for displaying and sorting the "Export failed" column */
+        exportFailed?: string;
+
         /** Names of the integrations/templates the report was exported to, used for sorting the "Exported to" column */
         exportedTo?: string;
 
@@ -297,6 +300,9 @@ type TransactionReportGroupListItemType = TransactionGroupListItemType & {groupe
         /** The date the report was exported */
         exported?: string;
 
+        /** The date of the current failed export of the report, used for displaying and sorting the "Export failed" column */
+        exportFailed?: string;
+
         /** Names of the integrations/templates the report was exported to, used for sorting the "Exported to" column */
         exportedTo?: string;
 
@@ -458,6 +464,15 @@ type TripListItemType = ListItem &
 
         /** Final and formatted "traveler" value used for displaying and sorting */
         formattedTraveler: string;
+
+        /** The personal details of the approver the Approver column shows, when the trip has one */
+        approver?: PersonalDetails;
+
+        /** Final and formatted "approver" value used for displaying */
+        formattedApprover: string;
+
+        /** Review when a booking waits on the current user, View otherwise */
+        action: SearchTransactionAction;
 
         /** The trip room's name, used as the trip name */
         tripName: string;

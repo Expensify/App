@@ -1,5 +1,5 @@
 diff --git a/node_modules/react-native-vision-camera/ios/Extensions/AVFoundation/AVCaptureConnection+orientation.swift b/node_modules/react-native-vision-camera/ios/Extensions/AVFoundation/AVCaptureConnection+orientation.swift
-index 36181e9..ca377b7 100644
+index 36181e9..2587016 100644
 --- a/node_modules/react-native-vision-camera/ios/Extensions/AVFoundation/AVCaptureConnection+orientation.swift
 +++ b/node_modules/react-native-vision-camera/ios/Extensions/AVFoundation/AVCaptureConnection+orientation.swift
 @@ -7,6 +7,8 @@
@@ -11,7 +11,7 @@ index 36181e9..ca377b7 100644
  
  extension AVCaptureConnection {
    var orientation: CameraOrientation {
-@@ -21,5 +23,53 @@ extension AVCaptureConnection {
+@@ -21,5 +23,63 @@ extension AVCaptureConnection {
        )
      }
      self.videoOrientation = orientation.toAVCaptureVideoOrientation()
@@ -57,12 +57,22 @@ index 36181e9..ca377b7 100644
 +/// Keeps the `AVCaptureDevice.RotationCoordinator` and its observation alive for as long as the connection lives.
 +@available(iOS 17.0, *)
 +private final class DisplayRotationFollower {
-+  let coordinator: AVCaptureDevice.RotationCoordinator
-+  let observation: NSKeyValueObservation
++  // Unmanaged, so the last reference is always the one released on the main thread.
++  private let coordinator: Unmanaged<AVCaptureDevice.RotationCoordinator>
++  private let observation: NSKeyValueObservation
 +
 +  init(coordinator: AVCaptureDevice.RotationCoordinator, observation: NSKeyValueObservation) {
-+    self.coordinator = coordinator
++    self.coordinator = Unmanaged.passRetained(coordinator)
 +    self.observation = observation
++  }
++
++  deinit {
++    observation.invalidate()
++    // The coordinator removes its helper layer from the window in dealloc, which crashes UIKit off the main thread.
++    let coordinator = self.coordinator
++    DispatchQueue.main.async {
++      coordinator.release()
++    }
    }
  }
 diff --git a/node_modules/react-native-vision-camera/ios/Extensions/UIApplication+interfaceOrientation.swift b/node_modules/react-native-vision-camera/ios/Extensions/UIApplication+interfaceOrientation.swift

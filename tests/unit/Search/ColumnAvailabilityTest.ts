@@ -31,6 +31,7 @@ describe('Column availability single source of truth', () => {
         TABLE_COLUMNS.END_DATE,
         TABLE_COLUMNS.TRIP_NAME,
         TABLE_COLUMNS.TRAVELER,
+        TABLE_COLUMNS.APPROVER,
         TABLE_COLUMNS.IN,
         // Expense-report (report list) view.
         TABLE_COLUMNS.REIMBURSABLE_TOTAL,
@@ -151,6 +152,7 @@ describe('Column availability single source of truth', () => {
             TABLE_COLUMNS.APPROVED,
             TABLE_COLUMNS.PAID,
             TABLE_COLUMNS.EXPORTED,
+            TABLE_COLUMNS.EXPORT_FAILED,
             TABLE_COLUMNS.EXPORTED_TO,
             TABLE_COLUMNS.FROM,
             TABLE_COLUMNS.TO,

@@ -2123,6 +2123,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Δεν μπορείτε να υποβάλετε αυτήν την αναφορά, επειδή όλες οι δαπάνες είναι σε αναμονή. Αφαιρέστε την αναμονή για να την υποβάλετε.',
             allExpensesOnHoldMarkAsDoneDescription:
                 'Δεν μπορείτε να επισημάνετε αυτήν την αναφορά ως ολοκληρωμένη, επειδή όλες οι δαπάνες είναι σε αναμονή. Αφαιρέστε την αναμονή για να συνεχίσετε.',
+            pendingStatementCardExpensesDescription: 'Περιμένετε να οριστικοποιηθούν οι εκκρεμείς συναλλαγές της κάρτας και μετά υποβάλετε ξανά την αναφορά.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Περιμένετε να οριστικοποιηθούν οι εκκρεμείς συναλλαγές της κάρτας και μετά επισημάνετε την αναφορά ως ολοκληρωμένη.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Ζητήστε από έναν διαχειριστή του χώρου εργασίας να διορθώσει τη σύνδεση της κάρτας, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν επισημάνετε την αναφορά ως ολοκληρωμένη.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Διορθώστε τη σύνδεση της κάρτας στις <a href="${companyCardsRoute}">Εταιρικές κάρτες</a>, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν επισημάνετε την αναφορά ως ολοκληρωμένη.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Ζητήστε από έναν διαχειριστή του χώρου εργασίας να διορθώσει τη σύνδεση της κάρτας, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν υποβάλετε ξανά την αναφορά.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Διορθώστε τη σύνδεση της κάρτας στις <a href="${companyCardsRoute}">Εταιρικές κάρτες</a>, ώστε να ενημερωθούν οι εκκρεμείς συναλλαγές πριν υποβάλετε ξανά την αναφορά.`,
             heldCorporateCardExpensesDescription:
                 'Δεν μπορείτε να υποβάλετε αυτήν την αναφορά, επειδή οι δαπάνες εταιρικών καρτών της που είναι σε αναμονή δεν μπορούν να μετακινηθούν από αυτήν την κατάσταση κάρτας. Αφαιρέστε την αναμονή για να την υποβάλετε.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -5919,6 +5929,15 @@ ${amount} για ${merchant} - ${date}`,
                 'Είστε μέλος ενός χώρου εργασίας με ενεργοποιημένα ταξίδια, αλλά δεν είναι ο προεπιλεγμένος χώρος εργασίας σας. Για να κάνετε κράτηση, ενεργοποιήστε τα ταξίδια στον προεπιλεγμένο χώρο εργασίας σας ή αλλάξτε τον προεπιλεγμένο χώρο εργασίας σας σε έναν με ενεργοποιημένα ταξίδια.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `εγκρίθηκε ${bookingTitle}` : `ενέκρινε μια κράτηση`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `απορρίφθηκε ${bookingTitle}` : `απέρριψε μια κράτηση`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} εγκρίθηκε` : `Μια κράτηση εγκρίθηκε`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} απορρίφθηκε` : `Μια κράτηση απορρίφθηκε`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Η κράτηση ${bookingTitle} εγκρίθηκε αυτόματα` : `Μια κράτηση εγκρίθηκε αυτόματα`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `Η κράτηση ${bookingTitle} ακυρώθηκε επειδή δεν εγκρίθηκε εγκαίρως` : `Μια κράτηση ακυρώθηκε επειδή δεν εγκρίθηκε εγκαίρως`,
+            },
             status: {outstanding: 'Εκκρεμές', approved: 'Εγκρίθηκε', rejected: 'Απορρίφθηκε', canceled: 'Ακυρώθηκε'},
             deadline: {
                 softApproval: (time: string) => `Αυτόματη έγκριση σε ${time}. Δυνατή η δωρεάν ακύρωση μέχρι τότε.`,
@@ -10811,6 +10830,7 @@ ${reportName}`,
                 unableToChangeRoleTitle: 'Αδυναμία αλλαγής ρόλου',
                 unableToChangeRolePrompt: (rulesRoute: string) =>
                     `Οι <a href="${rulesRoute}">κανόνες πράκτορα</a> που εφαρμόζει το RuleBot πρέπει πρώτα να αφαιρεθούν από τον χώρο εργασίας σας προτού μπορέσετε να αλλάξετε τον ρόλο αυτού του πράκτορα.`,
+                applyToExistingUnsubmittedExpenses: 'Εφαρμογή σε υφιστάμενες μη υποβληθείσες δαπάνες',
             },
             agentRulesEmptyState: {
                 title: 'Δεν προστέθηκαν κανόνες πράκτορα',
@@ -11202,6 +11222,8 @@ ${reportName}`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Τα έξοδα από την τσέπη θα εξαχθούν όταν πληρωθούν',
                 },
             },
+            autoCreateVendor: 'Αυτόματη δημιουργία προμηθευτών',
+            autoCreateVendorDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο Zoho Books, αν δεν υπάρχουν ήδη.',
             syncReimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
             syncReimbursedReportsDescription: 'Όταν μια αναφορά πληρώνεται μέσω ACH, θα δημιουργείται μια πληρωμή λογαριασμού σε αυτόν τον λογαριασμό.',
             billPaymentAccount: {
@@ -14525,6 +14547,7 @@ ${reportName}`,
         members: {
             title: 'Μέλη',
             accountMergeRequestDenied: 'Η συγχώνευση λογαριασμού απορρίφθηκε.',
+            accountMergeRequestApproved: 'Η συγχώνευση λογαριασμού εγκρίθηκε.',
             findMember: 'Εύρεση μέλους',
             addMember: 'Προσθήκη μέλους',
             emptyMembers: {
@@ -14683,6 +14706,7 @@ ${reportName}`,
         companyPays: 'Η εταιρεία πληρώνει',
         employeePays: 'Ο εργαζόμενος πληρώνει',
         errorMessage: 'Δεν ήταν δυνατή η αλλαγή της προτίμησης χρέωσης μετατροπής νομίσματος. Παρακαλούμε δοκιμάστε ξανά ή επικοινωνήστε με την υποστήριξη.',
+        employeePaysDisabledDescription: 'Ο χώρος εργασίας πρέπει να πληρώνει χρεώσεις μετατροπής όσο ο τραπεζικός λογαριασμός χρησιμοποιεί διαφορετικό νόμισμα.',
     },
     bulkAction: {
         approvingTitle: 'Γίνεται έγκριση αναφορών...',

@@ -1449,6 +1449,9 @@ type SageIntacctConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether employees should be imported from Sage Intacct */
         importEmployees: boolean;
 
+        /** Whether workspace admins can create Sage Intacct vendors from Expensify */
+        canCreateVendors?: boolean;
+
         approvalMode: ValueOf<typeof CONST.SAGE_INTACCT.APPROVAL_MODE.APPROVAL_MANUAL> | null;
 
         /** Configuration of automatic synchronization from Sage Intacct to the app */
@@ -3090,6 +3093,9 @@ type ZohoBooksExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether reimbursable exports auto-create missing employee vendors. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
