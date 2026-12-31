@@ -1,6 +1,6 @@
 import isHTMLElement from '@libs/isHTMLElement';
 
-import type {IsElementHovered, ResetButtonHoverState} from './types';
+import type ResetButtonHoverState from './types';
 
 /** Reset stale button hover/tooltip when file picker opens (browsers don't fire mouseleave). */
 const resetButtonHoverState: ResetButtonHoverState = (addButtonRef) => {
@@ -12,10 +12,4 @@ const resetButtonHoverState: ResetButtonHoverState = (addButtonRef) => {
     buttonEl.dispatchEvent(new MouseEvent('mouseout', {bubbles: true, relatedTarget: document.body}));
 };
 
-/** Check if cursor is over the element (web only). */
-const isElementHovered: IsElementHovered = (ref) => {
-    const element = ref.current;
-    return isHTMLElement(element) && element.matches(':hover');
-};
-
-export {resetButtonHoverState, isElementHovered};
+export default resetButtonHoverState;

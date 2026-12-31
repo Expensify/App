@@ -15,8 +15,6 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useThumbnailDimensions from '@hooks/useThumbnailDimensions';
 
-import getPlatform from '@libs/getPlatform';
-
 import Navigation from '@navigation/Navigation';
 
 import CONST from '@src/CONST';
@@ -24,12 +22,11 @@ import ROUTES from '@src/ROUTES';
 import type {Dimensions} from '@src/types/utils/Layout';
 import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {SourceLoadEventPayload} from 'expo-video';
-
 import {useNavigation} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
+import useVideoDimensions from './useVideoDimensions';
 import VideoPlayerThumbnail from './VideoPlayerThumbnail';
 
 type VideoPlayerPreviewProps = {
@@ -63,54 +60,20 @@ function VideoPlayerPreview({videoUrl, thumbnailUrl, reportID, fileName, videoDi
     const {isSmallScreenWidth} = useResponsiveLayout();
 
     const [isThumbnail, setIsThumbnail] = useState(true);
-    const [webMeasuredDimensions, setWebMeasuredDimensions] = useState<Dimensions | null>(null);
-    const measuredDimensions = getPlatform() === CONST.PLATFORM.WEB && videoUrl && webMeasuredDimensions ? webMeasuredDimensions : videoDimensions;
-    const {thumbnailDimensionsStyles} = useThumbnailDimensions(measuredDimensions.width, measuredDimensions.height);
     const isOnSearch = useIsOnSearch();
     const navigation = useNavigation();
     const {isOffline} = useNetwork();
     const session = useSession();
     const encryptedAuthToken = session?.encryptedAuthToken ?? '';
     const sourceURL = buildVideoSourceURL(videoUrl, encryptedAuthToken);
+    const {dimensions, onSourceLoaded} = useVideoDimensions({sourceURL, videoDimensions});
+    const {thumbnailDimensionsStyles} = useThumbnailDimensions(dimensions.width, dimensions.height);
 
     // While offline, render BaseVideoPlayer instead of the thumbnail so the existing player-level offline state is shown consistently.
     const shouldRenderVideoPlayer = !isDeleted && (isOffline || (!isSmallScreenWidth && !isThumbnail));
 
-    useEffect(() => {
-        if (!sourceURL || getPlatform() !== CONST.PLATFORM.WEB) {
-            return;
-        }
-        const video = document.createElement('video');
-        video.onloadedmetadata = () => {
-            if (video.videoWidth === videoDimensions.width && video.videoHeight === videoDimensions.height) {
-                return;
-            }
-            setWebMeasuredDimensions({
-                width: video.videoWidth,
-                height: video.videoHeight,
-            });
-        };
-        video.src = sourceURL;
-        video.load();
-        return () => {
-            video.src = '';
-        };
-    }, [sourceURL, videoDimensions.width, videoDimensions.height]);
-
     // We want to play the video only when the user is on the page where it was initially rendered
     const doesUserRemainOnFirstRenderRoute = useCheckIfRouteHasRemainedUnchanged(videoUrl);
-
-    // `onSourceLoaded` is passed to VideoPlayerPreview's `Video` element which is displayed only on web.
-    // VideoReadyForDisplayEvent type is lacking srcElement, that's why it's added here
-    const onSourceLoaded = (event: SourceLoadEventPayload) => {
-        const track = event.availableVideoTracks.at(0);
-
-        if (!track) {
-            return;
-        }
-
-        setWebMeasuredDimensions({width: track.size.width, height: track.size.height});
-    };
 
     const handleOnPress = () => {
         updateCurrentURLAndReportID(videoUrl, report, reportID);

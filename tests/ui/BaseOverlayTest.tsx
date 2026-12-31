@@ -7,6 +7,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import TextInput from '@components/TextInput';
 
+import type * as GetElementIDModule from '@libs/getElementID';
 import BaseOverlay from '@libs/Navigation/AppNavigator/Navigators/Overlay/BaseOverlay';
 
 import CONST from '@src/CONST';
@@ -31,6 +32,9 @@ jest.mock('@react-navigation/native', () => ({
     useNavigation: jest.fn(() => ({isFocused: () => true, addListener: jest.fn(() => jest.fn())})),
     useRoute: jest.fn(() => ({key: '', name: '', params: {}})),
 }));
+
+// Only the web form reads which element receives the focus, and Jest resolves the bare path to the native no-op
+jest.mock('@libs/getElementID', () => jest.requireActual<typeof GetElementIDModule>('@libs/getElementID/index.web'));
 
 const REQUIRED_ERROR = 'Enter a room name';
 
@@ -66,7 +70,7 @@ function getOverlayButton() {
 }
 
 /** The form validates a field that lost focus after a delay, so this also runs the timer. */
-function leaveRoomNameFor(relatedTarget: {id: unknown} | null) {
+function leaveRoomNameFor(relatedTarget: HTMLElement | null) {
     jest.useFakeTimers();
     fireEvent(screen.getByLabelText('Room name'), 'blur', {nativeEvent: {relatedTarget}});
     act(() => {
@@ -105,7 +109,9 @@ describe('BaseOverlay', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the field loses focus to the area beside the pane, because a press there moves the focus before it closes the pane
-        leaveRoomNameFor({id: getOverlayButton().props.id});
+        const overlayElement = document.createElement('button');
+        overlayElement.id = String(getOverlayButton().props.id);
+        leaveRoomNameFor(overlayElement);
 
         // Then no error appears, because it would flash while the pane closes
         expect(screen.queryByText(REQUIRED_ERROR)).not.toBeOnTheScreen();

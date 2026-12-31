@@ -10,9 +10,9 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import addBodyClass from '@libs/addBodyClass';
 import {isMobileSafari} from '@libs/Browser';
 import DomUtils from '@libs/DomUtils';
-import getPlatform from '@libs/getPlatform';
 
 // eslint-disable-next-line no-restricted-imports
 import themes from '@styles/theme';
@@ -85,17 +85,7 @@ function SignInPageLayout({
     const cssClass = 'sign-in-page-layout';
     DomUtils.addCSS(DomUtils.getAutofilledInputStyle(themes[CONST.THEME.DARK].text, `.${cssClass}`), 'sign-in-autofill-input');
 
-    useEffect(() => {
-        const isWeb = getPlatform() === CONST.PLATFORM.WEB;
-        if (!isWeb) {
-            return;
-        }
-        // add css class to body only for web
-        document.body.classList.add(cssClass);
-        return () => {
-            document.body.classList.remove(cssClass);
-        };
-    }, []);
+    useEffect(() => addBodyClass(cssClass), []);
 
     return (
         <View style={containerStyles}>

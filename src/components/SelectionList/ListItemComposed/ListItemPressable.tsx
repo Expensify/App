@@ -16,6 +16,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isTextFieldElement} from '@libs/FormElementUtils';
+import isInputElement from '@libs/isInputElement';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 
 import variables from '@styles/variables';
@@ -173,7 +174,7 @@ function ListItemPressable<TItem extends ListItem>({
                 onMouseDown={(e) => {
                     const target = e?.target;
                     const isCopyableTarget = markMouseDownOnCopyableText(target);
-                    if ((target instanceof HTMLElement && target.tagName === CONST.ELEMENT_NAME.INPUT) || isCopyableTarget) {
+                    if (isInputElement(target) || isCopyableTarget) {
                         return;
                     }
                     e.preventDefault();

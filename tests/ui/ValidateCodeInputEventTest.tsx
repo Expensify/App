@@ -6,6 +6,7 @@ import ValidateCodeInput from '@components/ValidateCodeInput';
 import type {ValidateCodeInputHandle, ValidateCodeInputProps} from '@components/ValidateCodeInput';
 
 import type useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
+import type * as UseDocumentPasteListenerModule from '@hooks/useDocumentPasteListener/index.web';
 import type useNetwork from '@hooks/useNetwork';
 
 import type {TextInputKeyPressEvent} from 'react-native';
@@ -19,6 +20,8 @@ let mockInput: BaseTextInputRef | null;
 let mockFocused = true;
 let mockOffline = false;
 
+// Jest resolves the native variant, which never listens, so the web one is loaded by its file name.
+jest.mock('@hooks/useDocumentPasteListener', () => jest.requireActual<typeof UseDocumentPasteListenerModule>('@hooks/useDocumentPasteListener/index.web'));
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: mockOffline}) satisfies Pick<ReturnType<typeof useNetwork>, 'isOffline'>);
 jest.mock('@hooks/useAccessibilityAnnouncement', () => jest.fn<ReturnType<typeof useAccessibilityAnnouncement>, Parameters<typeof useAccessibilityAnnouncement>>());
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));

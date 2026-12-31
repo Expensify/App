@@ -26,8 +26,8 @@ import useThrottledButtonState from '@hooks/useThrottledButtonState';
 import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
 import useVerticalBarBackButton from '@hooks/useVerticalBarBackButton';
 
+import blurElement from '@libs/blurElement';
 import getButtonState from '@libs/getButtonState';
-import isHTMLElement from '@libs/isHTMLElement';
 import Navigation from '@libs/Navigation/Navigation';
 import {getAccountIDFromAvatarID} from '@libs/UserAvatarUtils';
 
@@ -265,9 +265,7 @@ function HeaderWithBackButton({
                                         onPress={(event) => {
                                             // Blur the pressable in case this button triggers a Growl notification
                                             // We do not want to overlap Growl with the Tooltip (#15271)
-                                            if (isHTMLElement(event?.currentTarget)) {
-                                                event.currentTarget.blur();
-                                            }
+                                            blurElement(event?.currentTarget);
 
                                             if (!isDownloadButtonActive) {
                                                 return;

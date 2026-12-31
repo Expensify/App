@@ -3,6 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import useSaveMarketingAttribution from '@hooks/useSaveMarketingAttribution';
 
 import {captureMarketingAttributionFromURL, getFreshMarketingAttribution, saveMarketingAttribution} from '@libs/actions/MarketingAttribution';
+import type * as WebCurrentUrl from '@libs/Navigation/currentUrl';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -16,6 +17,9 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+// Attribution comes from the landing page's address, which only exists on web.
+jest.mock('@libs/Navigation/currentUrl', () => jest.requireActual<typeof WebCurrentUrl>('@libs/Navigation/currentUrl/index.web'));
 
 const anyNumber: unknown = expect.any(Number);
 

@@ -111,6 +111,7 @@ import {isSharedProductHost} from './ExperienceCookie';
 import getAttachmentDetails from './fileDownload/getAttachmentDetails';
 import getBankAccountLastFourDigits from './getBankAccountLastFourDigits';
 import getBase62ReportID from './getBase62ReportID';
+import getCurrentOrigin from './getCurrentOrigin';
 import isTeachersUnitePolicyID from './isTeachersUnitePolicyID';
 import {formatPhoneNumber as formatPhoneNumberPhoneUtils} from './LocalePhoneNumber';
 import {translateLocal} from './Localize';
@@ -12333,7 +12334,7 @@ function getRouteFromLink(url: string | null): string {
 
     // The app on the shared product host also reads the route from links to its own origin.
     // The parsed origin is compared because other hosts can start with the same characters.
-    if (isSharedProductHost() && isURLOnOrigin(url, window.location.origin)) {
+    if (isSharedProductHost() && isURLOnOrigin(url, getCurrentOrigin())) {
         return getPathFromURL(url);
     }
 

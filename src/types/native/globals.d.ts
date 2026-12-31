@@ -27,6 +27,17 @@ declare global {
         now: () => number;
     };
 
+    // The App only observes long tasks.
+    class PerformanceObserver {
+        static readonly supportedEntryTypes: readonly string[];
+
+        constructor(callback: (list: {getEntries: () => Array<{readonly startTime: number; readonly duration: number}>}) => void);
+
+        observe(options: {type: string}): void;
+
+        disconnect(): void;
+    }
+
     function queueMicrotask(callback: () => void): void;
 
     function atob(data: string): string;

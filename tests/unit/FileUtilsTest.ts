@@ -1,11 +1,14 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import DateUtils from '@libs/DateUtils';
+import canvasFallback from '@libs/fileDownload/canvasFallback';
+import type * as WebCanvasFallback from '@libs/fileDownload/canvasFallback';
+import type * as WebCreateBlobFromBytes from '@libs/fileDownload/createBlobFromBytes';
 import {
     ANDROID_SAFE_FILE_NAME_LENGTH,
     appendExtensionFromMimeType,
     appendTimeToFileName,
-    canvasFallback,
+    base64ToFile,
     createFile,
     getAttachmentDownloadID,
     getConvertedJpegFileName,
@@ -40,6 +43,10 @@ import createMock from '../utils/createMock';
 
 jest.useFakeTimers();
 jest.mock('react-native-image-size');
+// Only the web version draws on a canvas, the native one always rejects.
+jest.mock('@libs/fileDownload/canvasFallback', () => jest.requireActual<typeof WebCanvasFallback>('@libs/fileDownload/canvasFallback/index.web'));
+// React Native can't create a Blob from bytes, so only the web version returns one.
+jest.mock('@libs/fileDownload/createBlobFromBytes', () => jest.requireActual<typeof WebCreateBlobFromBytes>('@libs/fileDownload/createBlobFromBytes/index.web'));
 jest.mock('@libs/fileDownload/getImageManipulator', () => jest.fn());
 jest.mock('@libs/fileDownload/getImageResolution', () => jest.fn());
 jest.mock('@libs/getPlatform', () => jest.fn());
@@ -314,6 +321,34 @@ describe('FileUtils', () => {
 
         it('accepts the response when there is no file name to check', () => {
             expect(isErrorResponseForFileDownload('application/json')).toBe(false);
+        });
+    });
+
+    describe('base64ToFile', () => {
+        it('restores the image bytes and type from a data URL', () => {
+            // Given a data URL that holds the first three bytes of a JPEG
+            const createObjectURL = jest.fn(() => 'blob:restored');
+            const originalDescriptor = Object.getOwnPropertyDescriptor(globalThis.URL, 'createObjectURL');
+            globalThis.URL.createObjectURL = createObjectURL;
+
+            try {
+                // When it is turned back into a File, as a saved avatar or odometer photo is on web
+                const file = base64ToFile('data:image/jpeg;base64,/9j/', 'photo.jpg');
+
+                // Then the File holds the three raw bytes, not their text form, and can be previewed through its uri
+                expect(file).toBeInstanceOf(File);
+                expect(file.size).toBe(3);
+                expect(file.type).toBe('image/jpeg');
+                expect(file.name).toBe('photo.jpg');
+                expect(file.uri).toBe('blob:restored');
+                expect(createObjectURL).toHaveBeenCalledWith(expect.any(Blob));
+            } finally {
+                if (originalDescriptor) {
+                    Object.defineProperty(globalThis.URL, 'createObjectURL', originalDescriptor);
+                } else {
+                    Reflect.deleteProperty(globalThis.URL, 'createObjectURL');
+                }
+            }
         });
     });
 
@@ -801,7 +836,8 @@ describe('FileUtils', () => {
             jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
             jest.mocked(ImageSize.getSize).mockResolvedValue({width: 6000, height: 4000});
             jest.mocked(getImageManipulator).mockResolvedValue(
-                Object.assign(new File(['resized'], 'large.jpg', {type: 'image/jpeg'}), {uri: 'file://resized.jpg', width: 3000, height: 2000}),
+                // The native image manipulator returns a plain object with the file's details, not a File
+                Object.assign(createMock<File>({name: 'large.jpg', type: 'image/jpeg', uri: 'file://resized.jpg'}), {width: 3000, height: 2000}),
             );
             const file = {uri: 'file://large.jpg', name: 'large.jpg', type: 'image/jpeg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1};
 

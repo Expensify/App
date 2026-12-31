@@ -44,6 +44,7 @@ import {getBrokenConnectionUrlToFixPersonalCard} from '@libs/CardUtils';
 import {hasHoverSupport} from '@libs/DeviceCapabilities';
 import {getMicroSecondOnyxErrorObject, getMicroSecondOnyxErrorWithTranslationKey, isReceiptError} from '@libs/ErrorUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import isElementHovered from '@libs/isElementHovered';
 import Log from '@libs/Log';
 import {isTransactionShowingScanErrorOnly} from '@libs/MoneyRequestReportUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -111,9 +112,9 @@ import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import HoveredDistanceEReceipt from './HoveredDistanceEReceipt';
-import {isElementHovered, resetButtonHoverState} from './receiptHoverUtils';
 import ReceiptPageNavigator from './ReceiptPageNavigator';
 import ReportActionItemImage from './ReportActionItemImage';
+import resetButtonHoverState from './resetButtonHoverState';
 
 type MoneyRequestReceiptViewProps = {
     report: OnyxEntry<OnyxTypes.Report>;
@@ -225,7 +226,7 @@ function MoneyRequestReceiptView({
         if (isLoading) {
             return;
         }
-        if (isElementHovered(receiptContainerRef)) {
+        if (isElementHovered(receiptContainerRef.current)) {
             hoverBind.onMouseEnter();
         }
     }, [isLoading, hoverBind]);
@@ -873,7 +874,7 @@ function MoneyRequestReceiptView({
                                                             resetButtonHoverState(addButtonRef);
                                                             const onPickerClosed = () => {
                                                                 setIsPickerOpen(false);
-                                                                if (isElementHovered(receiptContainerRef)) {
+                                                                if (isElementHovered(receiptContainerRef.current)) {
                                                                     hoverBind.onMouseEnter();
                                                                 }
                                                             };

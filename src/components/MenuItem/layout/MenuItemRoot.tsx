@@ -15,6 +15,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import blurElement from '@libs/blurElement';
 import ControlSelection from '@libs/ControlSelection';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
@@ -157,8 +158,8 @@ function MenuItemRoot({
 
         // Prevent clicked menu items from retaining an unwanted focus outline on web, especially in Safari.
         // Keyboard users need the focus to stay on a linked row they activate with Enter.
-        if (event?.type === 'click' && !isKeyboardActivatedClick(event) && typeof HTMLElement !== 'undefined' && event.currentTarget instanceof HTMLElement) {
-            event.currentTarget.blur();
+        if (event?.type === 'click' && !isKeyboardActivatedClick(event)) {
+            blurElement(event.currentTarget);
         }
 
         if (!onPress || !event) {

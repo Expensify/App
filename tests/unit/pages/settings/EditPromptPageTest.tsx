@@ -9,6 +9,7 @@ import useOnyx from '@hooks/useOnyx';
 import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 
 import {updateAgentPrompt} from '@libs/actions/Agent';
+import type * as GetElementValueModule from '@libs/getElementValue';
 import type {EventHandler} from '@libs/KeyboardShortcut';
 import type * as BindHandlerToKeydownEventWebModule from '@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -53,6 +54,9 @@ jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
 
 // Jest resolves the native shortcut binder, which never prevents a default, so the web one is loaded by its file name.
 const {default: bindHandlerToKeydownEvent} = jest.requireActual<typeof BindHandlerToKeydownEventWebModule>('@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.web.ts');
+
+// Jest resolves the native file, which never finds a value, while the Ctrl+Enter tests type into a DOM editor
+jest.mock('@libs/getElementValue', () => jest.requireActual<typeof GetElementValueModule>('@libs/getElementValue/index.web'));
 
 jest.mock('@userActions/Agent', () => ({
     updateAgentPrompt: jest.fn(),

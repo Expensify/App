@@ -6,6 +6,7 @@
 import {useInitialURLState} from '@components/InitialURLContextProvider';
 
 import {clearExperienceCookie, isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
+import {claimRepairInThisTab, releaseRepairInThisTab} from '@libs/ExperienceCookieRepair';
 import Log from '@libs/Log';
 import {shouldUseClassicOnWeb} from '@libs/TryNewDotUtils';
 import {hasSecureLinkKey} from '@libs/Url';
@@ -21,41 +22,6 @@ import useIsSupportalSession from './useIsSupportalSession';
 import useOnyx from './useOnyx';
 import useOpenClassic from './useOpenClassic';
 import usePermissions from './usePermissions';
-
-/**
- * Marks that this tab opened Classic to repair the cookie. Returns false when a repair already ran in this tab or the mark can't be stored,
- * because Classic and New Expensify could disagree about the account and send the tab back and forth.
- */
-function claimRepairInThisTab(): boolean {
-    // Reading sessionStorage throws when the browser blocks storage, so the probe stays inside the try
-    try {
-        if (typeof sessionStorage === 'undefined') {
-            Log.hmmm('[ExperienceCookie] Not repairing the cookie because sessionStorage is unavailable');
-            return false;
-        }
-        if (sessionStorage.getItem(CONST.SESSION_STORAGE_KEYS.EXPERIENCE_COOKIE_REPAIR) !== null) {
-            Log.hmmm('[ExperienceCookie] Not repairing the cookie again in this tab, Classic and New Expensify may disagree about the account');
-            return false;
-        }
-        sessionStorage.setItem(CONST.SESSION_STORAGE_KEYS.EXPERIENCE_COOKIE_REPAIR, String(Date.now()));
-        return true;
-    } catch (error) {
-        Log.hmmm('[ExperienceCookie] Not repairing the cookie because sessionStorage failed', {error: String(error)});
-        return false;
-    }
-}
-
-/** A start that keeps the user in New Expensify ends any back and forth, so the next mismatch in this tab can be repaired again */
-function releaseRepairInThisTab() {
-    try {
-        if (typeof sessionStorage === 'undefined') {
-            return;
-        }
-        sessionStorage.removeItem(CONST.SESSION_STORAGE_KEYS.EXPERIENCE_COOKIE_REPAIR);
-    } catch {
-        // A mark that can't be removed only blocks a later repair in this tab, which leaves the cookie as it would be without this hook
-    }
-}
 
 function useRepairExperienceCookie() {
     const [hasFreshAppData] = useOnyx(ONYXKEYS.RAM_ONLY_HAS_FRESH_APP_DATA);

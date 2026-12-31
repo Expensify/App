@@ -7,6 +7,9 @@ import CONST from '@src/CONST';
 import React from 'react';
 import {View} from 'react-native';
 
+import type * as CollapseSelectionAndFocusModule from '../../../src/libs/collapseSelectionAndFocus/index.web';
+import type * as GetDOMKeyboardEventModule from '../../../src/libs/getDOMKeyboardEvent/index.web';
+
 type TestMouseDownEvent = {
     shiftKey: boolean;
     defaultPrevented: boolean;
@@ -34,6 +37,10 @@ jest.mock('@components/Pressable/PressableWithFeedback', () => ({
         return null;
     },
 }));
+
+// Jest resolves the native no-ops, and these tests cover what the browser does on key down and Shift+mousedown.
+jest.mock('@libs/collapseSelectionAndFocus', () => jest.requireActual<typeof CollapseSelectionAndFocusModule>('../../../src/libs/collapseSelectionAndFocus/index.web'));
+jest.mock('@libs/getDOMKeyboardEvent', () => jest.requireActual<typeof GetDOMKeyboardEventModule>('../../../src/libs/getDOMKeyboardEvent/index.web'));
 
 jest.mock('@hooks/useTheme', () => ({__esModule: true, default: jest.fn(() => ({}))}));
 jest.mock('@hooks/useThemeStyles', () => ({__esModule: true, default: jest.fn(() => ({}))}));

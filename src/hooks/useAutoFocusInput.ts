@@ -1,5 +1,6 @@
 import Accessibility from '@libs/Accessibility';
 import ComposerFocusManager from '@libs/ComposerFocusManager';
+import DomUtils from '@libs/DomUtils';
 import {moveSelectionToEnd, scrollToBottom} from '@libs/InputUtils';
 import isWindowReadyToFocus from '@libs/isWindowReadyToFocus';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -87,9 +88,9 @@ export default function useAutoFocusInput(isMultiline = false): UseAutoFocusInpu
                         return;
                     }
                     // Silent no-op (RN-Web TextInput hidden/disabled) leaves AUTO claimed; release so INITIAL/RETURN aren't blocked for 2s.
-                    const beforeActive = typeof document !== 'undefined' ? document.activeElement : null;
+                    const beforeActive = DomUtils.getActiveElement();
                     input.focus();
-                    if (beforeActive !== null && document.activeElement === beforeActive) {
+                    if (beforeActive !== null && DomUtils.getActiveElement() === beforeActive) {
                         resetCycle();
                     }
                 });

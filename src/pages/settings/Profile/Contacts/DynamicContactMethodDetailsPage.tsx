@@ -32,6 +32,7 @@ import {
     validateSecondaryLogin,
 } from '@libs/actions/User';
 import {isMobileSafari} from '@libs/Browser';
+import checkCanFocusTrap from '@libs/checkCanFocusTrap';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {getEarliestErrorField, getLatestErrorField} from '@libs/ErrorUtils';
 import getPathWithoutDynamicSuffix from '@libs/Navigation/helpers/dynamicRoutesUtils/getPathWithoutDynamicSuffix';
@@ -306,17 +307,7 @@ function DynamicContactMethodDetailsPage({route}: DynamicContactMethodDetailsPag
                     : {
                           // We need to check this because focusing the input form interferes with the transition animation:
                           // https://github.com/Expensify/App/issues/53884#issuecomment-2594568960
-                          checkCanFocusTrap: (trapContainers: Array<HTMLElement | SVGElement>) => {
-                              return new Promise((resolve) => {
-                                  const interval = setInterval(() => {
-                                      const trapContainer = trapContainers.at(0);
-                                      if (!trapContainer || getComputedStyle(trapContainer).visibility !== 'hidden') {
-                                          resolve();
-                                          clearInterval(interval);
-                                      }
-                                  }, 5);
-                              });
-                          },
+                          checkCanFocusTrap,
                       },
             }}
         >

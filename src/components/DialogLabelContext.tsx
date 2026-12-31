@@ -1,9 +1,9 @@
-import isHTMLElement from '@libs/isHTMLElement';
+import useHasDialogSemantics from '@hooks/useHasDialogSemantics';
 
 import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
-import React, {createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore} from 'react';
+import React, {createContext, useContext, useLayoutEffect, useRef, useState} from 'react';
 
 type LabelEntry = {id: number; text: string};
 
@@ -62,24 +62,8 @@ function DialogLabelProvider({children, containerNode, hasDialogSemantics: hasDi
         containerRef.current = containerNode ?? null;
     }, [containerNode]);
 
-    const hasDialogSemanticsFromDom = useSyncExternalStore(
-        (callback) => {
-            // Only observe the DOM when the caller did not pass an explicit prop.
-            if (hasDialogSemanticsProp !== undefined || typeof MutationObserver === 'undefined' || !isHTMLElement(containerNode)) {
-                return () => {};
-            }
-            const observer = new MutationObserver(callback);
-            observer.observe(containerNode, {attributes: true, attributeFilter: ['role', 'aria-modal']});
-            return () => observer.disconnect();
-        },
-        () => {
-            if (hasDialogSemanticsProp !== undefined || !isHTMLElement(containerNode)) {
-                return false;
-            }
-            return containerNode.getAttribute('role') === 'dialog' || containerNode.getAttribute('aria-modal') === 'true';
-        },
-        () => false,
-    );
+    // Only observe the DOM when the caller did not pass an explicit prop.
+    const hasDialogSemanticsFromDom = useHasDialogSemantics(containerNode, hasDialogSemanticsProp === undefined);
 
     const hasDialogSemantics = hasDialogSemanticsProp ?? hasDialogSemanticsFromDom;
 

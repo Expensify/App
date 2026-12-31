@@ -21,6 +21,7 @@ import ImageSize from 'react-native-image-size';
 
 import type {ReadFileAsync, SplitExtensionFromFileName} from './types';
 
+import createBlobFromBytes from './createBlobFromBytes';
 import getImageManipulator from './getImageManipulator';
 import getImageResolution from './getImageResolution';
 
@@ -434,7 +435,7 @@ function base64ToFile(base64: string, filename: string): File {
     }
 
     // Create a blob from the Uint8Array
-    const blob = new Blob([uint8Array], {type: mimeString});
+    const blob = createBlobFromBytes(uint8Array, mimeString);
 
     // Create a File instance from the Blob
     const file = new File([blob], filename, {type: mimeString, lastModified: Date.now()});
@@ -674,19 +675,23 @@ const getImageDimensionsAfterResize = async (file: FileObject): Promise<{width: 
     return calculateScaledDimensions(width, height);
 };
 
+const createNativeFile = (file: FileObject & Pick<ImagePickerResponse, 'width' | 'height'>): FileObject => {
+    const nativeFile: FileObject = {
+        uri: file.uri,
+        name: file.name,
+        type: file.type,
+    };
+    // Keep the dimensions so the optimistic attachment renders at its real aspect ratio instead of jumping from a square on load.
+    // Only add them when set, because the optimistic HTML writes the attribute whenever the key exists, even if the value is undefined.
+    if (file.width && file.height) {
+        return {...nativeFile, width: file.width, height: file.height};
+    }
+    return nativeFile;
+};
+
 const createFile = (file: File & Pick<ImagePickerResponse, 'width' | 'height'>): FileObject => {
     if (getPlatform() === CONST.PLATFORM.ANDROID || getPlatform() === CONST.PLATFORM.IOS) {
-        const nativeFile: FileObject = {
-            uri: file.uri,
-            name: file.name,
-            type: file.type,
-        };
-        // Keep the dimensions so the optimistic attachment renders at its real aspect ratio instead of jumping from a square on load.
-        // Only add them when set, because the optimistic HTML writes the attribute whenever the key exists, even if the value is undefined.
-        if (file.width && file.height) {
-            return {...nativeFile, width: file.width, height: file.height};
-        }
-        return nativeFile;
+        return createNativeFile(file);
     }
     const clonedFile = new File([file], file.name, {
         type: file.type,
@@ -697,13 +702,13 @@ const createFile = (file: File & Pick<ImagePickerResponse, 'width' | 'height'>):
     return clonedFile;
 };
 
-const resizeImageIfNeeded = (file: FileObject, maxSize: number = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) => {
+const resizeImageIfNeeded = async (file: FileObject, maxSize: number = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE) => {
     if (!file || !Str.isImage(file.name ?? '') || (file?.size ?? 0) <= maxSize) {
-        return Promise.resolve(file);
+        return file;
     }
-    return getImageDimensionsAfterResize(file)
-        .then(({width, height}) => getImageManipulator({fileUri: file.uri ?? '', width, height, fileName: file.name ?? '', type: file.type}))
-        .then((result) => createFile(result));
+    const {width, height} = await getImageDimensionsAfterResize(file);
+    const result = await getImageManipulator({fileUri: file.uri ?? '', width, height, fileName: file.name ?? '', type: file.type});
+    return result instanceof File ? createFile(result) : createNativeFile(result);
 };
 
 const isValidReceiptExtension = (file: FileObject) => {
@@ -892,59 +897,7 @@ const getFileValidationErrorText = (
     };
 };
 
-const MAX_CANVAS_SIZE = 4096;
 const JPEG_QUALITY = 0.85;
-
-/**
- * Converts HEIC to JPEG with the browser's own decoder. Rejects in browsers that can't decode HEIC.
- * By default the photo is made smaller, so it fits the canvas limit of older mobile browsers.
- */
-const canvasFallback = (blob: Blob, fileName: string, shouldReduceSize = true): Promise<File> => {
-    if (typeof createImageBitmap === 'undefined') {
-        return Promise.reject(new Error('Canvas fallback not supported in this browser'));
-    }
-
-    return createImageBitmap(blob).then((imageBitmap) => {
-        const canvas = document.createElement('canvas');
-
-        const scale = shouldReduceSize ? Math.min(1, MAX_CANVAS_SIZE / Math.max(imageBitmap.width, imageBitmap.height)) : 1;
-
-        canvas.width = Math.floor(imageBitmap.width * scale);
-        canvas.height = Math.floor(imageBitmap.height * scale);
-
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-            // A full-size photo can take hundreds of MB, so don't keep it in memory while the caller tries another way to convert it
-            imageBitmap.close();
-            throw new Error('Could not get canvas context');
-        }
-
-        ctx.drawImage(imageBitmap, 0, 0, canvas.width, canvas.height);
-        imageBitmap.close();
-
-        return new Promise<File>((resolve, reject) => {
-            canvas.toBlob(
-                (convertedBlob) => {
-                    // Free the canvas memory right away, as heic-to does, since a full-size photo can take hundreds of MB and mobile Safari limits the total canvas memory
-                    canvas.width = 0;
-                    canvas.height = 0;
-
-                    if (!convertedBlob) {
-                        reject(new Error('Canvas conversion failed - returned null blob'));
-                        return;
-                    }
-
-                    const jpegFileName = fileName.replaceAll(/\.(heic|heif)$/gi, '.jpg');
-                    const jpegFile = Object.assign(new File([convertedBlob], jpegFileName, {type: CONST.IMAGE_FILE_FORMAT.JPEG}), {uri: URL.createObjectURL(convertedBlob)});
-                    resolve(jpegFile);
-                },
-                CONST.IMAGE_FILE_FORMAT.JPEG,
-                // At full size, use the browser's default quality like heic-to does, so the JPEG matches what heic-to would produce
-                shouldReduceSize ? JPEG_QUALITY : undefined,
-            );
-        });
-    });
-};
 
 function getFileWithUri(file: File) {
     const newFile = file;
@@ -1028,7 +981,6 @@ export {
     isLabelledTiff,
     isLabelledDng,
     getConvertedJpegFileName,
-    canvasFallback,
     getFilesFromClipboardEvent,
     cleanFileObject,
     cleanFileObjectName,

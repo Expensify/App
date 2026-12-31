@@ -1,5 +1,6 @@
 import {canOpenClassicSignIn} from '@libs/ClassicSignIn';
 import {isSharedProductHost} from '@libs/ExperienceCookie';
+import getCurrentUrl from '@libs/Navigation/currentUrl';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -32,7 +33,7 @@ function useShouldSignInThroughClassic(): boolean {
     }
 
     // The Expensify Classic sign-in page lives at this path, so reaching this screen there means opening it again would only reload the page
-    if (window.location.pathname === `/${CONST.OLDDOT_URLS.SIGN_IN}`) {
+    if (new URL(getCurrentUrl()).pathname === `/${CONST.OLDDOT_URLS.SIGN_IN}`) {
         return false;
     }
 

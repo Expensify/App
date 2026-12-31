@@ -18,6 +18,7 @@ import type {AnchorOrigin, EmojiPickerOnModalHide, EmojiPickerRef, EmojiPopoverA
 import {isMobileChrome} from '@libs/Browser';
 import calculateAnchorPosition from '@libs/calculateAnchorPosition';
 import DomUtils from '@libs/DomUtils';
+import getElementID from '@libs/getElementID';
 import refocusComposerAfterPreventFirstResponder from '@libs/refocusComposerAfterPreventFirstResponder';
 import type {ComposerType} from '@libs/ReportActionComposeFocusManager';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
@@ -160,7 +161,7 @@ function EmojiPicker({ref}: EmojiPickerProps) {
      * Hide the emoji picker menu.
      */
     const hideEmojiPicker = (isNavigating?: boolean) => {
-        const activeElementId = DomUtils.getActiveElement()?.id;
+        const activeElementId = getElementID(DomUtils.getActiveElement());
         if (activeElementId !== CONST.COMPOSER.NATIVE_ID) {
             blurActiveElement();
         }

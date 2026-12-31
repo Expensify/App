@@ -23,7 +23,7 @@ import type {ReportAction} from '@src/types/onyx';
 import type {Location} from '@src/types/utils/Layout';
 
 import type {ComponentRef, ForwardedRef} from 'react';
-import type {EventSubscription, GestureResponderEvent, NativeTouchEvent, View} from 'react-native';
+import type {EventSubscription, View} from 'react-native';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {shouldFailAllRequestsSelector} from '@selectors/Network';
@@ -39,6 +39,7 @@ import type {ContextMenuAnchor, ContextMenuType, ReportActionContextMenu} from '
 import type {UseDeleteReportActionParams} from './useDeleteReportAction';
 
 import BaseReportActionContextMenu from './BaseReportActionContextMenu';
+import getContextMenuPointer from './getContextMenuPointer';
 import useDeleteReportAction from './useDeleteReportAction';
 
 type DeleteReportActionConfirmModalProps = UseDeleteReportActionParams & {
@@ -79,13 +80,6 @@ function DeleteReportActionConfirmModal({
             buttonVariant={CONST.BUTTON_VARIANT.DANGER}
         />
     );
-}
-
-function extractPointerEvent(event: GestureResponderEvent | MouseEvent): MouseEvent | NativeTouchEvent {
-    if ('nativeEvent' in event) {
-        return event.nativeEvent;
-    }
-    return event;
 }
 
 type PopoverReportActionContextMenuProps = {
@@ -244,11 +238,8 @@ function PopoverReportActionContextMenu({ref}: PopoverReportActionContextMenuPro
         const {onShow = () => {}, onHide = () => {}, setIsEmojiPickerActive = () => {}} = callbacks;
         setIsContextMenuOpening(true);
         setIsWithoutOverlay(withoutOverlay);
-        const {pageX = 0, pageY = 0} = extractPointerEvent(event);
+        const {pageX = 0, pageY = 0, target: targetElement} = getContextMenuPointer(event);
         contextMenuAnchorRef.current = contextMenuAnchor;
-        // On web the target is whichever element was pressed (a text span, an image, an icon), not only a div.
-        // Native targets are not DOM elements and native never needs them: the image check cannot match them and the native popover ignores its anchor.
-        const targetElement = typeof Element !== 'undefined' && event.target instanceof Element ? event.target : null;
         contextMenuTargetNode.current = targetElement;
         if (shouldCloseOnTarget) {
             anchorRef.current = targetElement;

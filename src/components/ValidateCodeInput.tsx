@@ -1,11 +1,15 @@
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
+import useDocumentPasteListener from '@hooks/useDocumentPasteListener';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWindowKeyDownListener from '@hooks/useWindowKeyDownListener';
 
 import {isMobileChrome, isMobileSafari} from '@libs/Browser';
+import DomUtils from '@libs/DomUtils';
 import {markHadTabNavigation} from '@libs/hadTabNavigation';
+import isHTMLElement from '@libs/isHTMLElement';
 import {isNumeric} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -34,38 +38,28 @@ const TEXT_INPUT_EMPTY_STATE = '';
  * Trims whitespace from pasted validateCodes
  */
 const useValidateCodePaste = (inputRef: React.RefObject<BaseTextInputRef | null>, onChangeText: (value: string) => void) => {
-    useEffect(() => {
-        if (typeof document === 'undefined') {
+    const handlePaste = (event: WebClipboardEvent) => {
+        if (!inputRef.current) {
             return;
         }
 
-        const handlePaste = (event: WebClipboardEvent) => {
-            if (!inputRef.current) {
-                return;
+        const isFocused = isTextInputFocused(inputRef);
+        if (!isFocused) {
+            return;
+        }
+
+        event.preventDefault();
+
+        const plainText = event.clipboardData?.getData('text/plain');
+        if (plainText) {
+            const trimmedText = plainText.trim();
+            if (trimmedText && isNumeric(trimmedText)) {
+                onChangeText(trimmedText);
             }
+        }
+    };
 
-            const isFocused = isTextInputFocused(inputRef);
-            if (!isFocused) {
-                return;
-            }
-
-            event.preventDefault();
-
-            const plainText = event.clipboardData?.getData('text/plain');
-            if (plainText) {
-                const trimmedText = plainText.trim();
-                if (trimmedText && isNumeric(trimmedText)) {
-                    onChangeText(trimmedText);
-                }
-            }
-        };
-
-        document.addEventListener('paste', handlePaste, true);
-
-        return () => {
-            document.removeEventListener('paste', handlePaste, true);
-        };
-    }, [inputRef, onChangeText]);
+    useDocumentPasteListener(handlePaste);
 };
 
 type AutoCompleteVariant = ValueOf<typeof CONST.AUTO_COMPLETE_VARIANTS>;
@@ -349,45 +343,35 @@ function ValidateCodeInput({
     // focus-trap listens for keydown on document in the capture phase and wraps Shift+Tab when this single input is the first
     // tabbable node. onKeyPress only runs after that focus move, when onBlur has already cleared focusedIndex, so on web we
     // move between slots from a window capture listener, which runs first, and stop the event before focus-trap sees it.
-    useEffect(() => {
-        if (typeof document === 'undefined') {
+    const handleTabKeyDown = (event: WebKeyboardEvent) => {
+        if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !inputRef.current) {
             return;
         }
 
-        const handleTabKeyDown = (event: WebKeyboardEvent) => {
-            if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !inputRef.current) {
-                return;
-            }
+        // focus-trap compares document.activeElement with its first tabbable node, so on web that must be this input.
+        if (!isTextInputFocused(inputRef) || (isHTMLElement(inputRef.current) && DomUtils.getActiveElement() !== inputRef.current)) {
+            return;
+        }
 
-            // focus-trap compares document.activeElement with its first tabbable node, so on web that must be this input.
-            if (!isTextInputFocused(inputRef) || (inputRef.current instanceof HTMLElement && document.activeElement !== inputRef.current)) {
-                return;
-            }
+        const currentIndex = focusedIndexRef.current;
+        if (currentIndex === undefined) {
+            return;
+        }
 
-            const currentIndex = focusedIndexRef.current;
-            if (currentIndex === undefined) {
-                return;
-            }
+        const newFocusedIndex = event.shiftKey ? currentIndex - 1 : currentIndex + 1;
+        if (newFocusedIndex < 0 || newFocusedIndex >= maxLength) {
+            return;
+        }
 
-            const newFocusedIndex = event.shiftKey ? currentIndex - 1 : currentIndex + 1;
-            if (newFocusedIndex < 0 || newFocusedIndex >= maxLength) {
-                return;
-            }
+        // The document listener cannot record keyboard navigation once this event is stopped on window.
+        markHadTabNavigation();
+        event.preventDefault();
+        event.stopPropagation();
+        focusedIndexRef.current = newFocusedIndex;
+        setInputAndIndex(newFocusedIndex);
+    };
 
-            // The document listener cannot record keyboard navigation once this event is stopped on window.
-            markHadTabNavigation();
-            event.preventDefault();
-            event.stopPropagation();
-            focusedIndexRef.current = newFocusedIndex;
-            setInputAndIndex(newFocusedIndex);
-        };
-
-        window.addEventListener('keydown', handleTabKeyDown, true);
-
-        return () => {
-            window.removeEventListener('keydown', handleTabKeyDown, true);
-        };
-    }, [maxLength, setInputAndIndex]);
+    useWindowKeyDownListener(handleTabKeyDown);
 
     /**
      * Handles logic related to certain key presses.

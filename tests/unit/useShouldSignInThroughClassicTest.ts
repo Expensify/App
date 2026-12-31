@@ -2,6 +2,8 @@ import {renderHook} from '@testing-library/react-native';
 
 import useShouldSignInThroughClassic from '@hooks/useShouldSignInThroughClassic';
 
+import type * as WebCurrentUrl from '@libs/Navigation/currentUrl';
+
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type * as ReactNavigation from '@react-navigation/native';
@@ -14,6 +16,9 @@ let mockIsSharedProductHost = true;
 jest.mock('@libs/ExperienceCookie', () => ({
     isSharedProductHost: () => mockIsSharedProductHost,
 }));
+
+// The path of the page decides the result, and only a web page has one.
+jest.mock('@libs/Navigation/currentUrl', () => jest.requireActual<typeof WebCurrentUrl>('@libs/Navigation/currentUrl/index.web'));
 
 const mockCanOpenClassicSignIn = jest.fn(() => true);
 jest.mock('@libs/ClassicSignIn', () => ({

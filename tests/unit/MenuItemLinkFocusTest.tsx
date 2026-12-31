@@ -10,8 +10,13 @@ import ROUTES from '@src/ROUTES';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import type * as BlurElementModule from '../../src/libs/blurElement/index.web';
+
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+// Jest resolves the native no-op, and these tests check the focus the browser keeps on a clicked row.
+jest.mock('@libs/blurElement', () => jest.requireActual<typeof BlurElementModule>('../../src/libs/blurElement/index.web'));
 
 const ROW_LABEL = 'Preferences';
 

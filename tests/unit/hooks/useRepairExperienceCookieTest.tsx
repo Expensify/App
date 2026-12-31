@@ -6,6 +6,7 @@ import useRepairExperienceCookie from '@hooks/useRepairExperienceCookie';
 
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {clearExperienceCookie, isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
+import type * as WebExperienceCookieRepair from '@libs/ExperienceCookieRepair';
 import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
@@ -31,6 +32,8 @@ jest.mock('@libs/ExperienceCookie', () => ({
     clearExperienceCookie: jest.fn(() => true),
     writeExperienceCookie: jest.fn(() => true),
 }));
+// The repair mark lives in sessionStorage, which only the web version uses.
+jest.mock('@libs/ExperienceCookieRepair', () => jest.requireActual<typeof WebExperienceCookieRepair>('@libs/ExperienceCookieRepair/index.web'));
 
 type ExperienceCookieValue = ValueOf<typeof CONST.EXPERIENCE_COOKIE.VALUES>;
 

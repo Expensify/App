@@ -2,9 +2,14 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import {DialogLabelProvider, useDialogLabelActions, useDialogLabelData} from '@components/DialogLabelContext';
 
+import type * as UseHasDialogSemanticsModule from '@hooks/useHasDialogSemantics/index.web';
+
 import type {PropsWithChildren} from 'react';
 
 import React from 'react';
+
+// Jest resolves the native variant, which never reads the DOM, so the web one is loaded by its file name.
+jest.mock('@hooks/useHasDialogSemantics', () => jest.requireActual<typeof UseHasDialogSemanticsModule>('@hooks/useHasDialogSemantics/index.web'));
 
 let currentContainerNode: HTMLElement | null = null;
 let currentHasDialogSemantics: boolean | undefined;

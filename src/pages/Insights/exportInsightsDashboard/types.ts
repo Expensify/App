@@ -1,7 +1,9 @@
+import type {WebElement} from '@src/types/utils/PlatformTypes';
+
 import type {ComponentRef, RefObject} from 'react';
 import type {View} from 'react-native';
 
-type InsightsCaptureElement = ComponentRef<typeof View> | HTMLElement;
+type InsightsCaptureElement = ComponentRef<typeof View> | WebElement<HTMLElement>;
 type InsightsCaptureRef = RefObject<InsightsCaptureElement | null>;
 
 type InsightsChartImageSource = {

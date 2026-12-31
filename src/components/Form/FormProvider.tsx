@@ -13,6 +13,7 @@ import usePressLoading from '@hooks/usePressLoading';
 import {isSafari} from '@libs/Browser';
 import ComposerFocusManager from '@libs/ComposerFocusManager';
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
+import getElementID from '@libs/getElementID';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
 import {getIsOffline} from '@libs/NetworkState';
@@ -523,8 +524,7 @@ function FormProvider({
                 onBlur: (event) => {
                     // Only run validation when user proactively blurs the input.
                     if (Visibility.isVisible() && Visibility.hasFocus()) {
-                        const relatedTarget = event && 'relatedTarget' in event.nativeEvent && event?.nativeEvent?.relatedTarget;
-                        const relatedTargetId = relatedTarget && 'id' in relatedTarget && typeof relatedTarget.id === 'string' && relatedTarget.id;
+                        const relatedTargetId = getElementID(event && 'relatedTarget' in event.nativeEvent ? event.nativeEvent.relatedTarget : undefined);
                         // We delay the validation in order to prevent Checkbox loss of focus when
                         // the user is focusing a TextInput and proceeds to toggle a CheckBox in
                         // web and mobile web platforms.

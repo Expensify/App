@@ -6,9 +6,9 @@ const mockCanvasFallback = jest.fn<Promise<File>, [Blob, string, boolean?]>();
 jest.mock('heic-to/csp', () => ({
     heicTo: () => mockHeicTo(),
 }));
-jest.mock('@libs/fileDownload/FileUtils', () => ({
-    ...jest.requireActual<Record<string, unknown>>('@libs/fileDownload/FileUtils'),
-    canvasFallback: (blob: Blob, fileName: string, shouldReduceSize?: boolean) => mockCanvasFallback(blob, fileName, shouldReduceSize),
+jest.mock('@libs/fileDownload/canvasFallback', () => ({
+    __esModule: true,
+    default: (blob: Blob, fileName: string, shouldReduceSize?: boolean) => mockCanvasFallback(blob, fileName, shouldReduceSize),
 }));
 
 // Jest resolves the native variant by default.

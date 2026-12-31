@@ -46,9 +46,7 @@ import {
 } from 'date-fns';
 import {formatInTimeZone, fromZonedTime, toDate, toZonedTime, format as tzFormat} from 'date-fns-tz';
 import {enUS} from 'date-fns/locale/en-US';
-import throttle from 'lodash/throttle';
 
-import {setCurrentDate} from './actions/CurrentDate';
 import {translate as translateLocalize} from './Localize';
 import Log from './Log';
 import memoize from './memoize';
@@ -394,26 +392,6 @@ function formatToDayOfWeek(datetime: Date, dateFnsLocale: DateFnsLocale | undefi
  */
 function formatToLocalTime(datetime: string | Date, dateFnsLocale: DateFnsLocale | undefined): string {
     return format(new Date(datetime), CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale});
-}
-
-const THREE_HOURS = 1000 * 60 * 60 * 3;
-
-/**
- * A throttled version of a function that updates the current date in Onyx store
- */
-const updateCurrentDate = throttle(() => {
-    const currentDate = format(new Date(), CONST.DATE.FNS_FORMAT_STRING);
-    setCurrentDate(currentDate);
-}, THREE_HOURS);
-
-/**
- * Initialises the event listeners that trigger the current date update
- */
-function startCurrentDateUpdater() {
-    const trackedEvents = ['mousemove', 'touchstart', 'keydown', 'scroll'];
-    for (const eventName of trackedEvents) {
-        document.addEventListener(eventName, updateCurrentDate);
-    }
 }
 
 function getCurrentTimezone(timezone: Timezone): Required<Timezone> {
@@ -1727,7 +1705,6 @@ const DateUtils = {
     getZoneAbbreviation,
     datetimeToRelative,
     datetimeToCalendarTime,
-    startCurrentDateUpdater,
     getLocalDateFromDatetime,
     getCurrentDateInTimezone,
     getSupportedTimezone,
