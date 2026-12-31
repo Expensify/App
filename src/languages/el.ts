@@ -6511,9 +6511,6 @@ ${amount} για ${merchant} - ${date}`,
                 createEntities: 'Αυτόματη δημιουργία οντοτήτων',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο ${integrationName}, αν δεν υπάρχουν ήδη, και αυτόματη δημιουργία πελατών κατά την εξαγωγή τιμολογίων.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Δημιουργία προμηθευτών ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Να επιτρέπεται στους διαχειριστές χώρου εργασίας να δημιουργούν νέους προμηθευτές ${integrationName} από το Expensify. Θα τους συγχρονίσουμε αμέσως.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Κάθε φορά που μια αναφορά πληρώνεται μέσω Expensify ACH, η αντίστοιχη πληρωμή λογαριασμού θα δημιουργείται στον παρακάτω λογαριασμό ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `λογαριασμός πληρωμής λογαριασμών ${integrationName}`,
@@ -6980,6 +6977,7 @@ ${amount} για ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Εισαγάγετε εγγραφές εργαζομένων από το NetSuite και προσκαλέστε εργαζόμενους σε αυτόν τον χώρο εργασίας. Το NetSuite ορίζει τους εγκρίνοντές τους, οπότε οι ροές έγκρισής σας διαχειρίζονται στο NetSuite.',
                 autoCreateEntities: 'Αυτόματη δημιουργία υπαλλήλων/προμηθευτών',
+                autoCreateEntitiesDescription: 'Αυτόματη δημιουργία εγγραφών προμηθευτών των εργαζομένων στο NetSuite, αν δεν υπάρχουν ήδη.',
                 enableCategories: 'Ενεργοποίηση νέων εισαγόμενων κατηγοριών',
                 customFormID: 'Προσαρμοσμένο αναγνωριστικό φόρμας',
                 customFormIDDescription:
@@ -9172,6 +9170,9 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             defaultAccount: 'Προεπιλεγμένος λογαριασμός',
             autoSync: 'Αυτόματος συγχρονισμός',
             autoSyncDescription: 'Συγχρονίστε αυτόματα το NetSuite και το Expensify, κάθε μέρα. Εξαγάγετε την οριστικοποιημένη αναφορά σε πραγματικό χρόνο',
+            createVendors: (integrationName: string) => `Δημιουργία προμηθευτών ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Να επιτρέπεται στους διαχειριστές χώρου εργασίας να δημιουργούν νέους προμηθευτές ${integrationName} από το Expensify. Θα τους συγχρονίσουμε αμέσως.`,
             reimbursedReports: 'Συγχρονισμός αποζημιωμένων αναφορών',
             cardReconciliation: 'Συμφωνία κάρτας',
             reconciliationAccount: 'Λογαριασμός συμφιλίωσης',
