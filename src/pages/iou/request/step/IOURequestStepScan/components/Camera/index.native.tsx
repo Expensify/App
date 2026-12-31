@@ -67,6 +67,7 @@ import {useAnimatedStyle, useSharedValue, withSequence, withTiming} from 'react-
 import type {CameraProps} from './types';
 
 const BLINK_DURATION_MS = 80;
+const RECEIPT_CAMERA_CONSTRAINTS = [{fps: 30}];
 
 /**
  * Camera — native capture variant.
@@ -574,6 +575,7 @@ function Camera({onCapture, onPicked, shouldAcceptMultipleFiles = false, onLayou
                                     camera={camera}
                                     device={device}
                                     outputs={outputs}
+                                    constraints={RECEIPT_CAMERA_CONSTRAINTS}
                                     cameraAspectRatio={cameraAspectRatio}
                                     isInLandscapeMode={shouldUseLandscapeLayout}
                                     tapGesture={tapGesture}
