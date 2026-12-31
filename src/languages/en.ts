@@ -2251,6 +2251,15 @@ const translations = {
             allTransactionsPendingMarkAsDoneDescription: "You can't mark this report as done because all transactions are pending. They may take a few days to post.",
             allExpensesOnHoldDescription: "You can't submit this report because all expenses are on hold. Remove the hold to submit.",
             allExpensesOnHoldMarkAsDoneDescription: "You can't mark this report as done because all expenses are on hold. Remove the hold to continue.",
+            pendingStatementCardExpensesDescription: 'Wait for pending card transactions to post, then submit the report again.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Wait for pending card transactions to post, then mark the report as done.',
+            pendingStatementCardExpensesAskAdminDescription: 'Ask a workspace admin to fix the card connection so pending transactions can update before you resubmit.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Ask a workspace admin to fix the card connection so pending transactions can update before you mark the report as done.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Fix the card connection in <a href="${companyCardsRoute}">Company cards</a> so pending transactions can update before you resubmit.`,
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Fix the card connection in <a href="${companyCardsRoute}">Company cards</a> so pending transactions can update before you mark the report as done.`,
             heldCorporateCardExpensesDescription: "You can't submit this report because its held company card expenses can't be moved off this card statement. Remove the hold to submit.",
             heldCorporateCardExpensesMarkAsDoneDescription:
                 "You can't mark this report as done because its held company card expenses can't be moved off this card statement. Remove the hold to continue.",
@@ -4143,6 +4152,7 @@ const translations = {
         subtitle: 'When reimbursing in a different currency, conversion fees may apply. Select who will pay the fees below. This only applies to cross-border conversions.',
         companyPays: 'Company pays',
         employeePays: 'Employee pays',
+        employeePaysDisabledDescription: 'The workspace must pay conversion fees while the bank account uses a different currency.',
         errorMessage: "Currency conversion fee preference couldn't be changed. Please try again or contact support.",
     },
     workflowsCreateApprovalsPage: {
@@ -5929,6 +5939,15 @@ const translations = {
         bookADemo: 'Book a demo',
         toLearnMore: ' to learn more.',
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `approved ${bookingTitle}` : `approved a booking`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `rejected ${bookingTitle}` : `rejected a booking`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} was approved` : `A booking was approved`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} was rejected` : `A booking was rejected`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} was approved automatically` : `A booking was approved automatically`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} was canceled because it wasn't approved in time` : `A booking was canceled because it wasn't approved in time`,
+            },
             status: {
                 outstanding: 'Outstanding',
                 approved: 'Approved',
@@ -8252,6 +8271,8 @@ const translations = {
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
                 },
             },
+            autoCreateVendor: 'Auto-create vendors',
+            autoCreateVendorDescription: "Automatically create employees' vendor records in Zoho Books if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
             billPaymentAccount: {
@@ -11601,6 +11622,7 @@ const translations = {
                 disclaimer: 'AI agents can make mistakes.',
                 createRule: 'Create rule',
                 saveAnyway: 'Save anyway',
+                applyToExistingUnsubmittedExpenses: 'Apply to existing unsubmitted expenses',
                 checkingRule: 'Checking your rule...',
                 standardRuleExplanation: 'A standard rule can do this without an agent, and you can review it before you save it.',
                 useStandardRule: 'Use standard rule',
@@ -14917,6 +14939,7 @@ const translations = {
         members: {
             title: 'Members',
             accountMergeRequestDenied: 'Account merge denied.',
+            accountMergeRequestApproved: 'Account merge approved.',
             findMember: 'Find member',
             addMember: 'Add member',
             emptyMembers: {

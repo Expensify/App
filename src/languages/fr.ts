@@ -2120,6 +2120,16 @@ const translations: TranslationDeepObject<typeof en> = {
             allExpensesOnHoldDescription: 'Vous ne pouvez pas soumettre cette note de frais, car toutes les dépenses sont en attente. Supprimez le blocage pour soumettre.',
             allExpensesOnHoldMarkAsDoneDescription:
                 'Vous ne pouvez pas marquer cette note de frais comme terminée, car toutes les dépenses sont en attente. Supprimez le blocage pour continuer.',
+            pendingStatementCardExpensesDescription: 'Attendez que les transactions par carte en attente soient comptabilisées, puis soumettez à nouveau le rapport.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Attendez que les transactions par carte en attente soient comptabilisées, puis marquez la note de frais comme terminée.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Demandez à un administrateur de l’espace de travail de rétablir la connexion de la carte afin que les transactions en attente puissent être mises à jour avant de marquer la note de frais comme terminée.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Rétablissez la connexion de la carte dans <a href="${companyCardsRoute}">Cartes d’entreprise</a> afin que les transactions en attente puissent être mises à jour avant de marquer la note de frais comme terminée.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Demandez à un administrateur de l’espace de travail de rétablir la connexion de la carte afin que les transactions en attente puissent être mises à jour avant de soumettre à nouveau le rapport.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Rétablissez la connexion de la carte dans <a href="${companyCardsRoute}">Cartes d’entreprise</a> afin que les transactions en attente puissent être mises à jour avant de soumettre à nouveau le rapport.`,
             heldCorporateCardExpensesDescription:
                 'Vous ne pouvez pas soumettre cette note de frais, car ses dépenses de cartes d’entreprise en attente ne peuvent pas être retirées de ce relevé de carte. Supprimez le blocage pour soumettre.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3982,6 +3992,7 @@ ${amount} pour ${merchant} - ${date}`,
         companyPays: "L'entreprise paie",
         employeePays: "L'employé paie",
         errorMessage: "La préférence de frais de conversion de devise n'a pas pu être modifiée. Veuillez réessayer ou contacter l'assistance.",
+        employeePaysDisabledDescription: 'L’espace de travail doit payer des frais de conversion lorsque le compte bancaire utilise une autre devise.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Confirmer',
@@ -5866,6 +5877,18 @@ ${amount} pour ${merchant} - ${date}`,
                 'Vous êtes membre d’un espace de travail avec voyage activé, mais ce n’est pas votre espace de travail par défaut. Pour réserver, veuillez activer le voyage sur votre espace de travail par défaut ou définir comme espace de travail par défaut un espace de travail avec voyage activé.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `a approuvé ${bookingTitle}` : `a approuvé une réservation`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `a rejeté ${bookingTitle}` : `a rejeté une réservation`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `La réservation ${bookingTitle} a été approuvée` : `Une réservation a été approuvée`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `La réservation ${bookingTitle} a été rejetée` : `Une réservation a été rejetée`),
+                autoApproved: (bookingTitle?: string) =>
+                    bookingTitle ? `La réservation ${bookingTitle} a été approuvée automatiquement` : `Une réservation a été approuvée automatiquement`,
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `La réservation ${bookingTitle} a été annulée, car elle n’a pas été approuvée à temps`
+                        : `Une réservation a été annulée car elle n'a pas été approuvée à temps`,
+            },
             status: {outstanding: 'En souffrance', approved: 'Approuvé', rejected: 'Rejeté', canceled: 'Annulé'},
             deadline: {
                 softApproval: (time: string) => `Approbation automatique dans ${time}. Annulation gratuite jusqu’à cette heure.`,
@@ -10362,6 +10385,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     'Ce n’est pas une règle standard, nous avons donc rédigé une règle d’agent. Les règles d’agent s’exécutent lorsqu’une dépense ou une note de frais est créée ou mise à jour.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Ce n’est pas une règle standard, nous avons donc rédigé une règle d’agent. Les règles d’agent s’exécutent lorsqu’une dépense ou une note de frais est créée ou mise à jour. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Appliquer aux dépenses non soumises existantes',
             },
             tabs: {
                 general: 'Général',
@@ -11073,6 +11097,8 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Les dépenses payées de votre poche seront exportées une fois payées',
                 },
             },
+            autoCreateVendor: 'Créer automatiquement des fournisseurs',
+            autoCreateVendorDescription: "Créer automatiquement les fiches fournisseurs des employés dans Zoho Books si elles n'existent pas déjà.",
             syncReimbursedReports: 'Synchroniser les notes de frais remboursées',
             syncReimbursedReportsDescription: 'Lorsqu’une note de frais est payée par ACH, un règlement de facture sera généré dans ce compte.',
             billPaymentAccount: {
@@ -14362,6 +14388,7 @@ Voici un *reçu test* pour vous montrer comment ça fonctionne :`,
         members: {
             title: 'Membres',
             accountMergeRequestDenied: 'Fusion de compte refusée.',
+            accountMergeRequestApproved: 'Fusion de compte approuvée.',
             findMember: 'Trouver un membre',
             addMember: 'Ajouter un membre',
             allMembers: 'Tous les membres',

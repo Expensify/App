@@ -405,7 +405,7 @@ type OpenReportActionBaseParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
+    /** Whether the user has completed the guided setup flow. Undefined means not completed */
     hasCompletedGuidedSetupFlow: boolean | undefined;
 
     hasReportActions: boolean | undefined;
@@ -1319,19 +1319,7 @@ function addActions({
         },
     ];
 
-    let failureReport: Partial<Report> = {
-        lastMessageText: '',
-        lastVisibleActionCreated: '',
-    };
-    const {lastMessageText = ''} = ReportActionsUtils.getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID);
-    if (lastMessageText) {
-        const lastVisibleActionCreated = lastVisibleAction?.created;
-        failureReport = {
-            lastMessageText,
-            lastVisibleActionCreated,
-            lastActorAccountID,
-        };
-    }
+    const failureReport = ReportActionsUtils.getLastVisibleMessageFailureData(reportID, lastVisibleAction, currentUserAccountID);
 
     const failureReportActions: Record<string, OptimisticAddCommentReportAction | ReportAction | null> = {};
 
@@ -2852,7 +2840,7 @@ type CreateTransactionThreadReportParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
+    /** Whether the user has completed the guided setup flow. Undefined means not completed */
     hasCompletedGuidedSetupFlow: boolean | undefined;
 
     conciergeChat: OnyxEntry<Report>;
