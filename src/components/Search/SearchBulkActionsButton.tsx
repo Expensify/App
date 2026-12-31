@@ -140,8 +140,10 @@ function SearchBulkActionsButton({queryJSON}: SearchBulkActionsButtonProps) {
         const rowsExcludedFromGroupClaims = getRowsExcludedFromGroupClaims(mergedSelection, excludedTransactions, areAllMatchingItemsSelected);
         selectedItemsCount = getItemsCount(mergedSelection, 1) - getExcludedRowCount(rowsExcludedFromGroupClaims, searchData);
     }
-    // Excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
-    const excludedItemsCount = getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0);
+    // Under Select all, excluded items come off the server count, which only sums expenses, so a cash back row takes nothing off.
+    const excludedItemsCount = areAllMatchingItemsSelected
+        ? getItemsCount(excludedTransactions, 0) - getItemsCount(getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions), 0)
+        : 0;
 
     const payBulkSelectedItem = (subItem: PopoverMenuItem, triggerKYCFlow: (kycParams: ContinueActionParams) => void) =>
         handleBulkPayItemSelected({

@@ -1323,7 +1323,11 @@ function getRowsLeavingGroupClaims(batch: ShiftRangeBatch<SearchListItem>, selec
         if (!hasUnloadedGroupRows(lookups.getGroupCount(groupKey), loadedRows)) {
             return false;
         }
-        const claimedKeys = loadedRows.map((row) => row.keyForList).filter((key) => !!selectedTransactions[key] && getClaimedGroupKey(selectedTransactions[key]) === groupKey);
+        // A range skips a row being deleted, so that row can't show whether the range reached every row the check holds
+        const claimedKeys = loadedRows
+            .filter((row) => !isTransactionPendingDelete(row))
+            .map((row) => row.keyForList)
+            .filter((key) => !!selectedTransactions[key] && getClaimedGroupKey(selectedTransactions[key]) === groupKey);
         const lastClaimedKey = claimedKeys.at(-1);
         return (!!lastClaimedKey && !givenBackKeys.has(lastClaimedKey)) || claimedKeys.some((key) => !selectedKeys.has(key) && !givenBackKeys.has(key));
     };

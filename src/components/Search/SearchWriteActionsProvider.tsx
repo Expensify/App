@@ -245,6 +245,7 @@ function useReconcileSelectionWithData({
         // Rows excluded from a header check, refreshed as listed, and the ones now listed under another group
         const refreshedGroupClaimExclusions: SelectedTransactions = {};
         const movedGroupClaimExclusionKeys = new Set<string>();
+        const fullyLoadedGroupKeys = new Set<string>();
         const presentGroupKeys = new Set<string>();
         // Neither pass that keeps rows the list does not show keeps one that left its group.
         const hiddenRowKeys = getHiddenGroupRowKeys(filteredData);
@@ -386,6 +387,10 @@ function useReconcileSelectionWithData({
                 const hasUnselectedRow = () =>
                     transactionGroup.transactions.some((transaction) => !isTransactionPendingDelete(transaction) && !getRowSelection(transaction) && !getRowExclusion(transaction));
                 const groupByCount = reportKey ? getGroupByCount(transactionGroup, searchResultsData, reportKey) : undefined;
+                // The rows and the group-by count come from separate searches, so either can be out of date and both have to say that every row has loaded
+                if (reportKey && transactionGroup.hasMoreTransactions === false && groupByCount !== undefined && !hasUnloadedGroupRows(groupByCount, transactionGroup.transactions)) {
+                    fullyLoadedGroupKeys.add(reportKey);
+                }
                 // A group checked while collapsed keeps its count on its own entry, which a refresh lowers while the rows' claims keep the count they were made at
                 const claimedGroupCount = getLowerCount(groupClaim?.claimedGroupCount, reportKey ? selectedTransactions[reportKey]?.claimedGroupCount : undefined);
                 // A group-by count above the one the header was checked at means an expense joined, which the group's rows can't show once creating one marks its own search complete.
@@ -394,7 +399,10 @@ function useReconcileSelectionWithData({
                 // A group checked while collapsed is being written out from its own entry, whose first page is rows the check already stands for.
                 const hasRowJoinedOnFirstPage = !!groupClaim && !wasReportSelected && !transactionGroup.transactionsOffset && hasUnselectedRow();
                 const hasExpenseJoinedSinceClaim = hasGroupGrownSinceClaim || hasRowJoinedOnFirstPage;
-                const isClaimEnding = hasExpenseJoinedSinceClaim || (hasClaimCoveredGroup && hasUnselectedRow());
+                // Once every row has loaded, the rows left can be named, so they stay selected one by one, which keeps the bulk actions a group's entry can't offer
+                const isClaimSettledByLoadedRows =
+                    !areAllMatchingItemsSelected && !!reportKey && fullyLoadedGroupKeys.has(reportKey) && transactionGroup.transactions.some((transaction) => !!getRowExclusion(transaction));
+                const isClaimEnding = hasExpenseJoinedSinceClaim || (hasClaimCoveredGroup && hasUnselectedRow()) || isClaimSettledByLoadedRows;
                 if (!!getSharedGroupKeys && isClaimEnding && !!groupClaim && reportKey) {
                     endedGroupKeys.add(reportKey);
                 }
@@ -739,10 +747,11 @@ function useReconcileSelectionWithData({
                     nextExcludedTransactions[key] = refreshedExclusion;
                     continue;
                 }
-                if (movedGroupClaimExclusionKeys.has(key)) {
+                const {groupKey} = excludedTransaction;
+                // A row missing from a group with every row loaded has left it, even when another device deleted or moved it
+                if (movedGroupClaimExclusionKeys.has(key) || (!!groupKey && fullyLoadedGroupKeys.has(groupKey))) {
                     continue;
                 }
-                const {groupKey} = excludedTransaction;
                 let {leftAtGroupCount} = excludedTransaction;
                 if (leftAtGroupCount === undefined && !!groupKey && isGroupEntry(groupKey) && hiddenRowKeys.has(key)) {
                     if (!groupClaims) {

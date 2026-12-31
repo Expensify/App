@@ -1863,21 +1863,36 @@ describe('useSearchBulkActions - export options', () => {
             expect(JSON.stringify(query)).toContain('Travel');
         });
 
-        it('sends the row as an exclusion of a template export', async () => {
+        it('hides the templates, since a template export would include the unchecked row', async () => {
             // Given the selection above
+
+            // When the export options are built
             const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
             await waitFor(() => {
-                expect(getExportOptionByText(result.current.headerButtonsOptions, 'Custom template')).toBeDefined();
+                expect(getExportOptionTexts(result.current.headerButtonsOptions)).toContain('export.currentView');
             });
 
-            // When a template is picked
-            getExportOptionByText(result.current.headerButtonsOptions, 'Custom template')?.onSelected?.();
+            // Then only the current view is offered, as when a row is unchecked under Select all
+            const exportOptionTexts = getExportOptionTexts(result.current.headerButtonsOptions);
+            expect(exportOptionTexts).not.toContain('Custom template');
+            expect(exportOptionTexts).not.toContain('export.expenseLevelExport');
+            expect(exportOptionTexts).not.toContain('export.reportLevelExport');
+        });
 
-            // Then the group's query goes out with the row excluded from it
-            const [parameters] = jest.mocked(queueExportSearchWithTemplate).mock.calls.at(0) ?? [];
-            expect(parameters?.excludedTransactionIDList).toEqual(['tx2']);
-            expect(parameters?.transactionIDList).toEqual([]);
-            expect(parameters?.jsonQuery).toContain('Travel');
+        it('offers the templates again once the row is checked again', async () => {
+            // Given the unchecked row back under its group's check, so nothing is left out any more
+            mockSelectedTransactions = {...mockSelectedTransactions, tx2: makeSelectedTransaction({groupKey, isSelectedViaGroup: true})};
+            mockExcludedTransactions = {};
+
+            // When the export options are built
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: groupedExpenseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then the templates are offered, since the group goes out whole
+            await waitFor(() => {
+                expect(getExportOptionTexts(result.current.headerButtonsOptions)).toEqual(
+                    expect.arrayContaining(['Custom template', 'export.expenseLevelExport', 'export.reportLevelExport']),
+                );
+            });
         });
     });
 

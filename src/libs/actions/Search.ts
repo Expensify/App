@@ -2748,7 +2748,7 @@ function queueExportSearchItemsToCSV({
 }
 
 function queueExportSearchWithTemplate(
-    {templateName, templateType, jsonQuery, reportIDList, transactionIDList, excludedTransactionIDList, policyID, exportName}: ExportSearchWithTemplateParams,
+    {templateName, templateType, jsonQuery, reportIDList, transactionIDList, policyID, exportName}: ExportSearchWithTemplateParams,
     shouldTrackExportProgress = false,
 ): string {
     const exportID = rand64();
@@ -2786,7 +2786,6 @@ function queueExportSearchWithTemplate(
         jsonQuery,
         reportIDList,
         transactionIDList,
-        ...(excludedTransactionIDList?.length ? {excludedTransactionIDList} : {}),
         policyID,
         exportName,
         ...(shouldTrackExportProgress ? {exportID} : {}),

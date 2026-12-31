@@ -894,7 +894,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     true,
                 );
             } else {
-                const {isGroupExport, transactionIDList, excludedTransactionIDList} = getGroupExportScope(queryJSON, selectedTransactions, excludedTransactions);
+                const {isGroupExport, transactionIDList} = getGroupExportScope(queryJSON, selectedTransactions, excludedTransactions);
                 const groupExportQueryJSON = isGroupExport && queryJSON ? getTemplateGroupExportQuery(queryJSON, selectedTransactions, currentSearchResults?.data) : undefined;
                 if (isGroupExport && !groupExportQueryJSON) {
                     showDownloadErrorModal();
@@ -909,7 +909,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         jsonQuery: groupExportQueryJSON ? serializeQueryJSONForBackend({...groupExportQueryJSON, searchKey: currentSearchKey}) : '{}',
                         reportIDList: isGroupExport ? [] : selectedTransactionReportIDs,
                         transactionIDList,
-                        excludedTransactionIDList,
                         policyID,
                         exportName,
                     },
@@ -2267,10 +2266,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 doAllSelectedItemsBelongToCADPolicies,
                 hasCardEnabledAdminPolicy,
             );
-            // Template exports aren't set up to leave out the expenses unchecked under Select all or out of a violation group
-            const shouldHideTemplateExports =
-                ((isExpenseType || isExpenseReportType) && areAllMatchingItemsSelected && Object.keys(excludedTransactions).length > 0) ||
-                !isEmptyObject(getUncheckedRowsOfGroupEntries(selectedTransactions));
+            // Not every template is confirmed to leave expenses out, so an export could include the ones unchecked under Select all or out of a checked group
+            const shouldHideTemplateExports = !isEmptyObject(excludedTransactions) || !isEmptyObject(getUncheckedRowsOfGroupEntries(selectedTransactions));
             const availableCustomTemplates = shouldHideTemplateExports
                 ? customTemplates.filter((template) => template.templateName === CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV)
                 : customTemplates;

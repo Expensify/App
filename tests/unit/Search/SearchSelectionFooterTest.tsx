@@ -477,6 +477,40 @@ describe('SearchSelectionFooter', () => {
         expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 693, total: 12920, currency: CONST.CURRENCY.USD}));
     });
 
+    it('takes only the unchecked expenses the total on display includes off a converted Select all total', async () => {
+        // Given Select all on the reimbursable total, with a reimbursable and a non-reimbursable expense unchecked, and converted figures for all of them
+        setSearchQuery(`type:expense footer-total:${CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE}`);
+        const buildUncheckedExpense = (transactionID: string, amount: number, reimbursable: boolean): SelectedTransactionInfo => ({
+            ...buildSelectedTransaction(CONST.CURRENCY.USD),
+            displayAmount: amount,
+            transaction: {...createRandomTransaction(1), transactionID, reimbursable},
+        });
+        mockSelectedTransactions.current = {};
+        mockExcludedTransactions.current = {
+            transaction1: buildUncheckedExpense('transaction1', 100, true),
+            transaction2: buildUncheckedExpense('transaction2', 300, false),
+        };
+        mockAreAllMatchingItemsSelected.current = true;
+        const searchHash = mockSearchQueryContext.current.currentSearchHash;
+        await Onyx.merge(ONYXKEYS.SEARCH_FOOTER_CONVERSION, {
+            searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: {count: 10, total: 2000}}},
+            transactions: {transaction1: {[CONST.CURRENCY.EUR]: -200}, transaction2: {[CONST.CURRENCY.EUR]: -600}},
+            sources: {
+                searchTotals: {[searchHash]: {[CONST.CURRENCY.EUR]: 1000}},
+                transactions: {transaction1: {[CONST.CURRENCY.EUR]: -100}, transaction2: {[CONST.CURRENCY.EUR]: -300}},
+            },
+        });
+        render(<SearchSelectionFooter searchResults={buildSearchResults(CONST.CURRENCY.USD, 10, 1000)} />);
+        await waitForBatchedUpdates();
+        expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 8, total: 900, currency: CONST.CURRENCY.USD}));
+
+        // When the footer is switched to another currency
+        await chooseFooterCurrency(CONST.CURRENCY.EUR);
+
+        // Then only the reimbursable expense comes off the converted total, as it does in the default currency
+        expect(mockCapturedFooterProps.current).toEqual(expect.objectContaining({count: 8, total: 1800, currency: CONST.CURRENCY.EUR}));
+    });
+
     describe('a row checked again inside a group excluded whole from Select all', () => {
         const groupKey = `${CONST.SEARCH.GROUP_PREFIX}2026_10_07`;
         const searchHash = mockSearchQueryContext.current.currentSearchHash;

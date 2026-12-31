@@ -6,7 +6,6 @@ type ExportSearchWithTemplateParams = {
     jsonQuery: SearchQueryString;
     reportIDList: string[];
     transactionIDList: string[];
-    excludedTransactionIDList?: string[];
     policyID: string | undefined;
     exportName: string;
 };
