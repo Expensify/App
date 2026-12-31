@@ -7738,6 +7738,7 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             settlePartialBalanceRoundedUp: (requestedAmount: string) =>
                 `Je ingevoerde bedrag van ${requestedAmount} is naar boven afgerond om overeen te komen met een geheel aantal verrekende transacties.`,
             settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Je gedeeltelijke aflossingsbedrag is <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Er zijn nog geen geboekte transacties om te verrekenen.',
         },
         categories: {
             deleteCategories: 'Categorieën verwijderen',

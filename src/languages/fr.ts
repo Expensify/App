@@ -7811,6 +7811,7 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             settlePartialBalanceRoundedUp: (requestedAmount: string) =>
                 `Le montant saisi de ${requestedAmount} a été arrondi à la hausse pour correspondre à un nombre entier de transactions réglées.`,
             settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Votre montant de règlement partiel sera de <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Il n’y a encore aucune transaction comptabilisée à régler.',
         },
         categories: {
             deleteCategories: 'Supprimer des catégories',

@@ -7823,6 +7823,7 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             settlePartialBalanceRoundedUp: (requestedAmount: string) =>
                 `Wprowadzona kwota ${requestedAmount} została zaokrąglona w górę, żeby odpowiadać pełnej liczbie rozliczonych transakcji.`,
             settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Kwota twojej częściowej spłaty wyniesie <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Nie ma jeszcze zaksięgowanych transakcji do rozliczenia.',
         },
         categories: {
             deleteCategories: 'Usuń kategorie',

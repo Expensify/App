@@ -7807,6 +7807,7 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             settlePartialBalanceRoundedUp: (requestedAmount: string) =>
                 `Ihr eingegebener Betrag von ${requestedAmount} wurde aufgerundet, um einer ganzen Anzahl abgeschlossener Transaktionen zu entsprechen.`,
             settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Ihr Teilausgleichsbetrag beträgt <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Es gibt noch keine gebuchten Transaktionen zum Abrechnen.',
         },
         categories: {
             deleteCategories: 'Kategorien löschen',

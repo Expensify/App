@@ -132,7 +132,10 @@ function WorkspaceSettleBalancePage({route}: WorkspaceSettleBalancePageProps) {
             return;
         }
         let error = translate('common.genericErrorMessage');
-        if (response.isAboveMaximum) {
+        if (response.isAboveMaximum && (response.maximumAmount ?? 0) <= 0) {
+            // The balance shown includes pending transactions and settlements in progress, so it can be positive with nothing left to settle
+            error = translate('workspace.expensifyCard.settleBalanceNothingToSettle');
+        } else if (response.isAboveMaximum) {
             error = translate('workspace.expensifyCard.settleBalanceAmountAboveMaximum', convertToDisplayString(response.maximumAmount, currency));
         } else if (response.jsonCode === CONST.JSON_CODE.PAYMENT_REQUIRED) {
             error = translate('workspace.expensifyCard.settleBalanceFailedSettlementError');

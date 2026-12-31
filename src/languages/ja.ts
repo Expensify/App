@@ -7642,6 +7642,7 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             settlePartialBalanceConfirmTitle: '金額を確認',
             settlePartialBalanceRoundedUp: (requestedAmount: string) => `入力された金額 ${requestedAmount} は、精算済み取引の件数が整数になるように切り上げられました。`,
             settlePartialBalanceConfirmAmount: (roundedAmount: string) => `一部精算の金額は<strong>${roundedAmount}</strong>です。`,
+            settleBalanceNothingToSettle: '精算する記帳済み取引はまだありません。',
         },
         categories: {
             deleteCategories: 'カテゴリを削除',

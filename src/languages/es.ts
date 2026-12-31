@@ -7717,6 +7717,7 @@ ${amount} para ${merchant} - ${date}`,
             settlePartialBalanceRoundedUp: (requestedAmount: string) =>
                 `Tu importe introducido de ${requestedAmount} se redondeó al alza para que coincida con un número entero de transacciones liquidadas.`,
             settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Tu importe de liquidación parcial será de <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Todavía no hay transacciones registradas que liquidar.',
         },
         categories: {
             deleteCategories: 'Eliminar categorías',

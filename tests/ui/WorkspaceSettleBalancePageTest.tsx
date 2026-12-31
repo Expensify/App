@@ -374,6 +374,29 @@ describe('WorkspaceSettleBalancePage', () => {
         expect(screen.queryByText('Enter an amount up to $12.00')).toBeNull();
     });
 
+    it.each([
+        ['nothing has posted yet', 0],
+        ['refunds exceed purchases', -500],
+    ])('says there is nothing to settle instead of offering a maximum when %s', async (_reason, maximumAmount) => {
+        // Given a balance that the backend can't settle any part of, since it only counts posted transactions that no settlement picked up
+        mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, () => ({
+            jsonCode: CONST.JSON_CODE.SUCCESS,
+            roundedAmount: 0,
+            maximumAmount,
+            isAboveMaximum: true,
+        }));
+
+        // When a partial amount within the balance is previewed
+        await openPageWithPartialAmount('4');
+        fireEvent.press(screen.getByRole('button', {name: 'Settle balance'}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the admin is told why, since no amount they could enter would work
+        expect(screen.getByText('There are no posted transactions to settle yet.')).toBeTruthy();
+        expect(screen.queryByText(/Enter an amount up to/)).toBeNull();
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+    });
+
     it('explains why the backend refused to preview the amount and lets the admin try again with the same amount', async () => {
         // Given a workspace on monthly settlement with a failed settlement outstanding, which the backend answers with 402
         mockFetch.mockAPICommand(SIDE_EFFECT_REQUEST_COMMANDS.CALCULATE_EXPENSIFY_CARD_PARTIAL_SETTLEMENT, () => ({jsonCode: CONST.JSON_CODE.PAYMENT_REQUIRED}));

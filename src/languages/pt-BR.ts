@@ -7743,6 +7743,7 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             settlePartialBalanceRoundedUp: (requestedAmount: string) =>
                 `O valor inserido de ${requestedAmount} foi arredondado para cima para corresponder a um número inteiro de transações liquidadas.`,
             settlePartialBalanceConfirmAmount: (roundedAmount: string) => `O valor do seu acerto parcial será de <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Ainda não há transações lançadas para liquidar.',
         },
         categories: {
             deleteCategories: 'Excluir categorias',

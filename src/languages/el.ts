@@ -7902,6 +7902,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             settlePartialBalanceRoundedUp: (requestedAmount: string) =>
                 `Το ποσό που καταχωρίσατε, ${requestedAmount}, στρογγυλοποιήθηκε προς τα πάνω ώστε να αντιστοιχεί σε ακέραιο αριθμό διακανονισμένων συναλλαγών.`,
             settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Το ποσό μερικής εξόφλησής σας θα είναι <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Δεν υπάρχουν ακόμα καταχωρημένες συναλλαγές προς εκκαθάριση.',
         },
         categories: {
             deleteCategories: 'Διαγραφή κατηγοριών',

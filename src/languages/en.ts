@@ -8650,6 +8650,7 @@ const translations = {
             settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Partial amount must be greater than ${zeroAmount}`,
             settlePartialBalanceAmountAboveBalance: 'Partial amount cannot exceed current balance',
             settleBalanceAmountAboveMaximum: (maximum: string) => `Enter an amount up to ${maximum}`,
+            settleBalanceNothingToSettle: 'There are no posted transactions to settle yet.',
             settlePartialBalanceExplanation:
                 'This will settle a portion of your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.',
             settlePartialBalanceConfirmTitle: 'Confirm amount',

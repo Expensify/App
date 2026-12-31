@@ -7737,6 +7737,7 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             settlePartialBalanceRoundedUp: (requestedAmount: string) =>
                 `L’importo inserito di ${requestedAmount} è stato arrotondato per corrispondere a un numero intero di transazioni saldate.`,
             settlePartialBalanceConfirmAmount: (roundedAmount: string) => `L'importo del tuo saldo parziale sarà di <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Non ci sono ancora transazioni registrate da saldare.',
         },
         categories: {
             deleteCategories: 'Elimina categorie',
