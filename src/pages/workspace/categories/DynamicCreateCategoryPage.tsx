@@ -5,7 +5,6 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
-import useFormChanges from '@hooks/useFormChanges';
 import useLocalize from '@hooks/useLocalize';
 import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
 import useOnyx from '@hooks/useOnyx';
@@ -27,7 +26,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
-import React from 'react';
+import React, {useState} from 'react';
 
 import CategoryForm from './CategoryForm';
 
@@ -61,8 +60,13 @@ function DynamicCreateCategoryPage({route}: DynamicCreateCategoryPageProps) {
 
     const policyHasTags = hasTags(policyTags);
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
-    const {recordChange, getHasUnsavedChanges} = useFormChanges({categoryName: ''});
-    const {suppressDiscardPrompt} = useDiscardChangesConfirmation({getHasUnsavedChanges, shouldCloseRHPOnDiscard: true});
+    const [categoryName, setCategoryName] = useState('');
+    const [isDiscardModalVisible, setIsDiscardModalVisible] = useState(false);
+    const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
+        getHasUnsavedChanges: () => !!categoryName.trim(),
+        onVisibilityChange: setIsDiscardModalVisible,
+        shouldCloseRHPOnDiscard: true,
+    });
 
     const createCategory = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FORM>) => {
         createPolicyCategory({
@@ -104,7 +108,8 @@ function DynamicCreateCategoryPage({route}: DynamicCreateCategoryPageProps) {
                 />
                 <CategoryForm
                     onSubmit={createCategory}
-                    onValueChange={recordChange}
+                    onNameChange={setCategoryName}
+                    isNameEditable={!isDiscardModalVisible}
                     policyCategories={policyCategories}
                 />
             </ScreenWrapper>
