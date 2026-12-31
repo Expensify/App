@@ -71,6 +71,11 @@ async function renderPage(name: typeof HOME_ADDRESS | typeof DESCRIPTION | typeo
     await waitForBatchedUpdatesWithAct();
 }
 
+async function setPromptVisible(isVisible: boolean) {
+    act(() => jest.mocked(useDiscardChangesConfirmation).mock.lastCall?.[0].onVisibilityChange?.(isVisible));
+    await waitForBatchedUpdatesWithAct();
+}
+
 async function typeIn(label: string, text: string) {
     fireEvent.changeText(screen.getByLabelText(label), text);
     await waitForBatchedUpdatesWithAct();
@@ -79,6 +84,13 @@ async function typeIn(label: string, text: string) {
 async function pressSave() {
     fireEvent.press(screen.getByText('Save'));
     await waitForBatchedUpdatesWithAct();
+}
+
+/** Turning the prompt off after leaving would be too late, since the prompt runs while the page closes */
+function expectClosedWithoutPrompt() {
+    const [suppressOrder] = mockSuppressDiscardPrompt.mock.invocationCallOrder;
+    const [goBackOrder] = jest.mocked(Navigation.goBack).mock.invocationCallOrder;
+    expect(suppressOrder).toBeLessThan(goBackOrder);
 }
 
 describe('Discard guard on single page Settings forms', () => {
@@ -170,7 +182,7 @@ describe('Discard guard on single page Settings forms', () => {
         await pressSave();
 
         // Then saving closes the page without asking, which this page does on the next frame
-        await waitFor(() => expect(mockSuppressDiscardPrompt).toHaveBeenCalled());
+        await waitFor(expectClosedWithoutPrompt);
     });
 
     it('tracks a new category name until it is saved', async () => {
@@ -187,6 +199,27 @@ describe('Discard guard on single page Settings forms', () => {
         await pressSave();
 
         // Then saving closes the page without asking
-        expect(mockSuppressDiscardPrompt).toHaveBeenCalled();
+        expectClosedWithoutPrompt();
+    });
+
+    it.each([
+        [DESCRIPTION, () => screen.getByDisplayValue('Saved description')],
+        [CATEGORY, () => screen.getByLabelText('Name')],
+    ] as const)('locks the %s input while the prompt is open', async (name, getInput) => {
+        // Given a form with an editable input
+        await renderPage(name);
+        expect(getInput()).toHaveProp('editable', true);
+
+        // When the prompt opens over the form
+        await setPromptVisible(true);
+
+        // Then the input is locked, since iOS refocuses it after a cancelled back swipe and the keyboard would cover the prompt
+        expect(getInput()).toHaveProp('editable', false);
+
+        // When the user picks Cancel
+        await setPromptVisible(false);
+
+        // Then they can keep typing
+        expect(getInput()).toHaveProp('editable', true);
     });
 });
