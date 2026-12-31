@@ -24,7 +24,15 @@ const useScrollToInviteMessage: UseScrollToInviteMessage = () => {
         if (!isFocusedRef.current || !content) {
             return;
         }
-        messageBoxRef.current?.measureLayout(content, (_x, y) => scrollWithKeyboard(y, options));
+        messageBoxRef.current?.measureLayout(content, (_x, y, _width, messageHeight) => {
+            scrollViewRef.current?.measure((_scrollX, _scrollY, _scrollWidth, visibleHeight) => {
+                // In landscape the message can be taller than the space above the keyboard. Going back to its top would then hide the last line, so the user's own scroll stays.
+                if (options && messageHeight > visibleHeight) {
+                    return;
+                }
+                scrollWithKeyboard(y, options);
+            });
+        });
     };
 
     const startScrolling = () => {

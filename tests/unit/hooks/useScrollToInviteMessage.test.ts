@@ -12,10 +12,18 @@ const MESSAGE_TOP = 420;
 const mockScrollWithKeyboard = jest.fn();
 const mockContent = {};
 let mockIsMobileSafari = false;
+let mockVisibleHeight = 400;
 
 jest.mock('@hooks/useKeyboardDrivenScroll', () => () => mockScrollWithKeyboard);
 jest.mock('@libs/Browser', () => ({isMobileSafari: () => mockIsMobileSafari}));
-jest.mock('react-native-reanimated', () => ({useAnimatedRef: () => ({current: {getInnerViewRef: () => mockContent}})}));
+jest.mock('react-native-reanimated', () => ({
+    useAnimatedRef: () => ({
+        current: {
+            getInnerViewRef: () => mockContent,
+            measure: (callback: (x: number, y: number, width: number, height: number) => void) => callback(0, 0, 350, mockVisibleHeight),
+        },
+    }),
+}));
 
 type HookModule = {default: UseScrollToInviteMessage};
 
@@ -38,6 +46,7 @@ describe('useScrollToInviteMessage', () => {
     beforeEach(() => {
         mockScrollWithKeyboard.mockClear();
         mockIsMobileSafari = false;
+        mockVisibleHeight = 400;
     });
 
     it('keeps the message above the keyboard in the iOS app only while it is focused', () => {
@@ -66,6 +75,21 @@ describe('useScrollToInviteMessage', () => {
         scrollToMessage({shouldIgnoreEarlierDrag: true});
 
         // Then the form stays where the user left it
+        expect(mockScrollWithKeyboard).not.toHaveBeenCalled();
+    });
+
+    it('leaves the form where the user dragged it when the message is taller than the space above the keyboard', () => {
+        // Given the iOS app in landscape, where the message doesn't fit above the keyboard
+        mockVisibleHeight = 60;
+        const {startScrolling, scrollToMessage} = renderScrollHook('index.ts');
+        startScrolling();
+        mockScrollWithKeyboard.mockClear();
+
+        // When the user drags to the last line and types a letter, then a new line
+        scrollToMessage({shouldScrollOnlyAfterDrag: true});
+        scrollToMessage({shouldIgnoreEarlierDrag: true});
+
+        // Then the form doesn't go back to the top of the message, which would hide the last line
         expect(mockScrollWithKeyboard).not.toHaveBeenCalled();
     });
 
