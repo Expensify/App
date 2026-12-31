@@ -1,0 +1,30 @@
+diff --git a/node_modules/react-native-pager-view/android/src/main/java/com/reactnativepagerview/ComposePagerView.kt b/node_modules/react-native-pager-view/android/src/main/java/com/reactnativepagerview/ComposePagerView.kt
+index ecb77c5..8ac2239 100644
+--- a/node_modules/react-native-pager-view/android/src/main/java/com/reactnativepagerview/ComposePagerView.kt
++++ b/node_modules/react-native-pager-view/android/src/main/java/com/reactnativepagerview/ComposePagerView.kt
+@@ -8,6 +8,7 @@ import android.view.MotionEvent
+ import android.view.View
+ import android.view.ViewConfiguration
+ import android.view.ViewGroup
++import android.view.ViewTreeObserver
+ import android.view.inputmethod.InputMethodManager
+ import android.widget.FrameLayout
+ import android.widget.HorizontalScrollView
+@@ -810,6 +811,17 @@ class ComposePagerView(context: Context) : FrameLayout(context) {
+     override fun dispatchSaveInstanceState(container: SparseArray<Parcelable>) {}
+ 
+     override fun dispatchRestoreInstanceState(container: SparseArray<Parcelable>) {}
++
++    // Compose 1.7 adds a focus listener to the window for this view and only removes it when the
++    // view leaves the window. A page dropped while still attached, like when its screen animates
++    // out, loses that callback first, so the listener stayed in the window and kept the whole
++    // closed screen in memory. Compose 1.8 removes the listener itself.
++    override fun removeOnAttachStateChangeListener(listener: View.OnAttachStateChangeListener?) {
++      super.removeOnAttachStateChangeListener(listener)
++      if (listener is ViewTreeObserver.OnGlobalFocusChangeListener) {
++        viewTreeObserver.removeOnGlobalFocusChangeListener(listener)
++      }
++    }
+   }
+ 
+   private fun attachChild(container: FrameLayout, child: View) {
