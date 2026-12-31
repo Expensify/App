@@ -2,7 +2,7 @@ import useOnyxState from '@hooks/useOnyxState';
 
 import NotificationPermission from '@libs/Notification/notificationPermission';
 import type {NotificationPermissionStatus} from '@libs/Notification/notificationPermission/types';
-import {isAddCommentAction} from '@libs/ReportActionsUtils';
+import {isAddCommentAction, isCreatedTaskReportAction} from '@libs/ReportActionsUtils';
 import {isConciergeChatReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -16,8 +16,14 @@ import {useEffect, useState} from 'react';
 
 function hasAcknowledgedCommentFrom(actions: OnyxEntry<ReportActions>, accountID: number): boolean {
     // Only acknowledged adds count; later edits, deletions or their errors must not undo eligibility.
+    // Creating a task also adds a comment, but it doesn't ask Concierge anything, so there is no response to wait for.
     return Object.values(actions ?? {}).some(
-        (action) => isAddCommentAction(action) && action.actorAccountID === accountID && !action.isOptimisticAction && action.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+        (action) =>
+            isAddCommentAction(action) &&
+            action.actorAccountID === accountID &&
+            !action.isOptimisticAction &&
+            action.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD &&
+            !isCreatedTaskReportAction(action),
     );
 }
 

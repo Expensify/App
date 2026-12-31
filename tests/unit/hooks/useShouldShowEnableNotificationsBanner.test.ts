@@ -29,11 +29,11 @@ async function setReportActions(actions: ReportAction[]) {
     await waitForBatchedUpdates();
 }
 
-const conciergeReport = {reportID: CONCIERGE_REPORT_ID} as Report;
-const otherReport = {reportID: OTHER_REPORT_ID} as Report;
-const conciergeThread = {reportID: '3', type: CONST.REPORT.TYPE.CHAT, parentReportID: CONCIERGE_REPORT_ID, parentReportActionID: acceptedMessage.reportActionID} as Report;
-const nestedConciergeThread = {reportID: '4', type: CONST.REPORT.TYPE.CHAT, parentReportID: conciergeThread.reportID, parentReportActionID: '5'} as Report;
-const otherReportThread = {reportID: '6', type: CONST.REPORT.TYPE.CHAT, parentReportID: OTHER_REPORT_ID, parentReportActionID: '7'} as Report;
+const conciergeReport: Report = {reportID: CONCIERGE_REPORT_ID};
+const otherReport: Report = {reportID: OTHER_REPORT_ID};
+const conciergeThread: Report = {reportID: '3', type: CONST.REPORT.TYPE.CHAT, parentReportID: CONCIERGE_REPORT_ID, parentReportActionID: acceptedMessage.reportActionID};
+const nestedConciergeThread: Report = {reportID: '4', type: CONST.REPORT.TYPE.CHAT, parentReportID: conciergeThread.reportID, parentReportActionID: '5'};
+const otherReportThread: Report = {reportID: '6', type: CONST.REPORT.TYPE.CHAT, parentReportID: OTHER_REPORT_ID, parentReportActionID: '7'};
 
 async function setReports(reports: Report[]) {
     await Promise.all(reports.map((report) => Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report)));
@@ -233,6 +233,39 @@ describe('useShouldShowEnableNotificationsBanner', () => {
         const {result} = renderHook(() => useShouldShowEnableNotificationsBanner(nestedConciergeThread, CURRENT_USER_ACCOUNT_ID));
         // Then the banner follows the conversation below the direct thread.
         expect(result.current).toBe(true);
+    });
+
+    it('shows in a nested Concierge thread once its missing parent loads', async () => {
+        // Given a nested thread opened from a deep link before its parent is cached, so its link to Concierge is unknown.
+        await setReports([nestedConciergeThread]);
+        const {result} = renderHook(() => useShouldShowEnableNotificationsBanner(nestedConciergeThread, CURRENT_USER_ACCOUNT_ID));
+        expect(result.current).toBe(false);
+        // When the parent loads and completes the chain.
+        await setReports([conciergeThread]);
+        // Then the banner appears without reopening the thread, because the hook also watches parents that are not cached yet.
+        expect(result.current).toBe(true);
+    });
+
+    it('stays hidden when the user has only created a task in Concierge', async () => {
+        // Given a task created in Concierge, which is stored as an acknowledged comment from the user.
+        const taskReport: Report = {reportID: '8', type: CONST.REPORT.TYPE.TASK, parentReportID: CONCIERGE_REPORT_ID, parentReportActionID: acceptedMessage.reportActionID};
+        const createdTask: ReportAction = {
+            ...acceptedMessage,
+            message: {type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Buy milk', html: 'Buy milk', whisperedTo: [], taskReportID: taskReport.reportID},
+        };
+        await setReports([taskReport]);
+        await setReportActions([createdTask]);
+        // When the Concierge chat and the task open.
+        const conciergeChat = renderHook(() => useShouldShowEnableNotificationsBanner(conciergeReport, CURRENT_USER_ACCOUNT_ID));
+        const task = renderHook(() => useShouldShowEnableNotificationsBanner(taskReport, CURRENT_USER_ACCOUNT_ID));
+        // Then neither offers notifications, because the user has not asked Concierge anything.
+        expect(conciergeChat.result.current).toBe(false);
+        expect(task.result.current).toBe(false);
+        // When the user then sends a question.
+        await setReportActions([createdTask, {...acceptedMessage, reportActionID: '9'}]);
+        // Then the task does not block the banner.
+        expect(conciergeChat.result.current).toBe(true);
+        expect(task.result.current).toBe(true);
     });
 
     it('qualifies an acknowledged follow-up in the open Concierge thread', async () => {
