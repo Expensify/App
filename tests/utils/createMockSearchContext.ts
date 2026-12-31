@@ -11,6 +11,7 @@ function createMockSearchContext(): {state: SearchStateContextValue; actions: Se
         currentDefaultSearchQueryJSON: undefined,
         currentDefaultSearchQueryFilterKeys: new Set(),
         currentSearchResults: undefined,
+        shownSearchResults: undefined,
         currentSearchTransactionsByReportID: new Map(),
         currentSearchViolations: undefined,
         currentSelectedTransactionReportID: undefined,

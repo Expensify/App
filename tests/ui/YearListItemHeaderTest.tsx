@@ -35,6 +35,7 @@ const mockSearchStateContext = {
     currentDefaultSearchQueryJSON: undefined,
     currentDefaultSearchQueryFilterKeys: new Set(),
     currentSearchResults: undefined,
+    shownSearchResults: undefined,
     currentSearchTransactionsByReportID: new Map(),
     currentSearchViolations: {},
     currentSelectedTransactionReportID: undefined,

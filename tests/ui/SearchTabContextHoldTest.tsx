@@ -39,6 +39,7 @@ function buildContexts(hash: number, resultsVersion: number, shouldUseLiveData: 
         },
         results: {
             currentSearchResults: undefined,
+            shownSearchResults: undefined,
             currentSearchTransactionsByReportID: EMPTY_TRANSACTIONS_BY_REPORT_ID,
             currentSearchViolations: {},
             shouldUseLiveData,

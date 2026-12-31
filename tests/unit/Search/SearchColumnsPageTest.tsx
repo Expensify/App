@@ -57,8 +57,8 @@ jest.mock('@hooks/useOnyx', () => ({
     default: (key: string, options?: {selector?: (value: unknown) => unknown}) => [options?.selector ? options.selector(onyxData[key]) : onyxData[key]],
 }));
 
-let mockResultsContext: {currentSearchResults: SearchResults | undefined; shouldUseLiveData: boolean} = {
-    currentSearchResults: undefined,
+let mockResultsContext: {shownSearchResults: SearchResults | undefined; shouldUseLiveData: boolean} = {
+    shownSearchResults: undefined,
     shouldUseLiveData: false,
 };
 let mockQueryContext: {currentSearchKey: string | undefined; currentSearchQueryJSON: SearchQueryJSON | undefined} = {
@@ -135,14 +135,14 @@ describe('SearchColumnsPage seeding (Part A)', () => {
         for (const key of Object.keys(onyxData)) {
             delete onyxData[key];
         }
-        mockResultsContext = {currentSearchResults: undefined, shouldUseLiveData: false};
+        mockResultsContext = {shownSearchResults: undefined, shouldUseLiveData: false};
         mockQueryContext = {currentSearchKey: undefined, currentSearchQueryJSON: EXPENSE_QUERY_JSON};
     });
 
     test('seeds the picker from the snapshot so a data-driven Description renders as checked', () => {
         // Given an expense snapshot whose only transaction has a description, and no saved column selection
         const snapshot = buildSnapshot(true);
-        mockResultsContext = {currentSearchResults: snapshot, shouldUseLiveData: false};
+        mockResultsContext = {shownSearchResults: snapshot, shouldUseLiveData: false};
 
         // When the picker renders
         render(<SearchColumnsPage />);
@@ -155,7 +155,7 @@ describe('SearchColumnsPage seeding (Part A)', () => {
     test('does not seed Description when no transaction has one', () => {
         // Given the same snapshot with the description removed
         const snapshot = buildSnapshot(false);
-        mockResultsContext = {currentSearchResults: snapshot, shouldUseLiveData: false};
+        mockResultsContext = {shownSearchResults: snapshot, shouldUseLiveData: false};
 
         // When the picker renders
         render(<SearchColumnsPage />);
@@ -170,7 +170,7 @@ describe('SearchColumnsPage seeding (Part A)', () => {
         const savedColumns = Object.values(CONST.SEARCH.TYPE_DEFAULT_COLUMNS.EXPENSE);
         onyxData[ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM] = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, columns: savedColumns};
         const snapshot = buildSnapshot(true);
-        mockResultsContext = {currentSearchResults: snapshot, shouldUseLiveData: false};
+        mockResultsContext = {shownSearchResults: snapshot, shouldUseLiveData: false};
 
         // When the picker renders
         render(<SearchColumnsPage />);
@@ -185,7 +185,7 @@ describe('SearchColumnsPage seeding (Part A)', () => {
         mockQueryContext = {currentSearchKey: undefined, currentSearchQueryJSON: buildGroupedQueryJSON(CONST.SEARCH.GROUP_BY.MERCHANT)};
         onyxData[ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM] = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupBy: CONST.SEARCH.GROUP_BY.MERCHANT};
         const snapshot = buildSnapshot(true);
-        mockResultsContext = {currentSearchResults: snapshot, shouldUseLiveData: false};
+        mockResultsContext = {shownSearchResults: snapshot, shouldUseLiveData: false};
 
         // When the picker renders
         render(<SearchColumnsPage />);
@@ -198,7 +198,7 @@ describe('SearchColumnsPage seeding (Part A)', () => {
         // Given an Insights grouping that Search displays as an ungrouped table
         mockQueryContext = {currentSearchKey: undefined, currentSearchQueryJSON: buildGroupedQueryJSON(groupBy)};
         onyxData[ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM] = {type: CONST.SEARCH.DATA_TYPES.EXPENSE, groupBy};
-        mockResultsContext = {currentSearchResults: buildSnapshot(true), shouldUseLiveData: false};
+        mockResultsContext = {shownSearchResults: buildSnapshot(true), shouldUseLiveData: false};
 
         // When the column picker renders
         render(<SearchColumnsPage />);
@@ -207,10 +207,9 @@ describe('SearchColumnsPage seeding (Part A)', () => {
         expect(capturedProps.groupColumns).toEqual([]);
     });
 
-    test('waits for the snapshot while a sort is in flight instead of seeding the static defaults', () => {
-        // Given a sort that swapped in a new snapshot the server has not filled yet, while the table still shows
-        // the previous rows
-        mockResultsContext = {currentSearchResults: undefined, shouldUseLiveData: false};
+    test('waits for the snapshot while there are no rows to seed from instead of seeding the static defaults', () => {
+        // Given a search that the server has not answered yet, with no rows of a previous sort to show meanwhile
+        mockResultsContext = {shownSearchResults: undefined, shouldUseLiveData: false};
 
         // When the picker renders
         render(<SearchColumnsPage />);
@@ -223,7 +222,7 @@ describe('SearchColumnsPage seeding (Part A)', () => {
     test('does not wait for the snapshot while offline', () => {
         // Given the same unfilled snapshot, but offline, where the server will not respond until reconnecting
         mockIsOffline = true;
-        mockResultsContext = {currentSearchResults: undefined, shouldUseLiveData: false};
+        mockResultsContext = {shownSearchResults: undefined, shouldUseLiveData: false};
 
         // When the picker renders
         render(<SearchColumnsPage />);

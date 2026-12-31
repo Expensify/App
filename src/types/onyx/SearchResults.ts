@@ -83,6 +83,9 @@ type SearchResultsInfo = {
     /** Whether the results were copied from the same search with other columns. The server's answer replaces the whole snapshot, which clears it. */
     isCopy?: boolean;
 
+    /** Whether a copy was made for a column that the server hasn't answered for, so values that are only sent when their column is shown can be missing. */
+    isMissingColumnValues?: boolean;
+
     /** jsonCode of the most recent failed search response for this snapshot. Cleared when a new request starts.
      *
      * The error view reads it to tell an invalid query, where retrying cannot help, apart from a retryable

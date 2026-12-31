@@ -1,7 +1,7 @@
-/** Cell of the Rejected column. It stays empty while the table shows rows copied from other columns, because the server only sends this value when its column is shown. */
-import {useSearchResultsContext} from '@components/Search/SearchContext';
+/** Cell of the Rejected column. It stays empty until the server has answered for the columns on screen, because it only sends this value when its column is shown. */
+import {SearchIsWaitingForColumnValuesContext} from '@components/Search/SearchContextDefinitions';
 
-import React from 'react';
+import React, {use} from 'react';
 
 import YesNoCell from './YesNoCell';
 
@@ -10,9 +10,9 @@ type RejectedCellProps = {
 };
 
 function RejectedCell({declined}: RejectedCellProps) {
-    const {currentSearchResults} = useSearchResultsContext();
+    const isWaitingForColumnValues = use(SearchIsWaitingForColumnValuesContext);
 
-    if (declined === undefined && currentSearchResults?.search?.isCopy) {
+    if (declined === undefined && isWaitingForColumnValues) {
         return null;
     }
 

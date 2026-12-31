@@ -51,7 +51,7 @@ function SearchPage({route}: SearchPageProps) {
     useDocumentTitle(translate('common.spend'));
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
-    const {lastSearchType, currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
+    const {lastSearchType, currentSearchResults, shownSearchResults, shouldUseLiveData} = useSearchResultsContext();
     const {currentSearchKey, currentSearchQueryJSON, pendingCardSearchQueryJSON} = useSearchQueryContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {setLastSearchType} = useSearchResultsActions();
@@ -59,8 +59,6 @@ function SearchPage({route}: SearchPageProps) {
     const isMobileSelectionModeEnabled = useMobileSelectionMode(clearSelectedTransactions);
     const hasFilterBars = useHasFilterBars();
     const searchListContentContainerStyle = useSearchListContentContainerStyle(hasFilterBars);
-
-    const [lastNonEmptySearchResults, setLastNonEmptySearchResults] = useState<SearchResults | undefined>(undefined);
 
     // The result layers can overlap during a swap, so track the Search instances that actually mounted.
     const mountedSearchKeys = useRef(new Set<number>());
@@ -85,15 +83,6 @@ function SearchPage({route}: SearchPageProps) {
     useSeedMyExpensesSearch(isBetaEnabledOrUnknown(CONST.BETAS.FLAT_NAV) === false);
     useReleaseOptionListCaches();
 
-    // Adjust state during rendering rather than in a useEffect: the value is consumed in the same
-    // render below (`searchResults = lastNonEmptySearchResults` when sorting), so a useEffect would
-    // commit one stale render before catching up. The reference equality check
-    // (`currentSearchResults !== lastNonEmptySearchResults`) bounds the re-render loop to a single
-    // extra pass — see https://react.dev/reference/react/useState#storing-information-from-previous-renders.
-    if (currentSearchResults?.data && !shouldUseLiveData && currentSearchResults !== lastNonEmptySearchResults) {
-        setLastNonEmptySearchResults(currentSearchResults);
-    }
-
     useEffect(() => {
         if (!currentSearchResults?.search?.type) {
             return;
@@ -112,10 +101,8 @@ function SearchPage({route}: SearchPageProps) {
         searchResults = {...currentSearchResults, data: {}};
     } else if (currentSearchResults?.data != null || currentSearchResults?.errors) {
         searchResults = currentSearchResults;
-    } else if (isSorting && isSearchDataLoaded(lastNonEmptySearchResults, currentSearchQueryJSON)) {
-        // Only a sort-only change can reuse the previous results. Any other change (group by, view) needs a fresh snapshot,
-        // and handing Search data from another query makes it render the empty state until the response lands.
-        searchResults = lastNonEmptySearchResults;
+    } else if (isSorting && shownSearchResults?.data) {
+        searchResults = shownSearchResults;
     }
 
     // Resets the shared video player only once a preloaded tab is opened.
@@ -150,12 +137,13 @@ function SearchPage({route}: SearchPageProps) {
     const prevIsLoading = usePrevious(currentSearchResults?.search?.isLoading);
 
     useEffect(() => {
-        if (!isSorting || !prevIsLoading || currentSearchResults?.search?.isLoading) {
+        // Right after a sort there are no results yet, and the previous ones could still have been loading, so only the new ones tell when the sort is done.
+        if (!isSorting || !prevIsLoading || !currentSearchResults?.search || currentSearchResults.search.isLoading) {
             return;
         }
 
         setIsSorting(false);
-    }, [currentSearchResults?.search?.isLoading, isSorting, prevIsLoading]);
+    }, [currentSearchResults?.search, isSorting, prevIsLoading]);
 
     const [lastResolvedSearch, setLastResolvedSearch] = useState<{queryJSON: SearchQueryJSON; searchResults: SearchResults} | undefined>(undefined);
 

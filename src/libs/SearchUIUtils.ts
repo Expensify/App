@@ -240,6 +240,7 @@ import {
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
 import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {isQueryARefinement, markQueryAsRefinement} from './SearchQueryRefinement';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -8877,13 +8878,17 @@ function navigateToSearchRHP(route: {route: string; getRoute: (backTo?: string) 
 /**
  * Shows a new set of columns on the search that is on screen, which keeps its key. A new route would remount the table and wait for its results again, though columns only change what it draws.
  *
- * @param searchResults - the results of the current search, left out when the table reads live data
+ * @param searchResults - the stored results that the table shows, left out when it reads live data
  */
 function updateSearchColumns(query: SearchQueryString, currentSearchQueryJSON: SearchQueryJSON | undefined, searchResults: SearchResults | undefined) {
     const queryJSON = buildSearchQueryJSON(query);
     // The Columns page builds the query from the filters form, which loses a filter whose data hasn't loaded, and then the results belong to another search
     if (searchResults && queryJSON && queryJSON.recentSearchHash === currentSearchQueryJSON?.recentSearchHash) {
-        copySearchResults(searchResults, queryJSON);
+        copySearchResults(searchResults, queryJSON, currentSearchQueryJSON?.columns);
+    }
+    // Columns don't change which rows match, so keep holding the previous ones while a refinement loads
+    if (isQueryARefinement(currentSearchQueryJSON?.inputQuery)) {
+        markQueryAsRefinement(query);
     }
     Navigation.setParams({q: query, rawQuery: undefined});
 }

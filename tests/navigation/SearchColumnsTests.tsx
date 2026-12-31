@@ -19,11 +19,13 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import {READ_COMMANDS} from '@libs/API/types';
 import createRootStackNavigator from '@libs/Navigation/AppNavigator/createRootStackNavigator';
+import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {AuthScreensParamList, RightModalNavigatorParamList, SearchFullscreenNavigatorParamList, TabNavigatorParamList} from '@libs/Navigation/types';
 import {setHasRadio} from '@libs/NetworkState';
 import {savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
+import {markQueryAsRefinement} from '@libs/SearchQueryRefinement';
 import {buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 
 import SearchColumnsPage from '@pages/Search/SearchColumnsPage';
@@ -32,6 +34,7 @@ import SearchPage from '@pages/Search/SearchPage';
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import type {Policy, SearchResults} from '@src/types/onyx';
 import type {SearchReport, SearchTransaction} from '@src/types/onyx/SearchResults';
@@ -53,6 +56,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 
 // FlashList never lays out in tests, so this list says what it shows and reports its layout itself.
+const mockSentryLabel = CONST.SENTRY_LABEL.TEST.LABEL;
 const mockMountList = jest.fn();
 const mockScrollToOffset = jest.fn();
 const mockListMethods = createMock<NonNullable<BaseSearchListProps['ref']['current']>>({scrollToIndex: jest.fn(), scrollToOffset: mockScrollToOffset, getAbsoluteLastScrollOffset: () => 0});
@@ -61,7 +65,7 @@ jest.mock('@components/Search/SearchList/BaseSearchList', () => {
     const {useEffect} = jest.requireActual<typeof React>('react');
     const {default: useSearchListFocus} = jest.requireActual<typeof UseSearchListFocusModule>('@components/Search/SearchList/BaseSearchList/useSearchListFocus.web');
     function MockBaseSearchList(props: BaseSearchListProps) {
-        const {data, columns, ref, renderItem, onLayout, selectionTopBar} = props;
+        const {data, columns, ref, renderItem, onLayout, selectionTopBar, onEndReached} = props;
         const {getOnFocus} = useSearchListFocus(props);
         useEffect(() => {
             mockMountList();
@@ -73,6 +77,12 @@ jest.mock('@components/Search/SearchList/BaseSearchList', () => {
         return (
             <>
                 {selectionTopBar}
+                <MockText
+                    onPress={() => onEndReached?.()}
+                    sentryLabel={mockSentryLabel}
+                >
+                    Scroll to the end
+                </MockText>
                 <MockText>{`${data.length} rows: ${columns.join(', ')}`}</MockText>
                 {data.slice(0, 1).map((item) => renderItem(item, 0, getOnFocus(0)))}
             </>
@@ -82,14 +92,16 @@ jest.mock('@components/Search/SearchList/BaseSearchList', () => {
 });
 
 const mockColumnsToSave: {current: SearchCustomColumnIds[]} = {current: []};
-const mockSentryLabel = CONST.SENTRY_LABEL.TEST.LABEL;
-jest.mock('@components/ColumnsSettingsList', () => ({onSave}: Pick<React.ComponentProps<typeof ColumnsSettingsList>, 'onSave'>) => (
-    <MockText
-        onPress={() => onSave(mockColumnsToSave.current)}
-        sentryLabel={mockSentryLabel}
-    >
-        Save columns
-    </MockText>
+jest.mock('@components/ColumnsSettingsList', () => ({onSave, currentColumns}: Pick<React.ComponentProps<typeof ColumnsSettingsList>, 'onSave' | 'currentColumns'>) => (
+    <>
+        <MockText>{`Ticked: ${currentColumns.join(', ')}`}</MockText>
+        <MockText
+            onPress={() => onSave(mockColumnsToSave.current)}
+            sentryLabel={mockSentryLabel}
+        >
+            Save columns
+        </MockText>
+    </>
 ));
 
 const {TABLE_COLUMNS, SEARCH_KEYS} = CONST.SEARCH;
@@ -205,12 +217,14 @@ async function saveColumns(columns: SearchCustomColumnIds[]) {
     await waitForBatchedUpdatesWithAct();
 }
 
-async function hideStatusFromItsMenu() {
-    fireEvent.press(screen.getByLabelText('Status column options'));
+async function pressColumnMenuItem(columnLabel: string, item: string) {
+    fireEvent.press(screen.getByLabelText(`${columnLabel} column options`));
     await waitForBatchedUpdatesWithAct();
-    fireEvent.press(screen.UNSAFE_getByProps({role: CONST.ROLE.MENUITEM, title: 'Hide column'}));
+    fireEvent.press(screen.UNSAFE_getByProps({role: CONST.ROLE.MENUITEM, title: item}));
     await waitForBatchedUpdatesWithAct();
 }
+
+const hideStatusFromItsMenu = () => pressColumnMenuItem('Status', 'Hide column');
 
 function getQueryJSON(query: string) {
     const queryJSON = buildSearchQueryJSON(query);
@@ -542,8 +556,12 @@ describe('Changing the columns in Spend', () => {
         expect(screen.getByText('3 rows: type, merchant, amount')).toBeOnTheScreen();
     });
 
-    it('says No in the Rejected column of a to-do list', async () => {
-        // Given the Submit list, whose live reports never say whether they were rejected
+    it.each([
+        {declined: true, cell: 'Yes'},
+        // An expense report that was never rejected can come back without the value
+        {declined: undefined, cell: 'No'},
+    ])('leaves the Rejected cell of a to-do list empty until the server answers, then says $cell', async ({declined, cell}) => {
+        // Given the Submit list, whose live report doesn't say yet whether it was rejected
         const query = `type:expense-report action:submit from:${ACCOUNT_ID}`;
         const {data, search} = getSearchResults(query, 1);
         await storeSubmitList(data);
@@ -552,8 +570,17 @@ describe('Changing the columns in Spend', () => {
         // When Rejected is added
         await saveColumns([TABLE_COLUMNS.TITLE, TABLE_COLUMNS.DECLINED, TABLE_COLUMNS.TOTAL]);
 
-        // Then the cell isn't left empty, because this list doesn't show the server's answer that would fill it in
-        expect(screen.getByText('No')).toBeOnTheScreen();
+        // Then the row doesn't say that it wasn't rejected, because that isn't known yet
+        expect(screen.getByText(/^1 rows: .*declined/)).toBeOnTheScreen();
+        expect(screen.queryByText('No')).not.toBeOnTheScreen();
+
+        // When the server answers, which also updates the live report
+        const {inputQuery} = getShownQueryJSON();
+        await act(() => storeSubmitList(getSearchResults(inputQuery, 1, declined).data));
+        await storeSearchResults({data: createMock<SearchResults['data']>({}), search: getSearchResults(inputQuery).search});
+
+        // Then the cell has its value
+        expect(screen.getByText(cell)).toBeOnTheScreen();
     });
 
     it('keeps the scroll position of a to-do list with more than one page', async () => {
@@ -586,6 +613,115 @@ describe('Changing the columns in Spend', () => {
         expect(screen.getByText('3 rows: receipt, type, date, merchant, amount')).toBeOnTheScreen();
         expect(mockMountList).not.toHaveBeenCalled();
         expect(getSpendRoutes().map((route) => route.key)).toEqual([openRoute.key]);
+    });
+
+    it.each([
+        {way: 'saved on the Columns page', isOffline: true, changeColumns: () => saveColumns([TABLE_COLUMNS.MERCHANT, TABLE_COLUMNS.TOTAL_AMOUNT])},
+        {way: 'hidden from its menu', isOffline: true, changeColumns: hideStatusFromItsMenu},
+        {way: 'hidden from its menu', isOffline: false, changeColumns: hideStatusFromItsMenu},
+    ])('keeps the rows when a column is $way before a sort has its own results, offline: $isOffline', async ({isOffline, changeColumns}) => {
+        // Given the Expenses table sorted by Merchant, which still shows the rows of the previous sort because the server hasn't answered
+        const query = 'type:expense';
+        setHasRadio(!isOffline);
+        await openSpend(getSearchResults(query), {q: query, searchKey: SEARCH_KEYS.EXPENSES});
+        // The refresh that opening Spend sends has its answer
+        await storeSearchResults(getSearchResults(query));
+        await pressColumnMenuItem('Merchant', 'Sort ascending');
+        expect(getShownQueryJSON().sortBy).toBe(TABLE_COLUMNS.MERCHANT);
+        expect(screen.getByText(/^3 rows: .*status/)).toBeOnTheScreen();
+
+        // When the columns change
+        await changeColumns();
+
+        // Then the rows stay with the new columns and the new sort, because they are what the table was showing
+        expect(screen.getByText(/^3 rows: (?!.*status)/)).toBeOnTheScreen();
+        expect(getShownQueryJSON().sortBy).toBe(TABLE_COLUMNS.MERCHANT);
+    });
+
+    it.each([
+        {table: 'Expenses', query: 'type:expense', searchKey: SEARCH_KEYS.EXPENSES, dateLabel: 'Date'},
+        {table: 'Reports', query: 'type:expense-report', searchKey: SEARCH_KEYS.REPORTS, dateLabel: 'Created'},
+    ])('keeps the selected rows when a column is hidden, but not when the table is sorted: $table', async ({query, searchKey, dateLabel}) => {
+        // Given a table with its row selected
+        await openSpend(getSearchResults(query, 1), {q: query, searchKey});
+        const getCheckedBoxes = () => screen.queryAllByRole(CONST.ROLE.CHECKBOX, {checked: true});
+        fireEvent.press(screen.getAllByRole(CONST.ROLE.CHECKBOX).at(-1) ?? screen.root);
+        await waitForBatchedUpdatesWithAct();
+        const checkedCount = getCheckedBoxes().length;
+        expect(checkedCount).toBeGreaterThan(0);
+
+        // When Status is hidden from its menu
+        await hideStatusFromItsMenu();
+
+        // Then the row stays selected, because it is still on screen
+        expect(getCheckedBoxes()).toHaveLength(checkedCount);
+
+        // When the server answers with the same row
+        await storeSearchResults(getSearchResults(getShownQueryJSON().inputQuery, 1));
+
+        // Then it is still selected
+        expect(getCheckedBoxes()).toHaveLength(checkedCount);
+
+        // When the table is sorted
+        await pressColumnMenuItem(dateLabel, 'Sort ascending');
+
+        // Then nothing is selected, because another sort can bring other rows
+        expect(getCheckedBoxes()).toHaveLength(0);
+    });
+
+    it('ticks the columns on screen when the Columns page opens before a sort has its own results', async () => {
+        // Given an offline table whose Description column is only there because an expense has one, sorted by Merchant
+        const query = 'type:expense';
+        const {data, search} = getSearchResults(query, 1);
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}1` as const;
+        setHasRadio(false);
+        await openSpend(
+            {search, data: {...data, [transactionKey]: createMock<SearchTransaction>({...data[transactionKey], comment: {comment: 'Team lunch'}})}},
+            {q: query, searchKey: SEARCH_KEYS.EXPENSES},
+        );
+        await pressColumnMenuItem('Merchant', 'Sort ascending');
+        expect(screen.getByText(/^1 rows: .*description/)).toBeOnTheScreen();
+
+        // When the Columns page opens
+        act(() => navigationRef.dispatch(StackActions.push(NAVIGATORS.RIGHT_MODAL_NAVIGATOR, {screen: SCREENS.RIGHT_MODAL.SEARCH_COLUMNS})));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then Description is ticked, so saving another change doesn't take it off the table
+        expect(screen.getByText(/^Ticked: .*description/)).toBeOnTheScreen();
+    });
+
+    it('keeps newer rows when the server answered for the new columns before they existed', async () => {
+        // Given an offline table with three expenses, and an old answer for other columns that has only one of them
+        const query = 'type:expense';
+        setHasRadio(false);
+        await storeSearchResults(getSearchResults(`${query} columns:merchant,amount`, 1));
+        await openSpend(getSearchResults(query), {q: query, searchKey: SEARCH_KEYS.EXPENSES});
+
+        // When those columns are saved
+        await saveColumns([TABLE_COLUMNS.MERCHANT, TABLE_COLUMNS.TOTAL_AMOUNT]);
+
+        // Then the newer expenses stay, because changing the columns doesn't change which rows match
+        expect(screen.getByText('3 rows: type, merchant, amount')).toBeOnTheScreen();
+    });
+
+    it('asks for the Rejected values of a to-do list when the connection comes back while another page covers it', async () => {
+        // Given Rejected was added offline to the Submit list
+        const query = `type:expense-report action:submit from:${ACCOUNT_ID}`;
+        const {data, search} = getSearchResults(query, 1);
+        setHasRadio(false);
+        await storeSubmitList(data);
+        await openSpend({data: createMock<SearchResults['data']>({}), search}, {q: query, searchKey: SEARCH_KEYS.SUBMIT});
+        await saveColumns([TABLE_COLUMNS.TITLE, TABLE_COLUMNS.DECLINED, TABLE_COLUMNS.TOTAL]);
+        const {hash} = getShownQueryJSON();
+
+        // When the connection comes back while the Columns page is open over Spend
+        act(() => navigationRef.dispatch(StackActions.push(NAVIGATORS.RIGHT_MODAL_NAVIGATOR, {screen: SCREENS.RIGHT_MODAL.SEARCH_COLUMNS})));
+        await waitForBatchedUpdatesWithAct();
+        act(() => setHasRadio(true));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the search goes out, because closing that page doesn't send it and the cells would stay empty
+        expect(getRequestedHashes().filter((requestedHash) => requestedHash === hash)).toHaveLength(1);
     });
 
     describe.each([
@@ -639,6 +775,134 @@ describe('Changing the columns in Spend', () => {
             expect(screen.getByText(`${rowCount} rows: ${shownColumns}`)).toBeOnTheScreen();
             expect(mockMountList).not.toHaveBeenCalled();
             expect(mockScrollToOffset.mock.calls).toEqual(scrollCalls);
+        });
+    });
+    describe('before and after the server answers for the new columns', () => {
+        it.each([
+            {
+                change: 'the table is sorted',
+                isOffline: true,
+                changeSearch: async () => {
+                    await pressColumnMenuItem('Merchant', 'Sort ascending');
+                    expect(getShownQueryJSON().sortBy).toBe(TABLE_COLUMNS.MERCHANT);
+                },
+            },
+            ...[true, false].map((isOffline) => ({
+                change: 'a filter is added',
+                isOffline,
+                changeSearch: async () => {
+                    // The filter bar marks its query and sets it on the same screen, see useUpdateFilterQuery
+                    const filteredQuery = `${getShownQueryJSON().inputQuery} merchant:Coffee`;
+                    markQueryAsRefinement(filteredQuery);
+                    act(() => Navigation.setParams({q: filteredQuery, rawQuery: undefined}));
+                    await waitForBatchedUpdatesWithAct();
+                    expect(getShownQueryJSON().flatFilters).toHaveLength(1);
+                },
+            })),
+        ])('leaves the Rejected cell empty when $change while its value is still on its way, offline: $isOffline', async ({isOffline, changeSearch}) => {
+            // Given a table that Rejected was added to, whose values the server hasn't sent yet
+            const query = 'type:expense';
+            setHasRadio(!isOffline);
+            await openSpend(getSearchResults(query, 1), {q: query, searchKey: SEARCH_KEYS.EXPENSES});
+            await saveColumns([TABLE_COLUMNS.MERCHANT, TABLE_COLUMNS.DECLINED, TABLE_COLUMNS.TOTAL_AMOUNT]);
+            expect(screen.getByText('Coffee')).toBeOnTheScreen();
+            expect(screen.queryByText('No')).not.toBeOnTheScreen();
+
+            // When the search changes, and the table keeps drawing the same rows because the new search has no answer yet
+            await changeSearch();
+
+            // Then the row still doesn't say that it wasn't rejected, because that still isn't known
+            expect(screen.getByText('Coffee')).toBeOnTheScreen();
+            expect(screen.queryByText('No')).not.toBeOnTheScreen();
+        });
+
+        it('keeps the Rejected value of a to-do list while its next page loads', async () => {
+            // Given the Submit list with a full page of live reports and the Rejected column, which the server has answered for
+            const query = `type:expense-report action:submit from:${ACCOUNT_ID} columns:title,declined,total`;
+            const {data, search} = getSearchResults(query, CONST.SEARCH.RESULTS_PAGE_SIZE);
+            await storeSubmitList(data);
+            await openSpend({data: createMock<SearchResults['data']>({}), search}, {q: query, searchKey: SEARCH_KEYS.SUBMIT});
+            await storeSearchResults({data: createMock<SearchResults['data']>({}), search: {...search, hasMoreResults: true}});
+            expect(screen.getByText('No')).toBeOnTheScreen();
+
+            // When the user scrolls to the end, which asks the server for the next page
+            mockFetch.mockClear();
+            fireEvent.press(screen.getByText('Scroll to the end'));
+            await waitForBatchedUpdatesWithAct();
+            expect(getRequestedHashes()).toHaveLength(1);
+
+            // Then the cell keeps its value, because the answer for this report already arrived
+            expect(screen.getByText('No')).toBeOnTheScreen();
+        });
+
+        it.each([{isOffline: true}, {isOffline: false}])('keeps a Rejected value that the server already sent when another column is hidden, offline: $isOffline', async ({isOffline}) => {
+            // Given a table with Rejected that the server answered for, so the row is known not to be rejected
+            const query = 'type:expense columns:merchant,declined,amount,status';
+            setHasRadio(!isOffline);
+            await openSpend(getSearchResults(query, 1), {q: query, searchKey: SEARCH_KEYS.EXPENSES});
+            expect(screen.getByText('No')).toBeOnTheScreen();
+
+            // When Status is hidden from its menu
+            await hideStatusFromItsMenu();
+
+            // Then the Rejected cell keeps its value, because it was already on screen
+            expect(screen.getByText(/^1 rows: (?!.*status)/)).toBeOnTheScreen();
+            expect(screen.getByText('No')).toBeOnTheScreen();
+        });
+
+        it('clears the selection when a saved search with the same filters and other columns is opened', async () => {
+            // Given Expenses with its row selected, and a saved search that only differs by its columns and has its own stored results
+            const query = 'type:expense';
+            const savedQuery = 'type:expense columns:merchant,amount';
+            await Onyx.set(ONYXKEYS.SAVED_SEARCHES, {[SAVED_VIEW_ID]: {name: 'My view', query: savedQuery}});
+            await storeSearchResults(getSearchResults(savedQuery, 1));
+            await openSpend(getSearchResults(query, 1), {q: query, searchKey: SEARCH_KEYS.EXPENSES});
+            const getCheckedBoxes = () => screen.queryAllByRole(CONST.ROLE.CHECKBOX, {checked: true});
+            fireEvent.press(screen.getAllByRole(CONST.ROLE.CHECKBOX).at(-1) ?? screen.root);
+            await waitForBatchedUpdatesWithAct();
+            expect(getCheckedBoxes().length).toBeGreaterThan(0);
+
+            // When the saved search is opened the way SavedSearchList opens it
+            act(() => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: savedQuery, name: 'My view', searchKey: savedSearchIDToSearchKey(SAVED_VIEW_ID)})));
+            await waitForBatchedUpdatesWithAct();
+            expect(getShownQueryJSON().columns).toEqual([TABLE_COLUMNS.MERCHANT, TABLE_COLUMNS.TOTAL_AMOUNT]);
+            expect(screen.getByText('1 rows: type, merchant, amount')).toBeOnTheScreen();
+
+            // Then nothing is selected, because it is another search
+            expect(getCheckedBoxes()).toHaveLength(0);
+        });
+
+        it('keeps the rows when a column is hidden while a new filter still waits for its answer', async () => {
+            // Given a table with a filter added from the filter bar, which keeps the rows until the server answers
+            const query = 'type:expense';
+            await openSpend(getSearchResults(query), {q: query, searchKey: SEARCH_KEYS.EXPENSES});
+            const filteredQuery = `${query} merchant:Coffee`;
+            markQueryAsRefinement(filteredQuery);
+            act(() => Navigation.setParams({q: filteredQuery, rawQuery: undefined}));
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.getByText(/^3 rows: /)).toBeOnTheScreen();
+
+            // When Status is hidden from its menu
+            await hideStatusFromItsMenu();
+
+            // Then the rows still stay until the server answers, because only the columns changed
+            expect(getShownQueryJSON().columns).not.toContain(TABLE_COLUMNS.STATUS);
+            expect(screen.getByText(/^3 rows: /)).toBeOnTheScreen();
+        });
+
+        it('keeps the rows when the table is sorted while the answer for new columns is still on its way', async () => {
+            // Given a table whose columns just changed, so its rows are on screen while the search for the new columns runs
+            const query = 'type:expense';
+            await openSpend(getSearchResults(query, 1), {q: query, searchKey: SEARCH_KEYS.EXPENSES});
+            await saveColumns([TABLE_COLUMNS.MERCHANT, TABLE_COLUMNS.TOTAL_AMOUNT]);
+            expect(screen.getByText('1 rows: type, merchant, amount')).toBeOnTheScreen();
+
+            // When the table is sorted before that answer arrives
+            await pressColumnMenuItem('Merchant', 'Sort ascending');
+            expect(getShownQueryJSON().sortBy).toBe(TABLE_COLUMNS.MERCHANT);
+
+            // Then the rows stay, as they do after any other sort
+            expect(screen.getByText('1 rows: type, merchant, amount')).toBeOnTheScreen();
         });
     });
 });

@@ -2,10 +2,11 @@ import useStableObjectReference from '@hooks/useStableObjectReference';
 import useTodoSearchResults from '@hooks/useTodoSearchResults';
 
 import {getFooterSelectionFromQuery} from '@libs/SearchQueryUtils';
-import {getTransactionsByReportID, getViolationsFromSearchData, isTodoSearch} from '@libs/SearchUIUtils';
+import {getTransactionsByReportID, getViolationsFromSearchData, isSearchDataLoaded, isTodoSearch} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type SearchResults from '@src/types/onyx/SearchResults';
 import type {SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
 import React, {useState} from 'react';
@@ -79,6 +80,23 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
         currentSearchResults = snapshotSearchResults ?? undefined;
     }
 
+    // Adjust state during rendering rather than in a useEffect, because the value is used in the same render below. The reference check
+    // bounds this to one extra pass, see https://react.dev/reference/react/useState#storing-information-from-previous-renders.
+    const [lastNonEmptySearchResults, setLastNonEmptySearchResults] = useState<SearchResults | undefined>(undefined);
+    if (snapshotSearchResults?.data && !shouldUseLiveData && snapshotSearchResults !== lastNonEmptySearchResults) {
+        setLastNonEmptySearchResults(snapshotSearchResults);
+    }
+
+    let shownSearchResults: SearchResults | undefined = currentSearchResults;
+    if (!shouldUseLiveData) {
+        const isWaitingForResults = !snapshotSearchResults?.data && !snapshotSearchResults?.errors && !isSearchDataLoaded(snapshotSearchResults, currentSearchQueryJSON);
+        // Only a sort-only change can reuse the previous results. Any other change (group by, view) needs a fresh snapshot,
+        // and handing Search data from another query makes it render the empty state until the response lands.
+        if (isWaitingForResults && isSearchDataLoaded(lastNonEmptySearchResults, currentSearchQueryJSON)) {
+            shownSearchResults = lastNonEmptySearchResults;
+        }
+    }
+
     const [sortedReportIDs, setSortedReportIDsState] = useState<ReadonlyArray<string | undefined>>(CONST.EMPTY_ARRAY);
     const [shouldShowFiltersBarLoading, setShouldShowFiltersBarLoading] = useState(false);
     const [lastSearchType, setLastSearchType] = useState<string>();
@@ -98,6 +116,7 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
 
     const resultsValue: SearchResultsContextValue = {
         currentSearchResults,
+        shownSearchResults,
         currentSearchTransactionsByReportID,
         currentSearchViolations,
         shouldUseLiveData,

@@ -13,7 +13,7 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
-jest.mock('@components/Search/SearchContext', () => ({useSearchResultsContext: () => ({currentSearchResults: undefined, shouldUseLiveData: false})}));
+jest.mock('@components/Search/SearchContext', () => ({useSearchResultsContext: () => ({shownSearchResults: undefined, shouldUseLiveData: false})}));
 
 const SHOWN_COLUMNS: SearchColumnType[] = [
     CONST.SEARCH.TABLE_COLUMNS.RECEIPT,

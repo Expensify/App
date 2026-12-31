@@ -17,7 +17,7 @@ import ROUTES from '@src/ROUTES';
  * @param columns The columns the table shows, in order
  */
 function useSearchColumnEditing({shownQueryJSON, currentSearchQueryJSON}: ShownAndCurrentSearchQueries, columns: SearchColumnType[]): ColumnEditing {
-    const {currentSearchResults, shouldUseLiveData} = useSearchResultsContext();
+    const {shownSearchResults, shouldUseLiveData} = useSearchResultsContext();
 
     // A grouped search saves its group columns and the expense columns its groups expand to in the same list, the way the Columns page does.
     const groupBy = getValidGroupBy(shownQueryJSON.groupBy);
@@ -45,7 +45,7 @@ function useSearchColumnEditing({shownQueryJSON, currentSearchQueryJSON}: ShownA
         const columnsToSave = getColumnsWithout(column).filter((savedColumn) => isColumnAvailableForViolationFilter(savedColumn, hasViolationFilter));
         const queryWithoutColumn = {...currentSearchQueryJSON, columns: columnsToSave};
         const query = buildSearchQueryString(getQueryWithPinnedColumns(queryWithoutColumn, getPinnedColumns(currentSearchQueryJSON), hasViolationFilter));
-        updateSearchColumns(query, currentSearchQueryJSON, shouldUseLiveData ? undefined : currentSearchResults);
+        updateSearchColumns(query, currentSearchQueryJSON, shouldUseLiveData ? undefined : shownSearchResults);
     };
 
     const editColumns = () => {

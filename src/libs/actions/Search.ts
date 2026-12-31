@@ -1012,18 +1012,34 @@ function getOnyxLoadingData(
     return {optimisticData, finallyData, failureData};
 }
 
+function getRowKeys(data: SearchResults['data'] | undefined) {
+    return Object.keys(data ?? {}).filter((key) => key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION) || key.startsWith(ONYXKEYS.COLLECTION.REPORT));
+}
+
+/** Whether two search results hold the same expenses and reports. */
+function hasSameRows(data: SearchResults['data'], otherData: SearchResults['data'] | undefined) {
+    const rowKeys = getRowKeys(data);
+    return rowKeys.length === getRowKeys(otherData).length && rowKeys.every((key) => key in (otherData ?? {}));
+}
+
 /**
  * Stores search results under the same search with other columns, so the table doesn't wait for a new search.
  * They count as loaded even while they are being refreshed, because that refresh ends under the old query and would never clear the flag of this one.
+ *
+ * @param sourceColumns - the columns that the search results were requested with
  */
-function copySearchResults(searchResults: SearchResults, queryJSON: Readonly<SearchQueryJSON>) {
+function copySearchResults(searchResults: SearchResults, queryJSON: Readonly<SearchQueryJSON>, sourceColumns: SearchQueryJSON['columns']) {
     const {hash, inputQuery, sortBy, sortOrder} = queryJSON;
     const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}` as const;
     const storedResults = getAllSnapshots()?.[snapshotKey];
-    // The server's own answer for these columns is kept, because some values are only sent when their column is shown. An earlier copy or an answer without rows can be out of date, and stored data without a state is just a new expense.
-    if (!searchResults.data || (!isEmptyObject(storedResults?.data) && storedResults?.search?.state && !storedResults.search.isCopy)) {
+    const hasStoredAnswer = !isEmptyObject(storedResults?.data) && !!storedResults?.search?.state && !storedResults.search.isCopy;
+    // The server's own answer for these columns is kept, because some values are only sent when their column is shown. One with other rows, or an earlier copy, is out of date, and stored data without a state is just a new expense.
+    if (!searchResults.data || (hasStoredAnswer && hasSameRows(searchResults.data, storedResults?.data))) {
         return;
     }
+
+    const requestedColumns = new Set([sourceColumns ?? []].flat());
+    const hasNewColumn = [queryJSON.columns ?? []].flat().some((column) => !requestedColumns.has(column));
 
     Onyx.set(snapshotKey, {
         ...searchResults,
@@ -1041,6 +1057,7 @@ function copySearchResults(searchResults: SearchResults, queryJSON: Readonly<Sea
             isLoading: false,
             state: CONST.SEARCH.SNAPSHOT_STATE.LOADED,
             isCopy: true,
+            isMissingColumnValues: hasNewColumn || !!searchResults.search.isMissingColumnValues,
         },
     });
 }
