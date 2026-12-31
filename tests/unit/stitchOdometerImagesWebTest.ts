@@ -1,7 +1,5 @@
-/** Exercise receipt reuse across confirmation visits without a browser image decoder. */
+/** Exercise cancellation of overlapping web canvas encodes. */
 import stitchOdometerImages from '@libs/stitchOdometerImages/index.web';
-
-import createMock from '../utils/createMock';
 
 jest.mock('@libs/OdometerUtils', () => ({
     getOdometerImageUri: (image: string | undefined) => image ?? '',
@@ -30,7 +28,6 @@ describe('stitchOdometerImages on web', () => {
         const context: jest.SpyInstance = jest.spyOn(HTMLCanvasElement.prototype, 'getContext');
         context.mockReturnValue({drawImage: jest.fn()});
         encode = jest.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => callback(jpeg));
-        jest.spyOn(global, 'fetch').mockResolvedValue(createMock<Response>({ok: true}));
     });
 
     afterEach(() => {
@@ -44,77 +41,23 @@ describe('stitchOdometerImages on web', () => {
         }
     });
 
-    it('reuses the completed JPEG when confirmation reopens with unchanged photos', async () => {
-        // Given an already stitched receipt
-        const first = await stitchOdometerImages('blob:start', 'blob:end');
+    it('does not revoke the reused receipt when an abandoned encode finishes', async () => {
+        const receipt = await stitchOdometerImages('blob:start', 'blob:end');
+        const controller = new AbortController();
+        let finish: BlobCallback | undefined;
+        encode.mockImplementationOnce((callback) => {
+            finish = callback;
+        });
+        const pending = stitchOdometerImages('blob:other', 'blob:end', controller.signal);
+        await new Promise<void>((resolve) => {
+            setImmediate(resolve);
+        });
 
-        // When the same ordered pair is requested again
-        const second = await stitchOdometerImages('blob:start', 'blob:end');
-
-        // Then no new canvas or URL is needed
-        expect(second).toEqual(first);
-        expect(encode).toHaveBeenCalledTimes(1);
-        expect(createURL).toHaveBeenCalledTimes(1);
-        expect(revokeURL).not.toHaveBeenCalledWith(first?.uri);
-    });
-
-    it('rebuilds after a photo changes or the photos swap positions', async () => {
-        // Given a pair whose order determines the receipt layout
-        const first = await stitchOdometerImages('blob:a', 'blob:b');
-
-        // When the end photo changes and the order is then reversed
-        await stitchOdometerImages('blob:a', 'blob:c');
-        await stitchOdometerImages('blob:c', 'blob:a');
-
-        // Then each pair is encoded and the obsolete URL is released
-        expect(createURL).toHaveBeenCalledTimes(3);
-        expect(revokeURL).toHaveBeenCalledWith(first?.uri);
-    });
-
-    it('rebuilds a revoked output from the original photos', async () => {
-        // Given a receipt URL that is no longer readable
-        const first = await stitchOdometerImages('blob:left', 'blob:right');
-        jest.mocked(global.fetch).mockRejectedValueOnce(new TypeError('Revoked URL'));
-
-        // When confirmation reopens
-        const second = await stitchOdometerImages('blob:left', 'blob:right');
-
-        // Then the caller gets a fresh receipt
-        expect(second?.uri).not.toBe(first?.uri);
-        expect(createURL).toHaveBeenCalledTimes(2);
-    });
-
-    it('does not reuse a mutable source even when its path is unchanged', async () => {
-        // Given a photo whose contents can change at the same URL
-        await stitchOdometerImages('blob:initial', '/end.jpg');
-
-        // When returning to confirmation with the same path
-        await stitchOdometerImages('blob:initial', '/end.jpg');
-
-        // Then a new image is required
-        expect(encode).toHaveBeenCalledTimes(2);
-    });
-
-    it('ignores a late URL check after the start photo changes', async () => {
-        // Given a pending check for the previous receipt
-        await stitchOdometerImages('blob:original', 'blob:last');
-        let finish: ((response: Response) => void) | undefined;
-        jest.mocked(global.fetch).mockImplementationOnce(
-            () =>
-                new Promise<Response>((resolve) => {
-                    finish = resolve;
-                }),
-        );
-        const pending = stitchOdometerImages('blob:original', 'blob:last');
-
-        // When another pair finishes before the check
-        const current = await stitchOdometerImages('blob:replacement', 'blob:last');
-        finish?.(createMock<Response>({ok: true}));
-
-        // Then the stale check cannot return the revoked receipt
+        // Returning to the saved pair skips the encoder, so no newer encode supersedes this one.
+        controller.abort();
+        finish?.(jpeg);
         await expect(pending).resolves.toBeNull();
-        expect(current?.uri).toBeDefined();
-        expect(revokeURL).not.toHaveBeenCalledWith(current?.uri);
+        expect(revokeURL).not.toHaveBeenCalledWith(receipt?.uri);
     });
 
     it('discards an older encode that finishes after the replacement', async () => {

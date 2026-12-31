@@ -10,7 +10,7 @@ import {ImageFormat, Skia} from 'react-native-skia';
 import STITCHED_ODOMETER_FILENAME_PREFIX from './constants';
 import calculateStitchLayout from './stitchLayout';
 
-async function stitchOdometerImages(image1: FileObject | string | undefined, image2: FileObject | string | undefined): Promise<FileObject | null> {
+async function stitchOdometerImages(image1: FileObject | string | undefined, image2: FileObject | string | undefined, signal?: AbortSignal): Promise<FileObject | null> {
     const source1 = getOdometerImageUri(image1);
     const source2 = getOdometerImageUri(image2);
 
@@ -25,6 +25,10 @@ async function stitchOdometerImages(image1: FileObject | string | undefined, ima
 
     try {
         const [buffer1, buffer2] = await Promise.all([fetch(source1).then((r) => r.arrayBuffer()), fetch(source2).then((r) => r.arrayBuffer())]);
+
+        if (signal?.aborted) {
+            return null;
+        }
 
         skImage1 = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(new Uint8Array(buffer1)));
         skImage2 = Skia.Image.MakeImageFromEncoded(Skia.Data.fromBytes(new Uint8Array(buffer2)));

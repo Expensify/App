@@ -31,7 +31,10 @@ describe('actions/IOU/ReceiptPages', () => {
 
     it('keeps the first page as the receipt source when a receipt has several pages', async () => {
         // Given a draft expense whose receipt is one camera photo
-        await Onyx.set(DRAFT_KEY, {transactionID: TRANSACTION_ID, receipt: {source: FIRST_PAGE.source, filename: FIRST_PAGE.filename, type: FIRST_PAGE.type}});
+        await Onyx.set(DRAFT_KEY, {
+            transactionID: TRANSACTION_ID,
+            receipt: {source: FIRST_PAGE.source, filename: FIRST_PAGE.filename, type: FIRST_PAGE.type, odometerSources: {start: 'blob:start', end: 'blob:end'}},
+        });
 
         // When two more pages are saved for it
         setDraftReceiptPages(TRANSACTION_ID, [FIRST_PAGE, SECOND_PAGE, THIRD_PAGE]);
@@ -39,6 +42,7 @@ describe('actions/IOU/ReceiptPages', () => {
 
         // Then the receipt lists every page in order, and screens that show one photo still show page 1
         const draft = await getOnyxValue(DRAFT_KEY);
+        expect(draft?.receipt?.odometerSources).toBeUndefined();
         expect(draft?.receipt?.pages).toEqual([FIRST_PAGE, SECOND_PAGE, THIRD_PAGE]);
         expect(draft?.receipt?.source).toBe(FIRST_PAGE.source);
         expect(draft?.receipt?.filename).toBe(FIRST_PAGE.filename);

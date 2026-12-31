@@ -1671,6 +1671,19 @@ describe('actions/IOU/Receipt', () => {
     });
 
     describe('setMoneyRequestReceipt', () => {
+        it('keeps the ordered photos only until another file replaces the stitched draft', async () => {
+            const transactionID = 'odometerDraft';
+            const key = `${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}` as const;
+            const sources = {start: 'blob:start', end: 'blob:end'};
+            setMoneyRequestReceipt(transactionID, 'blob:stitched', 'stitched.jpg', true, 'image/jpeg', false, false, undefined, undefined, sources);
+            await waitForBatchedUpdates();
+            expect((await getOnyxValue(key))?.receipt?.odometerSources).toEqual(sources);
+
+            setMoneyRequestReceipt(transactionID, 'blob:other', 'other.jpg', true, 'image/jpeg');
+            await waitForBatchedUpdates();
+            expect((await getOnyxValue(key))?.receipt?.odometerSources).toBeUndefined();
+        });
+
         it('should clear the previous receipt page count when a new receipt is set', async () => {
             // Given a draft transaction whose current receipt has a server-provided page count
             const transactionID = 'setReceiptTransactionID';

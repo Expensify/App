@@ -1054,6 +1054,7 @@ function validateReportActionDraftProperty(key: keyof ReportAction, value: strin
                 pageCount: 'number',
                 pages: 'array',
                 cameraMode: CONST.RECEIPT.CAMERA_MODE,
+                odometerSources: 'object',
             });
         case 'childRecentReceiptTransactionIDs':
             return validateObject<ObjectElement<ReportAction, 'childRecentReceiptTransactionIDs'>>(value, {}, 'string');
@@ -1461,6 +1462,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 pageCount: 'number',
                 pages: 'array',
                 cameraMode: CONST.RECEIPT.CAMERA_MODE,
+                odometerSources: 'object',
             });
         case 'taxRate':
             return validateObject<ObjectElement<Transaction, 'taxRate'>>(value, {

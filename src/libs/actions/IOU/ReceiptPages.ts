@@ -34,6 +34,7 @@ function setDraftReceiptPages(transactionID: string, pages: ReceiptPage[]) {
             type: firstPage.type,
             pages: pages.length > 1 ? pages : null,
             pageCount: null,
+            odometerSources: null,
         },
     });
 }

@@ -5,38 +5,19 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import STITCHED_ODOMETER_FILENAME_PREFIX from './constants';
 import calculateStitchLayout from './stitchLayout';
 
-// Confirmation remounts when the user goes back and presses Next. Keep just the last output URL
-// and the ordered pair of immutable blob URLs that produced it.
-let lastStitch: {sources?: {start: string; end: string}; uri: string} | undefined;
+// Keep the previous URL only to revoke it when a new JPEG replaces it.
+let previousBlobUrl: string | null = null;
 let latestRequest = 0;
 
-function getStitchedFile(uri: string): FileObject {
-    return {uri, name: `${STITCHED_ODOMETER_FILENAME_PREFIX}.jpg`, type: 'image/jpeg'};
-}
-
-async function stitchOdometerImages(image1: FileObject | string | undefined, image2: FileObject | string | undefined): Promise<FileObject | null> {
+function stitchOdometerImages(image1: FileObject | string | undefined, image2: FileObject | string | undefined, signal?: AbortSignal): Promise<FileObject | null> {
     const source1 = getOdometerImageUri(image1);
     const source2 = getOdometerImageUri(image2);
 
     if (!source1 || !source2) {
-        return null;
+        return Promise.resolve(null);
     }
 
     const request = ++latestRequest;
-    const previous = lastStitch;
-    if (previous?.sources?.start === source1 && previous.sources.end === source2) {
-        // A discarded receipt may have had its URL revoked. Check it without decoding the JPEG.
-        const available = await fetch(previous.uri).then(
-            (response) => response.ok,
-            () => false,
-        );
-        if (request !== latestRequest) {
-            return null;
-        }
-        if (available) {
-            return getStitchedFile(previous.uri);
-        }
-    }
 
     const loadImage = (src: string): Promise<HTMLImageElement> =>
         new Promise((resolve, reject) => {
@@ -47,7 +28,7 @@ async function stitchOdometerImages(image1: FileObject | string | undefined, ima
         });
 
     return Promise.all([loadImage(source1), loadImage(source2)]).then(([img1, img2]) => {
-        if (request !== latestRequest) {
+        if (signal?.aborted || request !== latestRequest) {
             return null;
         }
 
@@ -67,7 +48,7 @@ async function stitchOdometerImages(image1: FileObject | string | undefined, ima
         return new Promise<FileObject | null>((resolve, reject) => {
             offscreenCanvas.toBlob((blob) => {
                 // An older encode can finish after the user has already returned to a different pair.
-                if (request !== latestRequest) {
+                if (signal?.aborted || request !== latestRequest) {
                     resolve(null);
                     return;
                 }
@@ -75,13 +56,12 @@ async function stitchOdometerImages(image1: FileObject | string | undefined, ima
                     reject(new Error('Canvas toBlob returned null'));
                     return;
                 }
-                const uri = URL.createObjectURL(blob);
-                if (lastStitch) {
-                    URL.revokeObjectURL(lastStitch.uri);
+                if (previousBlobUrl) {
+                    URL.revokeObjectURL(previousBlobUrl);
                 }
-                const sources = source1.startsWith('blob:') && source2.startsWith('blob:') ? {start: source1, end: source2} : undefined;
-                lastStitch = {sources, uri};
-                resolve(getStitchedFile(uri));
+                const uri = URL.createObjectURL(blob);
+                previousBlobUrl = uri;
+                resolve({uri, name: `${STITCHED_ODOMETER_FILENAME_PREFIX}.jpg`, type: 'image/jpeg'});
             }, 'image/jpeg');
         });
     });

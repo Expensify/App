@@ -1,13 +1,14 @@
 import useLocalize from '@hooks/useLocalize';
 import useRestartOnOdometerImagesFailure from '@hooks/useRestartOnOdometerImagesFailure';
 
+import validateReceiptFile from '@libs/fileDownload/validateReceiptFile';
 import Log from '@libs/Log';
 import {deriveOdometerReceipt, stitchTask} from '@libs/OdometerReceipt';
 import {getOdometerImageUri} from '@libs/OdometerUtils';
 
 import {setMoneyRequestReceipt} from '@userActions/IOU/Receipt';
 
-import type {FileObject} from '@src/types/utils/Attachment';
+import type {Receipt, ReceiptSource} from '@src/types/onyx/Transaction';
 
 import {useIsFocused} from '@react-navigation/native';
 import {useEffect, useReducer, useRef} from 'react';
@@ -32,8 +33,25 @@ function reducer(state: OdometerReceiptState, action: Action): OdometerReceiptSt
     }
 }
 
-function makeDerivationKey(startImage: FileObject | string | null | undefined, endImage: FileObject | string | null | undefined): string {
-    return `${getOdometerImageUri(startImage) ?? ''}|${getOdometerImageUri(endImage) ?? ''}`;
+async function isReceiptReadable(receipt: Receipt): Promise<boolean> {
+    let readable = false;
+    try {
+        await validateReceiptFile(
+            receipt.filename,
+            receipt.source,
+            receipt.type,
+            () => {
+                readable = true;
+            },
+            () => {
+                readable = false;
+            },
+        );
+    } catch {
+        // A missing or evicted file can be rebuilt from the two verified photos.
+        return false;
+    }
+    return readable;
 }
 
 /**
@@ -56,21 +74,25 @@ function useOdometerReceiptStitcher({
     const isFocused = useIsFocused();
     const {translate} = useLocalize();
 
-    const abortRef = useRef<AbortController | null>(null);
+    const startImage = transaction?.comment?.odometerStartImage;
+    const endImage = transaction?.comment?.odometerEndImage;
+    const start = getOdometerImageUri(startImage);
+    const end = getOdometerImageUri(endImage);
+    const receipt = transaction?.receipt;
+    const sources = receipt?.odometerSources;
+    const matchingReceipt = start && end && sources?.start === start && sources.end === end && receipt?.source && receipt.filename ? receipt : undefined;
+    const newKey = `${start}|${end}`;
 
-    // Tracks the derivation key currently owned by this hook instance. Drives the dedupe so re-renders
-    // (e.g. Onyx-emitted new transaction object identities with unchanged URIs) don't re-derive.
-    // Lives in a ref instead of FSM state so dispatching `beginStitch` doesn't itself re-trigger
-    // the derivation effect (which would cancel its own in-flight stitch via the cleanup function).
-    const lastDerivedKeyRef = useRef<string | null>(null);
+    // Onyx can emit a new transaction object while the same check or stitch is in progress.
+    const activeRef = useRef<{key: string; transactionID: string; controller: AbortController; checkingSource?: ReceiptSource} | null>(null);
 
     // Deactivation: abort and reset to idle.
     useEffect(() => {
         if (isOdometerDistanceRequest && transaction) {
             return;
         }
-        abortRef.current?.abort();
-        lastDerivedKeyRef.current = null;
+        activeRef.current?.controller.abort();
+        activeRef.current = null;
         dispatch({type: 'reset'});
     }, [isOdometerDistanceRequest, transaction]);
 
@@ -83,21 +105,15 @@ function useOdometerReceiptStitcher({
             return;
         }
 
-        const startImage = transaction.comment?.odometerStartImage;
-        const endImage = transaction.comment?.odometerEndImage;
-        const newKey = makeDerivationKey(startImage, endImage);
-
-        // URI-equality dedupe: skip when source URIs haven't changed since the last derivation owned
-        // by this instance. Covers both "ready, same URIs" and "error, same URIs" — error state
-        // doesn't retry because the ref already matches.
-        if (lastDerivedKeyRef.current === newKey) {
+        const {transactionID} = transaction;
+        const active = activeRef.current;
+        if (active?.transactionID === transactionID && active.key === newKey && (!active.checkingSource || active.checkingSource === matchingReceipt?.source)) {
             return;
         }
 
-        abortRef.current?.abort();
+        active?.controller.abort();
         const controller = new AbortController();
-        abortRef.current = controller;
-        lastDerivedKeyRef.current = newKey;
+        activeRef.current = {transactionID, key: newKey, controller, checkingSource: matchingReceipt?.source};
 
         const derivation = deriveOdometerReceipt(startImage, endImage);
 
@@ -116,36 +132,55 @@ function useOdometerReceiptStitcher({
             return;
         }
 
-        dispatch({type: 'beginStitch', derivationKey: newKey});
-        stitchTask({startImage: derivation.startImage, endImage: derivation.endImage, signal: controller.signal})
-            .then((result) => {
-                if (controller.signal.aborted) {
+        const {signal} = controller;
+        const prepareReceipt = async () => {
+            if (matchingReceipt) {
+                const readable = await isReceiptReadable(matchingReceipt);
+                if (signal.aborted) {
                     return;
                 }
-                setMoneyRequestReceipt(transaction.transactionID, result.uri, result.name, true, result.type);
+                // The stitch below writes a new source. Its own Onyx update must not start a second check.
+                activeRef.current = {transactionID, key: newKey, controller};
+                if (readable) {
+                    dispatch({type: 'markReady', derivationKey: newKey});
+                    return;
+                }
+            }
+
+            dispatch({type: 'beginStitch', derivationKey: newKey});
+            try {
+                const result = await stitchTask({startImage: derivation.startImage, endImage: derivation.endImage, signal});
+                if (signal.aborted) {
+                    return;
+                }
+                setMoneyRequestReceipt(transactionID, result.uri, result.name, true, result.type, false, false, undefined, undefined, {start, end});
                 dispatch({type: 'markReady', derivationKey: newKey});
-            })
-            .catch((error: unknown) => {
-                if (controller.signal.aborted) {
+            } catch (error: unknown) {
+                if (signal.aborted) {
                     return;
                 }
                 Log.warn('stitchOdometerImages failed', {error});
                 dispatch({type: 'fail', message: translate('iou.error.stitchOdometerImagesFailed')});
-            });
-    }, [isOdometerDistanceRequest, hasVerifiedBlobs, isFocused, transaction, translate]);
+            }
+        };
+
+        prepareReceipt();
+    }, [isOdometerDistanceRequest, hasVerifiedBlobs, isFocused, transaction, translate, startImage, endImage, newKey, start, end, matchingReceipt]);
 
     useEffect(
         () => () => {
-            abortRef.current?.abort();
+            activeRef.current?.controller.abort();
+            activeRef.current = null;
         },
         [],
     );
 
-    const isReady = !isOdometerDistanceRequest || state.kind === 'ready';
+    const isReady = !isOdometerDistanceRequest || (state.kind === 'ready' && state.derivationKey === newKey);
     const isStitching = state.kind === 'stitching';
     const error = state.kind === 'error' ? state.message : null;
 
-    return {state, isReady, isStitching, error, hasVerifiedBlobs};
+    const isCheckingReceipt = isOdometerDistanceRequest && !!matchingReceipt && !isReady && !isStitching && !error;
+    return {state, isReady, isStitching, error, hasVerifiedBlobs, isCheckingReceipt};
 }
 
 export type {UseOdometerReceiptStitcherArgs} from './types';

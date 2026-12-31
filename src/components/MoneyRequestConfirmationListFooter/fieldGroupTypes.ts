@@ -87,6 +87,7 @@ type ReceiptOptions = {
     receiptFilename?: string;
     receiptPath?: string | number;
     isLoadingReceipt?: boolean;
+    isCheckingReceipt?: boolean;
     isReceiptEditable?: boolean;
     shouldDisplayReceipt: boolean;
     onPDFLoadError?: () => void;

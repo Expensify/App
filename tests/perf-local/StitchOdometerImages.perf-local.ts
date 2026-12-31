@@ -1,67 +1,73 @@
 /**
- * Reopening confirmation with unchanged photos. jsdom has no canvas encoder, so use CanvasKit
- * for the JPEG work. Source loading and the blob availability check are mocked. This isolates
- * the avoided encode, while browser traces measure the full interaction.
+ * Mount the shared confirmation hook with a receipt from the previous visit.
+ * CanvasKit models JPEG encoding only. File access, navigation and storage are mocked.
  */
-import stitchOdometerImages from '@libs/stitchOdometerImages/index.web';
+import {act, renderHook} from '@testing-library/react-native';
+
+import useOdometerReceiptStitcher from '@hooks/useOdometerReceiptStitcher';
+
+import type validateReceiptFile from '@libs/fileDownload/validateReceiptFile';
+import {stitchTask} from '@libs/OdometerReceipt';
+
+import CONST from '@src/CONST';
+import type {Transaction} from '@src/types/onyx';
 
 import CanvasKitInit from 'canvaskit-wasm/full';
 import {measureAsyncFunction} from 'reassure';
 
 import createMock from '../utils/createMock';
 
-jest.mock('@libs/OdometerUtils', () => ({
-    getOdometerImageUri: (uri: string) => uri,
-}));
+jest.mock('@hooks/useLocalize', () => () => ({translate: jest.fn()}));
+jest.mock('@hooks/useRestartOnOdometerImagesFailure', () => () => ({hasVerifiedBlobs: true}));
+jest.mock('@react-navigation/native', () => ({useIsFocused: () => true}));
+jest.mock('@libs/Log', () => ({warn: jest.fn()}));
+jest.mock('@userActions/IOU/Receipt', () => ({setMoneyRequestReceipt: jest.fn()}));
+jest.mock('@libs/fileDownload/validateReceiptFile', () => async (...args: Parameters<typeof validateReceiptFile>) => {
+    const [filename, source, type, onSuccess] = args;
+    onSuccess({name: filename, uri: String(source), type});
+});
+jest.mock('@libs/OdometerUtils', () => ({getOdometerImageUri: (uri: string) => uri}));
+jest.mock('@libs/OdometerReceipt/stitchTask', () => jest.fn());
 
-test('Odometer: reopen confirmation with two unchanged web photos', async () => {
-    // Given two landscape photos and a combined surface matching the stacked receipt
-    const width = 2048;
-    const height = 1536;
+test('Odometer: reopen confirmation with two unchanged photos', async () => {
+    const start = 'blob:start';
+    const end = 'blob:end';
+    const transaction = createMock<Transaction>({
+        transactionID: '1',
+        comment: {odometerStartImage: start, odometerEndImage: end},
+        receipt: {source: 'blob:receipt', filename: 'receipt.jpg', type: 'image/jpeg', odometerSources: {start, end}},
+    });
     const kit = await CanvasKitInit();
-    const surface = kit.MakeSurface(width, height * 2);
+    const surface = kit.MakeSurface(2048, 3072);
     if (!surface) {
         throw new Error('Unable to create the benchmark surface');
     }
-    const originalURL = Object.getOwnPropertyDescriptor(URL, 'createObjectURL');
-    const originalRevoke = Object.getOwnPropertyDescriptor(URL, 'revokeObjectURL');
     try {
-        Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: () => 'blob:receipt'});
-        Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: jest.fn()});
-        jest.spyOn(global, 'fetch').mockResolvedValue(createMock<Response>({ok: true}));
-        jest.spyOn(HTMLImageElement.prototype, 'src', 'set').mockImplementation(function load(this: HTMLImageElement) {
-            this.width = width;
-            this.height = height;
-            this.dispatchEvent(new Event('load'));
-        });
-        const context: jest.SpyInstance = jest.spyOn(HTMLCanvasElement.prototype, 'getContext');
-        context.mockReturnValue({drawImage: jest.fn()});
         surface.getCanvas().clear(kit.WHITE);
-        jest.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation((callback) => {
+        jest.mocked(stitchTask).mockImplementation(async () => {
             const snapshot = surface.makeImageSnapshot();
             try {
-                const bytes = snapshot.encodeToBytes(kit.ImageFormat.JPEG, 92);
-                callback(bytes ? new Blob([new Uint8Array(bytes)], {type: 'image/jpeg'}) : null);
+                if (!snapshot.encodeToBytes(kit.ImageFormat.JPEG, 92)) {
+                    throw new Error('Unable to encode the receipt');
+                }
+                return {uri: 'blob:new', name: 'receipt.jpg', type: 'image/jpeg'};
             } finally {
                 snapshot.delete();
             }
         });
 
-        // When the first visit has already produced a valid receipt
-        const reopen = () => stitchOdometerImages('blob:start', 'blob:end');
-        expect((await reopen())?.uri).toBe('blob:receipt');
-
-        // Then time only repeat visits, including any unnecessary JPEG encodes
+        const reopen = async () => {
+            const {result, unmount} = renderHook(() =>
+                useOdometerReceiptStitcher({transaction, isOdometerDistanceRequest: true, reportID: '1', iouType: CONST.IOU.TYPE.CREATE, backToReport: undefined}),
+            );
+            await act(async () => {
+                await Promise.resolve();
+            });
+            expect(result.current.isReady).toBe(true);
+            unmount();
+        };
         await measureAsyncFunction(reopen, {runs: 10, warmupRuns: 2});
     } finally {
         surface.dispose();
-        jest.restoreAllMocks();
-        for (const [key, descriptor] of Object.entries({createObjectURL: originalURL, revokeObjectURL: originalRevoke})) {
-            if (descriptor) {
-                Object.defineProperty(URL, key, descriptor);
-            } else {
-                Reflect.deleteProperty(URL, key);
-            }
-        }
     }
 });

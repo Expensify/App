@@ -176,6 +176,7 @@ function ConfirmationFooterContent({
                     size={CONST.BUTTON_SIZE.LARGE}
                     enterKeyEventListenerPriority={1}
                     useKeyboardShortcuts
+                    isDisabled={receiptOptions.isCheckingReceipt}
                     // Using || because we want undefined and false to both be treated as falsy for isLoading
                     isLoading={isConfirmed || isConfirming || isLoadingReceipt}
                     sentryLabel={confirmButtonSentryLabel}
