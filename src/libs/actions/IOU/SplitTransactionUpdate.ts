@@ -87,6 +87,7 @@ import {getCleanUpTransactionThreadReportOnyxData} from './DeleteMoneyRequest';
 import {getAllSnapshots, getIOUAndChatReportForIOUAction} from './index';
 import {getMoneyRequestParticipantsFromReport} from './MoneyRequest';
 import {getMoneyRequestInformation, getReportPreviewReportAction, getUpdatedMoneyRequestReportData, maybeUpdateReportNameForFormulaTitle} from './MoneyRequestBuilder';
+import {isSnapshotKey} from './SearchUpdate';
 import {getDeleteTrackExpenseInformation} from './TrackExpense';
 import {getUpdateMoneyRequestParams} from './UpdateMoneyRequest';
 
@@ -152,11 +153,6 @@ type UpdateSplitTransactionsParams = UpdateSplitTransactionsData & {
 
 /** The builder inputs a split sets up, which a reverse split or a confirmed workspace expense then overrides. The rest are passed to the builder directly. */
 type SplitMoneyRequestInputs = Pick<MoneyRequestInformationParams, 'participantParams' | 'policyParams' | 'transactionParams' | 'parentChatReport' | 'existingTransaction'>;
-
-/** Narrows a key read from the snapshot collection, which `Object.entries` widens to `string`, back to a snapshot key. */
-function isSnapshotKey(key: string): key is `${typeof ONYXKEYS.COLLECTION.SNAPSHOT}${string}` {
-    return key.startsWith(ONYXKEYS.COLLECTION.SNAPSHOT);
-}
 
 /**
  * Picks the transaction in `snapshotData` whose conversion can be reused for `transaction`: candidates are

@@ -3260,6 +3260,11 @@ describe('actions/IOU/PayMoneyRequest', () => {
             data[`${ONYXKEYS.COLLECTION.REPORT}${otherReport.reportID}`] = otherReport;
             await Onyx.set(snapshotKey, {search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}, data});
             await Onyx.set(reportKey, report);
+            const otherSnapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}3100` as const;
+            const otherData: SearchResultDataType = {};
+            otherData[reportKey] = report;
+            await Onyx.set(otherSnapshotKey, {data: otherData});
+            await waitForBatchedUpdates();
             const canMerge = (snapshot: SearchResultDataType) =>
                 canMergeReports([otherReport, snapshot[reportKey]], CARLOS_ACCOUNT_ID, undefined, undefined, undefined, undefined, policy, snapshot);
             expect(canMerge(data)).toBe(false);
@@ -3269,6 +3274,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             cancelPayment(report, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined, true);
             await waitForBatchedUpdates();
             const optimistic = await getOnyxValue(snapshotKey);
+            expect(await getOnyxValue(reportKey)).not.toHaveProperty('isWaitingOnBankAccount');
 
             // Then Search allows Pay and merging immediately and restores the restrictions only if cancellation fails
             if (!succeeds) {
@@ -3277,6 +3283,8 @@ describe('actions/IOU/PayMoneyRequest', () => {
             await mockFetch.resume?.();
             await waitForBatchedUpdates();
             const settled = await getOnyxValue(snapshotKey);
+            expect(await getOnyxValue(reportKey)).not.toHaveProperty('isWaitingOnBankAccount');
+            expect((await getOnyxValue(otherSnapshotKey))?.data?.[reportKey]).not.toHaveProperty('isWaitingOnBankAccount');
             expect(isSearchReportWaitingOnBankAccount(optimistic?.data, report.reportID)).toBe(false);
             expect(canMerge(optimistic?.data ?? {})).toBe(true);
             expect(isSearchReportWaitingOnBankAccount(settled?.data, report.reportID)).toBe(!succeeds);

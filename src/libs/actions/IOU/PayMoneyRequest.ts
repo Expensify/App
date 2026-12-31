@@ -57,7 +57,6 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/IOU';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {SearchReport} from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -72,6 +71,7 @@ import {getAllPersonalDetails, getAllReportNameValuePairs, getAllTransactionViol
 import {getReportFromHoldRequestsOnyxData} from './Hold';
 import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 import {getReportPreviewReportAction} from './MoneyRequestBuilder';
+import {getCancellationSnapshotUpdates} from './SearchUpdate';
 
 type PayInvoiceArgs = {
     paymentMethodType: PaymentMethodType;
@@ -617,12 +617,6 @@ function getPayMoneyRequestParams({
     };
 }
 
-// Onyx mirrors report fields into cached Search results. Clearing the live name value pair alone leaves the snapshot blocking Pay and Merge reports.
-// Keep the snapshot flag present as false so a rollback or a later payment can update it again.
-function getCancellationReportFields(isCancelledIOU: boolean, wasWaiting: boolean): Pick<SearchReport, 'isCancelledIOU' | 'isWaitingOnBankAccount'> {
-    return {isCancelledIOU, isWaitingOnBankAccount: !isCancelledIOU && wasWaiting};
-}
-
 /** Clear the waiting flag on cancellation and restore its previous value if the request fails. */
 function buildWaitingOnBankAccountUpdate(reportID: string, value: boolean | null): OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS> {
     return {
@@ -648,7 +642,9 @@ function cancelSendMoneyPayment(
 ) {
     const optimisticIOUCancelAction = buildOptimisticCancelPaymentReportAction(iouReport.reportID, -(iouReport.total ?? 0), iouReport.currency ?? '', currentUserAccountIDParam);
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS>> = [
+    const optimisticData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>
+    > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`,
@@ -660,7 +656,7 @@ function cancelSendMoneyPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
             value: {
-                ...getCancellationReportFields(true, !!waitingOnEmployeeBankAccount),
+                isCancelledIOU: true,
                 // These reports belong to the sender's personal policy, which approves optionally, so cancelling
                 // returns the report to submitted and closed rather than approved.
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
@@ -671,6 +667,7 @@ function cancelSendMoneyPayment(
             },
         },
         buildWaitingOnBankAccountUpdate(iouReport.reportID, null),
+        ...getCancellationSnapshotUpdates(iouReport.reportID, false),
     ];
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
@@ -685,7 +682,9 @@ function cancelSendMoneyPayment(
         },
     ];
 
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS>> = [
+    const failureData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>
+    > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`,
@@ -699,12 +698,13 @@ function cancelSendMoneyPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
             value: {
-                ...getCancellationReportFields(false, !!waitingOnEmployeeBankAccount),
+                isCancelledIOU: false,
                 stateNum: iouReport.stateNum,
                 statusNum: iouReport.statusNum,
             },
         },
         buildWaitingOnBankAccountUpdate(iouReport.reportID, waitingOnEmployeeBankAccount ?? null),
+        ...getCancellationSnapshotUpdates(iouReport.reportID, true),
     ];
 
     API.write(
@@ -819,7 +819,9 @@ function cancelPayment(
         rules,
         personalDetailsByLogins,
     });
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS>> = [
+    const optimisticData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>
+    > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`,
@@ -834,14 +836,13 @@ function cancelPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
             value: {
-                ...expenseReport,
                 canCancelReimbursement: false,
                 lastVisibleActionCreated: optimisticReportAction?.created,
                 lastMessageText: getReportActionText(optimisticReportAction),
                 lastMessageHtml: getReportActionHtml(optimisticReportAction),
                 stateNum,
                 statusNum,
-                ...getCancellationReportFields(true, !!waitingOnEmployeeBankAccount),
+                isCancelledIOU: true,
                 nextStep: optimisticNextStep,
                 pendingFields: {
                     reimbursed: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -850,6 +851,7 @@ function cancelPayment(
             },
         },
         buildWaitingOnBankAccountUpdate(expenseReport.reportID, null),
+        ...getCancellationSnapshotUpdates(expenseReport.reportID, false),
     ];
 
     if (chatReportToUpdate) {
@@ -887,7 +889,9 @@ function cancelPayment(
         },
     ];
 
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS>> = [
+    const failureData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>
+    > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`,
@@ -905,7 +909,7 @@ function cancelPayment(
                 stateNum: expenseReport.stateNum,
                 statusNum: expenseReport.statusNum,
                 canCancelReimbursement: expenseReport.canCancelReimbursement,
-                ...getCancellationReportFields(false, !!waitingOnEmployeeBankAccount),
+                isCancelledIOU: false,
                 nextStep: expenseReport.nextStep ?? null,
                 pendingFields: {
                     reimbursed: null,
@@ -914,6 +918,7 @@ function cancelPayment(
             },
         },
         buildWaitingOnBankAccountUpdate(expenseReport.reportID, waitingOnEmployeeBankAccount ?? null),
+        ...getCancellationSnapshotUpdates(expenseReport.reportID, true),
     ];
 
     if (expenseReport.parentReportID && expenseReport.parentReportActionID) {
