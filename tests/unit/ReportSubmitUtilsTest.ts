@@ -225,6 +225,10 @@ describe('canSubmitReport cheap checks', () => {
         reimbursable: true,
     };
 
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
     it.each([
         ['the report is already approved', approvedReport, false, [transaction]],
         ['the current user has no part in the report', strangerReport, false, [transaction]],
@@ -242,8 +246,6 @@ describe('canSubmitReport cheap checks', () => {
         expect(result).toBe(false);
         expect(allHavePendingRTERViolationSpy).not.toHaveBeenCalled();
         expect(hasAnyTransactionWithoutRTERViolationSpy).not.toHaveBeenCalled();
-        allHavePendingRTERViolationSpy.mockRestore();
-        hasAnyTransactionWithoutRTERViolationSpy.mockRestore();
     });
 });
 
