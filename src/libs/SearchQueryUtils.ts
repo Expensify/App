@@ -1522,7 +1522,7 @@ function buildSearchQueryString(queryJSON?: SearchQueryJSON | Readonly<SearchQue
         // Report field columns are named after their fields, so a column or sort value can hold a comma or a space
         if (queryFieldValue) {
             const fieldValues = Array.isArray(queryFieldValue) ? queryFieldValue : [queryFieldValue];
-            queryParts.push(`${key}:${fieldValues.map((value) => sanitizeSearchValue(String(value))).join(',')}`);
+            queryParts.push(`${key}:${fieldValues.map((value) => sanitizeFilterValue(String(value))).join(',')}`);
         }
     }
 
@@ -1754,7 +1754,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     const filtersString: string[] = [];
 
     if (options?.sortBy) {
-        filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY}:${sanitizeSearchValue(options.sortBy)}`);
+        filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_BY}:${sanitizeFilterValue(options.sortBy)}`);
     }
     if (options?.sortOrder) {
         filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.SORT_ORDER}:${options.sortOrder}`);
@@ -1787,7 +1787,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
         const hasViolationFilter = hasValuesIncludeViolationFilter(supportedFilterValues.has);
         const filterValueArray = [...new Set<string>(columns)].filter((column) => isColumnAvailableForViolationFilter(column, hasViolationFilter));
         if (filterValueArray.length) {
-            filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS}:${filterValueArray.map((value) => sanitizeSearchValue(value)).join(',')}`);
+            filtersString.push(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.COLUMNS}:${filterValueArray.map((value) => sanitizeFilterValue(value)).join(',')}`);
         }
     }
 
@@ -1801,7 +1801,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
         [CONST.SEARCH.SYNTAX_ROOT_KEYS.RIGHT_PINNED_COLUMNS, pinnedColumns.right],
     ] as const) {
         if (pinnedColumnsToSave.length) {
-            filtersString.push(`${key}:${pinnedColumnsToSave.map((value) => sanitizeSearchValue(value)).join(',')}`);
+            filtersString.push(`${key}:${pinnedColumnsToSave.map((value) => sanitizeFilterValue(value)).join(',')}`);
         }
     }
 
@@ -2988,7 +2988,7 @@ function formatDefaultRawFilterSegment(rawFilter: RawQueryFilter, policies: Onyx
             break;
     }
 
-    const formattedValues = cleanedValues.map((val) => sanitizeSearchValue(getUserFriendlyValueForKey(rawFilter.key, val)));
+    const formattedValues = cleanedValues.map((val) => sanitizeFilterValue(getUserFriendlyValueForKey(rawFilter.key, val)));
 
     if (!formattedValues.length) {
         return;
