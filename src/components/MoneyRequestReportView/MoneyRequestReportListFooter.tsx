@@ -9,6 +9,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -29,6 +30,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {StableReport} from '@src/selectors/Report';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import {loginSelector} from '@selectors/PersonalDetails';
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
 import React from 'react';
 import {View} from 'react-native';
@@ -64,6 +66,7 @@ function MoneyRequestReportListFooter({report, policy, transactions, hasPendingA
     const {pageGutter} = resolveLayoutSpacing(shouldUseNarrowLayout);
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Location', 'ReceiptPlus', 'Plus']);
     const currentUserDetails = useCurrentUserPersonalDetails();
+    const [reportManagerLogin] = usePersonalDetail(report?.managerID, loginSelector);
     const isReportArchived = useReportIsArchived(report?.reportID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
@@ -87,7 +90,7 @@ function MoneyRequestReportListFooter({report, policy, transactions, hasPendingA
     const formattedTaxAmount = convertToDisplayString(taxTotal, report?.currency);
     const shouldShowExpenseReportBreakDown = hasNonReimbursableTransactions(transactions);
     const shouldShowBreakdown = shouldShowExpenseReportBreakDown || !!billableTotal || (!!taxTotal && isTaxEnabled);
-    const shouldShowAddExpenseButton = canAddTransaction(report, rules, isReportArchived) && isCurrentUserSubmitter(report);
+    const shouldShowAddExpenseButton = canAddTransaction(report, reportManagerLogin, rules, isReportArchived) && isCurrentUserSubmitter(report);
 
     const breakdownRows: Array<{text: TranslationPaths; value: string; shouldShow: boolean}> = [
         {text: 'cardTransactions.outOfPocket', value: formattedOutOfPocketAmount, shouldShow: !!nonReimbursableSpend},

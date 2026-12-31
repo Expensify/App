@@ -269,6 +269,7 @@ function getReportPreviewAction({
     reportMetadata,
     isExportInProgress,
     ownerLogin,
+    managerLogin,
     rules,
 }: {
     isReportArchived: boolean;
@@ -287,6 +288,7 @@ function getReportPreviewAction({
     reportMetadata: OnyxEntry<ReportMetadata>;
     isExportInProgress?: boolean;
     ownerLogin: string | undefined;
+    managerLogin: string | undefined;
     rules: OnyxCollection<Rule>;
 }): ValueOf<typeof CONST.REPORT.REPORT_PREVIEW_ACTIONS> {
     if (!report) {
@@ -302,7 +304,17 @@ function getReportPreviewAction({
     if (isSubmittingAnimationRunning) {
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.SUBMIT;
     }
-    if (shouldShowAddExpenseAction({report, reportTransactions: transactions ?? [], isChatReportArchived: isReportArchived, rules, policy, currentUserAccountID})) {
+    if (
+        shouldShowAddExpenseAction({
+            report,
+            reportTransactions: transactions ?? [],
+            isChatReportArchived: isReportArchived,
+            rules,
+            reportManagerLogin: managerLogin,
+            policy,
+            currentUserAccountID,
+        })
+    ) {
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.ADD_EXPENSE;
     }
 

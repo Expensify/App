@@ -23,6 +23,7 @@ import useReportTransactions from '@hooks/useReportTransactions';
 import {fetchOutstandingReports} from '@libs/actions/OutstandingReports';
 import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
 import Navigation from '@libs/Navigation/Navigation';
+import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
 import {canSubmitPerDiemExpenseFromWorkspace, isPerDiemEnabled, isPolicyAdmin, isTimeTrackingEnabled} from '@libs/PolicyUtils';
 import {canAddTransaction, getIconsForExpenseReport, isIOUReport, isOpenExpenseReport, isOpenReport, isReportOwner, isSelfDM, sortOutstandingReportsBySelected} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
@@ -251,10 +252,11 @@ function IOURequestEditReportCommon({
                       if (isPerDiemRequest && !canSubmitPerDiemExpenseFromWorkspace(policy)) {
                           return false;
                       }
+                      const reportManagerLogin = getLoginByAccountID(report.managerID, personalDetails);
                       if (isCreatingExpense) {
-                          return canAddTransaction(report, rules);
+                          return canAddTransaction(report, reportManagerLogin, rules);
                       }
-                      if (canAddTransaction(report, rules, undefined, true)) {
+                      if (canAddTransaction(report, reportManagerLogin, rules, undefined, true)) {
                           return true;
                       }
                       const isReportPolicyAdmin = isPolicyAdmin(policy);
