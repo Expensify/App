@@ -119,7 +119,7 @@ function GroupHeader({
 
     const [transactionsSnapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupItem.transactionsQueryJSON?.hash}`);
     const snapshotData = transactionsSnapshot?.data;
-    const snapshotSearchType = transactionsSnapshot?.search.type;
+    const snapshotSearchType = transactionsSnapshot?.search?.type;
 
     let subHeaderColumns: SearchColumnType[] = [];
     if (isExpenseReportType) {
@@ -368,7 +368,7 @@ function GroupHeader({
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowFocus, shouldSuppressCopyableTextRowLongPress, shouldSuppressCopyableTextRowPress} =
         useCopyableTextRowPress();
 
-    useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
+    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus, shouldHandBackFocusOnRecycle: true});
 
     const pressableStyle = [
         styles.transactionGroupListItemStyle,

@@ -108,11 +108,11 @@ function buildCategoriesFromSpreadsheet(spreadsheet: OnyxEntry<ImportedSpreadshe
         return {
             name,
             enabled: categoriesEnabledColumn !== -1 ? ['true', 'yes'].includes(categoriesEnabled?.[dataIndex]?.toString().trim().toLowerCase() ?? '') : true,
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'GL Code': categoriesGLCodeColumn !== -1 ? (categoriesGLCode?.[dataIndex] ?? '') : existingGLCodeOrDefault,
             ...(parsedMaxAmountNoReceipt !== undefined && {maxAmountNoReceipt: parsedMaxAmountNoReceipt}),
             ...(parsedMaxAmountNoItemizedReceipt !== undefined && {maxAmountNoItemizedReceipt: parsedMaxAmountNoItemizedReceipt}),
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             ...(categoriesPayrollCodeColumn !== -1 && {'Payroll Code': categoriesPayrollCode?.[dataIndex] ?? ''}),
             ...(categoriesAreCommentsRequiredColumn !== -1 && {
                 areCommentsRequired: ['true', 'yes'].includes(categoriesAreCommentsRequired?.[dataIndex]?.toString().trim().toLowerCase() ?? ''),

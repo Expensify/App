@@ -125,10 +125,10 @@ describe('ContextMenuActions editAction', () => {
         expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: 'thread1', fullPolicySnapshot: {policyID: 'policy1', lastModified: 123}}));
     });
     it.each([
-        ['the stored guided setup flag when the NVP has one', false],
-        ['no guided setup flag when the NVP has none, so openReport keeps its own fallback', undefined],
-    ])('sends %s when opening the expense to edit it', (_description, storedFlag) => {
-        // Given a money request action, and an onboarding NVP holding the stored flag while the selector reads the flow as finished
+        ['a completed guided setup when the selector reads the flow as finished', true],
+        ['a pending guided setup when the selector reads the flow as not finished', false],
+    ])('sends %s when opening the expense to edit it', (_description, hasCompletedGuidedSetupFlow) => {
+        // Given a money request action, and the guided setup flag the onboarding selector derived
         const openReportSpy = jest.spyOn(require('@userActions/Report'), 'openReport').mockImplementation(() => {});
         jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
         const reportAction = createMock<ReportAction>({reportActionID: 'iouAction1', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, reportID: 'iou1', childReportID: 'thread1'});
@@ -138,14 +138,13 @@ describe('ContextMenuActions editAction', () => {
             false,
             createMock<ContextMenuActionsModule.ContextMenuActionPayload>({
                 reportAction,
-                hasCompletedGuidedSetupFlow: true,
-                storedHasCompletedGuidedSetupFlow: storedFlag,
+                hasCompletedGuidedSetupFlow,
             }),
         );
 
-        // Then the transaction thread is fetched with the stored flag, so guided setup is not skipped for a user who never finished it
+        // Then the transaction thread is fetched with the selector's flag, so every caller of openReport agrees on whether guided setup is sent
         expect(openReportSpy).toHaveBeenCalledTimes(1);
-        expect(openReportSpy.mock.calls.at(0)?.at(0)).toEqual(expect.objectContaining({reportID: 'thread1', hasCompletedGuidedSetupFlow: storedFlag}));
+        expect(openReportSpy.mock.calls.at(0)?.at(0)).toEqual(expect.objectContaining({reportID: 'thread1', hasCompletedGuidedSetupFlow}));
     });
     it('hides the edit option in archived rooms and Chronos reports even when the action is editable', () => {
         // Given an action that is editable on its own

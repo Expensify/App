@@ -802,6 +802,7 @@ describe('TransactionInlineEdit', () => {
                 transactionID: TRANSACTION_ID,
                 transaction: snapshotTransaction,
                 parentReport: selfDMReport,
+                parentReportTransactions: [],
                 parentReportAction: undefined,
                 transactionThreadReport: undefined,
                 policy: undefined,
@@ -863,7 +864,7 @@ describe('TransactionInlineEdit', () => {
         ])("forwards the parent report's RNVP when editing %s", (_field, edit, getDelegate) => {
             // Given the parent report's RNVP, which marks its title as a formula, read by the caller for this row
             const parentReportNameValuePairs: ReportNameValuePairs = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 expensify_text_title: {
                     fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
                     name: 'Title',
