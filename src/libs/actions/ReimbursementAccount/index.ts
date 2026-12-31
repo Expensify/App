@@ -93,13 +93,6 @@ function cancelChangingToNewBankAccount() {
 }
 
 /**
- * Triggers a modal to open allowing the user to reset their bank account
- */
-function requestResetBankAccount() {
-    Onyx.merge(ONYXKEYS.REIMBURSEMENT_ACCOUNT, {shouldShowResetModal: true});
-}
-
-/**
  * Hides modal allowing the user to reset their bank account
  */
 function cancelResetBankAccount() {
@@ -130,7 +123,6 @@ export {
     setBankAccountSubStep,
     hideBankAccountErrors,
     updateReimbursementAccountDraft,
-    requestResetBankAccount,
     cancelResetBankAccount,
     clearReimbursementAccount,
     clearReimbursementAccountDraft,

@@ -19,7 +19,7 @@ import useResetBankAccountModal from '@hooks/useResetBankAccountModal';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {requestResetBankAccount, resetReimbursementAccount} from '@userActions/ReimbursementAccount';
+import {resetReimbursementAccount} from '@userActions/ReimbursementAccount';
 
 import CONST from '@src/CONST';
 import type {ReimbursementAccount} from '@src/types/onyx';
@@ -64,7 +64,7 @@ function ConnectedVerifiedBankAccount({reimbursementAccount, onBackButtonPress, 
     const shouldShowChangeBankAccount = !!policyID && !!currency;
     const handleChangeBankAccount = useChangeBankAccount(policyID, currency, reimbursementAccount?.achData?.bankAccountID);
 
-    useResetBankAccountModal({
+    const showResetBankAccountModal = useResetBankAccountModal({
         reimbursementAccount,
         isNonUSDWorkspace,
         setShouldShowConnectedVerifiedBankAccount,
@@ -130,7 +130,7 @@ function ConnectedVerifiedBankAccount({reimbursementAccount, onBackButtonPress, 
                                 sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.CONNECTED_DISCONNECT_BANK_ACCOUNT}
                                 title={translate('workspace.bankAccount.disconnectBankAccount')}
                                 icon={icons.Close}
-                                onPress={requestResetBankAccount}
+                                onPress={showResetBankAccountModal}
                                 isDisabled={!!pendingAction || !isEmptyObject(errors)}
                             />
                         </View>
