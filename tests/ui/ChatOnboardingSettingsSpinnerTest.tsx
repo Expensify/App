@@ -671,6 +671,46 @@ describe('Chat, onboarding and settings buttons spinner', () => {
         expect(requestSpy.mock.calls.map(([command]) => command)).not.toContain(SIDE_EFFECT_REQUEST_COMMANDS.ADD_WORK_EMAIL);
     });
 
+    it('Skip on Work email keeps its spinner until onboarding is finished', async () => {
+        // Given a completion that takes a while to be stored
+        const {promise, resolve} = Promise.withResolvers<void>();
+        mockWork.mockReturnValue(promise);
+        await openPage(workEmailSkip);
+
+        // When the user presses Skip
+        pressButton(workEmailSkip);
+        await waitFor(() => expect(mockWork).toHaveBeenCalledTimes(1));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the spinner stays while the page is still open, because a button that looks normal seems to have done nothing
+        expect(dismissModalSpy).not.toHaveBeenCalled();
+        expect(isSpinning()).toBe(true);
+        await act(async () => resolve());
+        await waitFor(() => expect(dismissModalSpy).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(isSpinning()).toBe(false));
+    });
+
+    it('Add work email works again when Skip could not finish onboarding', async () => {
+        // Given a typed work email and a completion that fails
+        jest.spyOn(Log, 'warn').mockImplementation(() => {});
+        // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This only spies on the request; the rule counts API references across independent tests.
+        const requestSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+        mockWork.mockRejectedValueOnce(new Error('completion failed'));
+        await openPage(workEmailSkip);
+        fireEvent.changeText(screen.getByLabelText(translate('common.workEmail')), 'person@work-company.com');
+        await waitForBatchedUpdatesWithAct();
+        pressButton(workEmailSkip);
+        await waitFor(() => expect(mockWork).toHaveBeenCalledTimes(1));
+        await waitFor(() => expect(isSpinning()).toBe(false));
+
+        // When the user adds the work email instead
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: translate('onboarding.workEmail.addWorkEmail')}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it is sent, because the page stayed open and the other way out has to work
+        await waitFor(() => expect(requestSpy.mock.calls.map(([command]) => command)).toContain(SIDE_EFFECT_REQUEST_COMMANDS.ADD_WORK_EMAIL));
+    });
+
     it('Ask to join of an employee finishes onboarding once when the list empties and a default workspace exists', async () => {
         // Given an employee with a default workspace and a finished lookup
         const spinnerCase: SpinnerCase = {
@@ -778,6 +818,31 @@ describe('Chat, onboarding and settings buttons spinner', () => {
         expect(dismissWithReportSpy).not.toHaveBeenCalled();
     });
 
+    it.each([
+        {name: 'Join now', spinnerCase: {...joinNow, onyxData: {...joinNow.onyxData, [ONYXKEYS.ONBOARDING_PURPOSE_SELECTED]: CONST.ONBOARDING_CHOICES.EMPLOYER}}},
+        {name: 'Ask to join', spinnerCase: {...askToJoin, onyxData: {...askToJoin.onyxData, [ONYXKEYS.ONBOARDING_PURPOSE_SELECTED]: CONST.ONBOARDING_CHOICES.EMPLOYER}}},
+        {name: 'Skip', spinnerCase: employeeSkip},
+        {name: 'Skip of someone who joins their company', spinnerCase: joinWorkspaceSkip},
+        {name: 'Skip on Work email', spinnerCase: workEmailSkip},
+    ])('$name still closes onboarding when the user goes back a step before it is finished', async ({spinnerCase}) => {
+        // Given the last step of onboarding, with the step before it underneath. Onboarding closes as a whole, whichever step is open.
+        dismissModalSpy.mockImplementation(() => navigationRef.dispatch(StackActions.popToTop()));
+        await openPage(spinnerCase);
+
+        // When the user presses the button and goes back before onboarding is finished
+        stopTimers();
+        pressButton(spinnerCase);
+        await flushPromises();
+        act(() => navigationRef.goBack());
+        expect(navigationRef.getCurrentRoute()?.name).toBe('Previous');
+        await restartTimers();
+
+        // Then onboarding is finished once and closes, because the app doesn't close a finished onboarding by itself, and the user would be left in its steps
+        expect(mockWork.mock.calls).toEqual([['complete onboarding']]);
+        expect(dismissModalSpy).toHaveBeenCalledTimes(1);
+        expect(navigationRef.getCurrentRoute()?.name).toBe('Home');
+    });
+
     it('Move domain members closes without a spinner when everyone is in the group already', async () => {
         // Given the group the selected member is in
         const spinnerCase: SpinnerCase = {...moveMembers, prepare: () => pressText('Everyone')};
@@ -876,6 +941,50 @@ describe('Chat, onboarding and settings buttons spinner', () => {
         expect(goBackSpy).not.toHaveBeenCalled();
         expect(dismissModalSpy).not.toHaveBeenCalled();
         expect(navigationRef.getCurrentRoute()?.name).toBe('Previous');
+    });
+
+    it('Move domain members leaves the screen opened on top alone, and closes when the user comes back', async () => {
+        // Given the page with a group picked
+        await openPage(moveMembers);
+        navigateSpy.mockClear();
+
+        // When the user presses Save and opens another screen, like the keyboard shortcuts, before the save has started
+        stopTimers();
+        pressButton(moveMembers);
+        await flushPromises();
+        act(() => navigationRef.dispatch(StackActions.push('Home')));
+        await restartTimers();
+
+        // Then the members are moved and nothing navigates, because clearing the selection must not close what the user just opened
+        expect(mockWork).toHaveBeenCalledTimes(1);
+        expect(goBackSpy).not.toHaveBeenCalled();
+        expect(navigateSpy).not.toHaveBeenCalled();
+
+        // And going back leads to the members page, because this page has nobody left to move
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+        expect(navigateSpy.mock.calls).toEqual([[ROUTES.DOMAIN_MEMBERS.getRoute(DOMAIN_ACCOUNT_ID)]]);
+    });
+
+    it('Invite a vacation delegate leaves the screen opened on top alone, and closes when the user comes back', async () => {
+        // Given the page that asks to invite the delegate
+        await openPage(inviteDelegate);
+
+        // When the user presses Invite and opens another screen before the invite has started
+        stopTimers();
+        pressButton(inviteDelegate);
+        await flushPromises();
+        act(() => navigationRef.dispatch(StackActions.push('Home')));
+        await restartTimers();
+
+        // Then the delegate is invited and the panel stays open, because closing it would also close what the user just opened
+        expect(mockWork.mock.calls).toEqual([['invite delegate']]);
+        expect(dismissModalSpy).not.toHaveBeenCalled();
+
+        // And going back closes the page, because the delegate is saved already and its buttons do nothing anymore
+        act(() => navigationRef.goBack());
+        await waitForBatchedUpdatesWithAct();
+        expect(dismissModalSpy).toHaveBeenCalledTimes(1);
     });
 
     it('Invite a vacation delegate keeps the invite when the user presses Skip before it has started', async () => {

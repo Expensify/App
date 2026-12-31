@@ -29,7 +29,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NavigationAction} from '@react-navigation/native';
 
-import {useNavigation, usePreventRemove} from '@react-navigation/native';
+import {useIsFocused, useNavigation, usePreventRemove} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 
 import MissingWorkspacesFooter from './MissingWorkspacesFooter';
@@ -44,6 +44,7 @@ type ScreenInput = {
 
 function VacationDelegateMissingWorkspacesPage() {
     const navigation = useNavigation();
+    const isFocused = useIsFocused();
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -52,6 +53,7 @@ function VacationDelegateMissingWorkspacesPage() {
     const [vacationDelegate] = useOnyx(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
 
     const [submittedInput, setSubmittedInput] = useState<ScreenInput>();
+    const [shouldCloseOnReturn, setShouldCloseOnReturn] = useState(false);
 
     const creator = currentUserPersonalDetails.login ?? '';
     const delegate = submittedInput?.delegate ?? vacationDelegate?.pendingDelegate ?? '';
@@ -103,6 +105,14 @@ function VacationDelegateMissingWorkspacesPage() {
         navigationRef.dispatch(data.action);
     });
 
+    // The delegate was saved while another screen covered this one, so there is nothing left to do here when the user comes back
+    useEffect(() => {
+        if (!shouldCloseOnReturn || !isFocused) {
+            return;
+        }
+        Navigation.dismissModal();
+    }, [shouldCloseOnReturn, isFocused]);
+
     if (!policyDiff) {
         return <NotFoundPage />;
     }
@@ -143,7 +153,9 @@ function VacationDelegateMissingWorkspacesPage() {
             // On a busy device the user can leave before this runs, and closing the panel would also close the screen they went to
             if (navigation.isFocused()) {
                 Navigation.dismissModal();
+                return;
             }
+            setShouldCloseOnReturn(true);
         };
         return startWithLoading ? startWithLoading(saveAndClose) : saveAndClose();
     };

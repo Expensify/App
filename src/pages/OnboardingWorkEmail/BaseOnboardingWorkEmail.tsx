@@ -293,13 +293,14 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
             return;
         }
 
-        const skipStep = () => {
+        const skipStep = async () => {
             setOnboardingMergeAccountStepValue(true, true);
 
             // The user already picked an intent, so skipping continues to the last onboarding
             // step rather than returning them to the intent list they came from.
             if (isJoiningCompanyWorkspace) {
-                continueJoinWorkspaceOnboarding();
+                // Finishing can fail, and then the page stays open and adding the email has to work
+                isFinishingWithoutEmail.current = await continueJoinWorkspaceOnboarding();
             }
         };
 

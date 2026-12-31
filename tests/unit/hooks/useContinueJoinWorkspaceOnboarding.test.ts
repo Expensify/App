@@ -102,7 +102,9 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When continuing with replacement navigation requested by the calling screen.
-        act(() => result.current({forceReplace: true}));
+        act(() => {
+            result.current({forceReplace: true});
+        });
 
         // Then the required name step opens without prematurely completing or clearing onboarding state.
         expect(navigate).toHaveBeenCalledWith(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(), {forceReplace: true});
@@ -120,7 +122,9 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user continues without needing to re-enter their name.
-        act(() => result.current());
+        act(() => {
+            result.current();
+        });
         await waitForBatchedUpdatesWithAct();
 
         // Then completion gets the current caller data and successful completion clears the saved destinations.
@@ -165,7 +169,9 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When completion uses the saved name rather than the personal-details screen.
-        act(() => result.current());
+        act(() => {
+            result.current();
+        });
         await waitForBatchedUpdatesWithAct();
 
         // Then only an already-joined workspace drops the task and becomes the navigation destination.
@@ -200,9 +206,13 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When multiple effects continue onboarding, including after a render with fresh caller data.
-        act(() => result.current());
+        act(() => {
+            result.current();
+        });
         rerender({...params});
-        act(() => result.current());
+        act(() => {
+            result.current();
+        });
 
         // Then completion starts once, and cleanup/navigation wait until that request resolves.
         expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
@@ -211,7 +221,9 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
         expect(mockNavigateAfterOnboarding).not.toHaveBeenCalled();
         await act(async () => resolveCompletion());
         await waitForBatchedUpdatesWithAct();
-        act(() => result.current());
+        act(() => {
+            result.current();
+        });
         expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
         expect(mockNavigateAfterOnboarding).toHaveBeenCalledTimes(1);
     });
@@ -225,7 +237,9 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the first completion attempt fails.
-        act(() => result.current());
+        act(() => {
+            result.current();
+        });
         await waitForBatchedUpdatesWithAct();
 
         // Then failure is logged without clearing state, and the next attempt can complete successfully.
@@ -233,7 +247,9 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
         expect(setOnboardingPolicyID).not.toHaveBeenCalled();
         expect(setOnboardingAdminsChatReportID).not.toHaveBeenCalled();
         expect(mockNavigateAfterOnboarding).not.toHaveBeenCalled();
-        act(() => result.current());
+        act(() => {
+            result.current();
+        });
         await waitForBatchedUpdatesWithAct();
         expect(mockCompleteOnboarding).toHaveBeenCalledTimes(2);
         expect(mockNavigateAfterOnboarding).toHaveBeenCalledTimes(1);
@@ -255,7 +271,9 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
 
         // When the caller receives the merged account and then continues onboarding.
         rerender(mergedParams);
-        act(() => result.current());
+        act(() => {
+            result.current();
+        });
         await waitForBatchedUpdatesWithAct();
 
         // Then completion uses fresh props, with the merged Concierge destination only for the NewDot merge flow.

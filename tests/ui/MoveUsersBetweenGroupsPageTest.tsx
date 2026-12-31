@@ -35,7 +35,7 @@ const mockSelectedMembersKey = ONYXKEYS.RAM_ONLY_DOMAIN_MEMBERS_SELECTED_FOR_MOV
 
 jest.mock('@react-navigation/native', () => {
     const actualNavigation: typeof ReactNavigation = jest.requireActual('@react-navigation/native');
-    return {...actualNavigation, useFocusEffect: jest.fn()};
+    return {...actualNavigation, useFocusEffect: jest.fn(), useIsFocused: () => true};
 });
 
 jest.mock('@components/SelectionList', () => jest.fn(() => null));

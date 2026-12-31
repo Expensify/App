@@ -27,6 +27,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
+import {useIsFocused} from '@react-navigation/native';
 import {domainNameSelector, groupsSelector} from '@selectors/Domain';
 import React, {useEffect, useState} from 'react';
 
@@ -49,17 +50,19 @@ function MoveUsersBetweenGroupsPage({route, navigation}: MoveUsersBetweenGroupsP
     const [personalDetails] = usePersonalDetailsByIDs(selectedMemberAccountIDs?.map(Number));
 
     const memberCount = selectedMemberAccountIDs?.length ?? 0;
+    const isFocused = useIsFocused();
 
     // Redirect back to the members page when there's no selection (e.g. a web URL refresh or a
     // shared deep link landing here without going through the members page first). Native cold
     // restarts are handled by excluding this screen from LAST_VISITED_PATH so the user is restored
-    // to the underlying members page directly.
+    // to the underlying members page directly. A save also clears the selection, and another screen can cover this
+    // one by then, so the redirect waits until the user comes back instead of closing the screen they opened.
     useEffect(() => {
-        if (memberCount > 0) {
+        if (memberCount > 0 || !isFocused) {
             return;
         }
         Navigation.navigate(ROUTES.DOMAIN_MEMBERS.getRoute(domainAccountID));
-    }, [memberCount, domainAccountID]);
+    }, [memberCount, domainAccountID, isFocused]);
 
     const {data, textInputOptions} = useDomainGroupOptions(securityGroups, selectedGroupId);
 
