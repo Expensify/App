@@ -1,6 +1,7 @@
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import MoneyRequestReportTransactionItem from '@components/MoneyRequestReportView/MoneyRequestReportTransactionItem';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -13,16 +14,18 @@ import canUseTouchScreen from '@libs/DeviceCapabilities/canUseTouchScreen';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report} from '@src/types/onyx';
+import type {Report, ReportAction, ReportActions} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import {PortalProvider} from '@gorhom/portal';
+import escapeRegExp from 'lodash/escapeRegExp';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../utils/collections/transaction';
+import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
-import {translateLocal} from '../utils/TestHelper';
+import {convertToDisplayString, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@react-navigation/native');
@@ -41,6 +44,10 @@ const TRANSACTION_ID = '67890';
 const ERROR_TIMESTAMP = '1770000000000000';
 const RECEIPT_ERROR_TIMESTAMP = '1770000000000001';
 const LATER_ERROR_TIMESTAMP = '1770000000000002';
+const SCAN_ERROR_TIMESTAMP = '1770000000000003';
+
+// The message Web-Expensify returns against the moved expense when its follow-up SmartScan could not start.
+const SCAN_ERROR_MESSAGE = "Receipt wasn't scanned because the workspace has an overdue balance.";
 
 // The exact copy Web-Expensify returns for this case (Web-Expensify/lib/ReportAPI.php). It is English-only,
 // so it must never reach the screen.
@@ -88,6 +95,14 @@ function buildTransactionWithReceiptAndServerError(serverRejection: string, rece
     return buildTransaction({errors: mixedErrors});
 }
 
+/** A moved expense whose receipt scan never started, landing under its own `scan` error field, with an optional later message error. */
+function buildTransactionWithScanError(laterError?: string): Transaction {
+    return buildTransaction({
+        errorFields: {scan: {[SCAN_ERROR_TIMESTAMP]: SCAN_ERROR_MESSAGE}},
+        ...(laterError !== undefined ? {errors: {[LATER_ERROR_TIMESTAMP]: laterError}} : {}),
+    });
+}
+
 describe('MoneyRequestReportTransactionItem - reject errors', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -108,22 +123,22 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    async function renderTransactionItem(transaction: Transaction, handleOnPress = jest.fn(), handleLongPress = jest.fn()) {
+    async function renderTransactionItem(transaction: Transaction, handleOnPress = jest.fn(), handleLongPress = jest.fn(), reportToRender: Report = report) {
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, reportToRender);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
         });
         await waitForBatchedUpdatesWithAct();
 
         render(
-            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
                 <ScreenWrapper testID="test">
                     <PortalProvider>
                         <MoneyRequestReportTransactionItem
                             transactionID={transaction.transactionID}
                             reportOwnerLogin={undefined}
-                            policyID={report.policyID}
-                            report={report}
+                            policyID={reportToRender.policyID}
+                            report={reportToRender}
                             policy={undefined}
                             isSelectionModeEnabled={false}
                             toggleTransaction={jest.fn()}
@@ -167,10 +182,23 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
     it('names the row after its expense, so rows in the report can be told apart', async () => {
         // Given: An ordinary expense whose merchant was not edited
         // When: Its row renders in the report
-        await renderTransactionItem(buildTransaction({modifiedMerchant: ''}));
+        await renderTransactionItem(buildTransaction({modifiedMerchant: '', created: '2024-01-15', category: 'Food'}));
 
-        // Then: The row is named after the merchant, and "View details" says what pressing it does
-        expect(screen.getByLabelText('Test Merchant')).toBe(screen.getByHintText('View details'));
+        // Then: The row is named after the merchant followed by the other values it shows, and "View details" says what pressing it does
+        const amount = convertToDisplayString(-1000, CONST.CURRENCY.USD);
+        expect(screen.getByLabelText(new RegExp(`^${escapeRegExp(`Test Merchant, ${amount}, Jan 15, 2024, Food, `)}`))).toBe(screen.getByHintText('View details'));
+    });
+
+    it('names a row without a merchant or description after the values it shows, not only "View details"', async () => {
+        // Given: An expense with no merchant and no description
+        // When: Its row renders in the report
+        await renderTransactionItem(
+            buildTransaction({merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT, modifiedMerchant: '', comment: {comment: ''}, created: '2024-01-15', category: 'Food'}),
+        );
+
+        // Then: The row is named after its amount, date and category, so it can still be told apart, and "View details" stays the hint
+        const amount = convertToDisplayString(-1000, CONST.CURRENCY.USD);
+        expect(screen.getByLabelText(new RegExp(`^${escapeRegExp(`${amount}, Jan 15, 2024, Food, `)}`))).toBe(screen.getByHintText('View details'));
     });
 
     it('should show an edit error once, not again inside the row', async () => {
@@ -266,6 +294,68 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         expect(handleLongPress).toHaveBeenCalledWith(TRANSACTION_ID);
     });
 
+    it('should show the scan message once and keep the row at full opacity', async () => {
+        // Given: A moved expense whose follow-up scan never started, carrying only a scan error field
+        await renderTransactionItem(buildTransactionWithScanError());
+
+        // Then: The scan message shows once, with no duplicate in the row's own red line
+        expect(screen.getAllByText(SCAN_ERROR_MESSAGE)).toHaveLength(1);
+        expect(screen.queryByTestId('TransactionItemRowRBR')).not.toBeOnTheScreen();
+
+        // And: The expense moved fine, so a skipped scan must not dim the row the way a pending action does
+        expect(screen.getByTestId('transaction-item-row')).not.toHaveStyle({opacity: 0.5});
+    });
+
+    it('should replace the scan message with a newer transaction error', async () => {
+        const laterError = 'Unable to find that request';
+
+        // Given: A moved expense with a skipped scan, then a later failure that added a plain message error
+        await renderTransactionItem(buildTransactionWithScanError(laterError));
+
+        // Then: The newer message error wins and the scan message no longer shows
+        expect(screen.getByText(laterError)).toBeOnTheScreen();
+        expect(screen.queryByText(SCAN_ERROR_MESSAGE)).not.toBeOnTheScreen();
+    });
+
+    it('should clear errorFields.scan when the scan message is dismissed', async () => {
+        // Given: A moved expense showing only a skipped-scan message
+        await renderTransactionItem(buildTransactionWithScanError());
+
+        // When: The user dismisses the message
+        fireEvent.press(screen.getByLabelText('Dismiss'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then: The scan field is cleared and the moved expense is preserved
+        const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`);
+        expect(transaction?.errorFields?.scan).toBeFalsy();
+        expect(transaction).toBeTruthy();
+    });
+
+    it('should clear only the scan warning when a failed receipt replacement also carries its own error', async () => {
+        // Given: A moved expense whose scan never started and whose receipt replacement upload then failed,
+        // so it carries both the scan warning and a ReceiptError with its own Try again / Save
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx.merge combines the scan field and a client ReceiptError on the transaction at runtime.
+        const receiptErrors = {
+            [RECEIPT_ERROR_TIMESTAMP]: {
+                error: CONST.IOU.RECEIPT_ERROR,
+                source: 'https://expensify.com/receipt.jpg',
+                filename: 'receipt.jpg',
+                action: CONST.IOU.ACTION_PARAMS.REPLACE_RECEIPT,
+                retryParams: '{}',
+            },
+        } as unknown as Transaction['errors'];
+        await renderTransactionItem(buildTransaction({errorFields: {scan: {[SCAN_ERROR_TIMESTAMP]: SCAN_ERROR_MESSAGE}}, errors: receiptErrors}));
+
+        // When: The user dismisses the scan warning
+        fireEvent.press(screen.getByLabelText('Dismiss'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then: The scan field is cleared but the receipt replacement error survives, so Try again / Save is not lost
+        const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`);
+        expect(transaction?.errorFields?.scan).toBeFalsy();
+        expect(transaction?.errors?.[RECEIPT_ERROR_TIMESTAMP]).toBeTruthy();
+    });
+
     it('should clear the reject error when it is dismissed', async () => {
         // Given: An expense left behind by a reject the server refused
         await renderTransactionItem(buildTransactionWithRejectError());
@@ -279,5 +369,103 @@ describe('MoneyRequestReportTransactionItem - reject errors', () => {
         const transaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`);
         expect(transaction?.errorFields?.reject).toBeFalsy();
         expect(transaction).toBeTruthy();
+    });
+
+    describe('row label error text', () => {
+        const THREAD_REPORT_ID = '555';
+        const SUBMITTER_ACCOUNT_ID = 1;
+        const APPROVER_ACCOUNT_ID = 2;
+
+        const IOU_ACTION_ID = '1';
+        const THREAD_ACTION_ID = '2';
+
+        async function addExpenseThread(threadActions: ReportActions) {
+            const iouAction = createMock<ReportAction>({
+                reportActionID: IOU_ACTION_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: SUBMITTER_ACCOUNT_ID,
+                childReportID: THREAD_REPORT_ID,
+                created: '2024-01-15 00:00:00.000',
+                // eslint-disable-next-line @typescript-eslint/no-deprecated -- getIOUActionForTransactionID still reads the IOU transaction ID from here
+                originalMessage: {IOUTransactionID: TRANSACTION_ID, IOUReportID: REPORT_ID, type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, amount: 1000, currency: CONST.CURRENCY.USD},
+            });
+            await act(async () => {
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: APPROVER_ACCOUNT_ID, email: 'approver@test.com'});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[IOU_ACTION_ID]: iouAction});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${THREAD_REPORT_ID}`, threadActions);
+            });
+        }
+
+        it('reads the missing merchant the row shows', async () => {
+            // Given: An expense the scan couldn't read a merchant from, so the row shows "Missing merchant" in red
+            // When: Its row renders in the report
+            await renderTransactionItem(buildTransaction({merchant: CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT, modifiedMerchant: ''}));
+
+            // Then: The row's name ends with that text, since the name replaces what is inside the row
+            expect(screen.getByLabelText(new RegExp(`${escapeRegExp(`${translateLocal('iou.missingMerchant')}.`)}$`))).toBe(screen.getByHintText('View details'));
+        });
+
+        it('reads the reject error shown under the row', async () => {
+            // Given: An expense the server refused to reject, whose error shows under the row inside the same pressable
+            // When: Its row renders in the report
+            await renderTransactionItem(buildTransactionWithRejectError());
+
+            // Then: The row's name ends with that error, because the name hides what is inside the row from screen readers
+            expect(screen.getByLabelText(new RegExp(`${escapeRegExp(translateLocal('iou.rejectReport.couldNotRejectExpense'))}$`))).toBe(screen.getByHintText('View details'));
+        });
+
+        it('reads an error on the expense thread, like a failed edit', async () => {
+            // Given: An expense whose last edit failed, which leaves the error on its thread and shows it under the row
+            await addExpenseThread({
+                [THREAD_ACTION_ID]: createMock<ReportAction>({
+                    reportActionID: THREAD_ACTION_ID,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    created: '2024-01-15 00:00:01.000',
+                    errors: {[ERROR_TIMESTAMP]: 'Edit failed'},
+                }),
+            });
+
+            // When: Its row renders in the report
+            await renderTransactionItem(buildTransaction());
+
+            // Then: The row's name includes that error too
+            expect(screen.getByLabelText(/Edit failed/)).toBe(screen.getByHintText('View details'));
+        });
+
+        it("reads the approver's shorter failed scan text, not the submitter's", async () => {
+            // Given: A failed scan seen by an approver, who didn't create the expense and so can't be told to enter the details
+            await addExpenseThread({});
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`, [
+                    {name: CONST.VIOLATIONS.SMARTSCAN_FAILED, type: CONST.VIOLATION_TYPES.WARNING, showInReview: true},
+                ]);
+            });
+
+            // When: Its row renders in the report
+            await renderTransactionItem(buildTransaction());
+
+            // Then: The row's name reads the same text the row shows the approver
+            const approverText = translateLocal('violations.smartscanFailed', {canEdit: false});
+            const submitterText = translateLocal('violations.smartscanFailed', {canEdit: true});
+            const row = screen.getByHintText('View details');
+            expect(row).toHaveProp('accessibilityLabel', expect.stringContaining(approverText));
+            expect(row).not.toHaveProp('accessibilityLabel', expect.stringContaining(submitterText));
+        });
+
+        it('leaves the violation text out once the report is paid, like the row does', async () => {
+            // Given: A paid report whose expense still carries a violation, which the row stops showing once the report is paid
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`, [
+                    {name: CONST.VIOLATIONS.SMARTSCAN_FAILED, type: CONST.VIOLATION_TYPES.WARNING, showInReview: true},
+                ]);
+            });
+
+            // When: Its row renders in the report
+            await renderTransactionItem(buildTransaction(), jest.fn(), jest.fn(), {...report, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
+
+            // Then: The row's name doesn't read the violation either, so it matches what the row shows
+            expect(screen.getByHintText('View details')).not.toHaveProp('accessibilityLabel', expect.stringContaining(translateLocal('violations.smartscanFailed', {canEdit: true})));
+            expect(screen.getByHintText('View details')).not.toHaveProp('accessibilityLabel', expect.stringContaining(translateLocal('violations.smartscanFailed', {canEdit: false})));
+        });
     });
 });

@@ -59,6 +59,10 @@ const SENTRY_LABEL = {
             MARK_AS_PAID: 'BillPaymentButton-PaymentMenu-MarkAsPaid',
         },
     },
+    CREATE_BILL: {
+        ATTACH_PDF_BUTTON: 'CreateBill-AttachPDFButton',
+        DISMISS_PDF_ERROR: 'CreateBill-DismissPDFError',
+    },
     PAY_MENU: {
         OPTION: {
             PERSONAL: 'PayMenu-Option-Personal',
@@ -559,6 +563,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CARD: 'Search-TypeMenuTab-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuTab-Reconciliation',
             MISSING_RECEIPT: 'Search-TypeMenuTab-MissingReceipt',
+            MISSING_CODING: 'Search-TypeMenuTab-MissingCoding',
             OUT_OF_POLICY: 'Search-TypeMenuTab-OutOfPolicy',
             TOP_SPENDERS: 'Search-TypeMenuTab-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuTab-TopCategories',
@@ -642,6 +647,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-Filter-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-Filter-WithdrawalStatus',
             PAID_STATUS: 'Search-Filter-PaidStatus',
+            APPROVAL_CHANGE: 'Search-Filter-ApprovalChange',
             AMOUNT: 'Search-Filter-Amount',
             CONVERTED_AMOUNT: 'Search-Filter-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-Filter-PurchaseAmount',
@@ -707,6 +713,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-AdvancedFilter-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-AdvancedFilter-WithdrawalStatus',
             PAID_STATUS: 'Search-AdvancedFilter-PaidStatus',
+            APPROVAL_CHANGE: 'Search-AdvancedFilter-ApprovalChange',
             AMOUNT: 'Search-AdvancedFilter-Amount',
             CONVERTED_AMOUNT: 'Search-AdvancedFilter-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-AdvancedFilter-PurchaseAmount',
@@ -772,6 +779,7 @@ const SENTRY_LABEL = {
             WITHDRAWAL_TYPE: 'Search-FilterPopupApply-WithdrawalType',
             WITHDRAWAL_STATUS: 'Search-FilterPopupApply-WithdrawalStatus',
             PAID_STATUS: 'Search-FilterPopupApply-PaidStatus',
+            APPROVAL_CHANGE: 'Search-FilterPopupApply-ApprovalChange',
             AMOUNT: 'Search-FilterPopupApply-Amount',
             CONVERTED_AMOUNT: 'Search-FilterPopupApply-ConvertedAmount',
             PURCHASE_AMOUNT: 'Search-FilterPopupApply-PurchaseAmount',
@@ -844,6 +852,7 @@ const SENTRY_LABEL = {
             UNAPPROVED_CARD: 'Search-TypeMenuItem-UnapprovedCard',
             RECONCILIATION: 'Search-TypeMenuItem-Reconciliation',
             MISSING_RECEIPT: 'Search-TypeMenuItem-MissingReceipt',
+            MISSING_CODING: 'Search-TypeMenuItem-MissingCoding',
             OUT_OF_POLICY: 'Search-TypeMenuItem-OutOfPolicy',
             TOP_SPENDERS: 'Search-TypeMenuItem-TopSpenders',
             TOP_CATEGORIES: 'Search-TypeMenuItem-TopCategories',
@@ -870,6 +879,7 @@ const SENTRY_LABEL = {
             CHANGE_APPROVER: 'Search-ActionCellAction-ChangeApprover',
             EXPORT_TO_ACCOUNTING: 'Search-ActionCellAction-ExportToAccounting',
             UNDELETE: 'Search-ActionCellAction-Undelete',
+            REVIEW: 'Search-ActionCellAction-Review',
         },
         CREATE_BUTTON: 'Search-CreateButton',
         CREATE_MENU: {
@@ -1506,6 +1516,9 @@ const SENTRY_LABEL = {
         RESERVATION: 'TripDetails-Reservation',
         APPROVE_BOOKING: 'TripDetails-ApproveBooking',
         REJECT_BOOKING: 'TripDetails-RejectBooking',
+    },
+    TRAVEL_BOOKING_DECISION: {
+        MESSAGE: 'TravelBookingDecision-Message',
     },
     TRANSACTION_ITEM_ROW: {
         ARROW_RIGHT: 'TransactionItemRow-ArrowRight',
@@ -2328,7 +2341,9 @@ const SENTRY_LABEL = {
             APPROVALS_EXPENSES_FROM_SUBMIT: 'WorkspaceWorkflows-ApprovalsExpensesFromSubmit',
             APPROVAL_EDITOR_ADDITIONAL_APPROVER: 'WorkspaceWorkflows-ApprovalEditorAdditionalApprover',
             APPROVAL_EDITOR_DELETE: 'WorkspaceWorkflows-ApprovalEditorDelete',
+            APPROVAL_LIMIT_APPROVER: 'WorkspaceWorkflows-ApprovalLimitApprover',
             APPROVAL_LIMIT_SAVE: 'WorkspaceWorkflows-ApprovalLimitSave',
+            APPROVAL_LIMIT_NEXT: 'WorkspaceWorkflows-ApprovalLimitNext',
             AUTO_REPORTING_FREQUENCY_SAVE: 'WorkspaceWorkflows-AutoReportingFrequencySave',
             PAYER_SAVE: 'WorkspaceWorkflows-PayerSave',
             PAYER_SUCCESS_CONFIRM: 'WorkspaceWorkflows-PayerSuccessConfirm',
@@ -2351,24 +2366,12 @@ const SENTRY_LABEL = {
             MEMBER_WORKFLOW_SELECT: 'WorkspaceWorkflows-MemberWorkflowSelect',
             APPROVAL_EDITOR_MEMBERS: 'WorkspaceWorkflows-ApprovalEditorMembers',
             APPROVAL_EDITOR_APPROVER: 'WorkspaceWorkflows-ApprovalEditorApprover',
-            APPROVAL_EDITOR_MEMBERS_BACK: 'WorkspaceWorkflows-ApprovalEditorMembersBack',
-            APPROVAL_EDITOR_MEMBERS_APPLY: 'WorkspaceWorkflows-ApprovalEditorMembersApply',
-            APPROVAL_EDITOR_ADD_APPROVER: 'WorkspaceWorkflows-ApprovalEditorAddApprover',
-            APPROVAL_EDITOR_REMOVE_APPROVER: 'WorkspaceWorkflows-ApprovalEditorRemoveApprover',
-            APPROVAL_EDITOR_ADD_CONDITION: 'WorkspaceWorkflows-ApprovalEditorAddCondition',
-            APPROVAL_EDITOR_CONDITION: 'WorkspaceWorkflows-ApprovalEditorCondition',
-            APPROVAL_EDITOR_STEP_MENU: 'WorkspaceWorkflows-ApprovalEditorStepMenu',
-            APPROVAL_EDITOR_DELETE_STEP: 'WorkspaceWorkflows-ApprovalEditorDeleteStep',
-            APPROVAL_EDITOR_EDIT_CONDITION: 'WorkspaceWorkflows-ApprovalEditorEditCondition',
-            APPROVAL_EDITOR_MODE: {
-                SIMPLE: 'WorkspaceWorkflows-ApprovalEditorMode-Simple',
-                ADVANCED: 'WorkspaceWorkflows-ApprovalEditorMode-Advanced',
-            },
             APPROVAL_SECTION_EXPENSES_FROM: 'WorkspaceWorkflows-ApprovalSectionExpensesFrom',
             APPROVAL_SECTION_APPROVER: 'WorkspaceWorkflows-ApprovalSectionApprover',
             APPROVAL_SECTION_SHOW_ALL_MEMBERS: 'WorkspaceWorkflows-ApprovalSectionShowAllMembers',
             APPROVAL_SECTION_FORK: 'WorkspaceWorkflows-ApprovalSectionFork',
             APPROVAL_FORK_REMOVE: 'WorkspaceWorkflows-ApprovalForkRemove',
+            REMOVE_APPROVER: 'WorkspaceWorkflows-RemoveApprover',
             ADD_APPROVALS_SWITCH: 'WorkspaceWorkflows-AddApprovalsSwitch',
             COLLECT_EMPLOYEE_BANK_DETAILS_SWITCH: 'WorkspaceWorkflows-CollectEmployeeBankDetailsSwitch',
             MAKE_OR_TRACK_PAYMENTS_SWITCH: 'WorkspaceWorkflows-MakeOrTrackPaymentsSwitch',
@@ -2781,6 +2784,7 @@ const SENTRY_LABEL = {
                 IMPORT_CUSTOMERS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Customers',
                 IMPORT_PROJECTS_SWITCH: 'WorkspaceAccountingSageIntacct-ImportMappingSwitch-Projects',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingSageIntacct-InviteEmployeesSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingSageIntacct-CanCreateVendorsSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingSageIntacct-SyncReimbursedReportsSwitch',
                 EXPORT_ROW: {
                     PREFERRED_EXPORTER: 'WorkspaceAccountingSageIntacct-ExportRow-PreferredExporter',
@@ -2957,6 +2961,7 @@ const SENTRY_LABEL = {
                 REPORTING_TAG_SWITCH: 'WorkspaceAccountingZohoBooks-ReportingTagSwitch',
                 TAX_RATES_SWITCH: 'WorkspaceAccountingZohoBooks-TaxRatesSwitch',
                 AUTO_SYNC_SWITCH: 'WorkspaceAccountingZohoBooks-AutoSyncSwitch',
+                AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingZohoBooks-AutoCreateVendorSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncReimbursedReportsSwitch',
                 SYNC_EXPENSIFY_CARD_SETTLEMENTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncExpensifyCardSettlementsSwitch',
                 SYNC_TRAVEL_BILLING_SETTLEMENTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncTravelBillingSettlementsSwitch',
@@ -3129,6 +3134,7 @@ const SENTRY_LABEL = {
             SUGGESTED_AGENT_RULE: 'WorkspaceRules-SuggestedAgentRule',
             SUGGESTED_AGENT_RULE_CATEGORY: 'WorkspaceRules-SuggestedAgentRuleCategory',
             AGENT_RULE_DELETE: 'WorkspaceRules-AgentRuleDelete',
+            AGENT_RULE_APPLY_TO_EXISTING_SWITCH: 'WorkspaceRules-AgentRuleApplyToExistingSwitch',
             NEW_RULE_MENU_ITEM_RESTRICT_CARD_SPEND: 'WorkspaceRules-NewRuleMenuItem-RestrictCardSpend',
             NEW_RULE_MENU_ITEM_FLAG_FOR_REVIEW: 'WorkspaceRules-NewRuleMenuItem-FlagForReview',
             NEW_RULE_MENU_ITEM_REQUIRE_FIELDS: 'WorkspaceRules-NewRuleMenuItem-RequireFields',
@@ -3467,7 +3473,6 @@ const SENTRY_LABEL = {
         LINKEDIN: 'Socials-Link-LinkedIn',
     },
     CONFIRM_CONTENT: {
-        DISMISS_BUTTON: 'ConfirmContent-DismissButton',
         CONFIRM_BUTTON: 'ConfirmContent-ConfirmButton',
         CANCEL_BUTTON: 'ConfirmContent-CancelButton',
     },
@@ -3633,6 +3638,7 @@ const SENTRY_LABEL = {
     },
     ADD_AGENT_PAGE: {
         AVATAR: 'AddAgentPage-Avatar',
+        CREATE_AGENT: 'AddAgentPage-CreateAgent',
         INSTRUCTIONS: 'AddAgentPage-Instructions',
     },
     EDIT_AGENT_PAGE: {
@@ -3648,6 +3654,7 @@ const SENTRY_LABEL = {
     },
     EDIT_AGENT_PROMPT_PAGE: {
         INSTRUCTIONS: 'EditAgentPromptPage-Instructions',
+        SAVE: 'EditAgentPromptPage-Save',
     },
     SETTINGS_PROFILE: {
         AVATAR: 'SettingsProfile-Avatar',
@@ -4168,10 +4175,6 @@ const SENTRY_LABEL = {
             },
         },
     },
-    FEATURE_TRAINING: {
-        CLOSE_BUTTON: 'FeatureTraining-CloseButton',
-        BACK_BUTTON: 'FeatureTraining-BackButton',
-    },
     TOOLTIP: {
         OVERLAY: 'Tooltip-Overlay',
         EDUCATION_TOOLTIP: 'Tooltip-EducationTooltip',
@@ -4222,6 +4225,9 @@ const SENTRY_LABEL = {
         GO_TO_CONCIERGE: 'ExportDownloadStatusModal-GoToConcierge',
         DOWNLOAD_FILE: 'ExportDownloadStatusModal-DownloadFile',
         CLOSE: 'ExportDownloadStatusModal-Close',
+    },
+    SKIPPED_ABA_REPORTS_MESSAGES: {
+        VIEW_REPORTS: 'SkippedABAReportsMessages-ViewReports',
     },
     CHECKBOX_WITH_LABEL: {
         CHECKBOX: 'CheckboxWithLabel-Checkbox',

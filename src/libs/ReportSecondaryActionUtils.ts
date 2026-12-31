@@ -272,6 +272,12 @@ function isSubmitAction({
         return false;
     }
 
+    // Only an open expense report on a group workspace can be submitted. Most reports in the header are already
+    // submitted, approved or paid, so return before the checks that run for each expense and the approval rules scan.
+    if (!isExpenseReportUtils(report) || !isOpenReportUtils(report) || !isGroupPolicy(policy)) {
+        return false;
+    }
+
     const isAnyReceiptBeingScanned = reportTransactions?.some((transaction) => isReceiptBeingScanned(transaction));
 
     if (isAnyReceiptBeingScanned) {
@@ -296,9 +302,7 @@ function isSubmitAction({
         return false;
     }
 
-    const isExpenseReport = isExpenseReportUtils(report);
-
-    if (!isExpenseReport || (report?.total === 0 && reportTransactions.length === 0) || !isGroupPolicy(policy)) {
+    if (report?.total === 0 && reportTransactions.length === 0) {
         return false;
     }
 
@@ -314,11 +318,6 @@ function isSubmitAction({
 
     // A role that cannot create expenses cannot submit its own report.
     if (isReportSubmitter && !canSubmitOwnReportOnPolicy(policy, currentUserLogin)) {
-        return false;
-    }
-
-    const isOpenReport = isOpenReportUtils(report);
-    if (!isOpenReport) {
         return false;
     }
 
@@ -850,6 +849,12 @@ function isChangeWorkspaceAction(report: Report, policies: OnyxCollection<Policy
         return false;
     }
 
+    // Only someone who can edit the report's workspace can move the report, and that check is much cheaper than walking every workspace
+    const reportPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
+    if (!canEditReportPolicy(report, reportPolicy)) {
+        return false;
+    }
+
     const isReportSettled = isSettled(report);
 
     // Find available policies - stop early once we find 2 or after checking all
@@ -880,8 +885,7 @@ function isChangeWorkspaceAction(report: Report, policies: OnyxCollection<Policy
         hasAvailablePolicies = !report.policyID || report.policyID !== firstAvailablePolicy?.id;
     }
 
-    const reportPolicy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
-    return hasAvailablePolicies && canEditReportPolicy(report, reportPolicy) && !isExportedUtils(reportActions, report);
+    return hasAvailablePolicies && !isExportedUtils(reportActions, report);
 }
 
 type IsDeleteActionParams = Omit<CanDeleteMoneyRequestReportParams, 'report' | 'reportActions'> & {

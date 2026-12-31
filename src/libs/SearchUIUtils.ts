@@ -96,6 +96,7 @@ import type {
     SearchHandledByGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
+    SearchReport,
     SearchResultDataType,
     SearchTagGroup,
     SearchTask,
@@ -105,6 +106,7 @@ import type {
     SearchWithdrawalIDGroup,
     SearchYearGroup,
 } from '@src/types/onyx/SearchResults';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -131,7 +133,7 @@ import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
 import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
-import {isBillReport} from './BillUtils';
+import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
 import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
@@ -181,6 +183,7 @@ import {
     getIOUActionForReportID,
     getIOUReportIDFromReportActionPreview,
     getOriginalMessage,
+    isActionOfType,
     isCreatedAction,
     isDeletedAction,
     isExportedToIntegrationAction,
@@ -298,6 +301,7 @@ import {
 } from './TransactionUtils';
 import getFormattedPostedDate from './TransactionUtils/getFormattedPostedDate';
 import shouldShowTransactionPostedYear from './TransactionUtils/shouldShowTransactionPostedYear';
+import {canApproveAnyBooking, getTripApproverAccountID} from './TravelApprovalUtils';
 import {isInvalidMerchantValue} from './ValidationUtils';
 
 type ColumnSortMapping<T> = Partial<Record<SearchSortBy, Extract<keyof T, string> | null>>;
@@ -358,6 +362,8 @@ type GetReportSectionsParams = {
     queryJSON?: SearchQueryJSON;
     onyxPersonalDetailsList?: OnyxTypes.PersonalDetailsList;
     accountIDToName?: Record<string, string>;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
 };
 
 type GetTransactionSectionsParams = {
@@ -388,6 +394,7 @@ const transactionColumnNamesToSortingProperty: TransactionSorting = {
     [CONST.SEARCH.TABLE_COLUMNS.PAID]: 'paid' as const,
     [CONST.SEARCH.TABLE_COLUMNS.POSTED]: 'posted' as const,
     [CONST.SEARCH.TABLE_COLUMNS.EXPORTED]: 'exported' as const,
+    [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: 'exportFailed' as const,
     [CONST.SEARCH.TABLE_COLUMNS.TAG]: 'tag' as const,
     [CONST.SEARCH.TABLE_COLUMNS.MERCHANT]: 'formattedMerchant' as const,
     [CONST.SEARCH.TABLE_COLUMNS.VENDOR]: null,
@@ -437,6 +444,7 @@ const expenseReportColumnNamesToSortingProperty: ExpenseReportSorting = {
     [CONST.SEARCH.TABLE_COLUMNS.PAID]: 'paid' as const,
     [CONST.SEARCH.TABLE_COLUMNS.PAID_BY]: 'formattedPaidBy' as const,
     [CONST.SEARCH.TABLE_COLUMNS.EXPORTED]: 'exported' as const,
+    [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: 'exportFailed' as const,
     [CONST.SEARCH.TABLE_COLUMNS.STATUS]: 'formattedStatus' as const,
     [CONST.SEARCH.TABLE_COLUMNS.PAID_STATUS]: 'formattedPaidStatus' as const,
     [CONST.SEARCH.TABLE_COLUMNS.TITLE]: 'reportName' as const,
@@ -782,6 +790,8 @@ type GetSectionsParams = {
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined;
     /** Whether a trip search returns trip rooms, which it only does with the TravelApproval beta */
     shouldReturnTripRooms?: boolean;
+    /** Defaults to false, so bills stay hidden unless the caller has the newDotBillPay beta */
+    isBillPayBetaEnabled?: boolean;
     accountIDToName?: Record<string, string>;
 };
 
@@ -1001,7 +1011,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.BILLS]: hasBills,
             [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && shouldShowBillsApproveSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && shouldShowBillsPaySuggestion,
-            [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: true,
+            [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: shouldShowApproveSuggestion,
@@ -1014,6 +1024,7 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: shouldShowExpensifyCardSuggestion || shouldShowReimbursementsSuggestion,
             // createTypeMenuSections adds these only next to another Accounting search, so they have no rule of their own
             [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: true,
+            [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: true,
             [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: true,
             [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: shouldShowTopSpendersSuggestion && !isTrackIntentWithWorkflowsDisabled,
             [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: shouldShowTopCategoriesSuggestion,
@@ -2216,6 +2227,7 @@ function getTransactionsSections({
                 paid,
                 posted,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
+                exportFailed: getExportFailedDate(data, transactionItem.reportID),
                 exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated,
@@ -2349,6 +2361,20 @@ function getPolicyFromKey(data: OnyxTypes.SearchResults['data'], report: OnyxTyp
  */
 function getReportNameValuePairsFromKey(data: OnyxTypes.SearchResults['data'], report: OnyxTypes.Report) {
     return data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`] ?? undefined;
+}
+
+/**
+ * Returns the UTC time of the current failed export of the report in the database format, or an empty string.
+ */
+function getExportFailedDate(data: OnyxTypes.SearchResults['data'], reportID: string | undefined): string {
+    if (!reportID) {
+        return '';
+    }
+    const exportFailedTime = Number(data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]?.exportFailedTime);
+    if (!exportFailedTime) {
+        return '';
+    }
+    return DateUtils.getDBTime(exportFailedTime / CONST.MICROSECONDS_PER_MS);
 }
 
 /**
@@ -2573,8 +2599,10 @@ function getActions(
         allActions.push(CONST.SEARCH.ACTION_TYPES.APPROVE);
     }
 
-    // Resolving the submit-to route scans the workspace approval rules, so skip it when Submit can't apply.
-    const isSubmittedToOwner = canSubmit ? isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined) : false;
+    // Finding who the report submits to scans the workspace approval rules. Whether the owner submits to themselves only
+    // changes the Submit check when the workspace prevents self approval, so skip the scan otherwise.
+    const isSubmittedToOwner =
+        canSubmit && !!policy?.preventSelfApproval && isSubmittingToSelf(policy, report, ownerLogin, report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined);
 
     // We check submit eligibility separately from approve: on Submit workspaces the popover picks
     // the manager, so don't block Submit when the default submit-to route is the owner.
@@ -2672,7 +2700,12 @@ function getRowCapabilities(allActions: SearchTransactionAction[]): RowCapabilit
  *
  * Do not use directly, use only via `getSections()` facade.
  */
-function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumber: LocaleContextProps['formatPhoneNumber'], translate: LocalizedTranslate): [TripListItemType[], number] {
+function getTripSections(
+    data: OnyxTypes.SearchResults['data'],
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    translate: LocalizedTranslate,
+    currentAccountID: number,
+): [TripListItemType[], number] {
     const trips = Object.keys(data)
         .filter(isReportEntry)
         .map((key) => data[key])
@@ -2680,8 +2713,11 @@ function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumbe
         .map((trip) => {
             // Trip rooms have no owner, so the traveler comes from travelerAccountID
             const traveler = data.personalDetailsList?.[trip.travelerAccountID ?? CONST.DEFAULT_NUMBER_ID] ?? emptyPersonalDetails;
+            const tripData = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]?.tripData;
             // Opening the room overwrites the snapshot's report total with the room's own 0, so read the fare the backend computes it from
-            const totalFare = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]?.tripData?.payload?.tripPaymentInfo?.totalFare;
+            const totalFare = tripData?.payload?.tripPaymentInfo?.totalFare;
+            const approverAccountID = getTripApproverAccountID(tripData, currentAccountID);
+            const approver = approverAccountID ? data.personalDetailsList?.[approverAccountID] : undefined;
 
             return {
                 ...trip,
@@ -2690,6 +2726,9 @@ function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumbe
                 tripName: StringUtils.lineBreaksToSpaces(Parser.htmlToText(trip.reportName ?? '')),
                 traveler,
                 formattedTraveler: temporaryGetDisplayNameOrDefault({passedPersonalDetails: traveler, translate, formatPhoneNumber}),
+                approver,
+                formattedApprover: approver ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: approver, translate, formatPhoneNumber}) : '',
+                action: canApproveAnyBooking(tripData, currentAccountID) ? CONST.SEARCH.ACTION_TYPES.REVIEW : CONST.SEARCH.ACTION_TYPES.VIEW,
                 keyForList: trip.reportID,
             };
         });
@@ -3165,6 +3204,39 @@ function getApprovedDate(reportItem: OnyxTypes.Report, actions: OnyxTypes.Report
 }
 
 /**
+ * Returns the report's approval changes, each listed once in the order it first happened. The server's list is only as
+ * recent as the last search, so changes found in newer approver actions are added to it.
+ */
+function getApprovalChange(snapshotApprovalChange: SearchReport['approvalChange'], actions: OnyxTypes.ReportAction[]): SearchReport['approvalChange'] {
+    const newApprovalChanges: Array<{created: string; value: ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE>}> = [];
+    for (const action of actions) {
+        if (!isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) && !isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE)) {
+            continue;
+        }
+        const {automaticAction, isReassignment, isFinalApprover} = getOriginalMessage(action) ?? {};
+        // Paying a report can take control of it automatically, which isn't a change someone made to the approver.
+        // A change that failed stays in the report with its error until it's dismissed, but the approver didn't change.
+        if (automaticAction || !isEmptyObject(action.errors)) {
+            continue;
+        }
+        let value: ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE> = CONST.SEARCH.APPROVAL_CHANGE.ADD;
+        if (isReassignment) {
+            value = CONST.SEARCH.APPROVAL_CHANGE.REASSIGN;
+        } else if (isFinalApprover) {
+            value = CONST.SEARCH.APPROVAL_CHANGE.BYPASS;
+        }
+        if (!snapshotApprovalChange?.includes(value)) {
+            newApprovalChanges.push({created: action.created, value});
+        }
+    }
+    if (newApprovalChanges.length === 0) {
+        return snapshotApprovalChange;
+    }
+    newApprovalChanges.sort((a, b) => new Date(a.created).getTime() - new Date(b.created).getTime());
+    return [...new Set([...(snapshotApprovalChange ?? []), ...newApprovalChanges.map(({value}) => value)])];
+}
+
+/**
  * Returns the report's submitted date or the latest SUBMITTED action's created time, whichever is newer — an
  * offline retract + resubmit leaves a stale `submitted` on the report. The OPEN check comes before trusting
  * `reportItem.submitted` because the backend can stamp `submitted` on never-submitted reports.
@@ -3201,6 +3273,7 @@ function getReportSections({
     onyxPersonalDetailsList,
     convertToDisplayString,
     accountIDToName,
+    isBillPayBetaEnabled = false,
 }: GetReportSectionsParams): [TransactionGroupListItemType[], number, boolean] {
     const {
         transactionKeys,
@@ -3240,6 +3313,7 @@ function getReportSections({
         if (
             isReportEntry(key) &&
             !data[key].isHiddenForBillReceiver &&
+            !shouldHideBillReport(data[key].type, isBillPayBetaEnabled) &&
             (data[key].type === CONST.REPORT.TYPE.IOU ||
                 data[key].type === CONST.REPORT.TYPE.EXPENSE ||
                 data[key].type === CONST.REPORT.TYPE.INVOICE ||
@@ -3302,6 +3376,8 @@ function getReportSections({
 
                 const formattedStatus = getReportStatusTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
                 const formattedPaidStatus = getReportStatusTooltipTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
+                const approvalChange = getApprovalChange(data[key].approvalChange, actions);
+                const formattedApprovalChange = approvalChange?.map((change) => translate(`search.filters.approvalChange.${change}`)).join(', ') ?? '';
                 const policy = getPolicyFromKey(data, reportItem);
 
                 const shouldShowStatusAsPending = !!isOffline && reportItem?.pendingFields?.nextStep === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE;
@@ -3338,6 +3414,7 @@ function getReportSections({
                     from: fromDetails,
                     to: (toDetails ?? emptyPersonalDetails) as OnyxTypes.PersonalDetails,
                     exported: lastExportedActionByReportID.get(reportItem.reportID)?.created ?? '',
+                    exportFailed: getExportFailedDate(data, reportItem.reportID),
                     submitted: getSubmittedDate(reportItem, actions),
                     approved: getApprovedDate(reportItem, actions),
                     exportedTo: getExportedToSortValue(exportedToNamesByReportID, reportItem.reportID),
@@ -3353,6 +3430,8 @@ function getReportSections({
                     formattedTo,
                     formattedStatus,
                     formattedPaidStatus,
+                    ...(approvalChange ? {approvalChange} : {}),
+                    formattedApprovalChange,
                     transactions,
                     shouldShowStatusAsPending,
                     ...(reportPendingAction ? {pendingAction: reportPendingAction} : {}),
@@ -3439,6 +3518,7 @@ function getReportSections({
                 approved: report ? getApprovedDate(report, actions) : undefined,
                 paid: report ? getPaidDate(report, lastReimbursedActionByReportID.get(report.reportID), actions) : undefined,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
+                exportFailed: getExportFailedDate(data, transactionItem.reportID),
                 exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated || shouldShowYearCreatedReport,
@@ -4496,6 +4576,7 @@ function getSections({
     optimisticTransactionID,
     reportAttributes,
     shouldReturnTripRooms = false,
+    isBillPayBetaEnabled = false,
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
@@ -4507,7 +4588,7 @@ function getSections({
         return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributes, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
-        return [...getTripSections(data, formatPhoneNumber, translate), false];
+        return [...getTripSections(data, formatPhoneNumber, translate, currentAccountID), false];
     }
 
     if (isReportSearchType(type)) {
@@ -4528,6 +4609,7 @@ function getSections({
             onyxPersonalDetailsList,
             convertToDisplayString,
             accountIDToName,
+            isBillPayBetaEnabled,
         });
     }
 
@@ -5121,6 +5203,15 @@ function getSortedReportData(
         });
     }
 
+    if (sortBy === CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE) {
+        return data.sort((a, b) => {
+            // Sort by the untranslated values to match the backend.
+            const aValue = a.approvalChange?.join(',') ?? '';
+            const bValue = b.approvalChange?.join(',') ?? '';
+            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
+        });
+    }
+
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.DECLINED) {
         return data.sort((a, b) => {
             // Ranked as 'yes'/'no' to match the backend, with a report that never got the field ranked as not rejected.
@@ -5421,6 +5512,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.filters.posted';
         case CONST.SEARCH.TABLE_COLUMNS.EXPORTED:
             return 'search.filters.exported';
+        case CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED:
+            return 'search.filters.exportFailed';
         case CONST.SEARCH.TABLE_COLUMNS.MERCHANT:
             return 'common.merchant';
         case CONST.SEARCH.TABLE_COLUMNS.VENDOR:
@@ -5461,6 +5554,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.filters.held';
         case CONST.SEARCH.TABLE_COLUMNS.DECLINED:
             return 'search.filters.rejected';
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE:
+            return 'search.filters.approvalChange.label';
         case CONST.SEARCH.TABLE_COLUMNS.MCC:
             return 'common.mcc';
         case CONST.SEARCH.TABLE_COLUMNS.TAX_CODE:
@@ -5572,6 +5667,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.trip.tripName';
         case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
             return 'search.trip.traveler';
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVER:
+            return 'common.approver';
         default:
             // This should never happen, but TypeScript requires a default case
             return 'common.expenses' as TranslationPaths;
@@ -5614,6 +5711,7 @@ const SEARCH_TYPE_MENU_TAB_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearchK
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.MISSING_CODING,
     [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_TAB.TOP_CATEGORIES,
@@ -5652,6 +5750,7 @@ const SEARCH_TYPE_MENU_ITEM_SENTRY_LABELS: Record<Exclude<SearchKey, SavedSearch
     [CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CARD]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.UNAPPROVED_CARD,
     [CONST.SEARCH.SEARCH_KEYS.RECONCILIATION]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.RECONCILIATION,
     [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_RECEIPT,
+    [CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.MISSING_CODING,
     [CONST.SEARCH.SEARCH_KEYS.OUT_OF_POLICY]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.OUT_OF_POLICY,
     [CONST.SEARCH.SEARCH_KEYS.TOP_SPENDERS]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_SPENDERS,
     [CONST.SEARCH.SEARCH_KEYS.TOP_CATEGORIES]: CONST.SENTRY_LABEL.SEARCH.TYPE_MENU_ITEM.TOP_CATEGORIES,
@@ -5890,7 +5989,10 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
             expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]);
         }
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.REPORTS]) {
-            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS], suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]);
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.REPORTS]);
+        }
+        if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]) {
+            expenseReportsSection.menuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]);
         }
 
         if (!isTrackIntentWithWorkflowsDisabled) {
@@ -6055,6 +6157,16 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
                     emptyState: {
                         title: 'search.searchResults.emptyMissingReceiptResults.title',
                         subtitle: 'search.searchResults.emptyMissingReceiptResults.subtitle',
+                        shouldMatchFilterValues: true,
+                    },
+                });
+            }
+            if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING]) {
+                accountingSection.menuItems.push({
+                    ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MISSING_CODING],
+                    emptyState: {
+                        title: 'search.searchResults.emptyMissingCodingResults.title',
+                        subtitle: 'search.searchResults.emptyMissingCodingResults.subtitle',
                         shouldMatchFilterValues: true,
                     },
                 });
@@ -7085,6 +7197,13 @@ const FILTER_VIEW_MAP = {
         advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.PAID_STATUS,
         applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.PAID_STATUS,
     },
+    [CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE]: {
+        labelKey: 'search.filters.approvalChange.label',
+        icon: 'Workflows',
+        filterSentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER.APPROVAL_CHANGE,
+        advancedFilterSentryLabel: CONST.SENTRY_LABEL.SEARCH.ADVANCED_FILTER.APPROVAL_CHANGE,
+        applySentryLabel: CONST.SENTRY_LABEL.SEARCH.FILTER_POPUP_APPLY.APPROVAL_CHANGE,
+    },
     [CONST.SEARCH.SYNTAX_FILTER_KEYS.AMOUNT]: {
         labelKey: 'iou.amount',
         icon: 'Coins',
@@ -7405,6 +7524,10 @@ function getDisplayValue(
 
     if (key === FILTER_KEYS.PAID_STATUS) {
         return getPaidStatusDisplayText(form[key], translate);
+    }
+
+    if (key === FILTER_KEYS.APPROVAL_CHANGE || key === FILTER_KEYS.APPROVAL_CHANGE_NOT) {
+        return getSelectedOptionsDisplayText(form[key], getApprovalChangeOptions(translate));
     }
 
     if (key === FILTER_KEYS.STATUS || key === FILTER_KEYS.STATUS_NOT) {
@@ -7816,6 +7939,10 @@ function getMultiSelectFilterOptions(
         return getPaidStatusOptions(translate);
     }
 
+    if (filterKey === FILTER_KEYS.APPROVAL_CHANGE) {
+        return getApprovalChangeOptions(translate);
+    }
+
     return [];
 }
 
@@ -7827,14 +7954,18 @@ function getWithdrawalStatusOptions(translate: LocaleContextProps['translate']) 
     return Object.values(CONST.SEARCH.SETTLEMENT_STATUS).map((value) => ({text: translate(`settlement.status.${value}`), value}));
 }
 
-function getWithdrawalStatusDisplayText(value: SearchWithdrawalStatus | undefined, translate: LocaleContextProps['translate']): string | undefined {
+function getSelectedOptionsDisplayText<T extends string>(value: T[] | undefined, options: Array<{text: string; value: T}>): string | undefined {
     if (!value?.length) {
         return undefined;
     }
-    return getWithdrawalStatusOptions(translate)
+    return options
         .filter((option) => value.includes(option.value))
         .map((option) => option.text)
         .join(', ');
+}
+
+function getWithdrawalStatusDisplayText(value: SearchWithdrawalStatus | undefined, translate: LocaleContextProps['translate']): string | undefined {
+    return getSelectedOptionsDisplayText(value, getWithdrawalStatusOptions(translate));
 }
 
 function getPaidStatusOptions(translate: LocaleContextProps['translate']) {
@@ -7842,13 +7973,11 @@ function getPaidStatusOptions(translate: LocaleContextProps['translate']) {
 }
 
 function getPaidStatusDisplayText(value: SearchPaidStatus | undefined, translate: LocaleContextProps['translate']): string | undefined {
-    if (!value?.length) {
-        return undefined;
-    }
-    return getPaidStatusOptions(translate)
-        .filter((option) => value.includes(option.value))
-        .map((option) => option.text)
-        .join(', ');
+    return getSelectedOptionsDisplayText(value, getPaidStatusOptions(translate));
+}
+
+function getApprovalChangeOptions(translate: LocaleContextProps['translate']) {
+    return Object.values(CONST.SEARCH.APPROVAL_CHANGE).map((value) => ({text: translate(`search.filters.approvalChange.${value}`), value}));
 }
 
 /**
@@ -8169,6 +8298,7 @@ function getColumnsToShow({
               [CONST.SEARCH.TABLE_COLUMNS.STATUS]: true,
               [CONST.SEARCH.TABLE_COLUMNS.POSTED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.EXPORTED]: false,
+              [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.SUBMITTED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.APPROVED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.MERCHANT]: false,

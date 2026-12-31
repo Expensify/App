@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-/* eslint-disable @typescript-eslint/naming-convention -- GitHub's REST API names these fields in snake_case */
+/* eslint-disable hosted/naming-convention -- GitHub's REST API names these fields in snake_case */
 // Usage: bun pr-status.ts [pr number or URL] [--repo owner/name] [--ack <id>... | --ack-all]
 
 import {execFileSync} from 'node:child_process';

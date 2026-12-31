@@ -135,6 +135,18 @@ describe('ReportActionsFollowupUtils', () => {
                 {text: 'Next', response: undefined, source: 'concierge'},
             ]);
         });
+
+        it('reads the question from deeply nested markup', () => {
+            // Given a follow-up question nested deeply enough to overflow the call stack if the text is read recursively
+            const depth = 10000;
+            const html = `<followup-list><followup><followup-text>${'<b>'.repeat(depth)}Question${'</b>'.repeat(depth)}</followup-text></followup></followup-list>`;
+
+            // When the follow-ups are parsed
+            const followups = parseFollowupsFromHtml(html);
+
+            // Then the question is returned, because an error here would break the whole message
+            expect(followups).toEqual([{text: 'Question'}]);
+        });
     });
 
     describe('stripFollowupListFromHtml', () => {
