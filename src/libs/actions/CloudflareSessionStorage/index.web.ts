@@ -14,6 +14,25 @@ import type {ReadCloudflareSession, RemoveCloudflareSession, SaveCloudflareSessi
 
 const STORAGE_KEY = CONST.LOCAL_STORAGE_KEYS.QA_AUTH_SESSION;
 
+/** The refresh token this tab knows is spent. A stored session carrying it counts as none here */
+let spentRefreshToken: string | undefined;
+
+function markRefreshTokenSpent(token: string): void {
+    spentRefreshToken = token;
+}
+
+function clearSpentRefreshToken(): void {
+    spentRefreshToken = undefined;
+}
+
+// A page restored by Back keeps the mark, so without this it would send no session and never start the sign-in
+window.addEventListener('pageshow', (event) => {
+    if (!event.persisted) {
+        return;
+    }
+    clearSpentRefreshToken();
+});
+
 function isCloudflareSession(value: unknown): value is CloudflareSession {
     return isRecord(value) && typeof value.accessToken === 'string' && typeof value.refreshToken === 'string' && typeof value.expiresAt === 'number';
 }
@@ -33,6 +52,11 @@ const readCloudflareSession: ReadCloudflareSession = () => {
     if (!isCloudflareSession(parsed)) {
         return null;
     }
+
+    if (parsed.refreshToken === spentRefreshToken) {
+        return null;
+    }
+
     // Only the known fields, so nothing else stored under this key travels as part of the session
     return {accessToken: parsed.accessToken, refreshToken: parsed.refreshToken, expiresAt: parsed.expiresAt};
 };
@@ -57,4 +81,4 @@ const removeCloudflareSession: RemoveCloudflareSession = () => {
     }
 };
 
-export {readCloudflareSession, removeCloudflareSession, saveCloudflareSession};
+export {clearSpentRefreshToken, markRefreshTokenSpent, readCloudflareSession, removeCloudflareSession, saveCloudflareSession};
