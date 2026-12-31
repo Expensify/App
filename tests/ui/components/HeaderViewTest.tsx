@@ -409,7 +409,8 @@ describe('HeaderView', () => {
             reportName: 'Test Room',
             notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN,
         };
-        await Onyx.multiSet({[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const]: report, [ONYXKEYS.SESSION]: {accountID: currentUserAccountID, authTokenType}});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: currentUserAccountID, authTokenType});
         render(
             <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
                 <HeaderView

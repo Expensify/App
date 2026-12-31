@@ -20,7 +20,7 @@ import useOnboardingMessages from '@hooks/useOnboardingMessages';
 import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
-import type {StartWithLoading} from '@hooks/usePressLoading';
+import usePressLoadingGroup from '@hooks/usePressLoadingGroup';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useReturnToOriginReport from '@hooks/useReturnToOriginReport';
 import useTheme from '@hooks/useTheme';
@@ -41,7 +41,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {JoinablePolicy} from '@src/types/onyx/JoinablePolicies';
-import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {useFocusEffect, useNavigationState} from '@react-navigation/native';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
@@ -49,6 +48,8 @@ import React, {useCallback, useEffect, useEffectEvent, useRef, useState} from 'r
 import {View} from 'react-native';
 
 import type {BaseOnboardingWorkspacesProps} from './types';
+
+const SKIP_BUTTON = 'skip';
 
 function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboardingWorkspacesProps) {
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow']);
@@ -124,6 +125,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         delegateAccountID,
     });
     const returnToOriginReport = useReturnToOriginReport();
+    const {isButtonLoading, pressButton} = usePressLoadingGroup();
     // Nothing in this stack to go back to. The work email merge and the private domain screen force-replace into this
     // screen, so it is the only route there. `canGoBack()` can't answer this: it bubbles to the root stack.
     const shouldHideBackButton = useNavigationState((state) => state.routes.length === 1);
@@ -152,11 +154,6 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
     };
 
     const finishOnboarding = (policy: JoinablePolicy) => {
-        if (isFinishingOnboarding.current) {
-            return;
-        }
-        isFinishingOnboarding.current = true;
-
         const shouldUseSubmitFlow = isAutoJoinSubmitPolicy(policy);
 
         // Auto-joining finishes the join-workspace task immediately, so the welcome message drops its task list.
@@ -234,6 +231,15 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         finishOnboarding(policy);
     };
 
+    const startJoiningWorkspace = (policy: JoinablePolicy) => {
+        if (isFinishingOnboarding.current) {
+            return;
+        }
+        // Set on the press and not when the join runs, because the list can already change while the spinner is drawn
+        isFinishingOnboarding.current = !isConciergeTaskFlow;
+        pressButton(policy.policyID, () => handleJoinWorkspace(policy));
+    };
+
     const allPolicyIDItems = Object.values(joinablePolicies ?? {})
         .sort((a, b) => b.employeeCount - a.employeeCount)
         .map((policyInfo) => ({
@@ -252,9 +258,8 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                 <ButtonDisabledWhenOffline
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={CONST.BUTTON_SIZE.MEDIUM}
-                    onPress={() => {
-                        handleJoinWorkspace(policyInfo);
-                    }}
+                    isLoading={isButtonLoading(policyInfo.policyID)}
+                    onPress={() => startJoiningWorkspace(policyInfo)}
                     sentryLabel={CONST.SENTRY_LABEL.ONBOARDING.JOIN_WORKSPACE}
                 >
                     <Button.Text>{policyInfo.automaticJoiningEnabled ? translate('workspace.workspaceList.joinNow') : translate('workspace.workspaceList.askToJoin')}</Button.Text>
@@ -371,10 +376,11 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
 
     useEffect(() => {
         // The Join Workspace flow handles empty results above, including completion when a name is already saved.
-        if (isJoiningCompanyWorkspace || joinablePoliciesLoading !== false || joinablePoliciesLength > 0 || !defaultPolicy?.id) {
+        if (isJoiningCompanyWorkspace || joinablePoliciesLoading !== false || joinablePoliciesLength > 0 || !defaultPolicy?.id || isFinishingOnboarding.current) {
             return;
         }
 
+        isFinishingOnboarding.current = true;
         finishOnboardingFromEffect({
             policyID: defaultPolicy.id,
             policyName: defaultPolicy.name,
@@ -386,7 +392,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         });
     }, [isJoiningCompanyWorkspace, joinablePoliciesLoading, joinablePoliciesLength, defaultPolicy?.id, defaultPolicy?.name, defaultPolicy?.owner, defaultPolicy?.type]);
 
-    const skipJoiningWorkspaces = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
+    const skipJoiningWorkspaces = () => {
         setOnboardingErrorMessage(null);
 
         if (isEmployerWithSubmit) {
@@ -407,7 +413,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                 return;
             }
 
-            const finishWithoutWorkspace = () => {
+            pressButton(SKIP_BUTTON, () => {
                 completeOnboarding({
                     engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
                     onboardingMessage: joinWorkspaceMessages.joinWorkspace,
@@ -434,8 +440,8 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                     undefined,
                     false,
                 );
-            };
-            return startWithLoading ? startWithLoading(finishWithoutWorkspace) : finishWithoutWorkspace();
+            });
+            return;
         }
 
         if (isVsb || isSmb) {
@@ -527,6 +533,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                         <Button
                             size={CONST.BUTTON_SIZE.LARGE}
                             testID="onboardingWorkSpaceSkipButton"
+                            isLoading={isButtonLoading(SKIP_BUTTON)}
                             onPress={skipJoiningWorkspaces}
                             style={[styles.mt5]}
                             sentryLabel={CONST.SENTRY_LABEL.ONBOARDING.SKIP}

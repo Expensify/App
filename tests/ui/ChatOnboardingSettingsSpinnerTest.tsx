@@ -28,6 +28,7 @@ import OnboardingWorkEmail from '@pages/OnboardingWorkEmail';
 import OnboardingWorkspaces from '@pages/OnboardingWorkspaces';
 import VacationDelegateMissingWorkspacesPage from '@pages/settings/Profile/CustomStatus/VacationDelegateMissingWorkspacesPage';
 
+import type * as MemberActions from '@userActions/Policy/Member';
 import type * as ReportActions from '@userActions/Report';
 
 import CONST from '@src/CONST';
@@ -59,6 +60,7 @@ const REPORT_ID = '960';
 
 /** Stands in for the work behind every button, with what the button asked for */
 const mockWork = jest.fn<unknown, [string]>();
+const mockJoin = jest.fn<void, [string]>();
 
 jest.mock('@userActions/Report', () => ({
     ...jest.requireActual<typeof ReportActions>('@userActions/Report'),
@@ -79,6 +81,11 @@ jest.mock('@libs/actions/VacationDelegate', () => ({
     inviteVacationDelegateToWorkspaces: () => mockWork('invite delegate'),
     setVacationDelegate: jest.fn(),
 }));
+jest.mock('@userActions/Policy/Member', () => ({
+    ...jest.requireActual<typeof MemberActions>('@userActions/Policy/Member'),
+    askToJoinPolicy: (policyID: string) => mockJoin(policyID),
+    joinAccessiblePolicy: (policyID: string) => mockJoin(policyID),
+}));
 jest.mock('@hooks/useCompleteOnboarding', () => () => ({completeOnboardingFlow: () => mockWork('complete onboarding'), isLoading: false}));
 
 TestHelper.setupGlobalFetchMock();
@@ -90,6 +97,12 @@ const Stack = createPlatformStackNavigator<TestStackParamList>();
 const translate = TestHelper.translateLocal;
 
 const report = createMock<Report>({reportID: REPORT_ID, type: CONST.REPORT.TYPE.CHAT, participants: {[ACCOUNT_ID]: {notificationPreference: 'always'}}});
+type SecurityGroup = Domain[`${typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}${string}`];
+const FINANCE_GROUP_KEY = `${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}2` as const;
+const domain = createMock<Domain>({accountID: DOMAIN_ACCOUNT_ID, validated: true, email: '+@test.com'});
+domain[`${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${ACCOUNT_ID}`] = ACCOUNT_ID;
+domain[`${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}1`] = createMock<SecurityGroup>({name: 'Everyone', shared: {[MEMBER_ACCOUNT_ID]: 'read'}});
+domain[FINANCE_GROUP_KEY] = createMock<SecurityGroup>({name: 'Finance', shared: {}});
 const buildAction = (action: Partial<ReportAction>) =>
     createMock<ReportAction>({reportActionID: '1', created: '2026-12-31 09:00:00.000', message: [{type: 'COMMENT', html: 'message', text: 'message'}], ...action});
 const whisper = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER>>({
@@ -164,6 +177,7 @@ const joinWorkspaceSkip: SpinnerCase = {
     buttonText: () => translate('onboarding.skipForNow'),
     onyxData: joinIntent,
 };
+const askToJoin: SpinnerCase = {...joinWorkspaceSkip, name: 'Ask to join on Join a workspace', buttonText: () => translate('workspace.workspaceList.askToJoin')};
 const workEmailSkip: SpinnerCase = {name: 'Skip on Work email', screenName: SCREENS.ONBOARDING.WORK_EMAIL, buttonText: () => translate('common.skip'), onyxData: joinIntent};
 const featuresContinue: SpinnerCase = {
     name: 'Continue on Features',
@@ -198,7 +212,18 @@ const inviteDelegate: SpinnerCase = {
 const inviteToChat: SpinnerCase = {name: 'Invite to chat', screenName: 'Whisper', buttonText: () => translate('actionableMentionWhisperOptions.inviteToChat')};
 const conciergeOption: SpinnerCase = {name: 'Concierge option', screenName: 'Options', buttonText: () => '1 - Travel'};
 const suggestedFollowup: SpinnerCase = {name: 'Suggested follow-up', screenName: 'Followups', buttonText: () => 'How do I submit?'};
-const CASES: SpinnerCase[] = [inviteToChat, conciergeOption, suggestedFollowup, joinWorkspaceSkip, workEmailSkip, featuresContinue, accountingContinue, moveMembers, inviteDelegate];
+const CASES: SpinnerCase[] = [
+    inviteToChat,
+    conciergeOption,
+    suggestedFollowup,
+    joinWorkspaceSkip,
+    askToJoin,
+    workEmailSkip,
+    featuresContinue,
+    accountingContinue,
+    moveMembers,
+    inviteDelegate,
+];
 
 /** Opens the page on top of two screens, so closing one too many would be visible */
 const openPage = async ({screenName, params, onyxData, prepare}: SpinnerCase) => {
@@ -294,7 +319,7 @@ const isSpinning = () => screen.UNSAFE_queryAllByType(ActivityIndicator).length 
 describe('Chat, onboarding and settings buttons spinner', () => {
     let goBackSpy: jest.SpyInstance<void, Parameters<typeof Navigation.goBack>>;
     let dismissModalSpy: jest.SpyInstance;
-    let navigateSpy: jest.SpyInstance;
+    let navigateSpy: jest.SpyInstance<void, Parameters<typeof Navigation.navigate>>;
 
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -302,6 +327,7 @@ describe('Chat, onboarding and settings buttons spinner', () => {
 
     beforeEach(async () => {
         mockWork.mockReset();
+        mockJoin.mockReset();
         // The routes the pages go to live in navigators this small stack doesn't have
         goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => navigationRef.goBack());
         dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
@@ -323,14 +349,7 @@ describe('Chat, onboarding and settings buttons spinner', () => {
                     role: CONST.POLICY.ROLE.USER,
                     employeeList: {[EMAIL]: {email: EMAIL, role: CONST.POLICY.ROLE.USER}},
                 }),
-                [`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}` as const]: createMock<Domain>({
-                    accountID: DOMAIN_ACCOUNT_ID,
-                    validated: true,
-                    email: `+@test.com`,
-                    [`${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${ACCOUNT_ID}`]: ACCOUNT_ID,
-                    [`${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}1`]: {name: 'Everyone', shared: {[MEMBER_ACCOUNT_ID]: 'read'}},
-                    [`${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}2`]: {name: 'Finance', shared: {}},
-                }),
+                [`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}` as const]: domain,
             });
         });
     });
@@ -401,6 +420,34 @@ describe('Chat, onboarding and settings buttons spinner', () => {
     });
 
     it.each([
+        {name: 'Skip', first: joinWorkspaceSkip, otherName: 'Join now', other: () => translate('workspace.workspaceList.joinNow'), joined: []},
+        {name: 'Ask to join', first: askToJoin, otherName: 'Skip', other: () => translate('onboarding.skipForNow'), joined: [['A1']]},
+        {name: 'Ask to join', first: askToJoin, otherName: 'Join now', other: () => translate('workspace.workspaceList.joinNow'), joined: [['A1']]},
+    ])('Join a workspace finishes onboarding once when $name is pressed right before $otherName', async ({first, other, joined}) => {
+        // Given two workspaces to join
+        await openPage({
+            ...first,
+            onyxData: {
+                ...joinIntent,
+                [ONYXKEYS.JOINABLE_POLICIES]: {
+                    A1: {policyID: 'A1', policyOwner: 'boss@test.com', policyName: 'Boss Co', employeeCount: 12, automaticJoiningEnabled: false, hasPendingAccess: false},
+                    B1: {policyID: 'B1', policyOwner: 'other@test.com', policyName: 'Other Co', employeeCount: 5, automaticJoiningEnabled: true, hasPendingAccess: false},
+                },
+            },
+        });
+
+        // When the user presses one button and then another before the first one has started
+        stopTimers();
+        pressButton(first);
+        fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: other()}));
+        await restartTimers();
+
+        // Then only the first one counts, because onboarding is finished once and the user must not end up in a workspace they pressed by accident
+        expect(mockJoin.mock.calls).toEqual(joined);
+        expect(mockWork).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
         {spinnerCase: moveMembers, getCloseSpy: () => goBackSpy},
         {spinnerCase: inviteDelegate, getCloseSpy: () => dismissModalSpy},
     ])('$spinnerCase.name closes the page after the save', async ({spinnerCase, getCloseSpy}) => {
@@ -451,8 +498,9 @@ describe('Chat, onboarding and settings buttons spinner', () => {
     it('Move domain members explains a blocked move without a spinner', async () => {
         // Given a group whose workspace the user doesn't administer
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
-                [`${CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX}2`]: {enableRestrictedPrimaryPolicy: true, restrictedPrimaryPolicyID: POLICY_ID},
+            await Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
+                ...domain,
+                [FINANCE_GROUP_KEY]: createMock<SecurityGroup>({name: 'Finance', shared: {}, enableRestrictedPrimaryPolicy: true, restrictedPrimaryPolicyID: POLICY_ID}),
             });
         });
         await openPage(moveMembers);

@@ -177,7 +177,9 @@ function VacationDelegateMissingWorkspacesPage() {
                 canInvite={canInvite}
                 isInviteDisabled={hasUnresolvedAdminPolicy}
                 onInvite={(event, startWithLoading) => submit(adminWorkspaces, startWithLoading)}
-                onSkip={() => submit()}
+                onSkip={() => {
+                    submit();
+                }}
             />
         </ScreenWrapper>
     );
