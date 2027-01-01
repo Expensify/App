@@ -1,4 +1,4 @@
-import {useReportNames} from '@hooks/useReportAttributes';
+import {useReportNames} from '@hooks/useReportNames';
 
 import Parser from '@libs/Parser';
 import {getReportNameFromNames} from '@libs/ReportAttributesUtils';

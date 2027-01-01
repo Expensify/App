@@ -73,6 +73,9 @@ type FormProviderProps<TFormID extends OnyxFormKey = OnyxFormKey> = FormProps<TF
     /** Should validate function be called when input loose focus */
     shouldValidateOnBlur?: boolean;
 
+    /** Returns true when a blur event must not mark the input touched or run blur validation, such as while an external picker is open */
+    shouldSkipBlur?: () => boolean;
+
     /** Should validate function be called when the value of the input is changed */
     shouldValidateOnChange?: boolean;
 
@@ -149,6 +152,7 @@ function FormProvider({
     formID,
     validate,
     shouldValidateOnBlur = true,
+    shouldSkipBlur,
     shouldValidateOnChange = true,
     children,
     enabledWhenOffline = false,
@@ -317,7 +321,6 @@ function FormProvider({
     const isLoading = shouldShowLoadingImmediatelyOnPress ? isPressLoading : isExternalLoading;
 
     // A named function, so the offline branch can hand itself over as the retry that skips the debounce
-    // eslint-disable-next-line prefer-arrow-callback
     const submitNow = useCallback(
         function submitWithoutDebounce() {
             // Return early if the form is already submitting to avoid duplicate submission
@@ -523,7 +526,7 @@ function FormProvider({
                 },
                 onBlur: (event) => {
                     // Only run validation when user proactively blurs the input.
-                    if (Visibility.isVisible() && Visibility.hasFocus()) {
+                    if (Visibility.isVisible() && Visibility.hasFocus() && !shouldSkipBlur?.()) {
                         const relatedTarget = event && 'relatedTarget' in event.nativeEvent && event?.nativeEvent?.relatedTarget;
                         const relatedTargetId = relatedTarget && 'id' in relatedTarget && typeof relatedTarget.id === 'string' && relatedTarget.id;
                         // We delay the validation in order to prevent Checkbox loss of focus when
@@ -531,11 +534,7 @@ function FormProvider({
                         // web and mobile web platforms.
 
                         setTimeout(() => {
-                            if (
-                                relatedTargetId === CONST.OVERLAY.BOTTOM_BUTTON_NATIVE_ID ||
-                                relatedTargetId === CONST.OVERLAY.TOP_BUTTON_NATIVE_ID ||
-                                relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID
-                            ) {
+                            if (relatedTargetId === CONST.OVERLAY_BUTTON_NATIVE_ID || relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID) {
                                 return;
                             }
                             setTouchedInput(inputID);
@@ -596,6 +595,7 @@ function FormProvider({
             submit,
             setTouchedInput,
             shouldValidateOnBlur,
+            shouldSkipBlur,
             onValidate,
             hasServerError,
             setIsBlurred,

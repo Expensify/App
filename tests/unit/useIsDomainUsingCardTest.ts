@@ -42,7 +42,7 @@ describe('useIsDomainUsingCard', () => {
 
     it('returns true when the domain has an Expensify Card feed', async () => {
         // Given the domain has Expensify Card settings present
-        await Onyx.set(expensifyCardSettingsKey, {isEnabled: true, paymentBankAccountID: 1});
+        await Onyx.set(expensifyCardSettingsKey, {[CONST.COUNTRY.US]: {paymentBankAccountID: 1}});
 
         // When we render the hook
         const {result} = renderHook(() => useIsDomainUsingCard(domainAccountID));
@@ -75,7 +75,7 @@ describe('useIsDomainUsingCard', () => {
 
     it('returns true when the domain has both an Expensify Card feed and a company card feed', async () => {
         // Given the domain has both an Expensify Card feed and a company card feed
-        await Onyx.set(expensifyCardSettingsKey, {isEnabled: true, paymentBankAccountID: 1});
+        await Onyx.set(expensifyCardSettingsKey, {[CONST.COUNTRY.US]: {paymentBankAccountID: 1}});
         await Onyx.set(domainMemberKey, buildCardFeeds({[CONST.COMPANY_CARD.FEED_BANK_NAME.MASTER_CARD]: {liabilityType: 'personal'}}));
 
         // When we render the hook

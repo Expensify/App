@@ -166,7 +166,7 @@ describe('useReconciliationCardFeeds', () => {
 
         it('is never a candidate, even when this policy is linked to it', () => {
             mockCollections({
-                cardSettings: {[cardSettingsKey(otherWorkspaceAccountID)]: configuredCardSettings({linkedPolicyIDs: [currentPolicyID]})},
+                cardSettings: {[cardSettingsKey(otherWorkspaceAccountID)]: configuredCardSettings({[US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [currentPolicyID]}})},
                 policies: {...adminPolicyWithAccount(currentPolicyID, workspaceAccountID), ...adminPolicyWithAccount(otherPolicyID, otherWorkspaceAccountID)},
             });
 
@@ -207,7 +207,12 @@ describe('useReconciliationCardFeeds', () => {
 
         it('is not a candidate when another workspace has claimed it, even if this policy is linked', () => {
             mockCollections({
-                cardSettings: {[cardSettingsKey(domainFundID)]: configuredCardSettings({preferredPolicy: otherPolicyID, linkedPolicyIDs: [currentPolicyID]})},
+                cardSettings: {
+                    [cardSettingsKey(domainFundID)]: configuredCardSettings({
+                        preferredPolicy: otherPolicyID,
+                        [US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [currentPolicyID]},
+                    }),
+                },
                 policies: adminPolicyWithAccount(currentPolicyID, workspaceAccountID),
                 domains: domainWithAdmin(domainFundID),
             });
@@ -217,7 +222,7 @@ describe('useReconciliationCardFeeds', () => {
 
         it('is a candidate when unclaimed and this policy is linked to it', () => {
             mockCollections({
-                cardSettings: {[cardSettingsKey(domainFundID)]: configuredCardSettings({linkedPolicyIDs: [currentPolicyID]})},
+                cardSettings: {[cardSettingsKey(domainFundID)]: configuredCardSettings({[US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [currentPolicyID]}})},
                 policies: adminPolicyWithAccount(currentPolicyID, workspaceAccountID),
                 domains: domainWithAdmin(domainFundID),
             });
@@ -237,7 +242,7 @@ describe('useReconciliationCardFeeds', () => {
 
         it('is not a candidate when unclaimed and only another workspace is linked to it', () => {
             mockCollections({
-                cardSettings: {[cardSettingsKey(domainFundID)]: configuredCardSettings({linkedPolicyIDs: [otherPolicyID]})},
+                cardSettings: {[cardSettingsKey(domainFundID)]: configuredCardSettings({[US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [otherPolicyID]}})},
                 policies: adminPolicyWithAccount(currentPolicyID, workspaceAccountID),
                 domains: domainWithAdmin(domainFundID),
             });
@@ -323,9 +328,11 @@ describe('useReconciliationCardFeeds', () => {
             expect(candidateFundIDs()).toEqual([]);
             expect(defaultFundID()).toBe(workspaceAccountID);
         });
+    });
 
-        it('is not a candidate when it is an un-nested domain feed linked to this policy', () => {
-            // Given an unclaimed pre-2024 domain feed stored un-nested, with its settlement account and links on the settings root
+    describe('a feed with settings only at the top level', () => {
+        it('is not a candidate when it is a domain feed linked to this policy', () => {
+            // Given an unclaimed domain feed that keeps its settlement account and links at the top level instead of under a program key, and no feed of this workspace's own
             mockCollections({
                 cardSettings: {[cardSettingsKey(domainFundID)]: {paymentBankAccountID: 23242, linkedPolicyIDs: [currentPolicyID], limit: 1000000}},
                 policies: adminPolicyWithAccount(currentPolicyID, workspaceAccountID),
@@ -333,7 +340,20 @@ describe('useReconciliationCardFeeds', () => {
             });
 
             // When the reconciliation candidates are resolved
-            // Then the feed is not offered, because a settlement account on the settings root belongs to the CURRENT program
+            // Then the feed is not offered, because only a program's settings count as a configured feed, so the default stays on this workspace's account
+            expect(candidateFundIDs()).toEqual([]);
+            expect(defaultFundID()).toBe(workspaceAccountID);
+        });
+
+        it("is not a candidate when it is this workspace's own feed", () => {
+            // Given this workspace's own feed that keeps its settlement account at the top level instead of under a program key
+            mockCollections({
+                cardSettings: {[cardSettingsKey(workspaceAccountID)]: {paymentBankAccountID: 23242, limit: 1000000}},
+                policies: adminPolicyWithAccount(currentPolicyID, workspaceAccountID),
+            });
+
+            // When the reconciliation candidates are resolved
+            // Then the feed is not offered
             expect(candidateFundIDs()).toEqual([]);
         });
     });
@@ -420,7 +440,7 @@ describe('useReconciliationCardFeeds', () => {
         mockCollections({
             cardSettings: {
                 [cardSettingsKey(workspaceAccountID)]: configuredCardSettings(),
-                [cardSettingsKey(domainFundID)]: configuredCardSettings({linkedPolicyIDs: [currentPolicyID]}),
+                [cardSettingsKey(domainFundID)]: configuredCardSettings({[US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [currentPolicyID]}}),
                 [cardSettingsKey(otherWorkspaceAccountID)]: configuredCardSettings({preferredPolicy: currentPolicyID}),
             },
             policies: {...adminPolicyWithAccount(currentPolicyID, workspaceAccountID), ...adminPolicyWithAccount(otherPolicyID, otherWorkspaceAccountID)},

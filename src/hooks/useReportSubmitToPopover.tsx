@@ -110,7 +110,7 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
     const [isLoadingReportData] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const [ownerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
     const policyApprovalRules = usePolicyApprovalRules(report?.policyID);
-    const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.MODAL, {
+    const [willAlertModalBecomeVisible] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {
         selector: willAlertModalBecomeVisibleSelector,
     });
     // Mirror willAlertModalBecomeVisible in a ref so the openReportSubmitToPopover callback can read the latest value
@@ -122,7 +122,9 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
         willAlertModalBecomeVisibleRef.current = willAlertModalBecomeVisible;
     }, [willAlertModalBecomeVisible]);
 
-    const submitToContentKey = `${reportID}:${getSubmitToEmail(policy, report, ownerLogin, policyApprovalRules)}`;
+    // Finding who the report submits to scans the workspace approval rules. The key is only read by the popover
+    // content, so skip the scan until the popover mounts. Most Submit buttons render with it closed.
+    const submitToContentKey = shouldRenderSubmitToPopover ? `${reportID}:${getSubmitToEmail(policy, report, ownerLogin, policyApprovalRules)}` : undefined;
 
     const clearDismissGuard = () => {
         setIsDismissGuardActive(false);
@@ -277,7 +279,6 @@ function useReportSubmitToPopover({reportID, onSubmitSuccess, anchorAlignment = 
             restoreFocusType={CONST.MODAL.RESTORE_FOCUS_TYPE.DELETE}
             shouldSwitchPositionIfOverflow
             shouldEnableNewFocusManagement
-            shouldSkipRemeasurement
             shouldDisplayBelowModals
             shouldUseModalPaddingStyle
             enableEdgeToEdgeBottomSafeAreaPadding

@@ -520,7 +520,7 @@ function BaseSelectionListImpl({
                 <>
                     {!shouldHeaderBeInsideList && header}
                     <FlashList
-                        role={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
+                        accessibilityRole={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
                         data={data}
                         renderItem={renderItem}
                         ref={listRef}

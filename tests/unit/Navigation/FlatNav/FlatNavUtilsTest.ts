@@ -42,6 +42,8 @@ const createTodoCounts = (overrides: Partial<TodoCounts> = {}): TodoCounts => ({
     [SEARCH_KEYS.APPROVE]: 0,
     [SEARCH_KEYS.PAY]: 0,
     [SEARCH_KEYS.EXPORT]: 0,
+    [SEARCH_KEYS.BILLS_APPROVE]: 0,
+    [SEARCH_KEYS.BILLS_PAY]: 0,
     ...overrides,
 });
 
@@ -99,10 +101,11 @@ describe('FlatNavUtils', () => {
             // When we read their ids
             const ids = FLAT_NAV_SECTION_DEFINITIONS.map((definition) => definition.id);
 
-            // Then the order is the one the bars render: Invoices follows Reports, and Accounting comes last, directly above Insights
+            // Then the order is the one the bars render: Bills and Invoices follow Reports, and Accounting comes last, directly above Insights
             expect(ids).toEqual([
                 FLAT_NAV.SECTION.EXPENSES,
                 FLAT_NAV.SECTION.REPORTS,
+                FLAT_NAV.SECTION.BILLS,
                 FLAT_NAV.SECTION.INVOICES,
                 FLAT_NAV.SECTION.TRAVEL,
                 FLAT_NAV.SECTION.SAVED,
@@ -145,10 +148,6 @@ describe('FlatNavUtils', () => {
                 SEARCH_KEYS.TOP_MERCHANTS,
                 SEARCH_KEYS.TOP_TAGS,
                 SEARCH_KEYS.VIOLATIONS_BY_SUBMITTER,
-                // Bills searches stay out of flat nav until the Bills entry ships.
-                SEARCH_KEYS.BILLS,
-                SEARCH_KEYS.BILLS_APPROVE,
-                SEARCH_KEYS.BILLS_PAY,
             ]);
             const expectedKeys = allCannedKeys.filter((key) => !searchKeysWithoutFlatNav.has(key)).sort();
 
@@ -170,6 +169,9 @@ describe('FlatNavUtils', () => {
             [SEARCH_KEYS.SUBMIT, FLAT_NAV.SECTION.REPORTS],
             [SEARCH_KEYS.APPROVE, FLAT_NAV.SECTION.REPORTS],
             [SEARCH_KEYS.PAY, FLAT_NAV.SECTION.REPORTS],
+            [SEARCH_KEYS.BILLS, FLAT_NAV.SECTION.BILLS],
+            [SEARCH_KEYS.BILLS_APPROVE, FLAT_NAV.SECTION.BILLS],
+            [SEARCH_KEYS.BILLS_PAY, FLAT_NAV.SECTION.BILLS],
             [SEARCH_KEYS.INVOICES, FLAT_NAV.SECTION.INVOICES],
             [SEARCH_KEYS.EXPORT, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.UNAPPROVED_CASH, FLAT_NAV.SECTION.ACCOUNTING],
@@ -177,6 +179,7 @@ describe('FlatNavUtils', () => {
             [SEARCH_KEYS.STATEMENTS, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.RECONCILIATION, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.MISSING_RECEIPT, FLAT_NAV.SECTION.ACCOUNTING],
+            [SEARCH_KEYS.MISSING_CODING, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.OUT_OF_POLICY, FLAT_NAV.SECTION.ACCOUNTING],
             [SEARCH_KEYS.TRIPS, FLAT_NAV.SECTION.TRAVEL],
         ])('should map %s to the %s section', (searchKey, expectedSectionID) => {
@@ -256,6 +259,28 @@ describe('FlatNavUtils', () => {
 
             // Then the Reports items follow the definition so every bar renders the same order
             expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.SUBMIT, SEARCH_KEYS.APPROVE, SEARCH_KEYS.PAY]);
+        });
+
+        it('should list Rejected and Held under Expenses', () => {
+            // Given a Spend menu with Rejected and Held for a user who both submits and approves reports
+            const typeMenuSections = createTypeMenuSections([
+                SEARCH_KEYS.EXPENSES,
+                SEARCH_KEYS.MY_EXPENSES,
+                SEARCH_KEYS.REJECTED,
+                SEARCH_KEYS.HELD,
+                SEARCH_KEYS.REPORTS,
+                SEARCH_KEYS.MY_REPORTS,
+                SEARCH_KEYS.SUBMIT,
+            ]);
+
+            // When we build the sections
+            const sections = buildFlatNavSections({typeMenuSections, savedSearchItems: [], todoCounts: createTodoCounts()});
+
+            // Then both sit under Expenses, since they return expenses rather than reports
+            expect(getSection(sections, FLAT_NAV.SECTION.EXPENSES)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.MY_EXPENSES, SEARCH_KEYS.REJECTED, SEARCH_KEYS.HELD]);
+            expect(getSection(sections, FLAT_NAV.SECTION.REPORTS)?.items.map((item) => item.key)).toEqual([SEARCH_KEYS.MY_REPORTS, SEARCH_KEYS.SUBMIT]);
+            expect(getFlatNavSectionIDForSearchKey(SEARCH_KEYS.REJECTED)).toBe(FLAT_NAV.SECTION.EXPENSES);
+            expect(getFlatNavSectionIDForSearchKey(SEARCH_KEYS.HELD)).toBe(FLAT_NAV.SECTION.EXPENSES);
         });
 
         it('should list all the Accounting searches for an admin with an integration and cards', () => {
@@ -548,22 +573,30 @@ describe('FlatNavUtils', () => {
         ]);
 
         it('should give each todo search its own count', () => {
-            // Given todo counts
+            // Given todo counts including bills
             const todoCounts = {
                 [SEARCH_KEYS.SUBMIT]: 2,
                 [SEARCH_KEYS.APPROVE]: 0,
                 [SEARCH_KEYS.PAY]: 7,
                 [SEARCH_KEYS.EXPORT]: 1,
+                [SEARCH_KEYS.BILLS_APPROVE]: 3,
+                [SEARCH_KEYS.BILLS_PAY]: 4,
             };
 
             // When we build the sections
             const sections = buildFlatNavSections({
-                typeMenuSections,
+                typeMenuSections: [
+                    ...typeMenuSections,
+                    {
+                        translationPath: 'workspace.common.bills',
+                        menuItems: [suggestedSearches[SEARCH_KEYS.BILLS], suggestedSearches[SEARCH_KEYS.BILLS_APPROVE], suggestedSearches[SEARCH_KEYS.BILLS_PAY]],
+                    },
+                ],
                 savedSearchItems: [],
                 todoCounts,
             });
 
-            // Then every todo search shows its count, and none is shown for a zero count or a search without a todo
+            // Then every todo search shows its count, Bills sums its to-dos, and none is shown for a zero count or a search without a todo
             const badgeTextByKey = Object.fromEntries(
                 sections.flatMap((section) => section.items.map((item) => [item.key, item.type === FLAT_NAV.ITEM_TYPE.CANNED_SEARCH ? item.badgeText : undefined])),
             );
@@ -571,7 +604,11 @@ describe('FlatNavUtils', () => {
             expect(badgeTextByKey[SEARCH_KEYS.APPROVE]).toBeUndefined();
             expect(badgeTextByKey[SEARCH_KEYS.PAY]).toBe('7');
             expect(badgeTextByKey[SEARCH_KEYS.EXPORT]).toBe('1');
+            expect(badgeTextByKey[SEARCH_KEYS.BILLS_APPROVE]).toBe('3');
+            expect(badgeTextByKey[SEARCH_KEYS.BILLS_PAY]).toBe('4');
             expect(badgeTextByKey[SEARCH_KEYS.STATEMENTS]).toBeUndefined();
+            expect(getSection(sections, FLAT_NAV.SECTION.BILLS)?.rowItem?.key).toBe(SEARCH_KEYS.BILLS);
+            expect(getSection(sections, FLAT_NAV.SECTION.BILLS)?.badgeText).toBe('7');
         });
 
         it('should cap a count above the maximum', () => {
@@ -724,9 +761,10 @@ describe('FlatNavUtils', () => {
         it('should tell which sections hold a todo search', () => {
             // Given every section the bar can list
             // When we ask which can carry a to-do badge
-            // Then only Reports and Accounting can, since only they hold submit, approve, pay or export
+            // Then Reports, Bills and Accounting can, since they hold submit, approve, pay, billsApprove, billsPay or export
             expect(FLAT_NAV_SECTION_DEFINITIONS.filter((definition) => hasFlatNavSectionTodoSearch(definition.id)).map((definition) => definition.id)).toEqual([
                 FLAT_NAV.SECTION.REPORTS,
+                FLAT_NAV.SECTION.BILLS,
                 FLAT_NAV.SECTION.ACCOUNTING,
             ]);
         });
@@ -1254,6 +1292,7 @@ describe('FlatNavUtils', () => {
 
         it.each([
             [SEARCH_KEYS.MISSING_RECEIPT, FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS],
+            [SEARCH_KEYS.MISSING_CODING, FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS],
             [SEARCH_KEYS.OUT_OF_POLICY, FLAT_NAV.ACCOUNTING_SUBTAB.AUDIT],
         ])('should map %s to the %s subtab', (searchKey, expectedSubtabID) => {
             // Given a search of the Exceptions or Audit subtab
@@ -1279,6 +1318,7 @@ describe('FlatNavUtils', () => {
                 SEARCH_KEYS.STATEMENTS,
                 SEARCH_KEYS.RECONCILIATION,
                 SEARCH_KEYS.MISSING_RECEIPT,
+                SEARCH_KEYS.MISSING_CODING,
                 SEARCH_KEYS.OUT_OF_POLICY,
             ]);
         });

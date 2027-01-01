@@ -2,8 +2,8 @@ import type {ComposerProps, WebComposerRef} from '@components/Composer/types';
 import {useSession} from '@components/OnyxListItemProvider';
 import type {AnimatedMarkdownTextInputRef} from '@components/RNMarkdownTextInput';
 import RNMarkdownTextInput from '@components/RNMarkdownTextInput';
+import HtmlPasteHandler from '@components/TextInput/BaseTextInput/HtmlPasteHandler';
 
-import useHtmlPaste from '@hooks/useHtmlPaste';
 import useIsScrollBarVisible from '@hooks/useIsScrollBarVisible';
 import useMarkdownStyle from '@hooks/useMarkdownStyle';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -282,7 +282,6 @@ function Composer({
     }, [isComposerFullSize]);
 
     const isActive = useIsFocused();
-    useHtmlPaste(textInputRef, handlePaste, isActive);
 
     useEffect(() => {
         setIsRendered(true);
@@ -365,31 +364,39 @@ function Composer({
     );
 
     return (
-        <RNMarkdownTextInput
-            id={CONST.COMPOSER.NATIVE_ID}
-            autoComplete="off"
-            autoCorrect={!isMobileSafari()}
-            placeholderTextColor={theme.placeholderText}
-            ref={(element: AnimatedMarkdownTextInputRef | null) => {
-                textInputRef.current = element instanceof HTMLDivElement ? element : null;
-            }}
-            selection={selection}
-            style={[inputStyleMemo]}
-            markdownStyle={markdownStyle}
-            value={value}
-            defaultValue={defaultValue}
-            autoFocus={autoFocus}
-            {...props}
-            onSelectionChange={addCursorPositionToSelectionChange}
-            onContentSizeChange={(e) => {
-                setPrevHeight(e.nativeEvent.contentSize.height);
-                onContentSizeChange?.(e);
-            }}
-            disabled={isDisabled}
-            onKeyPress={handleKeyPress}
-            addAuthTokenToImageURLCallback={addAuthTokenToImageURL}
-            imagePreviewAuthRequiredURLs={imagePreviewAuthRequiredURLs}
-        />
+        <>
+            <RNMarkdownTextInput
+                id={CONST.COMPOSER.NATIVE_ID}
+                autoComplete="off"
+                autoCorrect={!isMobileSafari()}
+                placeholderTextColor={theme.placeholderText}
+                ref={(element: AnimatedMarkdownTextInputRef | null) => {
+                    textInputRef.current = element instanceof HTMLDivElement ? element : null;
+                }}
+                selection={selection}
+                style={[inputStyleMemo]}
+                markdownStyle={markdownStyle}
+                value={value}
+                defaultValue={defaultValue}
+                autoFocus={autoFocus}
+                {...props}
+                onSelectionChange={addCursorPositionToSelectionChange}
+                onContentSizeChange={(e) => {
+                    setPrevHeight(e.nativeEvent.contentSize.height);
+                    onContentSizeChange?.(e);
+                }}
+                disabled={isDisabled}
+                onKeyPress={handleKeyPress}
+                addAuthTokenToImageURLCallback={addAuthTokenToImageURL}
+                imagePreviewAuthRequiredURLs={imagePreviewAuthRequiredURLs}
+            />
+            {/* Paste handling reads every report and personal detail, so it lives in its own child and their changes don't render the composer again */}
+            <HtmlPasteHandler
+                inputRef={textInputRef}
+                preHtmlPasteCallback={handlePaste}
+                isActive={isActive}
+            />
+        </>
     );
 }
 

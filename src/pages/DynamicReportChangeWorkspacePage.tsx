@@ -205,7 +205,6 @@ function DynamicReportChangeWorkspacePage({report, navigation}: DynamicReportCha
             const employeeList = policy?.employeeList;
             changeReportPolicyAndInviteSubmitter({
                 ...expenseData,
-                getCurrencyDecimals,
                 report,
                 parentReport,
                 policy,
@@ -236,7 +235,6 @@ function DynamicReportChangeWorkspacePage({report, navigation}: DynamicReportCha
 
         changeReportPolicy({
             ...expenseData,
-            getCurrencyDecimals,
             report,
             parentReport,
             policy,

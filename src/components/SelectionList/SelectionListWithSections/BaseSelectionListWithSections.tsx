@@ -431,7 +431,7 @@ function BaseSelectionListWithSectionsImpl({
                 />
             ) : (
                 <FlashList
-                    role={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
+                    accessibilityRole={shouldUseOptionRole ? getListboxRole(canSelectMultiple) : undefined}
                     data={flattenedData}
                     renderItem={renderItem}
                     ref={listRef}
