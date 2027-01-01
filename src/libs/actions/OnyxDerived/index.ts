@@ -166,8 +166,11 @@ function init() {
             };
 
             // dependencyValues is a heterogeneous tuple typed to compute's params; reading a collection entry
-            // by runtime index yields a union, so we narrow it back to a collection in one place.
-            const readCollectionDependency = (index: number) => dependencyValues[index] as OnyxCollection<unknown>;
+            // by runtime index yields a union, so we narrow it back to a collection in one place. No collection is a string.
+            const readCollectionDependency = (index: number): OnyxCollection<unknown> => {
+                const value = dependencyValues[index];
+                return typeof value === 'string' ? undefined : value;
+            };
 
             const flushRecompute = () => {
                 flushScheduled = false;
@@ -318,7 +321,7 @@ function init() {
                         key: dependencyOnyxKey,
                         callback: (value) => {
                             Log.info(`[OnyxDerived] dependency ${dependencyOnyxKey} for derived key ${key} changed, recomputing`);
-                            setDependencyValue(dependencyIndex, value as Parameters<typeof compute>[0][typeof dependencyIndex]);
+                            setDependencyValue(dependencyIndex, value);
                             recomputeDerivedValue(dependencyIndex);
                         },
                     });
