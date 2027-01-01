@@ -6371,15 +6371,15 @@ const ROUTES = {
         getRoute: (reportID: string | undefined) => `debug/report/${reportID}` as const,
     },
     DEBUG_REPORT_TAB_DETAILS: {
-        route: 'debug/report/:reportID/details',
+        route: 'details',
         getRoute: (reportID: string) => `debug/report/${reportID}/details` as const,
     },
     DEBUG_REPORT_TAB_JSON: {
-        route: 'debug/report/:reportID/json',
+        route: 'json',
         getRoute: (reportID: string) => `debug/report/${reportID}/json` as const,
     },
     DEBUG_REPORT_TAB_ACTIONS: {
-        route: 'debug/report/:reportID/actions',
+        route: 'actions',
         getRoute: (reportID: string) => `debug/report/${reportID}/actions` as const,
     },
     DEBUG_REPORT_ACTION: {
@@ -6396,15 +6396,15 @@ const ROUTES = {
         getRoute: (reportID: string) => `debug/report/${reportID}/actions/create` as const,
     },
     DEBUG_REPORT_ACTION_TAB_DETAILS: {
-        route: 'debug/report/:reportID/actions/:reportActionID/details',
+        route: 'details',
         getRoute: (reportID: string, reportActionID: string) => `debug/report/${reportID}/actions/${reportActionID}/details` as const,
     },
     DEBUG_REPORT_ACTION_TAB_JSON: {
-        route: 'debug/report/:reportID/actions/:reportActionID/json',
+        route: 'json',
         getRoute: (reportID: string, reportActionID: string) => `debug/report/${reportID}/actions/${reportActionID}/json` as const,
     },
     DEBUG_REPORT_ACTION_TAB_PREVIEW: {
-        route: 'debug/report/:reportID/actions/:reportActionID/preview',
+        route: 'preview',
         getRoute: (reportID: string, reportActionID: string) => `debug/report/${reportID}/actions/${reportActionID}/preview` as const,
     },
     DEBUG_TRANSACTION: {
@@ -6412,15 +6412,15 @@ const ROUTES = {
         getRoute: (transactionID: string) => `debug/transaction/${transactionID}` as const,
     },
     DEBUG_TRANSACTION_TAB_DETAILS: {
-        route: 'debug/transaction/:transactionID/details',
+        route: 'details',
         getRoute: (transactionID: string) => `debug/transaction/${transactionID}/details` as const,
     },
     DEBUG_TRANSACTION_TAB_JSON: {
-        route: 'debug/transaction/:transactionID/json',
+        route: 'json',
         getRoute: (transactionID: string) => `debug/transaction/${transactionID}/json` as const,
     },
     DEBUG_TRANSACTION_TAB_VIOLATIONS: {
-        route: 'debug/transaction/:transactionID/violations',
+        route: 'violations',
         getRoute: (transactionID: string) => `debug/transaction/${transactionID}/violations` as const,
     },
     DEBUG_TRANSACTION_VIOLATION_CREATE: {
@@ -6432,11 +6432,11 @@ const ROUTES = {
         getRoute: (transactionID: string, index: string) => `debug/transaction/${transactionID}/violations/${index}` as const,
     },
     DEBUG_TRANSACTION_VIOLATION_TAB_DETAILS: {
-        route: 'debug/transaction/:transactionID/violations/:index/details',
+        route: 'details',
         getRoute: (transactionID: string, index: string) => `debug/transaction/${transactionID}/violations/${index}/details` as const,
     },
     DEBUG_TRANSACTION_VIOLATION_TAB_JSON: {
-        route: 'debug/transaction/:transactionID/violations/:index/json',
+        route: 'json',
         getRoute: (transactionID: string, index: string) => `debug/transaction/${transactionID}/violations/${index}/json` as const,
     },
     REJECT_MONEY_REQUEST_REASON: {

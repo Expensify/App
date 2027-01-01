@@ -2392,15 +2392,12 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             screens: {
                                 details: {
                                     path: ROUTES.DEBUG_REPORT_TAB_DETAILS.route,
-                                    exact: true,
                                 },
                                 json: {
                                     path: ROUTES.DEBUG_REPORT_TAB_JSON.route,
-                                    exact: true,
                                 },
                                 actions: {
                                     path: ROUTES.DEBUG_REPORT_TAB_ACTIONS.route,
-                                    exact: true,
                                 },
                             },
                         },
@@ -2410,15 +2407,12 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             screens: {
                                 details: {
                                     path: ROUTES.DEBUG_REPORT_ACTION_TAB_DETAILS.route,
-                                    exact: true,
                                 },
                                 json: {
                                     path: ROUTES.DEBUG_REPORT_ACTION_TAB_JSON.route,
-                                    exact: true,
                                 },
                                 preview: {
                                     path: ROUTES.DEBUG_REPORT_ACTION_TAB_PREVIEW.route,
-                                    exact: true,
                                 },
                             },
                         },
@@ -2434,15 +2428,12 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             screens: {
                                 details: {
                                     path: ROUTES.DEBUG_TRANSACTION_TAB_DETAILS.route,
-                                    exact: true,
                                 },
                                 json: {
                                     path: ROUTES.DEBUG_TRANSACTION_TAB_JSON.route,
-                                    exact: true,
                                 },
                                 violations: {
                                     path: ROUTES.DEBUG_TRANSACTION_TAB_VIOLATIONS.route,
-                                    exact: true,
                                 },
                             },
                         },
@@ -2456,11 +2447,9 @@ const config: LinkingOptions<RootNavigatorParamList>['config'] = {
                             screens: {
                                 details: {
                                     path: ROUTES.DEBUG_TRANSACTION_VIOLATION_TAB_DETAILS.route,
-                                    exact: true,
                                 },
                                 json: {
                                     path: ROUTES.DEBUG_TRANSACTION_VIOLATION_TAB_JSON.route,
-                                    exact: true,
                                 },
                             },
                         },
