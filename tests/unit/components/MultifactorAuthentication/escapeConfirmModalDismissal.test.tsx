@@ -32,8 +32,6 @@ describe('Escape against the real cancel-confirmation modal', () => {
             <ReanimatedModal
                 isVisible
                 onBackButtonPress={onBackButtonPress}
-                // Required by the props type; `BaseModal` passes the same default.
-                swipeThreshold={150}
             >
                 <View />
             </ReanimatedModal>,

@@ -9,6 +9,7 @@ import type {SearchGroupBy} from '@components/Search/types';
 import {putOnHold} from '@libs/actions/IOU/Hold';
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
+import type * as UpdateMoneyRequest from '@libs/actions/IOU/UpdateMoneyRequest';
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
 import {createWorkspace, generatePolicyID, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
 import {addComment} from '@libs/actions/Report';
@@ -22,7 +23,8 @@ import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTop
 import {rand64} from '@libs/NumberUtils';
 import {getIOUActionForReportID, getIOUActionForTransactionID, getOriginalMessage, isActionOfType, isAddCommentAction, isDeletedAction, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import {buildOptimisticIOUReportAction, getAncestors, getParsedComment, getReportOrDraftReport} from '@libs/ReportUtils';
-import {buildSearchQueryJSON, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
+import * as SearchQueryUtils from '@libs/SearchQueryUtils';
+import {getAmount} from '@libs/TransactionUtils';
 import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
 
 import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplitTransactionsFromSplitExpensesFlow';
@@ -67,7 +69,7 @@ import type Transaction from '@src/types/onyx/Transaction';
 import type {TransactionCustomUnit, WaypointCollection} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {OnyxCollection, OnyxEntry, OnyxMergeCollectionInput} from 'react-native-onyx';
+import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxMergeCollectionInput} from 'react-native-onyx';
 
 import {deepEqual} from 'fast-equals';
 import Onyx from 'react-native-onyx';
@@ -265,6 +267,53 @@ beforeAll(() => {
 async function getScanSplitTransaction(): Promise<OnyxEntry<Transaction>> {
     const transactions = await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION);
     return Object.values(transactions ?? {}).find((transaction) => transaction?.reportID === CONST.REPORT.SPLIT_REPORT_ID);
+}
+
+// Starts a scan split in a group chat with Carlos while requests are paused, so tests can complete it and then let the request succeed or fail.
+async function startScanSplitWhilePaused(reportID: string): Promise<{splitTransaction: OnyxEntry<Transaction>; iouAction: OnyxEntry<ReportAction>}> {
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
+        reportID,
+        type: CONST.REPORT.TYPE.CHAT,
+        chatType: CONST.REPORT.CHAT_TYPE.GROUP,
+        participants: {
+            [RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            [CARLOS_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+        },
+    });
+
+    const participants: IOUParticipant[] = [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}];
+    const participantsPolicyTags = await getParticipantsPolicyTags(participants);
+
+    mockFetch?.pause?.();
+
+    startSplitBill({
+        isFirstSplitInBatch: true,
+        getCurrencyDecimals: getCurrencyDecimalsLocal,
+        participants,
+        currentUserLogin: RORY_EMAIL,
+        currentUserAccountID: RORY_ACCOUNT_ID,
+        comment: '',
+        currency: CONST.CURRENCY.USD,
+        existingSplitChatReportID: reportID,
+        receipt: {source: 'file://receipt.jpg', filename: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
+        category: undefined,
+        tag: undefined,
+        taxCode: '',
+        taxAmount: 0,
+        quickAction: undefined,
+        policyRecentlyUsedCurrencies: [],
+        policyRecentlyUsedTags: undefined,
+        participantsPolicyTags,
+        delegateAccountID: undefined,
+        formatPhoneNumber,
+    });
+
+    await waitForBatchedUpdates();
+
+    const splitTransaction = await getScanSplitTransaction();
+    const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
+    const iouAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.IOU));
+    return {splitTransaction, iouAction};
 }
 
 beforeEach(async () => {
@@ -1326,11 +1375,13 @@ describe('split expense', () => {
         // Complete this split bill without changing the description
         completeSplitBill({
             personalDetailsByLogins: mockPersonalDetailsByLogins,
+            allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: reportID,
             reportAction: iouAction,
             updatedTransaction: updatedSplitTransaction,
+            unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
@@ -1355,61 +1406,22 @@ describe('split expense', () => {
     it('should stop treating the split as a scan request once it is completed while offline', async () => {
         // Given a scan split bill started offline, so it is marked as a scan request
         const reportID = '1';
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
-            reportID,
-            type: CONST.REPORT.TYPE.CHAT,
-            chatType: CONST.REPORT.CHAT_TYPE.GROUP,
-            participants: {
-                [RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
-                [CARLOS_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
-            },
-        });
-
-        const participants: IOUParticipant[] = [{accountID: CARLOS_ACCOUNT_ID, login: CARLOS_EMAIL}];
-        const participantsPolicyTags = await getParticipantsPolicyTags(participants);
-
-        mockFetch?.pause?.();
-
-        startSplitBill({
-            isFirstSplitInBatch: true,
-            getCurrencyDecimals: getCurrencyDecimalsLocal,
-            participants,
-            currentUserLogin: RORY_EMAIL,
-            currentUserAccountID: RORY_ACCOUNT_ID,
-            comment: '',
-            currency: CONST.CURRENCY.USD,
-            existingSplitChatReportID: reportID,
-            receipt: {source: 'file://receipt.jpg', filename: 'receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_READY},
-            category: undefined,
-            tag: undefined,
-            taxCode: '',
-            taxAmount: 0,
-            quickAction: undefined,
-            policyRecentlyUsedCurrencies: [],
-            policyRecentlyUsedTags: undefined,
-            participantsPolicyTags,
-            delegateAccountID: undefined,
-            formatPhoneNumber,
-        });
-
-        await waitForBatchedUpdates();
-
-        let splitTransaction = await getScanSplitTransaction();
+        const {splitTransaction: startedSplitTransaction, iouAction} = await startScanSplitWhilePaused(reportID);
+        let splitTransaction = startedSplitTransaction;
         const splitTransactionID = splitTransaction?.transactionID;
         const transactionBeforeCompleting = splitTransaction;
         expect(splitTransaction?.iouRequestType).toBe(CONST.IOU.REQUEST_TYPE.SCAN);
 
-        const reportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
-        const iouAction = Object.values(reportActions ?? {}).find((action) => isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.IOU));
-
         // When the user fills the fields in by hand and completes the split while still offline
         completeSplitBill({
             personalDetailsByLogins: mockPersonalDetailsByLogins,
+            allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: reportID,
             reportAction: iouAction,
             updatedTransaction: splitTransaction ? {...splitTransaction, amount: 100, modifiedAmount: 100, modifiedCurrency: CONST.CURRENCY.USD, isMerchantSet: true} : undefined,
+            unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
@@ -1444,6 +1456,52 @@ describe('split expense', () => {
         expect(splitTransaction?.modifiedCurrency).toBe(transactionBeforeCompleting?.modifiedCurrency);
         expect(splitTransaction?.receipt?.state).toBe(CONST.IOU.RECEIPT_STATE.SCAN_READY);
     });
+
+    it('should roll the split back to the unmodified transaction it is given when completing it fails', async () => {
+        // Given a scan split bill started offline
+        const reportID = '1';
+        const {splitTransaction, iouAction} = await startScanSplitWhilePaused(reportID);
+        const splitTransactionID = splitTransaction?.transactionID;
+
+        // And an unmodified transaction from the caller whose merchant differs from the stored copy,
+        // so the rollback shows which of the two the split goes back to
+        const passedMerchant = 'Merchant from the caller';
+        const unmodifiedTransaction = splitTransaction ? {...splitTransaction, merchant: passedMerchant} : undefined;
+
+        // When the user changes the merchant, completes the split and the request fails
+        completeSplitBill({
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
+            allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            chatReportID: reportID,
+            reportAction: iouAction,
+            updatedTransaction: splitTransaction
+                ? {...splitTransaction, amount: 100, modifiedAmount: 100, modifiedCurrency: CONST.CURRENCY.USD, merchant: 'Merchant typed by the user'}
+                : undefined,
+            unmodifiedTransaction,
+            sessionAccountID: RORY_ACCOUNT_ID,
+            isASAPSubmitBetaEnabled: false,
+            quickAction: undefined,
+            transactionViolations: {},
+            personalDetails: mockPersonalDetails,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            sessionEmail: RORY_EMAIL,
+            formatPhoneNumber,
+            rules: undefined,
+            policyDraft: undefined,
+        });
+        await waitForBatchedUpdates();
+        mockFetch?.fail?.();
+        await mockFetch?.resume?.();
+        await waitForBatchedUpdates();
+
+        // Then the merchant is restored from the passed-in transaction rather than the stored one
+        const rolledBackTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID}`);
+        expect(rolledBackTransaction?.merchant).toBe(passedMerchant);
+    });
+
     it('creates a submitted expense report when completing a workspace split whose workspace draft has instant submit enabled', async () => {
         // Given a workspace expense chat whose workspace only exists as a draft with instant submit and approvals
         const policyID = 'complete_split_policy_draft';
@@ -1478,11 +1536,13 @@ describe('split expense', () => {
         // When the split is completed without the ASAP submit beta
         completeSplitBill({
             personalDetailsByLogins: mockPersonalDetailsByLogins,
+            allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: expenseChatReportID,
             reportAction: splitAction,
             updatedTransaction: splitTransaction,
+            unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransaction.transactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
@@ -1504,6 +1564,61 @@ describe('split expense', () => {
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
         });
+    });
+
+    it('reuses the existing 1:1 chat from the passed reports when completing a split with an individual participant', async () => {
+        // Given Carlos has real personal details, so completeSplitBill looks for an existing 1:1 chat with him
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, mockPersonalDetails);
+        await waitForBatchedUpdates();
+
+        // And a 1:1 chat with Carlos that is only in the passed reports and not in Onyx, so a lookup that ignores the param can't find it
+        const oneOnOneChatReportID = rand64();
+        const oneOnOneChatReport: Report = {
+            reportID: oneOnOneChatReportID,
+            type: CONST.REPORT.TYPE.CHAT,
+            participants: {
+                [RORY_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+                [CARLOS_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS},
+            },
+        };
+
+        // And a scanned split with Carlos whose amount was filled in by hand
+        const splitTransaction: Transaction = {
+            ...createRandomTransaction(1),
+            reportID: CONST.REPORT.SPLIT_REPORT_ID,
+            modifiedAmount: 100,
+            modifiedCurrency: CONST.CURRENCY.USD,
+            comment: {splits: [{email: RORY_EMAIL}, {email: CARLOS_EMAIL, accountID: CARLOS_ACCOUNT_ID}]},
+        };
+        const splitAction = createMock<ReportAction>({reportActionID: rand64(), actionName: CONST.REPORT.ACTIONS.TYPE.IOU});
+
+        // When the split is completed with that chat in the passed reports
+        completeSplitBill({
+            personalDetailsByLogins: mockPersonalDetailsByLogins,
+            allReports: {[`${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReportID}`]: oneOnOneChatReport},
+            isVendorMatchingBetaEnabled: false,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            chatReportID: rand64(),
+            reportAction: splitAction,
+            updatedTransaction: splitTransaction,
+            unmodifiedTransaction: undefined,
+            sessionAccountID: RORY_ACCOUNT_ID,
+            isASAPSubmitBetaEnabled: false,
+            quickAction: undefined,
+            transactionViolations: {},
+            personalDetails: mockPersonalDetails,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            sessionEmail: RORY_EMAIL,
+            formatPhoneNumber,
+            rules: undefined,
+            policyDraft: undefined,
+        });
+        await waitForBatchedUpdates();
+
+        // Then Carlos's expense goes into that existing chat instead of a new optimistic one, which links it to the new IOU report
+        const updatedOneOnOneChat = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${oneOnOneChatReportID}`);
+        expect(updatedOneOnOneChat?.iouReportID).toBeTruthy();
     });
 
     it('should calculate proportional convertedAmount for split transactions with foreign currency', async () => {
@@ -1613,6 +1728,7 @@ describe('split expense', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -1918,11 +2034,13 @@ describe('split expense', () => {
 
         completeSplitBill({
             personalDetailsByLogins: completeSplitPersonalDetailsByLogins,
+            allReports: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             isVendorMatchingBetaEnabled: false,
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             chatReportID: reportID,
             reportAction: iouAction,
             updatedTransaction: updatedSplitTransaction,
+            unmodifiedTransaction: await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransaction?.transactionID}`),
             sessionAccountID: RORY_ACCOUNT_ID,
             isASAPSubmitBetaEnabled: false,
             quickAction: undefined,
@@ -2363,6 +2481,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -2490,6 +2609,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -2629,6 +2749,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -2732,6 +2853,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -2874,6 +2996,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -2887,7 +3010,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             },
             searchContext: {
                 currentSearchHash: parentGroupHash,
-                currentSearchQueryJSON: buildSearchQueryJSON(`type:expense group-by:${groupBy}`),
+                currentSearchQueryJSON: SearchQueryUtils.buildSearchQueryJSON(`type:expense group-by:${groupBy}`),
                 activeGroupSearchHashes: [groupHash],
             },
             policyCategories: undefined,
@@ -3048,6 +3171,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -3118,6 +3242,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -3283,6 +3408,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
                 getCurrencySymbol: getCurrencySymbolLocal,
                 isVendorMatchingBetaEnabled: false,
                 allTransactionsList: allTransactions,
+                reportTransactionsAndViolations: undefined,
                 allReportsList: allReports,
                 reportDrafts: {},
                 allReportActionsList: allReportActions,
@@ -3340,7 +3466,12 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         draftTransaction = await getOnyxValue(draftKey);
         const removedSplitTransactionID = childTransactions.at(1)?.transactionID;
         expect(removedSplitTransactionID).toBeDefined();
-        removeSplitExpenseField(draftTransaction, removedSplitTransactionID ?? CONST.DEFAULT_NUMBER_ID.toString(), getCurrencyDecimalsLocal);
+        removeSplitExpenseField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            removedSplitTransactionID ?? CONST.DEFAULT_NUMBER_ID.toString(),
+            getCurrencyDecimalsLocal,
+        );
         await waitForBatchedUpdates();
         draftTransaction = await getOnyxValue(draftKey);
         await saveSplitExpenses(draftTransaction?.comment?.splitExpenses ?? [], draftTransaction?.comment?.splitExpensesTotal ?? 0);
@@ -3351,7 +3482,15 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         await mockFetch?.resume?.();
     });
 
-    it('should keep the report transaction count equal to the rows it holds when splits are added and removed while offline', async () => {
+    it.each([
+        {redistributeAmounts: true, shouldFail: false},
+        {redistributeAmounts: false, shouldFail: false},
+        {redistributeAmounts: false, shouldFail: true},
+        {redistributeAmounts: false, shouldFail: false, holdSurvivor: true},
+        {redistributeAmounts: false, shouldFail: false, foreignCurrency: true},
+        {redistributeAmounts: false, shouldFail: true, foreignCurrency: true},
+    ])('should preserve report counts and financial totals when splits are removed while offline (%j)', async (testCase) => {
+        const {redistributeAmounts, shouldFail, holdSurvivor = false, foreignCurrency = false} = testCase;
         // Given a workspace expense report that holds one expense
         let expenseReport: OnyxEntry<Report>;
         let chatReport: OnyxEntry<Report>;
@@ -3396,7 +3535,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
                 participant: {login: CARLOS_EMAIL, accountID: CARLOS_ACCOUNT_ID, isPolicyExpenseChat: true, reportID: chatReport?.reportID},
             },
             transactionParams: {
-                amount: 9000,
+                amount: 12000,
                 attendees: [],
                 currency: CONST.CURRENCY.USD,
                 created: '',
@@ -3438,7 +3577,57 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         });
 
         const expenseReportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseReport?.reportID}` as const;
+        const snapshotKeys = [`${ONYXKEYS.COLLECTION.SNAPSHOT}-51`, `${ONYXKEYS.COLLECTION.SNAPSHOT}-52`] as const;
         const draftKey = `${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}` as const;
+        const titleField = {
+            fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+            name: 'Title',
+            type: CONST.REPORT_FIELD_TYPES.FORMULA,
+            defaultValue: 'Total: {report:total}',
+            deletable: false,
+            target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+            values: [],
+            keys: [],
+            externalIDs: [],
+            disabledOptions: [],
+            orderWeight: 1,
+            isTax: false,
+        };
+        const formulaPolicy = policy && {...policy, fieldList: {...policy.fieldList, [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: titleField}};
+        const expectFinancialTotals = async (expectedAmount: number) => {
+            const totals = {
+                total: -expectedAmount,
+                reimbursableTotal: -expectedAmount,
+                unheldTotal: -(expectedAmount - (holdSurvivor ? 4000 : 0)) || 0,
+                unheldReimbursableTotal: -(expectedAmount - (holdSurvivor ? 4000 : 0)) || 0,
+                reportName: `Total: $${(expectedAmount / 100).toFixed(2)}`,
+            };
+            const reportsToCheck = [await getOnyxValue(expenseReportKey)];
+            for (const snapshotKey of snapshotKeys) {
+                reportsToCheck.push((await getOnyxValue(snapshotKey))?.data?.[expenseReportKey]);
+            }
+            for (const reportToCheck of reportsToCheck) {
+                expect(reportToCheck).toMatchObject(totals);
+                // Zero subtotals may be signed after expense-report arithmetic.
+                expect(Number(reportToCheck?.nonReimbursableTotal) + 0).toBe(0);
+                expect(Number(reportToCheck?.unheldNonReimbursableTotal) + 0).toBe(0);
+            }
+        };
+        let totalBeforeRemoval: number | undefined;
+        let releaseSecondResponse: (() => void) | undefined;
+        const expectTotalPending = async (isPending: boolean) => {
+            const reportStates = [await getOnyxValue(expenseReportKey)];
+            for (const snapshotKey of snapshotKeys) {
+                reportStates.push((await getOnyxValue(snapshotKey))?.data?.[expenseReportKey]);
+            }
+            for (const reportState of reportStates) {
+                if (isPending) {
+                    expect(reportState?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                } else {
+                    expect(reportState?.pendingFields?.total).toBeFalsy();
+                }
+            }
+        };
         const getTransactionCount = async () => (await getOnyxValue(expenseReportKey))?.transactionCount;
         const getReportRowCounts = async () => {
             let reportRows: Array<OnyxEntry<Transaction>> = [];
@@ -3487,6 +3676,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
                 getCurrencySymbol: getCurrencySymbolLocal,
                 isVendorMatchingBetaEnabled: false,
                 allTransactionsList: allTransactions,
+                reportTransactionsAndViolations: undefined,
                 allReportsList: allReports,
                 reportDrafts: {},
                 allReportActionsList: allReportActions,
@@ -3495,10 +3685,10 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
                     reportID: expenseReport?.reportID ?? String(CONST.DEFAULT_NUMBER_ID),
                     originalTransactionID: originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID),
                     splitExpenses,
-                    splitExpensesTotal: draftTransaction?.comment?.splitExpensesTotal ?? 0,
+                    splitExpensesTotal: totalBeforeRemoval ?? draftTransaction?.comment?.splitExpensesTotal ?? 0,
                 },
                 policyCategories: undefined,
-                policy,
+                policy: formulaPolicy,
                 policyRecentlyUsedCategories: [],
                 iouReport: currentExpenseReport,
                 firstIOU: undefined,
@@ -3521,10 +3711,33 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
         };
         const removeOneSplitAndSave = async () => {
             const activeSplits = await getActiveSplits();
+            totalBeforeRemoval = activeSplits.reduce((total, transaction) => total + getAmount(transaction, true), 0);
             initSplitExpense(activeSplits.at(0), expenseReport, policy, undefined, undefined, undefined, getCurrencyDecimalsLocal, getCurrencySymbolLocal);
             await waitForBatchedUpdates();
-            removeSplitExpenseField(await getOnyxValue(draftKey), activeSplits.at(-1)?.transactionID ?? CONST.DEFAULT_NUMBER_ID.toString(), getCurrencyDecimalsLocal);
+            const draftTransaction = await getOnyxValue(draftKey);
+            removeSplitExpenseField(
+                draftTransaction,
+                await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+                activeSplits.at(-1)?.transactionID ?? CONST.DEFAULT_NUMBER_ID.toString(),
+                getCurrencyDecimalsLocal,
+            );
             await waitForBatchedUpdates();
+            if (!redistributeAmounts) {
+                // Expense deletion retains the other amounts; removing a row in the split editor redistributes them.
+                const draft = await getOnyxValue(draftKey);
+                await Onyx.merge(draftKey, {
+                    comment: {
+                        splitExpenses: draft?.comment?.splitExpenses?.map((split) => ({
+                            ...split,
+                            amount: getAmount(
+                                activeSplits.find((transaction) => transaction?.transactionID === split.transactionID),
+                                true,
+                            ),
+                        })),
+                    },
+                });
+                await waitForBatchedUpdates();
+            }
             await saveSplitExpenses();
         };
         expect(await getTransactionCount()).toBe(1);
@@ -3543,6 +3756,55 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             expect(await getActiveSplits()).toHaveLength(3);
             expect(await getReportRowCounts()).toEqual({rowCount: 3, pendingDeleteRowCount: 0});
             expect(await getTransactionCount()).toBe(3);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReport?.reportID}`, {[`expensify_${titleField.fieldID}`]: titleField});
+            await Onyx.merge(expenseReportKey, {reportName: 'Total: $120.00'});
+            if (holdSurvivor) {
+                const heldTransaction = (await getActiveSplits()).at(0);
+                const heldAction = getIOUActionForReportID(expenseReport?.reportID, heldTransaction?.transactionID);
+                const threadID = heldAction?.childReportID;
+                if (!heldTransaction || !threadID) {
+                    throw new Error('Missing split transaction to hold');
+                }
+                putOnHold({
+                    transactionID: heldTransaction.transactionID,
+                    transaction: heldTransaction,
+                    comment: 'Keep this split on hold',
+                    initialReportID: threadID,
+                    initialReport: await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${threadID}`),
+                    transactionReport: await getOnyxValue(expenseReportKey),
+                    transactionReportActions: undefined,
+                    isOffline: true,
+                    currentUserLogin: RORY_EMAIL,
+                    currentUserAccountID: RORY_ACCOUNT_ID,
+                    transactionViolations: undefined,
+                    isTrackIntentUser: false,
+                    delegateAccountID: undefined,
+                    rules: undefined,
+                    ancestors: [],
+                });
+                await waitForBatchedUpdates();
+            }
+            if (shouldFail || foreignCurrency) {
+                await mockFetch?.resume?.();
+                mockFetch?.pause?.();
+            }
+            if (foreignCurrency) {
+                // The server must convert these amounts; each queued deletion makes the USD report total pending.
+                for (const child of await getActiveSplits()) {
+                    if (child) {
+                        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${child.transactionID}`, {currency: CONST.CURRENCY.EUR});
+                    }
+                }
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`, {currency: CONST.CURRENCY.EUR});
+                await waitForBatchedUpdates();
+            }
+            const snapshotData: NullishDeep<SearchResults['data']> = {};
+            snapshotData[expenseReportKey] = (await getOnyxValue(expenseReportKey)) ?? null;
+            for (const snapshotKey of snapshotKeys) {
+                await Onyx.merge(snapshotKey, {data: snapshotData});
+            }
+            await waitForBatchedUpdates();
+            await expectFinancialTotals(12000);
 
             // When one split is removed
             await removeOneSplitAndSave();
@@ -3551,6 +3813,19 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             expect(await getActiveSplits()).toHaveLength(2);
             expect(await getReportRowCounts()).toEqual({rowCount: 3, pendingDeleteRowCount: 1});
             expect(await getTransactionCount()).toBe(3);
+            await expectFinancialTotals(foreignCurrency || redistributeAmounts ? 12000 : 8000);
+            if (foreignCurrency) {
+                await expectTotalPending(true);
+            }
+            if (shouldFail) {
+                // A rejected deletion restores both the live report and its embedded search totals.
+                mockFetch?.fail?.();
+                await mockFetch?.resume?.();
+                await waitForBatchedUpdates();
+                await expectFinancialTotals(12000);
+                await expectTotalPending(false);
+                return;
+            }
 
             // When another split is removed, which puts the original expense back
             await removeOneSplitAndSave();
@@ -3559,8 +3834,33 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             // A count above those rows would keep a reopened report table from ever seeing all of its expenses, so it would miss the next one added.
             expect(await getReportRowCounts()).toEqual({rowCount: 3, pendingDeleteRowCount: 2});
             expect(await getTransactionCount()).toBe(3);
+            await expectFinancialTotals(foreignCurrency || redistributeAmounts ? 12000 : 4000);
+            if (foreignCurrency) {
+                await expectTotalPending(true);
+                const snapshotPendingData: NullishDeep<SearchResults['data']> = {};
+                snapshotPendingData[expenseReportKey] = {pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
+                for (const snapshotKey of snapshotKeys) {
+                    await Onyx.merge(snapshotKey, {data: snapshotPendingData});
+                }
+                const secondResponse = new Promise<Response>((resolve) => {
+                    releaseSecondResponse = () => resolve(createMock<Response>({ok: true, json: () => Promise.resolve({jsonCode: 200})}));
+                });
+                mockFetch?.mockImplementationOnce(() => secondResponse);
+                await mockFetch?.resume?.();
+                await waitForBatchedUpdates();
+                // A completed first request must not clear the marker while the second request is still pending.
+                await expectTotalPending(true);
+                releaseSecondResponse?.();
+                await waitForBatchedUpdates();
+                // The final success clears the marker rather than restoring the first request's optimistic marker.
+                await expectTotalPending(false);
+                for (const snapshotKey of snapshotKeys) {
+                    expect((await getOnyxValue(snapshotKey))?.data?.[expenseReportKey]?.pendingFields?.isPinned).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                }
+            }
         } finally {
             // Resume the paused requests even when an assertion fails, so they don't block the request queue for later tests
+            releaseSecondResponse?.();
             await mockFetch?.resume?.();
             await waitForBatchedUpdates();
         }
@@ -3691,6 +3991,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencySymbol: getCurrencySymbolLocal,
             isVendorMatchingBetaEnabled: false,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -3861,6 +4162,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencySymbol: getCurrencySymbolLocal,
             isVendorMatchingBetaEnabled: false,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -4061,6 +4363,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -4131,6 +4434,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -4201,6 +4505,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             // Use the search-page-merged view (live data plus any stale snapshot-only ghosts) exactly as
             // `SplitExpensePage` would pass it via `useAllTransactions()` when opened from Spend > Expenses.
             allTransactionsList: mergedTransactionsFromSearchPage,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -4284,6 +4589,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -4441,6 +4747,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -4553,6 +4860,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -4653,6 +4961,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -4765,6 +5074,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -4915,6 +5225,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -5030,6 +5341,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -5174,6 +5486,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -5311,6 +5624,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -5442,6 +5756,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -5687,6 +6002,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -5808,6 +6124,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -5989,6 +6306,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -6130,6 +6448,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -6327,6 +6646,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -6517,6 +6837,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -6663,6 +6984,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -6870,6 +7192,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -7122,6 +7445,7 @@ describe('updateSplitTransactionsFromSplitExpensesFlow', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -7320,6 +7644,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -7475,6 +7800,7 @@ describe('updateSplitTransactions', () => {
             reportDrafts: {},
             allReportActionsList: undefined,
             allReportNameValuePairsList: allReportNameValuePairs,
+            reportTransactionsAndViolations: undefined,
             transactionData: {
                 reportID,
                 originalTransactionID: originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID),
@@ -7632,6 +7958,7 @@ describe('updateSplitTransactions', () => {
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
                 getCurrencySymbol: getCurrencySymbolLocal,
                 allTransactionsList: allTransactions,
+                reportTransactionsAndViolations: undefined,
                 allReportsList: allReports,
                 reportDrafts: {},
                 allReportActionsList: allReportActions,
@@ -7783,6 +8110,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -7930,6 +8258,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -8122,6 +8451,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -8187,7 +8517,7 @@ describe('updateSplitTransactions', () => {
 
             // Then the carousel is cleared, because one expense left is nothing to page through and the original can't be opened
             expect(getActiveTransactionIDs().ids).toBeNull();
-            expect(await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toBeFalsy();
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toBeFalsy();
         });
 
         it('should keep the original expense out of the carousel when the split fails', async () => {
@@ -8211,7 +8541,7 @@ describe('updateSplitTransactions', () => {
             const originalTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`);
             expect(originalTransaction?.reportID).toBe(expenseReport.reportID);
             expect(getActiveTransactionIDs().ids).toEqual(['carousel-sibling-1', 'carousel-sibling-2']);
-            expect(await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling-1', 'carousel-sibling-2']);
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling-1', 'carousel-sibling-2']);
         });
 
         it('should leave a carousel seeded from search results alone', async () => {
@@ -8228,9 +8558,325 @@ describe('updateSplitTransactions', () => {
 
             // Then the carousel is unchanged, because search refreshes the carousel it owns from its own results
             expect(getActiveTransactionIDs().ids).toEqual(['carousel-sibling', originalTransactionID]);
-            expect(await getOnyxValue(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling', originalTransactionID]);
+            expect(await getOnyxValue(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS)).toEqual(['carousel-sibling', originalTransactionID]);
         });
     });
+
+    it("should pass each split's expense report RNVP to the money request update when updating existing split transactions", async () => {
+        // Given an existing split whose expense report has an RNVP entry in the collection the caller passes in
+        const {expenseReport, originalTransactionID} = await createBaseExpense();
+        if (!originalTransactionID || !expenseReport?.reportID) {
+            throw new Error('Missing original transaction data');
+        }
+        const iouAction = getIOUActionForReportID(expenseReport.reportID, originalTransactionID);
+        const {splitTransactionID1, splitTransactionID2} = await splitToTwo(expenseReport, originalTransactionID, iouAction);
+        const splitTransaction1 = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`);
+        const splitTransaction2 = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`);
+        const {allTransactions, allReports, allReportNameValuePairs} = await getCollections();
+        const allPolicyTags = await getAllPolicyTags();
+        const reports = getTransactionAndExpenseReports(expenseReport.reportID);
+        const splitReportNameValuePairs = {private_isArchived: ''};
+        const getUpdateMoneyRequestParamsSpy = jest.spyOn(require<typeof UpdateMoneyRequest>('@libs/actions/IOU/UpdateMoneyRequest'), 'getUpdateMoneyRequestParams');
+
+        // When the split amounts are edited
+        updateSplitTransactions({
+            translate: translateLocal,
+            personalDetailsByLogins: {},
+            isVendorMatchingBetaEnabled: false,
+            shouldFlagNewSplitsForReportTable: true,
+            rules: undefined,
+            getCurrencyDecimals: getCurrencyDecimalsLocal,
+            getCurrencySymbol: getCurrencySymbolLocal,
+            allTransactionsList: allTransactions,
+            allReportsList: allReports,
+            reportDrafts: {},
+            allReportActionsList: undefined,
+            reportTransactionsAndViolations: undefined,
+            allReportNameValuePairsList: {
+                ...allReportNameValuePairs,
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${splitTransaction1?.reportID}`]: splitReportNameValuePairs,
+            },
+            transactionData: {
+                reportID: expenseReport.reportID,
+                originalTransactionID,
+                splitExpenses: [
+                    {transactionID: splitTransactionID1, reportID: splitTransaction1?.reportID, amount: amount / 2 + 100, created: DateUtils.getDBTime()},
+                    {transactionID: splitTransactionID2, reportID: splitTransaction2?.reportID, amount: amount / 2 - 100, created: DateUtils.getDBTime()},
+                ],
+                splitExpensesTotal: amount,
+            },
+            searchContext: {currentSearchHash: -2},
+            policyCategories: undefined,
+            policy: undefined,
+            policyRecentlyUsedCategories: [],
+            iouReport: expenseReport,
+            firstIOU: undefined,
+            isASAPSubmitBetaEnabled: false,
+            currentUserPersonalDetails,
+            transactionViolations: {},
+            policyRecentlyUsedCurrencies: [],
+            quickAction: undefined,
+            allPolicyTags,
+            personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+            transactionReport: reports.transactionReport,
+            expenseReport: reports.expenseReport,
+            isOffline: false,
+            delegateAccountID: undefined,
+            isTrackIntentUser: false,
+            formatPhoneNumber,
+        });
+
+        // Then the update of each existing split gets its expense report's RNVP entry, so a formula title is recalculated without the module-level cache
+        expect(getUpdateMoneyRequestParamsSpy).toHaveBeenCalledWith(expect.objectContaining({transactionID: splitTransactionID1, iouReportNameValuePairs: splitReportNameValuePairs}));
+        expect(getUpdateMoneyRequestParamsSpy).toHaveBeenCalledWith(expect.objectContaining({transactionID: splitTransactionID2, iouReportNameValuePairs: splitReportNameValuePairs}));
+        getUpdateMoneyRequestParamsSpy.mockRestore();
+    });
+
+    it.each([
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000], unrelatedAmount: 0},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000]},
+        {reverseOrder: true, mixedSubtotals: false, amounts: [4000, 8000]},
+        {reverseOrder: false, mixedSubtotals: true, amounts: [4000, 8000]},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000]},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 6000]},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000], foreignCurrency: true},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000], foreignCurrency: true, shouldFail: false},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 8000], unknownCount: true},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], shouldFail: false},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], foreignCurrency: true},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], foreignCurrency: true, shouldFail: false},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 6000], unrelatedAmount: -10000},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], unknownCount: true, shouldFail: false},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], reportsSnapshotExists: true},
+        {reverseOrder: false, mixedSubtotals: false, amounts: [4000, 9000], reportsSnapshotExists: true, shouldFail: false},
+    ])(
+        'should accumulate existing split report totals and restore pending state (%j)',
+        async ({reverseOrder, mixedSubtotals, amounts, unrelatedAmount = 3000, foreignCurrency = false, shouldFail = true, unknownCount = false, reportsSnapshotExists = false}) => {
+            // Given two $60 splits and optional unrelated spend, which need not be in the local transaction cache
+            const {expenseReport, originalTransactionID} = await createBaseExpense();
+            if (!originalTransactionID || !expenseReport?.reportID) {
+                throw new Error('Missing original transaction data');
+            }
+            const iouAction = getIOUActionForReportID(expenseReport.reportID, originalTransactionID);
+            const {splitTransactionID1, splitTransactionID2} = await splitToTwo(expenseReport, originalTransactionID, iouAction);
+            const originalTotal = -(12000 + unrelatedAmount);
+            const originalTotals = {
+                total: originalTotal,
+                nonReimbursableTotal: mixedSubtotals ? -6000 : 0,
+                reimbursableTotal: mixedSubtotals ? -(6000 + unrelatedAmount) : originalTotal,
+                unheldTotal: mixedSubtotals ? -(6000 + unrelatedAmount) : originalTotal,
+                unheldNonReimbursableTotal: mixedSubtotals ? -6000 : 0,
+                unheldReimbursableTotal: mixedSubtotals ? -unrelatedAmount : originalTotal,
+            };
+            const currency = foreignCurrency ? CONST.CURRENCY.EUR : CONST.CURRENCY.USD;
+            const originalActivity = {lastReadTime: '2026-01-01 00:00:00.000', lastVisibleActionCreated: '2026-01-01 00:00:00.000'};
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {
+                ...originalTotals,
+                ...originalActivity,
+                transactionCount: unknownCount ? null : 5,
+                isPinned: false,
+                pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`, {currency});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`, {
+                amount: -6000,
+                modifiedAmount: null,
+                currency,
+                reimbursable: true,
+                comment: {hold: mixedSubtotals ? 'split-total-hold' : null},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`, {amount: -6000, modifiedAmount: null, currency, reimbursable: !mixedSubtotals});
+            const parentReportID = expenseReport.parentReportID;
+            if (!parentReportID) {
+                throw new Error('Missing parent chat report');
+            }
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, originalActivity);
+            const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}` as const;
+            const snapshotKeys = [`${ONYXKEYS.COLLECTION.SNAPSHOT}-2`, `${ONYXKEYS.COLLECTION.SNAPSHOT}-3`] as const;
+            const snapshotReport = await getOnyxValue(reportKey);
+            const initialSnapshotData: NullishDeep<SearchResults['data']> = {};
+            initialSnapshotData[reportKey] = snapshotReport ?? null;
+            for (const snapshotKey of snapshotKeys) {
+                await Onyx.merge(snapshotKey, {data: initialSnapshotData});
+            }
+            const knownSnapshotCount: NullishDeep<SearchResults['data']> = {};
+            knownSnapshotCount[reportKey] = {transactionCount: 9};
+            await Onyx.merge(snapshotKeys[1], {data: knownSnapshotCount});
+            const actualSearchQueryUtils = jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils');
+            const reportsQuery = actualSearchQueryUtils.buildSearchQueryJSON(actualSearchQueryUtils.buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}));
+            if (!reportsQuery) {
+                throw new Error('Missing default Reports search query');
+            }
+            const reportsSnapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${reportsQuery.hash}` as const;
+            if (reportsSnapshotExists) {
+                await Onyx.merge(reportsSnapshotKey, {search: {hash: reportsQuery.hash, type: reportsQuery.type, inputQuery: reportsQuery.inputQuery}, data: {}});
+            }
+            expect((await getOnyxValue(reportsSnapshotKey))?.data?.[reportKey]).toBeUndefined();
+            await waitForBatchedUpdates();
+            const {allTransactions, allReports, allReportActions, allReportNameValuePairs} = await getCollections();
+            const reports = getTransactionAndExpenseReports(expenseReport.reportID);
+            const splitExpenses = [splitTransactionID1, splitTransactionID2].map((transactionID, index) => ({
+                transactionID,
+                reportID: expenseReport.reportID,
+                amount: amounts.at(index) ?? 0,
+                created: DateUtils.getDBTime(),
+                reimbursable: index === 0 || !mixedSubtotals,
+            }));
+            if (reverseOrder) {
+                splitExpenses.reverse();
+            }
+
+            // When both siblings are edited before the server responds, their deltas must be combined
+            const pendingFetch = mockFetch;
+            pendingFetch?.pause?.();
+            const writeSpy = jest.spyOn(APIlib, 'write');
+            const cannedQueryMock = jest.mocked(SearchQueryUtils.buildCannedSearchQuery);
+            const previousCannedQueryImplementation = cannedQueryMock.getMockImplementation();
+            try {
+                // The real canned queries create the Reports snapshot even when it has never been loaded.
+                cannedQueryMock.mockImplementation(actualSearchQueryUtils.buildCannedSearchQuery);
+                updateSplitTransactions({
+                    translate: translateLocal,
+                    personalDetailsByLogins: {},
+                    isVendorMatchingBetaEnabled: false,
+                    shouldFlagNewSplitsForReportTable: true,
+                    rules: undefined,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    getCurrencySymbol: getCurrencySymbolLocal,
+                    allTransactionsList: allTransactions,
+                    reportTransactionsAndViolations: undefined,
+                    allReportsList: allReports,
+                    reportDrafts: {},
+                    allReportActionsList: allReportActions,
+                    allReportNameValuePairsList: allReportNameValuePairs,
+                    transactionData: {reportID: expenseReport.reportID, originalTransactionID, splitExpenses, splitExpensesTotal: 12000},
+                    searchContext: {currentSearchHash: -2},
+                    policyCategories: undefined,
+                    policy: undefined,
+                    policyRecentlyUsedCategories: [],
+                    iouReport: reports.expenseReport,
+                    firstIOU: undefined,
+                    isASAPSubmitBetaEnabled: false,
+                    currentUserPersonalDetails,
+                    transactionViolations: {},
+                    policyRecentlyUsedCurrencies: [],
+                    quickAction: undefined,
+                    allPolicyTags: await getAllPolicyTags(),
+                    personalDetails: {[RORY_ACCOUNT_ID]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}},
+                    transactionReport: reports.transactionReport,
+                    expenseReport: reports.expenseReport,
+                    isOffline: false,
+                    delegateAccountID: undefined,
+                    isTrackIntentUser: false,
+                    formatPhoneNumber,
+                });
+                await waitForBatchedUpdates();
+
+                // Then every financial subtotal preserves unrelated spend and includes both edits, in either order
+                const firstAmount = amounts.at(0) ?? 0;
+                const secondAmount = amounts.at(1) ?? 0;
+                // Normalize zero so Jest does not distinguish an expected -0 from the report's calculated 0.
+                const expectedTotal = -(firstAmount + secondAmount + unrelatedAmount) || 0;
+                const expectedTotals = {
+                    total: expectedTotal,
+                    nonReimbursableTotal: mixedSubtotals ? -secondAmount : 0,
+                    reimbursableTotal: mixedSubtotals ? -(firstAmount + unrelatedAmount) : expectedTotal,
+                    unheldTotal: mixedSubtotals ? -(secondAmount + unrelatedAmount) : expectedTotal,
+                    unheldNonReimbursableTotal: mixedSubtotals ? -secondAmount : 0,
+                    unheldReimbursableTotal: mixedSubtotals ? -unrelatedAmount : expectedTotal,
+                };
+                const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+                expect(optimisticReport).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
+                // Search report rows must use the same final sibling totals as the live report, including zero.
+                for (const snapshotKey of snapshotKeys) {
+                    const snapshot = await getOnyxValue(snapshotKey);
+                    expect(snapshot?.data[reportKey]).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
+                    expect(snapshot?.data[reportKey]).toMatchObject(originalActivity);
+                    expect(snapshot?.data[reportKey]?.transactionCount).toBe(snapshotKey === snapshotKeys[1] ? 9 : snapshotReport?.transactionCount);
+                    if (foreignCurrency) {
+                        expect(snapshot?.data[reportKey]?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                    }
+                }
+                const insertedSnapshotReport = (await getOnyxValue(reportsSnapshotKey))?.data?.[reportKey];
+                expect(insertedSnapshotReport).toMatchObject(foreignCurrency ? originalTotals : expectedTotals);
+                expect(insertedSnapshotReport?.transactionCount).toBe(unknownCount ? undefined : 5);
+                expect(optimisticReport).toMatchObject(originalActivity);
+                expect(optimisticReport?.transactionCount).toBe(unknownCount ? undefined : 5);
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toMatchObject(originalActivity);
+                const splitOnyxData = writeSpy.mock.calls.at(-1)?.[2];
+                expect(splitOnyxData).toBeDefined();
+                for (const updates of [splitOnyxData?.optimisticData, splitOnyxData?.failureData]) {
+                    for (const update of updates ?? []) {
+                        if (update.key !== `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`) {
+                            continue;
+                        }
+                        expect(update.value).not.toHaveProperty('transactionCount');
+                        expect(update.value).not.toHaveProperty('lastReadTime');
+                        expect(update.value).not.toHaveProperty('lastVisibleActionCreated');
+                    }
+                }
+                if (foreignCurrency) {
+                    expect(optimisticReport?.pendingFields?.total).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                }
+                expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(firstAmount);
+                expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(secondAmount);
+
+                // When an unrelated report update arrives while the split edit is pending, cleanup must preserve it
+                const newerActivity = {lastReadTime: '2026-01-02 00:00:00.000', lastVisibleActionCreated: '2026-01-02 00:00:00.000'};
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, {
+                    ...newerActivity,
+                    transactionCount: 7,
+                    isPinned: true,
+                    pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, newerActivity);
+                const newerSnapshotData: NullishDeep<SearchResults['data']> = {};
+                newerSnapshotData[reportKey] = {...newerActivity, transactionCount: 7, isPinned: true, pendingFields: {isPinned: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}};
+                for (const snapshotKey of snapshotKeys) {
+                    await Onyx.merge(snapshotKey, {data: newerSnapshotData});
+                }
+
+                // When the server settles the edit, no intermediate sibling state may survive cleanup or rollback
+                if (shouldFail) {
+                    pendingFetch?.fail?.();
+                }
+                await pendingFetch?.resume?.();
+                await waitForBatchedUpdates();
+
+                // Then rejected edits restore the original amounts and totals, and the temporary total marker is cleared
+                const settledReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
+                expect(settledReport).toMatchObject(shouldFail || foreignCurrency ? originalTotals : expectedTotals);
+                expect(settledReport?.pendingFields?.total).toBeFalsy();
+                expect(settledReport?.isPinned).toBe(true);
+                expect(settledReport).toMatchObject({...newerActivity, transactionCount: 7});
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toMatchObject(newerActivity);
+                for (const snapshotKey of snapshotKeys) {
+                    const snapshot = await getOnyxValue(snapshotKey);
+                    expect(snapshot?.data[reportKey]).toMatchObject(shouldFail || foreignCurrency ? originalTotals : expectedTotals);
+                    expect(snapshot?.data[reportKey]).toMatchObject({...newerActivity, transactionCount: 7, isPinned: true});
+                    expect(snapshot?.data[reportKey]?.pendingFields?.total).toBeFalsy();
+                    expect(snapshot?.data[reportKey]?.pendingFields?.isPinned).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+                }
+                expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID1}`), true)).toBe(shouldFail ? 6000 : firstAmount);
+                expect(getAmount(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${splitTransactionID2}`), true)).toBe(shouldFail ? 6000 : secondAmount);
+                const settledInsertedReport = (await getOnyxValue(reportsSnapshotKey))?.data?.[reportKey];
+                if (shouldFail) {
+                    expect(settledInsertedReport).toBeUndefined();
+                } else {
+                    expect(settledInsertedReport?.transactionCount).toBe(unknownCount ? undefined : 5);
+                }
+            } finally {
+                // A failed assertion must not leave the sequential request queue blocked for later tests.
+                writeSpy.mockRestore();
+                await pendingFetch?.resume?.();
+                await waitForBatchedUpdates();
+                cannedQueryMock.mockReset();
+                if (previousCannedQueryImplementation) {
+                    cannedQueryMock.mockImplementation(previousCannedQueryImplementation);
+                }
+            }
+        },
+    );
 
     it('should send reportID and localized failure fallback when updating existing split transactions', async () => {
         const {expenseReport, originalTransactionID} = await createBaseExpense();
@@ -8261,6 +8907,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -8448,6 +9095,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -8755,6 +9403,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -8883,6 +9532,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports2,
             reportDrafts: {},
             allReportActionsList: allReportActions2,
@@ -8965,6 +9615,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions2,
@@ -9043,6 +9694,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: allReportActions,
@@ -9126,6 +9778,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: emptyChatReportActions,
@@ -9169,11 +9822,8 @@ describe('updateSplitTransactions', () => {
         expect(reportPreviewAction?.childVisibleActionCount).not.toEqual(2);
     });
 
-    it('should preserve report total when deleting a split with correct splitExpensesTotal', async () => {
-        // This tests the bug where useDeleteTransactions was not passing splitExpensesTotal,
-        // causing the report total to be incorrect after offline split deletion.
-        // Without splitExpensesTotal, changesInReportTotal = sum(remaining splits) - 0 = remaining total,
-        // which incorrectly subtracts that from the report total again.
+    it('should subtract only the deleted split when expense deletion retains the remaining amounts', async () => {
+        // Given four split expenses on a report that may also contain unrelated spending
         const {expenseReport, originalTransactionID} = await createBaseExpense();
         const reportID = expenseReport?.reportID ?? String(CONST.DEFAULT_NUMBER_ID);
         const txID = originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID);
@@ -9189,10 +9839,9 @@ describe('updateSplitTransactions', () => {
         const allPolicyTags = await getAllPolicyTags();
         const reports = getTransactionAndExpenseReports(reportID);
 
-        // "Delete" one split by calling updateSplitTransactions with only three remaining splits.
-        // Pass splitExpensesTotal = sum of remaining splits (this is what useDeleteTransactions now does).
+        // When one expense is deleted, useDeleteTransactions passes the total of all old children, not just the survivors.
         const splitAmount = amount / 4;
-        const splitExpensesTotal = splitAmount * 3;
+        const splitExpensesTotal = splitAmount * splitIDs.length;
 
         updateSplitTransactions({
             translate: translateLocal,
@@ -9203,6 +9852,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -9239,12 +9889,9 @@ describe('updateSplitTransactions', () => {
         });
         await waitForBatchedUpdates();
 
-        // With correct splitExpensesTotal: changesInReportTotal = remainingAmount - splitExpensesTotal = 0,
-        // so the report total should not change from the post-split value.
-        // Without splitExpensesTotal (the bug): changesInReportTotal = remainingAmount - 0 = remainingAmount,
-        // which would incorrectly subtract that from the total, resulting in totalAfterSplit + remainingAmount.
+        // Then only the deleted expense leaves the negative total; unrelated spending and surviving amounts are preserved.
         const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-        expect(updatedReport?.total).toBe(totalAfterSplit);
+        expect(updatedReport?.total).toBe(totalAfterSplit + splitAmount);
     });
 
     it('should clean up ALL stale un-deleted IOU actions for the original transaction, not just the first one, when creating a fresh split', async () => {
@@ -9324,6 +9971,7 @@ describe('updateSplitTransactions', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: allTransactions,
+            reportTransactionsAndViolations: undefined,
             allReportsList: allReports,
             reportDrafts: {},
             allReportActionsList: undefined,
@@ -12104,9 +12752,6 @@ describe('initDraftSplitExpenseDataForEdit', () => {
             reportID,
         };
 
-        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`, originalTransaction);
-        await waitForBatchedUpdates();
-
         const draftTransaction: Transaction = {
             transactionID: 'draft-123',
             amount: 20000,
@@ -12146,7 +12791,7 @@ describe('initDraftSplitExpenseDataForEdit', () => {
             reportID,
         };
 
-        initDraftSplitExpenseDataForEdit(draftTransaction, splitExpenseTransactionID, reportID);
+        initDraftSplitExpenseDataForEdit(draftTransaction, originalTransaction, splitExpenseTransactionID, reportID);
         await waitForBatchedUpdates();
 
         const editDraftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
@@ -12165,11 +12810,47 @@ describe('initDraftSplitExpenseDataForEdit', () => {
     });
 
     it('should not create draft if draftTransaction or splitExpenseTransactionID is missing', async () => {
-        initDraftSplitExpenseDataForEdit(undefined, 'split-456', 'report-789');
+        initDraftSplitExpenseDataForEdit(undefined, undefined, 'split-456', 'report-789');
         await waitForBatchedUpdates();
 
         const editDraftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
         expect(editDraftTransaction).toBeFalsy();
+    });
+
+    it('should take the currency from the original transaction it is given, even when that transaction is not stored in Onyx', async () => {
+        // Given an original transaction in EUR that only the caller has, so the edit draft can only read it from the parameter
+        const originalTransactionID = 'orig-not-stored';
+        const splitExpenseTransactionID = 'split-not-stored';
+        const reportID = 'report-not-stored';
+        const originalTransaction: Transaction = {
+            transactionID: originalTransactionID,
+            amount: -20000,
+            currency: 'EUR',
+            merchant: 'Original Merchant',
+            comment: {comment: 'Original comment'},
+            created: DateUtils.getDBTime(),
+            reportID,
+        };
+        const draftTransaction: Transaction = {
+            transactionID: 'draft-not-stored',
+            amount: 20000,
+            currency: 'EUR',
+            merchant: 'Draft Merchant',
+            comment: {
+                originalTransactionID,
+                splitExpenses: [{transactionID: splitExpenseTransactionID, amount: 10000, created: DateUtils.getDBTime()}],
+            },
+            created: DateUtils.getDBTime(),
+            reportID,
+        };
+
+        // When a split is opened for editing
+        initDraftSplitExpenseDataForEdit(draftTransaction, originalTransaction, splitExpenseTransactionID, reportID);
+        await waitForBatchedUpdates();
+
+        // Then the edit draft uses the passed-in original transaction's currency instead of falling back to USD
+        const editDraftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
+        expect(editDraftTransaction?.currency).toBe('EUR');
     });
 });
 
@@ -12451,7 +13132,12 @@ describe('removeSplitExpenseField', () => {
         await Onyx.set(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`, draftTransaction);
         await waitForBatchedUpdates();
 
-        removeSplitExpenseField(draftTransaction, splitExpenseTransactionID, getCurrencyDecimalsLocal);
+        removeSplitExpenseField(
+            draftTransaction,
+            await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`),
+            splitExpenseTransactionID,
+            getCurrencyDecimalsLocal,
+        );
         await waitForBatchedUpdates();
 
         const updatedDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`);
@@ -12466,8 +13152,50 @@ describe('removeSplitExpenseField', () => {
         expect(updatedDraft?.comment?.splitsEndDate).toBeFalsy();
     });
 
+    it('should keep the remaining amounts when the original transaction it is given is a distance expense, even when that transaction is not stored in Onyx', async () => {
+        // Given uneven splits of a distance expense that only the caller has, so the distance check can only read it from the parameter
+        const originalTransactionID = 'orig-distance-not-stored';
+        const splitExpenseTransactionID = 'split-distance-to-remove';
+        const originalTransaction: Transaction = {
+            transactionID: originalTransactionID,
+            amount: -30000,
+            currency: 'USD',
+            merchant: 'Distance Merchant',
+            iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+            comment: {},
+            created: DateUtils.getDBTime(),
+            reportID: 'rep-distance',
+        };
+        const draftTransaction: Transaction = {
+            transactionID: 'draft-distance',
+            amount: 30000,
+            currency: 'USD',
+            merchant: 'Distance Merchant',
+            comment: {
+                originalTransactionID,
+                splitExpenses: [
+                    {transactionID: 'split-distance-keep-1', amount: 5000, created: DateUtils.getDBTime()},
+                    {transactionID: splitExpenseTransactionID, amount: 10000, created: DateUtils.getDBTime()},
+                    {transactionID: 'split-distance-keep-2', amount: 15000, created: DateUtils.getDBTime()},
+                ],
+            },
+            created: DateUtils.getDBTime(),
+            reportID: 'rep-distance',
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`, draftTransaction);
+        await waitForBatchedUpdates();
+
+        // When a split is removed
+        removeSplitExpenseField(draftTransaction, originalTransaction, splitExpenseTransactionID, getCurrencyDecimalsLocal);
+        await waitForBatchedUpdates();
+
+        // Then the other splits keep their amounts instead of being evened out, because distance splits are not redistributed
+        const updatedDraft = await getOnyxValue(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${originalTransactionID}`);
+        expect(updatedDraft?.comment?.splitExpenses?.map((split) => split.amount)).toEqual([5000, 15000]);
+    });
+
     it('should not remove if draftTransaction or splitExpenseTransactionID is missing', async () => {
-        removeSplitExpenseField(undefined, 'split-123', getCurrencyDecimalsLocal);
+        removeSplitExpenseField(undefined, undefined, 'split-123', getCurrencyDecimalsLocal);
         await waitForBatchedUpdates();
     });
 });
@@ -13203,11 +13931,11 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
 
     it('writes the given current user details as the sender in the expense search snapshot of the planned distance request', async () => {
         // Given an open expense search and a distance request from Rory whose current user details have a display name and avatar
-        const expenseQueryJSON = buildSearchQueryJSON('type:expense');
+        const expenseQueryJSON = SearchQueryUtils.buildSearchQueryJSON('type:expense');
         if (!expenseQueryJSON) {
             throw new Error('The expense search query could not be built');
         }
-        jest.mocked(getCurrentSearchQueryJSON).mockReturnValueOnce(expenseQueryJSON);
+        jest.mocked(SearchQueryUtils.getCurrentSearchQueryJSON).mockReturnValueOnce(expenseQueryJSON);
         const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
         const roryPersonalDetails = {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL, displayName: 'Rory Planner', avatar: 'https://example.com/rory.png'};
 
@@ -13370,6 +14098,79 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
 
         // Then the existing chat is used and the optimistic id is ignored
         expect(result.chatReportID).toBe(existingChatReportID);
+    });
+
+    describe('report preview action from the given chat report actions', () => {
+        const DM_CHAT_REPORT_ID = 'distance-dm-chat-1';
+        const IOU_REPORT_ID = 'distance-iou-report-1';
+        const PREVIEW_ACTION_ID = 'distance-report-preview-1';
+        const dmChatReport: Report = {
+            reportID: DM_CHAT_REPORT_ID,
+            type: CONST.REPORT.TYPE.CHAT,
+            iouReportID: IOU_REPORT_ID,
+            participants: {[RORY_ACCOUNT_ID]: RORY_PARTICIPANT, [CARLOS_ACCOUNT_ID]: CARLOS_PARTICIPANT},
+        };
+
+        // The preview action is only given through the params and never written to Onyx, so the deprecated
+        // fallback inside getReportPreviewReportAction cannot be where it comes from.
+        const chatReportPreviewActions: ReportActions = {
+            [PREVIEW_ACTION_ID]: {
+                reportActionID: PREVIEW_ACTION_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+                created: '2024-01-02 00:00:00',
+                originalMessage: {linkedReportID: IOU_REPORT_ID},
+            },
+        };
+
+        beforeEach(async () => {
+            // An open IOU report in the 1:1 chat between Rory and Carlos, so the new distance expense is added to it
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${DM_CHAT_REPORT_ID}`, dmChatReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, {
+                reportID: IOU_REPORT_ID,
+                type: CONST.REPORT.TYPE.IOU,
+                chatReportID: DM_CHAT_REPORT_ID,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                managerID: CARLOS_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                currency: CONST.CURRENCY.USD,
+                total: 0,
+                participants: dmChatReport.participants,
+            });
+            await waitForBatchedUpdates();
+        });
+
+        it('updates the report preview found in parentChatReportPreviewActions when the expense is added to the chat of the report', async () => {
+            // Given a distance request started from the 1:1 chat, whose preview action is given only through parentChatReportPreviewActions
+            const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+
+            // When it is planned
+            const plan = planDistanceRequest({
+                ...getDefaultDistanceRequestParams(dmChatReport, {amount: 1000}, recentWaypoints),
+                parentChatReportPreviewActions: chatReportPreviewActions,
+            });
+
+            // Then the existing preview is updated instead of a new one being built, so the IOU report keeps a single preview in the chat
+            expect(plan.chatReportID).toBe(DM_CHAT_REPORT_ID);
+            expect(plan.parameters.iouReportID).toBe(IOU_REPORT_ID);
+            expect(plan.parameters.reportPreviewReportActionID).toBe(PREVIEW_ACTION_ID);
+        });
+
+        it('updates the report preview found in participantChatReportPreviewActions when the chat is found by participants', async () => {
+            // Given a distance request from global create, so there is no report and the 1:1 chat is found by its participants,
+            // and the chat's preview action is given only through participantChatReportPreviewActions
+            const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
+
+            // When it is planned
+            const plan = planDistanceRequest({
+                ...getDefaultDistanceRequestParams(undefined, {amount: 1000}, recentWaypoints),
+                participantChatReportPreviewActions: chatReportPreviewActions,
+            });
+
+            // Then the participant's chat is used and its existing preview is updated, since that is the only chat the preview can be in
+            expect(plan.chatReportID).toBe(DM_CHAT_REPORT_ID);
+            expect(plan.parameters.reportPreviewReportActionID).toBe(PREVIEW_ACTION_ID);
+        });
     });
 
     it('plans chatReportID with a null iouReport for a split distance request — the UI can only navigate via chatReportID', async () => {
@@ -14142,6 +14943,7 @@ const buildSplitFlowParams = async ({withExistingSplitChildren = false, asSelfDM
         translate: translateLocal,
         personalDetailsByLogins: {},
         allTransactionsList: allTransactions,
+        reportTransactionsAndViolations: undefined,
         allReportsList: allReports,
         reportDrafts: {},
         allReportActionsList: undefined,
@@ -14611,6 +15413,7 @@ describe('updateSplitTransactions - emptied expense report', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION),
+            reportTransactionsAndViolations: undefined,
             allReportsList: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             reportDrafts: {},
             allReportActionsList: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT_ACTIONS),
@@ -14835,6 +15638,7 @@ describe('updateSplitTransactions - emptied expense reports', () => {
             getCurrencyDecimals: getCurrencyDecimalsLocal,
             getCurrencySymbol: getCurrencySymbolLocal,
             allTransactionsList: await getOnyxValue(ONYXKEYS.COLLECTION.TRANSACTION),
+            reportTransactionsAndViolations: undefined,
             allReportsList: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT),
             reportDrafts: {},
             allReportActionsList: await getOnyxValue(ONYXKEYS.COLLECTION.REPORT_ACTIONS),

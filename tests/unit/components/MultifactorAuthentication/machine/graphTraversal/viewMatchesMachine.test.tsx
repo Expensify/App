@@ -150,7 +150,7 @@ function getActorDoneOutput<TOutput>(step: {event: {type: MfaActorDoneEvent['typ
  * clause makes a machine event without an executor fail compilation. The executors act on a concrete
  * render, so each test builds them from its own `executeScenario`.
  */
-/* eslint-disable @typescript-eslint/naming-convention -- keys mirror the machine's event type union. */
+/* eslint-disable hosted/naming-convention -- keys mirror the machine's event type union. */
 function createMfaEventExecutors(executeScenario: ExecuteScenario) {
     const settleActor = async (settle: () => void) => {
         await act(async () => settle());
@@ -263,7 +263,7 @@ function createMfaEventExecutors(executeScenario: ExecuteScenario) {
     // The only timer the walk drives.
     return {...executors, [RESEND_PAUSE_OVER_EVENT.type]: waitOutResendPause};
 }
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 // Dot-path state keys let `matchesState` target nested leaves such as `open.outcome.success`.
 const testConfig = {

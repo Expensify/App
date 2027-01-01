@@ -216,6 +216,9 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Invoice room receiver data */
         invoiceReceiver?: InvoiceReceiver;
 
+        /** Whether the report belongs in the current user's Spend > Bills list (bills and standalone received invoices) */
+        isBillPayReport?: boolean;
+
         /** Whether the receiver must not see this invoice, because they pay it through its linked bill */
         isHiddenForBillReceiver?: boolean;
 
@@ -286,6 +289,12 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         isCancelledIOU?: boolean;
         hasReportBeenRetracted?: boolean;
         hasReportBeenReopened?: boolean;
+
+        /**
+         * Accounts that have approved the report in the current approval round.
+         * Only sends on SUBMITTED expense reports.
+         */
+        approvedAccountIDs?: number[];
 
         /** Whether the report has been exported to integration */
         isExportedToIntegration?: boolean;

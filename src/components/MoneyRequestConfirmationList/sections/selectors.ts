@@ -12,6 +12,8 @@ import {
     isMerchantMissing,
     isScanRequest,
     isScanning,
+    isTimeRequest,
+    isUnreportedManagedCardTransaction,
     willFieldBeAutomaticallyFilled,
 } from '@libs/TransactionUtils';
 
@@ -296,7 +298,7 @@ type DistanceMapSlice = Pick<Transaction, 'pendingFields' | 'errors' | 'errorFie
         | undefined;
 };
 
-const distanceMapSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<Transaction> => {
+const distanceMapSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<DistanceMapSlice> => {
     if (!t) {
         return undefined;
     }
@@ -313,21 +315,21 @@ const distanceMapSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<Transact
               }
             : undefined,
     };
-    return slice as Transaction;
+    return slice;
 };
 
 // --- PerDiemSection ---
 
 type PerDiemSlice = {comment: {customUnit: NonNullable<Transaction['comment']>['customUnit']} | undefined};
 
-const perDiemSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<Transaction> => {
+const perDiemSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<PerDiemSlice> => {
     if (!t) {
         return undefined;
     }
     const slice: PerDiemSlice = {
         comment: t.comment ? {customUnit: t.comment.customUnit} : undefined,
     };
-    return slice as Transaction;
+    return slice;
 };
 
 // --- ReceiptSection ---
@@ -347,6 +349,7 @@ const receiptSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<Transaction>
         errors: t.errors,
         errorFields: t.errorFields,
     };
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- ReceiptSection passes this slice to getThumbnailAndImageURIs, which returns transaction in ThumbnailAndImageURI for shared callers
     return slice as Transaction;
 };
 
@@ -357,6 +360,8 @@ type ReportFieldTransactionState = {
     isFromGlobalCreate: boolean;
     participantReportID: string | undefined;
     isScanRequest: boolean;
+    isTimeRequest: boolean;
+    isUnreportedManagedCardTransaction: boolean;
 };
 
 const reportFieldTransactionStateSelector = (t: OnyxEntry<Transaction>): ReportFieldTransactionState | undefined => {
@@ -368,6 +373,8 @@ const reportFieldTransactionStateSelector = (t: OnyxEntry<Transaction>): ReportF
         isFromGlobalCreate: !!t.isFromGlobalCreate,
         participantReportID: t.participants?.at(0)?.reportID,
         isScanRequest: isScanRequest(t),
+        isTimeRequest: isTimeRequest(t),
+        isUnreportedManagedCardTransaction: isUnreportedManagedCardTransaction(t),
     };
 };
 

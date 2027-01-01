@@ -89,9 +89,14 @@ describe('GettingStartedRow', () => {
             expect(successButtons.length).toBeGreaterThan(0);
         });
 
-        it('renders an unchecked checkbox', () => {
+        it('names the row and the Begin button after the step', () => {
+            // Given a step that isn't done yet
+            // When the row renders
             renderRow(INCOMPLETE_ITEM);
 
+            // Then the row reads the step and the Begin button says which step it begins, so the two stops no longer sound the same
+            expect(screen.getByLabelText('Link company cards, Import expenses automatically')).toBeOnTheScreen();
+            expect(screen.getByLabelText('Begin, Link company cards')).toBeOnTheScreen();
             expect(screen.getByRole('checkbox')).not.toBeChecked();
         });
 
@@ -112,9 +117,13 @@ describe('GettingStartedRow', () => {
             expect(screen.queryByText('Begin')).not.toBeOnTheScreen();
         });
 
-        it('renders a checked checkbox', () => {
+        it('reads the done state in the row name', () => {
+            // Given a step that is done
+            // When the row renders
             renderRow(COMPLETE_ITEM);
 
+            // Then the row's name carries the done state shown by the badge, and the checkbox stays checked
+            expect(screen.getByLabelText('Create a workspace, Ready to configure expenses, Done')).toBeOnTheScreen();
             expect(screen.getByRole('checkbox')).toBeChecked();
         });
     });

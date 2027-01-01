@@ -173,7 +173,7 @@ describe('MFA recovery', () => {
         runAfterTransitionSpy.mockRestore();
     });
 
-    it.each(RECOVERABLE_CASES)('goes back to the validate-code screen and emails a new code after $reason while $description', ({step, error}) => {
+    it.each(RECOVERABLE_CASES)('goes back to the validate-code screen and emails a new code after $reason while $description', async ({step, error}) => {
         // Given the step is running in a flow that hasn't recovered yet
         const actor = startAt(step);
 
@@ -182,6 +182,7 @@ describe('MFA recovery', () => {
 
         // Then the flow asks for a new code on the validate-code screen and leaves a breadcrumb with the step and the reason
         expect(actor.getSnapshot().matches(AWAITING_CODE_INPUT)).toBe(true);
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).toHaveBeenCalledTimes(1);
         expect(runAfterTransitionSpy).toHaveBeenCalledTimes(1);
         expect(recoveryBreadcrumbs()).toEqual([['Recovery started', {reason: error.reason, step: step.name}, 'warning']]);
@@ -219,7 +220,7 @@ describe('MFA recovery', () => {
         actor.stop();
     });
 
-    it.each([MFA_TEST_REGISTRATION_REQUIRED_ERROR, KEY_ACCESS_FAILED_ERROR])('recovers after $reason while signing the challenge offline', (error) => {
+    it.each([MFA_TEST_REGISTRATION_REQUIRED_ERROR, KEY_ACCESS_FAILED_ERROR])('recovers after $reason while signing the challenge offline', async (error) => {
         // Given the flow is signing the challenge and the device went offline meanwhile
         const actor = createActorAtState({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: SIGNING_CHALLENGE_STEP.flow, [MFA_STATE.NETWORK]: MFA_STATE.OFFLINE}}, SIGNING_CHALLENGE_STEP.context);
         actor.start();
@@ -231,13 +232,14 @@ describe('MFA recovery', () => {
         const result = actor.getSnapshot();
         expect(result.matches(AWAITING_CODE_INPUT)).toBe(true);
         expect(result.matches(OFFLINE)).toBe(true);
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).toHaveBeenCalledTimes(1);
         expect(result.context).toMatchObject({recoveryAttempts: 1, recoveredFrom: {reason: error.reason, step: MFA_STATE.SIGNING_CHALLENGE}});
 
         actor.stop();
     });
 
-    it.each(RECOVERABLE_STEPS)('lands on the outcome with the second failure’s own error once the flow is out of recoveries, while $description', (step) => {
+    it.each(RECOVERABLE_STEPS)('lands on the outcome with the second failure’s own error once the flow is out of recoveries, while $description', async (step) => {
         // Given the flow already used all its recoveries
         const recoveredFrom = {reason: REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED, step: MFA_STATE.SIGNING_CHALLENGE};
         const actor = startAt(step, {recoveryAttempts: MAX_RECOVERY_ATTEMPTS, recoveredFrom});
@@ -250,13 +252,14 @@ describe('MFA recovery', () => {
         expect(result.matches(OUTCOME)).toBe(true);
         expect(result.context.error).toBe(MFA_TEST_REGISTRATION_REQUIRED_ERROR);
         expect(result.context.recoveredFrom).toBe(recoveredFrom);
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).not.toHaveBeenCalled();
         expect(recoveryBreadcrumbs()).toHaveLength(0);
 
         actor.stop();
     });
 
-    it.each(NON_RECOVERABLE_STEPS)('lands on the outcome without recovering after `Registration required` while $description', (step) => {
+    it.each(NON_RECOVERABLE_STEPS)('lands on the outcome without recovering after `Registration required` while $description', async (step) => {
         // Given a step the server never answers with `Registration required`
         const actor = startAt(step);
 
@@ -268,6 +271,7 @@ describe('MFA recovery', () => {
         expect(result.matches(OUTCOME)).toBe(true);
         expect(result.context.error).toBe(MFA_TEST_REGISTRATION_REQUIRED_ERROR);
         expect(result.context.recoveryAttempts).toBe(0);
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).not.toHaveBeenCalled();
 
         actor.stop();
@@ -287,7 +291,7 @@ describe('MFA recovery', () => {
             actor.stop();
         });
 
-        it('is left alone when the local key is the broken part', () => {
+        it('is left alone when the local key is the broken part', async () => {
             // Given the flow is signing the challenge
             const actor = startAt(SIGNING_CHALLENGE_STEP);
 
@@ -306,7 +310,7 @@ describe('MFA recovery', () => {
         createLocalMFAError(REASON.LOCAL_ERRORS.HSM.LOCKOUT, 'Recovery spec lockout'),
         createLocalMFAError(REASON.LOCAL_ERRORS.HSM.UNRECOGNIZED, 'Recovery spec unreadable keystore'),
         createMFAErrorFromApiResponse(400, REASON.CLIENT_ERRORS.UNRECOGNIZED, 'Recovery spec unrecognized rejection'),
-    ])('lands on the outcome for $reason without recovering', (error) => {
+    ])('lands on the outcome for $reason without recovering', async (error) => {
         // Given the flow is signing the challenge
         const actor = startAt(SIGNING_CHALLENGE_STEP);
 
@@ -318,6 +322,7 @@ describe('MFA recovery', () => {
         expect(result.matches(OUTCOME)).toBe(true);
         expect(result.context.error).toBe(error);
         expect(result.context.recoveryAttempts).toBe(0);
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).not.toHaveBeenCalled();
         expect(clearLocalMFAPublicKeyListMock).not.toHaveBeenCalled();
 
@@ -327,7 +332,7 @@ describe('MFA recovery', () => {
     describe('a registration challenge the server no longer holds', () => {
         const recoveredFrom = {reason: REASON.CLIENT_ERRORS.NO_PENDING_REGISTRATION_CHALLENGE, step: MFA_STATE.REGISTERING_KEY};
 
-        it('goes back to the validate-code screen for a new challenge and drops the key made for the old one', () => {
+        it('goes back to the validate-code screen for a new challenge and drops the key made for the old one', async () => {
             // Given the flow is registering the key it created
             const actor = startAt(REGISTERING_KEY_STEP);
 
@@ -337,6 +342,7 @@ describe('MFA recovery', () => {
             // Then the flow asks for a new code, and the challenge and the key made for it are gone
             const result = actor.getSnapshot();
             expect(result.matches(AWAITING_CODE_INPUT)).toBe(true);
+            await waitForBatchedUpdates();
             expect(requestValidateCodeActionMock).toHaveBeenCalledTimes(1);
             expect(recoveryBreadcrumbs()).toEqual([['Recovery started', recoveredFrom, 'warning']]);
             expect(result.context).toMatchObject({registrationChallenge: undefined, registrationKeyInfo: undefined, recoveryAttempts: 1, recoveredFrom});
@@ -366,7 +372,7 @@ describe('MFA recovery', () => {
             actor.stop();
         });
 
-        it('lands on the outcome once the flow is out of recoveries', () => {
+        it('lands on the outcome once the flow is out of recoveries', async () => {
             // Given the flow already used all its recoveries
             const firstRecovery = {reason: REASON.CLIENT_ERRORS.REGISTRATION_REQUIRED, step: MFA_STATE.SIGNING_CHALLENGE};
             const actor = startAt(REGISTERING_KEY_STEP, {recoveryAttempts: MAX_RECOVERY_ATTEMPTS, recoveredFrom: firstRecovery});
@@ -379,6 +385,7 @@ describe('MFA recovery', () => {
             expect(result.matches(OUTCOME)).toBe(true);
             expect(result.context.error).toBe(MFA_TEST_NO_PENDING_REGISTRATION_CHALLENGE_ERROR);
             expect(result.context.recoveredFrom).toBe(firstRecovery);
+            await waitForBatchedUpdates();
             expect(requestValidateCodeActionMock).not.toHaveBeenCalled();
 
             actor.stop();
@@ -464,6 +471,7 @@ describe('MFA recovery', () => {
             // Then recovery runs behind the dialog, because opening the dialog never stops the step that is running
             expect(actor.getSnapshot().matches(AWAITING_CODE_INPUT)).toBe(true);
             expect(actor.getSnapshot().matches(CANCEL_CONFIRM_VISIBLE)).toBe(true);
+            await waitForBatchedUpdates();
             expect(requestValidateCodeActionMock).toHaveBeenCalledTimes(1);
 
             // When the user confirms the cancel
@@ -494,7 +502,7 @@ describe('MFA recovery', () => {
             actor.stop();
         });
 
-        it('ignores a recoverable approve failure once the cancel is confirmed, so the deny decides', () => {
+        it('ignores a recoverable approve failure once the cancel is confirmed, so the deny decides', async () => {
             // Given the user confirmed the cancel while the approve was in flight, so the deny races it
             const cancellingInFlightStep = {
                 ...EXECUTING_SCENARIO_ACTION_STEP,
@@ -508,6 +516,7 @@ describe('MFA recovery', () => {
             // Then recovery doesn't start, because the user asked to leave, and the flow keeps waiting for the deny
             expect(actor.getSnapshot().matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: cancellingInFlightStep.flow}})).toBe(true);
             expect(actor.getSnapshot().context.recoveryAttempts).toBe(0);
+            await waitForBatchedUpdates();
             expect(requestValidateCodeActionMock).not.toHaveBeenCalled();
             expect(clearLocalMFAPublicKeyListMock).not.toHaveBeenCalled();
             expect(recoveryBreadcrumbs()).toHaveLength(0);

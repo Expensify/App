@@ -7,6 +7,7 @@ import {
     isDomainPublic,
     isEmailPublicDomain,
     parsePhoneNumberForAddress,
+    postSAMLLogin,
     sanitizePhoneOrEmail,
     validateNumber,
 } from '@libs/LoginUtils';
@@ -16,6 +17,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
 
+import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 describe('LoginUtils', () => {
@@ -77,6 +79,42 @@ describe('LoginUtils', () => {
         });
     });
     describe('parsePhoneNumberForAddress', () => {
+        it.each([44, 48, 91, 380])('Should interpret the reported US number using its address instead of IP code %s', (countryCode) => {
+            // Given a US address and a location with a different calling code
+            // When the reported number is entered without a calling code
+            const parsedPhoneNumber = parsePhoneNumberForAddress('9833330123', CONST.COUNTRY.US, countryCode);
+
+            // Then validation and submission agree on the US number
+            expect(parsedPhoneNumber.possible).toBe(true);
+            expect(parsedPhoneNumber.number?.e164).toBe('+19833330123');
+        });
+        it('Should recognize legacy address country names', () => {
+            // Given an address saved before countries were stored as ISO codes
+            // When the number is parsed outside the US
+            const parsedPhoneNumber = parsePhoneNumberForAddress('9833330123', 'United States', 91);
+
+            // Then the stored country name still takes precedence over location
+            expect(parsedPhoneNumber.possible).toBe(true);
+            expect(parsedPhoneNumber.number?.e164).toBe('+19833330123');
+        });
+        it.each(['', 'Atlantis'])('Should fall back to location for an unusable address country "%s"', (country) => {
+            // Given an address without a recognized country
+            // When a local UK number is entered
+            const parsedPhoneNumber = parsePhoneNumberForAddress('2071234567', country, 44);
+
+            // Then location remains the fallback instead of rejecting the number
+            expect(parsedPhoneNumber.possible).toBe(true);
+            expect(parsedPhoneNumber.number?.e164).toBe('+442071234567');
+        });
+        it('Should preserve a national trunk prefix when interpreting a UK number', () => {
+            // Given a UK address and an Indian location
+            // When the number includes its national trunk prefix
+            const parsedPhoneNumber = parsePhoneNumberForAddress('020 7123 4567', CONST.COUNTRY.GB, 91);
+
+            // Then region-aware parsing removes the trunk prefix in E.164 format
+            expect(parsedPhoneNumber.possible).toBe(true);
+            expect(parsedPhoneNumber.number?.e164).toBe('+442071234567');
+        });
         it('Should read a number without a country code as one from the address country', () => {
             // Given a US address entered by someone whose location is Singapore
             const singaporeCountryCode = 65;
@@ -247,6 +285,48 @@ describe('LoginUtils', () => {
             ['mixed newlines and spaces', 'test \n @example. \n com', 'test@example.com'],
         ])('Should handle edge cases - %s', (_description, input, expected) => {
             expect(sanitizePhoneOrEmail(input)).toBe(expected);
+        });
+    });
+
+    describe('postSAMLLogin', () => {
+        afterEach(() => {
+            jest.restoreAllMocks();
+        });
+
+        it('returns only the SAML redirect URL when the response JSON contains a string url and extra fields', async () => {
+            // Given a successful SAML login response with a redirect URL and extra payload fields in its JSON body
+            jest.spyOn(global, 'fetch').mockResolvedValue(
+                createMock<Response>({
+                    ok: true,
+                    json: jest.fn().mockResolvedValue({url: 'https://idp.example.com/sso', jsonCode: 200}),
+                }),
+            );
+
+            // When posting the SAML login request
+            const result = await postSAMLLogin(new FormData());
+
+            // Then only the parsed redirect URL object is returned for the sign-in page
+            expect(result).toEqual({url: 'https://idp.example.com/sso'});
+        });
+
+        it.each([
+            ['non-string url', {url: 123}],
+            ['missing url', {}],
+            ['null body', null],
+        ])('returns undefined when the response JSON has a %s', async (_label, payload) => {
+            // Given a 200 response whose JSON body does not carry a string url
+            jest.spyOn(global, 'fetch').mockResolvedValue(
+                createMock<Response>({
+                    ok: true,
+                    json: jest.fn().mockResolvedValue(payload),
+                }),
+            );
+
+            // When posting the SAML login request
+            const result = await postSAMLLogin(new FormData());
+
+            // Then undefined is returned so the caller shows the SAML login error instead of redirecting to an invalid value
+            expect(result).toBeUndefined();
         });
     });
 });

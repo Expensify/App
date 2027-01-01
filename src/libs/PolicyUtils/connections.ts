@@ -9,7 +9,7 @@ import {isAuthenticationError, isConnectionUnverified} from '@libs/actions/conne
 
 import CONST from '@src/CONST';
 import type {OnyxInputOrEntry, Policy} from '@src/types/onyx';
-import type {ConnectionName, Connections, PolicyConnectionSyncProgress} from '@src/types/onyx/Policy';
+import type {ConnectionName, Connections, PolicyConnectionsFields, PolicyConnectionSyncProgress} from '@src/types/onyx/Policy';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {TupleToUnion, ValueOf} from 'type-fest';
@@ -96,7 +96,7 @@ function getConnectedIntegration(policy: Policy | undefined, connectionNames: re
     return connectionNames.find((integration) => !!policy?.connections?.[integration]);
 }
 
-function getValidConnectedIntegration(policy: Policy | undefined, connectionNames: readonly ConnectionName[] = getAccountingConnectionNames()) {
+function getValidConnectedIntegration(policy: PolicyConnectionsFields | undefined, connectionNames: readonly ConnectionName[] = getAccountingConnectionNames()) {
     return connectionNames.find((integration) => !!policy?.connections?.[integration] && !isConnectionUnverified(policy, integration));
 }
 
@@ -239,6 +239,8 @@ function getIntegrationAccountingMethod(policy: Policy | undefined, connectedInt
             return connections?.dualEntry?.config?.export?.accountingMethod ?? accrual;
         case CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE:
             return connections?.campfire?.config?.export?.accountingMethod ?? accrual;
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT:
+            return connections?.count?.config?.export?.accountingMethod ?? accrual;
         case CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL:
             return connections?.businessCentral?.config?.export?.accountingMethod ?? accrual;
         case CONST.POLICY.CONNECTIONS.NAME.ODOO:

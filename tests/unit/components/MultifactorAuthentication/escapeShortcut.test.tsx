@@ -153,10 +153,10 @@ describe('the MFA Escape shortcut', () => {
 
         // And the app's Escape handler re-subscribed on top of the stack while the modal is still animating closed
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: true});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: true});
         });
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: false});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: false});
         });
         await waitForBatchedUpdatesWithAct();
 
@@ -199,10 +199,10 @@ describe('the MFA Escape shortcut', () => {
 
         // Toggling the alert-modal flag re-subscribes `EscapeHandler`.
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: true});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: true});
         });
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: false});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: false});
         });
         await waitForBatchedUpdatesWithAct();
 

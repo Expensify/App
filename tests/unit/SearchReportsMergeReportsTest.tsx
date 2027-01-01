@@ -38,6 +38,7 @@ const POLICY_TAGS = createMock<PolicyTagLists>({Department: {name: 'Department',
 
 let mockSelectRow: ComponentProps<typeof SelectionList>['onSelectRow'] | undefined;
 let mockSubmitMerge: ComponentProps<typeof FormAlertWithSubmitButton>['onSubmit'] | undefined;
+let mockConfirmButton: Pick<ComponentProps<typeof FormAlertWithSubmitButton>, 'message' | 'isAlertVisible' | 'isDisabled'> | undefined;
 
 jest.mock('@components/Search/SearchContext', () => ({
     ...jest.requireActual<typeof SearchContext>('@components/Search/SearchContext'),
@@ -51,8 +52,9 @@ jest.mock('@components/SelectionList', () => ({onSelectRow, footerContent}: Pick
     mockSelectRow = onSelectRow;
     return footerContent;
 });
-jest.mock('@components/FormAlertWithSubmitButton', () => ({onSubmit}: Pick<ComponentProps<typeof FormAlertWithSubmitButton>, 'onSubmit'>) => {
+jest.mock('@components/FormAlertWithSubmitButton', () => ({onSubmit, message, isAlertVisible, isDisabled}: ComponentProps<typeof FormAlertWithSubmitButton>) => {
     mockSubmitMerge = onSubmit;
+    mockConfirmButton = {message, isAlertVisible, isDisabled};
     return null;
 });
 jest.mock(
@@ -84,6 +86,15 @@ function buildReport(reportID: string): Report {
     return createMock<Report>({reportID, type: CONST.REPORT.TYPE.EXPENSE, policyID: POLICY_ID, ownerAccountID: OWNER_ACCOUNT_ID, reportName: reportID});
 }
 
+/** Selects the destination report plus enough source reports to reach the given total. */
+async function selectReports(totalReports: number) {
+    const reportIDs = Array.from({length: totalReports}, (_, index) => String(Number(DESTINATION_REPORT_ID) + index));
+    await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, Object.fromEntries(reportIDs.map((reportID) => [`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, buildReport(reportID)])));
+    await Onyx.set(ONYXKEYS.SEARCH_MERGE_REPORT_IDS, reportIDs);
+    await waitForBatchedUpdates();
+    return reportIDs;
+}
+
 async function confirmMergeIntoDestination() {
     render(
         <OnyxListItemProvider>
@@ -112,6 +123,7 @@ describe('SearchMergeReports', () => {
         jest.mocked(canMergeReports).mockReturnValue(true);
         mockSelectRow = undefined;
         mockSubmitMerge = undefined;
+        mockConfirmButton = undefined;
         await Onyx.clear();
         await Onyx.multiSet({
             [ONYXKEYS.SEARCH_MERGE_REPORT_IDS]: [DESTINATION_REPORT_ID, SOURCE_REPORT_ID],
@@ -159,6 +171,30 @@ describe('SearchMergeReports', () => {
         await confirmMergeIntoDestination();
 
         // Then nothing is merged
+        expect(mergeReports).not.toHaveBeenCalled();
+    });
+
+    it('merges as many reports as the limit allows', async () => {
+        // Given a selection that is exactly at the limit, counting the report to keep
+        const reportIDs = await selectReports(CONST.REPORT.MAX_REPORTS_TO_MERGE);
+
+        // When the user picks the destination report and confirms the merge
+        await confirmMergeIntoDestination();
+
+        // Then every other report is merged into it without a warning
+        expect(mockConfirmButton).toEqual({message: '', isAlertVisible: false, isDisabled: false});
+        expect(mergeReports).toHaveBeenCalledWith(expect.objectContaining({destinationReportID: DESTINATION_REPORT_ID, sourceReportIDs: reportIDs.slice(1)}));
+    });
+
+    it('explains the limit and does not merge when too many reports are selected', async () => {
+        // Given a selection that is one report over the limit, which the server would reject
+        await selectReports(CONST.REPORT.MAX_REPORTS_TO_MERGE + 1);
+
+        // When the merge is confirmed anyway, since the handler checks the limit again on its own
+        await confirmMergeIntoDestination();
+
+        // Then Confirm is disabled with the reason shown, and nothing is merged
+        expect(mockConfirmButton).toEqual({message: 'search.mergeReports.tooManyReports', isAlertVisible: true, isDisabled: true});
         expect(mergeReports).not.toHaveBeenCalled();
     });
 });

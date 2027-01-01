@@ -133,7 +133,7 @@ jest.mock('@hooks/useThemeStyles', () => () => ({
     flex1: {flex: 1},
     justifyContentBetween: {},
     ph5: {},
-    pt3: {paddingTop: 12},
+    textInputMultilineContainer: {paddingTop: 15},
     pb5: {},
 }));
 
@@ -278,6 +278,7 @@ describe('TextInputFilterContent', () => {
         // Then one normalized, negated filter is applied and the popup closes once.
         expect(mockTextInput.mock.calls.at(-1)?.[0].autoGrowHeight).toBe(true);
         expect(mockTextInput.mock.calls.at(-1)?.[0].maxAutoGrowHeight).toBe(variables.textInputAutoGrowMaxHeight);
+        expect(mockTextInput.mock.calls.at(-1)?.[0].textInputContainerStyles).toEqual([{paddingTop: 15}]);
         expect(updateFilterForm).toHaveBeenCalledWith({[baseFilterKey]: undefined, [`${baseFilterKey}Not`]: 'Long prose'});
         expect(updateFilterForm).toHaveBeenCalledTimes(1);
         expect(closeOverlay).toHaveBeenCalledTimes(1);
@@ -309,6 +310,7 @@ describe('TextInputFilterContent', () => {
         // Then it remains single-line and leaves keyboard submission with its existing action button.
         expect(mockTextInput.mock.calls.at(-1)?.[0].autoGrowHeight).toBe(false);
         expect(mockTextInput.mock.calls.at(-1)?.[0].onSubmitEditing).toBeUndefined();
+        expect(mockTextInput.mock.calls.at(-1)?.[0].textInputContainerStyles).toBeUndefined();
     });
 
     it('passes the measured height to a populated Search RHP text input', () => {
@@ -329,7 +331,7 @@ describe('TextInputFilterContent', () => {
             expect.objectContaining({
                 autoGrowHeight: true,
                 maxAutoGrowHeight: 420,
-                textInputContainerStyles: [{paddingTop: 12}],
+                textInputContainerStyles: [{paddingTop: 15}],
             }),
         );
     });
@@ -351,8 +353,8 @@ describe('TextInputFilterContent', () => {
         expect(mockTextInput.mock.calls.at(-1)?.[0]).toEqual(
             expect.objectContaining({
                 autoGrowHeight: true,
-                maxAutoGrowHeight: variables.componentSizeLarge,
-                textInputContainerStyles: [{paddingTop: 12}],
+                maxAutoGrowHeight: variables.inputHeight,
+                textInputContainerStyles: [{paddingTop: 15}],
             }),
         );
     });

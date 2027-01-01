@@ -10,7 +10,7 @@ import * as WorkflowUtils from '@libs/WorkflowUtils';
 import CONST from '@src/CONST';
 import initOnyxDerivedValues from '@src/libs/actions/OnyxDerived';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Domain, Policy, PolicyDataLoadingState, Rule} from '@src/types/onyx';
+import type {Domain, DomainAccountMergeRequestsToReview, Policy, PolicyDataLoadingState, Rule} from '@src/types/onyx';
 import type {CustomUnit} from '@src/types/onyx/Policy';
 import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
 
@@ -573,9 +573,9 @@ describe('usePolicyIndicatorChecks', () => {
             validated: true,
             accountID: 1,
             email: 'domain.com',
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             domain_defaultSecurityGroupID: '',
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             domain_adminRequesters: domainAdminRequesters,
         });
 
@@ -635,6 +635,18 @@ describe('usePolicyIndicatorChecks', () => {
         const domainAccountID = 1;
         const domainKey = `${ONYXKEYS.COLLECTION.DOMAIN}domain1` as const;
         const domainPendingActionsKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}domain1` as const;
+        const reviewableMergeRequestsKey = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}domain1` as const;
+        const reviewableMergeRequests: DomainAccountMergeRequestsToReview = {
+            request1: {
+                requestID: 'request1',
+                requesterAccountID,
+                sourceAccountID: 2,
+                targetAccountID: 3,
+                sourceDomainAccountID: 99,
+                targetDomainAccountID: domainAccountID,
+                createdAt: '2026-11-20T00:00:00Z',
+            },
+        };
 
         beforeEach(async () => {
             await Onyx.clear();
@@ -646,9 +658,9 @@ describe('usePolicyIndicatorChecks', () => {
                 validated: true,
                 accountID: domainAccountID,
                 email: 'domain.com',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_defaultSecurityGroupID: '',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[requesterAccountID]: 'read'},
             };
             Reflect.set(domainWithAdmin, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${domainAdminAccountID}`, domainAdminAccountID);
@@ -672,9 +684,9 @@ describe('usePolicyIndicatorChecks', () => {
                 validated: true,
                 accountID: domainAccountID,
                 email: 'domain.com',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_defaultSecurityGroupID: '',
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[requesterAccountID]: 'read'},
             };
             Reflect.set(domainWithAdmin, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${domainAdminAccountID}`, domainAdminAccountID);
@@ -704,9 +716,9 @@ describe('usePolicyIndicatorChecks', () => {
                         validated: true,
                         accountID: domainAccountID,
                         email: 'domain.com',
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         domain_defaultSecurityGroupID: '',
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         domain_adminRequesters: {[requesterAccountID]: 'read'},
                     },
                 } satisfies OnyxMultiSetInput);
@@ -716,6 +728,63 @@ describe('usePolicyIndicatorChecks', () => {
             const {result} = renderHook(() => usePolicyIndicatorChecks());
             await waitForBatchedUpdatesWithAct();
 
+            expect(result.current.domainInfoStatus).toBeUndefined();
+        });
+
+        it('returns HAS_PENDING_DOMAIN_ACCOUNT_MERGE_REQUESTS when a domain admin has a reviewable merge request and the beta is on', async () => {
+            // Given a domain the current user administers that carries a reviewable merge request, with the merge beta on
+            const domainWithAdmin: Domain = {
+                validated: true,
+                accountID: domainAccountID,
+                email: 'domain.com',
+                // eslint-disable-next-line hosted/naming-convention
+                domain_defaultSecurityGroupID: '',
+            };
+            Reflect.set(domainWithAdmin, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${domainAdminAccountID}`, domainAdminAccountID);
+
+            await act(async () => {
+                await Onyx.multiSet({
+                    [ONYXKEYS.SESSION]: {accountID: domainAdminAccountID, email: userID},
+                    [ONYXKEYS.BETAS]: [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS],
+                    [domainKey]: domainWithAdmin,
+                    [reviewableMergeRequestsKey]: reviewableMergeRequests,
+                } satisfies OnyxMultiSetInput);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the indicator checks run for that admin
+            const {result} = renderHook(() => usePolicyIndicatorChecks(), {wrapper: BetasWrapper});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the workspaces-tab info status reports the pending merge approval, so its green dot shows
+            expect(result.current.domainInfoStatus).toBe(CONST.INDICATOR_STATUS.HAS_PENDING_DOMAIN_ACCOUNT_MERGE_REQUESTS);
+        });
+
+        it('does not return a merge indicator when the beta is off even if a reviewable merge request exists', async () => {
+            // Given the same administered domain and reviewable merge request but without the merge beta
+            const domainWithAdmin: Domain = {
+                validated: true,
+                accountID: domainAccountID,
+                email: 'domain.com',
+                // eslint-disable-next-line hosted/naming-convention
+                domain_defaultSecurityGroupID: '',
+            };
+            Reflect.set(domainWithAdmin, `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${domainAdminAccountID}`, domainAdminAccountID);
+
+            await act(async () => {
+                await Onyx.multiSet({
+                    [ONYXKEYS.SESSION]: {accountID: domainAdminAccountID, email: userID},
+                    [domainKey]: domainWithAdmin,
+                    [reviewableMergeRequestsKey]: reviewableMergeRequests,
+                } satisfies OnyxMultiSetInput);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the indicator checks run with the beta gated off
+            const {result} = renderHook(() => usePolicyIndicatorChecks(), {wrapper: BetasWrapper});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no merge info status is reported, so the beta gates the indicator
             expect(result.current.domainInfoStatus).toBeUndefined();
         });
     });

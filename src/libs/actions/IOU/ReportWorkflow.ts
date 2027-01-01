@@ -37,9 +37,11 @@ import {
     getNextApproverAccountID,
     getReimbursableTotal,
     getReportOrDraftReport,
+    getReportMetadata,
     getUnheldReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOutstandingChildRequest,
+    shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
@@ -51,6 +53,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {OnyxData} from '@src/types/onyx/Request';
+import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -76,7 +79,7 @@ type ApproveMoneyRequestFunctionParams = {
     userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
     full?: boolean;
-    onApproved?: () => void;
+    onApproved?: (attempt: ReportActionAttempt) => void;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     delegateAccountID: number | undefined;
     ownerLogin: string | undefined;
@@ -100,7 +103,7 @@ type SubmitReportFunctionParams = {
     isASAPSubmitBetaEnabled: boolean;
     userBillingGracePeriodEnds: OnyxCollection<OnyxTypes.BillingGraceEndPeriod>;
     amountOwed: OnyxEntry<number>;
-    onSubmitted?: () => void;
+    onSubmitted?: (attempt: ReportActionAttempt) => void;
     ownerBillingGracePeriodEnd: OnyxEntry<number>;
     delegateAccountID: number | undefined;
     submitterLogin: string | undefined;
@@ -119,6 +122,31 @@ type SubmitReportFunctionParams = {
     /** Set when the user confirmed "Submit anyway" on a report with violations. */
     shouldResolveAcknowledgedViolations?: boolean;
 };
+
+/** Persist request completion separately from pendingExpenseAction, which also clears on failure. */
+function buildActionFeedback(reportID: string, reportActionID: string, requiresServerValidation: boolean) {
+    const key = `${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}` as const;
+    const previousOutcomes = getReportMetadata(reportID)?.actionFeedback ?? {};
+    const settledOutcomes = Object.fromEntries(
+        Object.entries(previousOutcomes)
+            .filter(([, outcome]) => outcome.isSettled)
+            .map(([id]) => [id, null]),
+    );
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {...settledOutcomes, [reportActionID]: {isSettled: false, isSuccessful: false}}}},
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true, isSuccessful: true}}}},
+    ];
+    // A request abandoned after its retries applies only failureData, so it must settle the outcome too.
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [
+        {onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true, isSuccessful: false}}}},
+    ];
+    // Some failures (e.g. ADMIN_REQUIRED) skip failureData. Only successData can authorize success.
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_METADATA>> = [{onyxMethod: Onyx.METHOD.MERGE, key, value: {actionFeedback: {[reportActionID]: {isSettled: true}}}}];
+    const attempt: ReportActionAttempt = {reportActionID, requiresServerValidation};
+    return {optimisticData, successData, failureData, finallyData, attempt};
+}
 
 /**
  * Gets the original creation timestamp from a report's CREATED action or falls back to report.created
@@ -450,6 +478,8 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
+            iouReportTransactions: expenseReportTransactions,
         });
 
         // A vacation delegate can approve before the policy chat is ever loaded, so chatReport is missing.
@@ -514,12 +544,19 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
         optimisticCreatedReportForUnapprovedTransactionsActionID,
     };
 
-    onApproved?.();
+    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticApprovedReportAction.reportActionID, isDEWPolicy);
+    optimisticData.push(...feedbackData.optimisticData);
+    successData.push(...feedbackData.successData);
+    failureData.push(...feedbackData.failureData);
+    onApproved?.(feedbackData.attempt);
     if (shouldPlaySuccessSound) {
         playSound(SOUNDS.SUCCESS);
     }
-    API.write(WRITE_COMMANDS.APPROVE_MONEY_REQUEST, parameters, mergeAdditionalPayOnyxData({optimisticData, successData, failureData}, additionalOnyxData));
-    return optimisticHoldReportID;
+    API.write(
+        WRITE_COMMANDS.APPROVE_MONEY_REQUEST,
+        parameters,
+        mergeAdditionalPayOnyxData({optimisticData, successData, failureData, finallyData: feedbackData.finallyData}, additionalOnyxData),
+    );
 }
 
 function determineIouReportID(chatReport: OnyxEntry<OnyxTypes.Report>, expenseReport: OnyxEntry<OnyxTypes.Report>): string | undefined {
@@ -1154,6 +1191,7 @@ function submitReport({
                           managerID,
                           stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                           statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                          approvedAccountIDs: [],
                           nextStep: optimisticNextStep,
                           pendingFields: {
                               nextStep: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
@@ -1184,16 +1222,19 @@ function submitReport({
         });
     }
 
+    // A sibling the current user still has to add to or submit must keep the dot. Clearing it here drops the Add chip
+    // after the submitter submits one report and leaves an empty one behind.
+    const siblingStillNeedsCurrentUser =
+        !!parentReport && hasOutstandingChildRequest(parentReport, expenseReport.reportID, currentUserEmailParam, currentUserAccountIDParam, undefined, undefined, false);
+    // A manager who submits still has to approve, except on a Submit workspace where they can't approve their own expense.
+    const submittedReportNeedsCurrentUser = isCurrentUserManager && !isSubmitterApproveBlockedOnSubmitWorkspace(policy, expenseReport.ownerAccountID, currentUserAccountIDParam);
     if (parentReport?.reportID) {
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${parentReport.reportID}`,
             value: {
                 ...parentReport,
-                // In case its a manager who force submitted the report, they are the next user who needs to take an action.
-                // On a Submit workspace the submitter is also their own report manager but can't approve their own expense,
-                // so there's no outstanding action for them — keep the green dot off in that case.
-                hasOutstandingChildRequest: isCurrentUserManager && !isSubmitterApproveBlockedOnSubmitWorkspace(policy, expenseReport.ownerAccountID, currentUserAccountIDParam),
+                hasOutstandingChildRequest: siblingStillNeedsCurrentUser || submittedReportNeedsCurrentUser,
                 iouReportID: null,
             },
         });
@@ -1264,6 +1305,7 @@ function submitReport({
                 ...(isDEWPolicy
                     ? {}
                     : {
+                          approvedAccountIDs: expenseReport.approvedAccountIDs ?? null,
                           nextStep: expenseReport.nextStep ?? null,
                           pendingFields: {
                               nextStep: null,
@@ -1334,6 +1376,8 @@ function submitReport({
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins,
+            iouReportTransactions: expenseReportTransactions,
         });
 
         optimisticData.push(...holdReportOnyxData.optimisticData);
@@ -1384,11 +1428,19 @@ function submitReport({
         ...(shouldResolveAcknowledgedViolations ? {shouldResolveAcknowledgedViolations} : {}),
     };
 
-    onSubmitted?.();
+    const feedbackData = buildActionFeedback(expenseReport.reportID, optimisticSubmittedReportAction.reportActionID, isDEWPolicy);
+    optimisticData.push(...feedbackData.optimisticData);
+    successData.push(...feedbackData.successData);
+    failureData.push(...feedbackData.failureData);
+    onSubmitted?.({
+        ...feedbackData.attempt,
+        shouldShowMarkAsDoneCopy: shouldShowMarkAsDone({policy, report: expenseReport, isTrackIntentUser, rules}),
+    });
     API.write(WRITE_COMMANDS.SUBMIT_REPORT, parameters, {
         optimisticData,
         successData,
         failureData,
+        finallyData: feedbackData.finallyData,
     });
 }
 
@@ -1487,6 +1539,15 @@ function assignReportToMe(
                     nextStep: report.nextStep ?? null,
                     pendingFields: {
                         nextStep: null,
+                    },
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
+                value: {
+                    [takeControlReportAction.reportActionID]: {
+                        errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.other'),
                     },
                 },
             },
@@ -1623,6 +1684,15 @@ function addReportApprover({
                     nextStep: report.nextStep ?? null,
                     pendingFields: {
                         nextStep: null,
+                    },
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
+                value: {
+                    [takeControlReportAction.reportActionID]: {
+                        errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.other'),
                     },
                 },
             },

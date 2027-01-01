@@ -1,5 +1,4 @@
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
-import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
@@ -26,10 +25,8 @@ import HeaderTitle from './HeaderTitle';
 import Icon from './Icon';
 import ImageSVG from './ImageSVG';
 import ModalContext from './Modal/ModalContext';
-import {PressableWithoutFeedback} from './Pressable';
 import ScrollView from './ScrollView';
 import Text from './Text';
-import Tooltip from './Tooltip';
 
 type ConfirmContentProps = {
     /** Title of the modal */
@@ -73,11 +70,6 @@ type ConfirmContentProps = {
     iconHeight?: number;
     shouldCenterIcon?: boolean;
 
-    /** Whether to center the icon / text content */
-    shouldCenterContent?: boolean;
-
-    shouldShowDismissIcon?: boolean;
-    shouldStackButtons?: boolean;
     shouldReverseStackedButtons?: boolean;
     titleStyles?: StyleProp<TextStyle>;
     titleContainerStyles?: StyleProp<ViewStyle>;
@@ -87,7 +79,6 @@ type ConfirmContentProps = {
 
     promptStyles?: StyleProp<TextStyle>;
     subtitleStyles?: StyleProp<TextStyle>;
-    contentStyles?: StyleProp<ViewStyle>;
     iconAdditionalStyles?: StyleProp<ViewStyle>;
     image?: IconAsset;
     imageStyles?: StyleProp<ViewStyle>;
@@ -134,17 +125,13 @@ function ConfirmContent({
     shouldEnableConfirmShortcut = true,
     iconSource,
     iconFill,
-    shouldCenterContent = false,
-    shouldStackButtons = true,
     titleStyles,
     numberOfTitleLines,
     promptStyles,
-    contentStyles,
     iconAdditionalStyles,
     iconWidth = variables.appModalAppIconSize,
     iconHeight = variables.appModalAppIconSize,
     shouldCenterIcon = false,
-    shouldShowDismissIcon = false,
     image,
     imageStyles,
     imageWidth,
@@ -164,7 +151,6 @@ function ConfirmContent({
     const {translate} = useLocalize();
     const theme = useTheme();
     const {isOffline} = useNetwork();
-    const icons = useMemoizedLazyExpensifyIcons(['Close']);
     const bottomSafeAreaPaddingStyle = useBottomSafeSafeAreaPaddingStyle({addBottomSafeAreaPadding: true});
     const {isContentWrappedInScrollView} = useContext(ModalContext);
     const StyleUtils = useStyleUtils();
@@ -189,8 +175,6 @@ function ConfirmContent({
     const heightAroundPrompt = contentHeight - promptHeight + 2 * styles.m5.margin;
     const promptMaxHeight = contentHeight ? Math.max(windowHeight - insets.top - heightAroundPrompt, CONST.CONFIRM_CONTENT_MIN_PROMPT_HEIGHT) : undefined;
 
-    const isCentered = shouldCenterContent;
-
     let confirmButtonVariant: ButtonVariant | undefined;
     if (buttonVariant === CONST.BUTTON_VARIANT.DANGER) {
         confirmButtonVariant = CONST.BUTTON_VARIANT.DANGER;
@@ -198,15 +182,15 @@ function ConfirmContent({
         confirmButtonVariant = CONST.BUTTON_VARIANT.SUCCESS;
     }
 
-    const promptContent = typeof prompt === 'string' ? <Text style={[promptStyles, isCentered ? styles.textAlignCenter : {}]}>{prompt}</Text> : prompt;
+    const promptContent = typeof prompt === 'string' ? <Text style={promptStyles}>{prompt}</Text> : prompt;
     // Rendered outside the (optionally scrollable) prompt so it stays fixed above the prompt.
     let subtitleContent: ReactNode = subtitle;
     if (typeof subtitle === 'string') {
-        subtitleContent = <Text style={[styles.mb4, subtitleStyles, isCentered ? styles.textAlignCenter : {}]}>{subtitle}</Text>;
+        subtitleContent = <Text style={[styles.mb4, subtitleStyles]}>{subtitle}</Text>;
     }
 
     const titleContent = (
-        <View style={[styles.flexRow, isTitleLoading ? styles.justifyContentBetween : {}, styles.alignItemsCenter, isCentered ? {} : styles.mb4, titleContainerStyles]}>
+        <View style={[styles.flexRow, isTitleLoading ? styles.justifyContentBetween : {}, styles.alignItemsCenter, styles.mb4, titleContainerStyles]}>
             <HeaderTitle>
                 <HeaderTitle.Text
                     style={titleStyles}
@@ -235,27 +219,10 @@ function ConfirmContent({
             )}
 
             <View
-                style={[styles.m5, contentStyles, bottomSafeAreaPaddingStyle]}
+                style={[styles.m5, bottomSafeAreaPaddingStyle]}
                 onLayout={shouldScrollPrompt ? (event) => storeHeight(event, contentHeight, setContentHeight) : undefined}
             >
-                {shouldShowDismissIcon && (
-                    <View style={styles.alignItemsEnd}>
-                        <Tooltip text={translate('common.close')}>
-                            <PressableWithoutFeedback
-                                onPress={onCancel}
-                                role={CONST.ROLE.BUTTON}
-                                accessibilityLabel={translate('common.close')}
-                                sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.DISMISS_BUTTON}
-                            >
-                                <Icon
-                                    fill={theme.icon}
-                                    src={icons.Close}
-                                />
-                            </PressableWithoutFeedback>
-                        </Tooltip>
-                    </View>
-                )}
-                <View style={isCentered ? [styles.alignItemsCenter, styles.mb6] : []}>
+                <View>
                     {!!iconSource && (
                         <View style={[shouldCenterIcon ? styles.justifyContentCenter : null, styles.flexRow, styles.mb3]}>
                             <Icon
@@ -284,7 +251,7 @@ function ConfirmContent({
                     {shouldScrollPrompt ? (
                         // The ScrollView spans the modal's margins, so the scrollbar sits at the modal's edge and content that reaches the edge isn't clipped
                         <ScrollView
-                            style={[!!promptMaxHeight && StyleUtils.getMaximumHeight(promptMaxHeight), styles.mhn5, styles.alignSelfStretch]}
+                            style={[!!promptMaxHeight && StyleUtils.getMaximumHeight(promptMaxHeight), styles.mhn5]}
                             contentContainerStyle={styles.ph5}
                             onLayout={(event) => storeHeight(event, promptHeight, setPromptHeight)}
                         >
@@ -295,72 +262,42 @@ function ConfirmContent({
                     )}
                 </View>
 
-                {shouldStackButtons ? (
-                    <>
-                        {shouldShowCancelButton && shouldReverseStackedButtons && (
-                            <Button
-                                sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
-                                style={[styles.mt4, styles.noSelect]}
-                                onPress={onCancel}
-                                testID={cancelButtonTestID}
-                                size={CONST.BUTTON_SIZE.LARGE}
-                            >
-                                <Button.Text>{cancelText || translate('common.no')}</Button.Text>
-                            </Button>
-                        )}
-                        <Button
-                            variant={confirmButtonVariant}
-                            style={shouldReverseStackedButtons ? styles.mt3 : styles.mt4}
-                            onPress={onConfirm}
-                            testID={confirmButtonTestID}
-                            size={CONST.BUTTON_SIZE.LARGE}
-                            accessibilityLabel={confirmText || translate('common.yes')}
-                            accessibilityState={{busy: !!isConfirmLoading}}
-                            isDisabled={(isOffline && shouldDisableConfirmButtonWhenOffline) || isConfirmDisabled}
-                            isLoading={isConfirmLoading}
-                            sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CONFIRM_BUTTON}
-                        >
-                            {shouldEnableConfirmShortcut && <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />}
-                            <Button.Text>{confirmText || translate('common.yes')}</Button.Text>
-                        </Button>
-                        {shouldShowCancelButton && !shouldReverseStackedButtons && (
-                            <Button
-                                sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
-                                style={[styles.mt3, styles.noSelect]}
-                                onPress={onCancel}
-                                testID={cancelButtonTestID}
-                                size={CONST.BUTTON_SIZE.LARGE}
-                            >
-                                <Button.Text>{cancelText || translate('common.no')}</Button.Text>
-                            </Button>
-                        )}
-                    </>
-                ) : (
-                    <View style={[styles.flexRow, styles.gap4]}>
-                        {shouldShowCancelButton && (
-                            <Button
-                                sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
-                                style={[styles.noSelect, styles.flex1]}
-                                onPress={onCancel}
-                                testID={cancelButtonTestID}
-                            >
-                                <Button.Text>{cancelText || translate('common.no')}</Button.Text>
-                            </Button>
-                        )}
-                        <Button
-                            variant={confirmButtonVariant}
-                            style={[styles.flex1]}
-                            onPress={onConfirm}
-                            testID={confirmButtonTestID}
-                            accessibilityState={{busy: !!isConfirmLoading}}
-                            isDisabled={(isOffline && shouldDisableConfirmButtonWhenOffline) || isConfirmDisabled}
-                            isLoading={isConfirmLoading}
-                            sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CONFIRM_BUTTON}
-                        >
-                            {shouldEnableConfirmShortcut && <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />}
-                            <Button.Text>{confirmText || translate('common.yes')}</Button.Text>
-                        </Button>
-                    </View>
+                {shouldShowCancelButton && shouldReverseStackedButtons && (
+                    <Button
+                        sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
+                        style={[styles.mt4, styles.noSelect]}
+                        onPress={onCancel}
+                        testID={cancelButtonTestID}
+                        size={CONST.BUTTON_SIZE.LARGE}
+                    >
+                        <Button.Text>{cancelText || translate('common.no')}</Button.Text>
+                    </Button>
+                )}
+                <Button
+                    variant={confirmButtonVariant}
+                    style={shouldReverseStackedButtons ? styles.mt3 : styles.mt4}
+                    onPress={onConfirm}
+                    testID={confirmButtonTestID}
+                    size={CONST.BUTTON_SIZE.LARGE}
+                    accessibilityLabel={confirmText || translate('common.yes')}
+                    accessibilityState={{busy: !!isConfirmLoading}}
+                    isDisabled={(isOffline && shouldDisableConfirmButtonWhenOffline) || isConfirmDisabled}
+                    isLoading={isConfirmLoading}
+                    sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CONFIRM_BUTTON}
+                >
+                    {shouldEnableConfirmShortcut && <Button.KeyboardShortcut isPressOnEnterActive={isVisible} />}
+                    <Button.Text>{confirmText || translate('common.yes')}</Button.Text>
+                </Button>
+                {shouldShowCancelButton && !shouldReverseStackedButtons && (
+                    <Button
+                        sentryLabel={CONST.SENTRY_LABEL.CONFIRM_CONTENT.CANCEL_BUTTON}
+                        style={[styles.mt3, styles.noSelect]}
+                        onPress={onCancel}
+                        testID={cancelButtonTestID}
+                        size={CONST.BUTTON_SIZE.LARGE}
+                    >
+                        <Button.Text>{cancelText || translate('common.no')}</Button.Text>
+                    </Button>
                 )}
             </View>
         </>

@@ -9,6 +9,7 @@ import {markHadTabNavigation} from '@libs/hadTabNavigation';
 import {isNumeric} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
+import type {WebClipboardEvent, WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ForwardedRef} from 'react';
 import type {FocusEvent, TextInputKeyPressEvent} from 'react-native';
@@ -38,7 +39,7 @@ const useValidateCodePaste = (inputRef: React.RefObject<BaseTextInputRef | null>
             return;
         }
 
-        const handlePaste = (event: ClipboardEvent) => {
+        const handlePaste = (event: WebClipboardEvent) => {
             if (!inputRef.current) {
                 return;
             }
@@ -357,7 +358,7 @@ function ValidateCodeInput({
             return;
         }
 
-        const handleTabKeyDown = (event: globalThis.KeyboardEvent) => {
+        const handleTabKeyDown = (event: WebKeyboardEvent) => {
             if (event.key !== 'Tab' || event.altKey || event.ctrlKey || event.metaKey || !inputRef.current) {
                 return;
             }

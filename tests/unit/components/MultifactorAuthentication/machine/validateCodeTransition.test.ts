@@ -10,8 +10,10 @@ import {requestValidateCodeAction} from '@userActions/User';
 import type * as UserActions from '@userActions/User';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
+import Onyx from 'react-native-onyx';
 import {createActorAtState, sendLoadRegistrationStateDone} from 'tests/utils/mfa/flowActors';
 import createInitEvent, {MFA_TEST_REGISTRATION_CHALLENGE, MFA_TEST_VALIDATE_CODE} from 'tests/utils/mfa/flowFixtures';
 import waitForBatchedUpdates from 'tests/utils/waitForBatchedUpdates';
@@ -29,6 +31,8 @@ jest.mock('@userActions/MultifactorAuthentication', () => ({
 
 const MFA_STATE = CONST.MULTIFACTOR_AUTHENTICATION.MFA_STATE;
 const REASON = CONST.MULTIFACTOR_AUTHENTICATION.REASON;
+
+const PRIMARY_LOGIN = 'primary@example.com';
 
 const requestValidateCodeActionMock = jest.mocked(requestValidateCodeAction);
 const requestRegistrationChallengeMock = jest.mocked(requestRegistrationChallenge);
@@ -79,44 +83,48 @@ describe('MFA validate code and registration decision', () => {
         );
     });
 
-    it('requests a validate code exactly once when a fresh registration reaches the validate-code screen', () => {
+    it('requests a validate code exactly once when a fresh registration reaches the validate-code screen', async () => {
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {primaryLogin: PRIMARY_LOGIN});
         const actor = createActorAtState({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PREPARING]: MFA_STATE.DECIDING_REGISTRATION}}});
 
         actor.start();
         sendLoadRegistrationStateDone(actor, {hasServerCredentials: false, hasLocalCredentials: false, hasEverAcceptedSoftPrompt: false});
 
         expect(actor.getSnapshot().matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.VALIDATE_CODE]: MFA_STATE.AWAITING_VALIDATE_CODE}}})).toBe(true);
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).toHaveBeenCalledTimes(1);
-        expect(requestValidateCodeActionMock).toHaveBeenCalledWith({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REGISTER_AUTHENTICATION_KEY});
+        expect(requestValidateCodeActionMock).toHaveBeenCalledWith({email: PRIMARY_LOGIN, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REGISTER_AUTHENTICATION_KEY});
 
         actor.stop();
     });
 
-    it('skips the validate code for a returning user whose credentials the server knows', () => {
+    it('skips the validate code for a returning user whose credentials the server knows', async () => {
         const actor = createActorAtState({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PREPARING]: MFA_STATE.DECIDING_REGISTRATION}}});
 
         actor.start();
         sendLoadRegistrationStateDone(actor, {hasServerCredentials: false, hasLocalCredentials: true, hasEverAcceptedSoftPrompt: false});
 
         expect(actor.getSnapshot().matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.PROMPT]: MFA_STATE.AWAITING_SOFT_PROMPT}}})).toBe(true);
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).not.toHaveBeenCalled();
 
         actor.stop();
     });
 
-    it('sends a fresh validate-code email and stays on the screen when the user requests a resend', () => {
+    it('sends a fresh validate-code email and stays on the screen when the user requests a resend', async () => {
         const actor = createActorAtState({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.VALIDATE_CODE]: MFA_STATE.AWAITING_VALIDATE_CODE}}});
 
         actor.start();
         actor.send({type: 'RESEND_VALIDATE_CODE'});
 
         expect(actor.getSnapshot().matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.VALIDATE_CODE]: MFA_STATE.AWAITING_VALIDATE_CODE}}})).toBe(true);
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).toHaveBeenCalledTimes(1);
 
         actor.stop();
     });
 
-    it('clears the inline error when the user requests a resend after a rejected code', () => {
+    it('clears the inline error when the user requests a resend after a rejected code', async () => {
         const actor = createActorAtState({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.VALIDATE_CODE]: {[MFA_STATE.AWAITING_VALIDATE_CODE]: MFA_STATE.INVALID_CODE}}}});
 
         actor.start();
@@ -125,12 +133,13 @@ describe('MFA validate code and registration decision', () => {
         const result = actor.getSnapshot();
         expect(result.matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.VALIDATE_CODE]: {[MFA_STATE.AWAITING_VALIDATE_CODE]: MFA_STATE.AWAITING_INPUT}}}})).toBe(true);
         expect(snapshotToState(result).showsInvalidCodeError).toBe(false);
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).toHaveBeenCalledTimes(1);
 
         actor.stop();
     });
 
-    it('drops a resend request while the registration challenge request is in flight', () => {
+    it('drops a resend request while the registration challenge request is in flight', async () => {
         const actor = createActorAtState({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.VALIDATE_CODE]: MFA_STATE.AWAITING_VALIDATE_CODE}}});
 
         actor.start();
@@ -138,6 +147,7 @@ describe('MFA validate code and registration decision', () => {
         actor.send({type: 'RESEND_VALIDATE_CODE'});
 
         expect(actor.getSnapshot().matches({[MFA_STATE.OPEN]: {[MFA_STATE.FLOW]: {[MFA_STATE.VALIDATE_CODE]: MFA_STATE.REQUESTING_REGISTRATION_CHALLENGE}}})).toBe(true);
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).not.toHaveBeenCalled();
 
         actor.stop();
@@ -192,6 +202,7 @@ describe('MFA validate code and registration decision', () => {
         expect(result.context.validateCode).toBeUndefined();
         expect(result.context.registrationChallenge).toBeUndefined();
         expect(result.context.error).toBeUndefined();
+        await waitForBatchedUpdates();
         expect(requestValidateCodeActionMock).not.toHaveBeenCalled();
 
         actor.stop();

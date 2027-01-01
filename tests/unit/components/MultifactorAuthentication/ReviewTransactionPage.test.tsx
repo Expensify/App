@@ -2,11 +2,12 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import useNetworkWithOfflineStatus from '@hooks/useNetworkWithOfflineStatus';
 
-import {fireAndForgetReportFraudulentTransaction} from '@libs/actions/MultifactorAuthentication';
+import {reportFraudulentTransaction} from '@libs/actions/MultifactorAuthentication';
 import Navigation from '@libs/Navigation/Navigation';
 
 import ReviewTransactionPage from '@pages/MultifactorAuthentication/ReviewTransactionPage';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import React from 'react';
@@ -34,7 +35,7 @@ let lastCancelConfirmModalProps: CancelConfirmModalProps | undefined;
 jest.mock('@hooks/useNetworkWithOfflineStatus', () => jest.fn());
 jest.mock('@hooks/useBeforeRemove', () => jest.fn());
 jest.mock('@libs/Navigation/Navigation', () => ({closeRHPFlow: jest.fn()}));
-jest.mock('@libs/actions/MultifactorAuthentication', () => ({reportFraudulentTransaction: jest.fn(), fireAndForgetReportFraudulentTransaction: jest.fn()}));
+jest.mock('@libs/actions/MultifactorAuthentication', () => ({reportFraudulentTransaction: jest.fn()}));
 jest.mock('@components/MultifactorAuthentication/Context', () => ({useMultifactorAuthentication: () => ({executeScenario: jest.fn()})}));
 jest.mock(
     '@components/ScreenWrapper',
@@ -90,18 +91,17 @@ jest.mock('@components/Header', () => {
 });
 jest.mock('@components/MultifactorAuthentication/components/Modals', () => {
     const {Pressable} = jest.requireActual<ReactNativeMock>('react-native');
-    return {
-        FreezeCardCancelConfirmModal: (props: CancelConfirmModalProps) => {
-            lastCancelConfirmModalProps = props;
-            return props.isVisible ? (
-                <Pressable
-                    testID="confirm-report"
-                    accessibilityRole="button"
-                    onPress={props.onConfirm}
-                />
-            ) : null;
-        },
+    const mockModal = (props: CancelConfirmModalProps) => {
+        lastCancelConfirmModalProps = props;
+        return props.isVisible ? (
+            <Pressable
+                testID="confirm-report"
+                accessibilityRole="button"
+                onPress={props.onConfirm}
+            />
+        ) : null;
     };
+    return {FreezeCardCancelConfirmModal: mockModal, TerminateCardCancelConfirmModal: mockModal};
 });
 
 function setOffline(isOffline: boolean) {
@@ -121,6 +121,12 @@ describe('ReviewTransactionPage', () => {
         jest.clearAllMocks();
         lastCancelConfirmModalProps = undefined;
         setOffline(false);
+        jest.mocked(reportFraudulentTransaction).mockResolvedValue({
+            httpStatusCode: 200,
+            reason: CONST.MULTIFACTOR_AUTHENTICATION.REASON.FLOW_OUTCOMES.FRAUD_REPORTED,
+            message: undefined,
+            isCardTerminated: false,
+        });
         await act(async () => {
             await Onyx.clear();
             await Onyx.merge(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW, {[TRANSACTION_ID]: {transactionID: TRANSACTION_ID}});
@@ -136,9 +142,10 @@ describe('ReviewTransactionPage', () => {
 
         // When the user confirms
         fireEvent.press(screen.getByTestId(CONFIRM_BUTTON));
+        await waitForBatchedUpdatesWithAct();
 
         // Then the report is sent and the page stays open to tell the user their card is frozen
-        expect(fireAndForgetReportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID});
+        expect(reportFraudulentTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID, card: undefined, shouldTerminateCard: false});
         expect(screen.getByTestId(FROZEN_CARD_OUTCOME)).toBeOnTheScreen();
         expect(Navigation.closeRHPFlow).not.toHaveBeenCalled();
     });
@@ -160,8 +167,14 @@ describe('ReviewTransactionPage', () => {
         expect(screen.getByTestId(UNRECOGNIZED_BUTTON)).toBeDisabled();
     });
 
-    it('hides the cancel modal when the device goes offline, because the report it promises cannot be sent', async () => {
+    it.each([
+        {outcome: 'freeze', willTerminateIfNotRecognized: false},
+        {outcome: 'terminate', willTerminateIfNotRecognized: true},
+    ])('hides the cancel modal that warns about a card $outcome when the device goes offline, because the report it promises cannot be sent', async ({willTerminateIfNotRecognized}) => {
         // Given the cancel modal is open
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.TRANSACTIONS_PENDING_FRAUD_REVIEW, {[TRANSACTION_ID]: {willTerminateIfNotRecognized}});
+        });
         const {rerender} = renderPage();
         await waitForBatchedUpdatesWithAct();
         fireEvent.press(screen.getByTestId(BACK_BUTTON));
@@ -178,7 +191,7 @@ describe('ReviewTransactionPage', () => {
         act(() => lastCancelConfirmModalProps?.onConfirm());
 
         // Then the review closes without an answer, so no report marks the transaction as handled and the review comes back once online
-        expect(fireAndForgetReportFraudulentTransaction).not.toHaveBeenCalled();
+        expect(reportFraudulentTransaction).not.toHaveBeenCalled();
         expect(Navigation.closeRHPFlow).toHaveBeenCalledTimes(1);
     });
 });

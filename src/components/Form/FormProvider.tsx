@@ -40,6 +40,7 @@ import type {FormInputErrors, FormOnyxValues, FormProps, FormRef, FormWrapperRef
 import FormContext from './FormContext';
 import FormWrapper from './FormWrapper';
 import isNumericKeyboard from './isNumericKeyboard';
+import isTabbingToInput from './isTabbingToInput';
 
 // In order to prevent Checkbox focus loss when the user are focusing a TextInput and proceeds to toggle a CheckBox in web and mobile web.
 // 200ms delay was chosen as a result of empirical testing.
@@ -72,6 +73,9 @@ type FormProviderProps<TFormID extends OnyxFormKey = OnyxFormKey> = FormProps<TF
 
     /** Should validate function be called when input loose focus */
     shouldValidateOnBlur?: boolean;
+
+    /** Returns true when a blur event must not mark the input touched or run blur validation, such as while an external picker is open */
+    shouldSkipBlur?: () => boolean;
 
     /** Should validate function be called when the value of the input is changed */
     shouldValidateOnChange?: boolean;
@@ -149,6 +153,7 @@ function FormProvider({
     formID,
     validate,
     shouldValidateOnBlur = true,
+    shouldSkipBlur,
     shouldValidateOnChange = true,
     children,
     enabledWhenOffline = false,
@@ -317,7 +322,6 @@ function FormProvider({
     const isLoading = shouldShowLoadingImmediatelyOnPress ? isPressLoading : isExternalLoading;
 
     // A named function, so the offline branch can hand itself over as the retry that skips the debounce
-    // eslint-disable-next-line prefer-arrow-callback
     const submitNow = useCallback(
         function submitWithoutDebounce() {
             // Return early if the form is already submitting to avoid duplicate submission
@@ -523,19 +527,19 @@ function FormProvider({
                 },
                 onBlur: (event) => {
                     // Only run validation when user proactively blurs the input.
-                    if (Visibility.isVisible() && Visibility.hasFocus()) {
+                    if (Visibility.isVisible() && Visibility.hasFocus() && !shouldSkipBlur?.()) {
                         const relatedTarget = event && 'relatedTarget' in event.nativeEvent && event?.nativeEvent?.relatedTarget;
                         const relatedTargetId = relatedTarget && 'id' in relatedTarget && typeof relatedTarget.id === 'string' && relatedTarget.id;
                         // We delay the validation in order to prevent Checkbox loss of focus when
                         // the user is focusing a TextInput and proceeds to toggle a CheckBox in
                         // web and mobile web platforms.
+                        // Tabbing between text fields has no pending click to disrupt, so we can validate as soon as focus moves.
+                        // Only inputs with shouldSetTouchedOnBlurOnly can skip the delay because other inputs use the same
+                        // delay in onPress and onPressOut to mark them as touched after validation.
+                        const validationDelay = inputProps.shouldSetTouchedOnBlurOnly && relatedTarget && isTabbingToInput(relatedTarget) ? 0 : VALIDATE_DELAY;
 
                         setTimeout(() => {
-                            if (
-                                relatedTargetId === CONST.OVERLAY.BOTTOM_BUTTON_NATIVE_ID ||
-                                relatedTargetId === CONST.OVERLAY.TOP_BUTTON_NATIVE_ID ||
-                                relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID
-                            ) {
+                            if (relatedTargetId === CONST.OVERLAY_BUTTON_NATIVE_ID || relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID) {
                                 return;
                             }
                             setTouchedInput(inputID);
@@ -550,7 +554,7 @@ function FormProvider({
                                     return latestValues;
                                 });
                             }
-                        }, VALIDATE_DELAY);
+                        }, validationDelay);
                     }
                     inputProps.onBlur?.(event);
                     if (isSafari()) {
@@ -596,6 +600,7 @@ function FormProvider({
             submit,
             setTouchedInput,
             shouldValidateOnBlur,
+            shouldSkipBlur,
             onValidate,
             hasServerError,
             setIsBlurred,

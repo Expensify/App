@@ -118,6 +118,9 @@ export type {default as UpdateCampfireSyncReimbursedReportsParams} from './Updat
 export type {default as UpdateCampfireBillPaymentAccountParams} from './UpdateCampfireBillPaymentAccountParams';
 export type {default as UpdateCampfireSyncExpensifyCardSettlementsParams} from './UpdateCampfireSyncExpensifyCardSettlementsParams';
 export type {default as UpdateCampfireSettlementsAccountParams} from './UpdateCampfireSettlementsAccountParams';
+export type {default as UpdateCampfireSettlementStreamEnabledParams} from './UpdateCampfireSettlementStreamEnabledParams';
+export type {default as UpdateCampfireSettlementStreamBankAccountParams} from './UpdateCampfireSettlementStreamBankAccountParams';
+export type {default as UpdateCampfireSettlementStreamCardAccountParams} from './UpdateCampfireSettlementStreamCardAccountParams';
 export type {default as UpdateCampfireSyncTravelBillingSettlementsParams} from './UpdateCampfireSyncTravelBillingSettlementsParams';
 export type {default as UpdateCampfireTravelBillingSettlementsAccountParams} from './UpdateCampfireTravelBillingSettlementsAccountParams';
 export type {default as UpdateCampfireTravelBillingPayableAccountParams} from './UpdateCampfireTravelBillingPayableAccountParams';
@@ -152,6 +155,7 @@ export type {default as UpdateZohoBooksExportToMultipleAccountsParams} from './U
 export type {default as UpdateZohoBooksCardProgramAccountParams} from './UpdateZohoBooksCardProgramAccountParams';
 export type {default as UpdateZohoBooksAutoSyncParams} from './UpdateZohoBooksAutoSyncParams';
 export type {default as UpdateZohoBooksAccountingMethodParams} from './UpdateZohoBooksAccountingMethodParams';
+export type {default as UpdateZohoBooksAutoCreateVendorParams} from './UpdateZohoBooksAutoCreateVendorParams';
 export type {default as UpdateZohoBooksSyncReimbursedReportsParams} from './UpdateZohoBooksSyncReimbursedReportsParams';
 export type {default as UpdateZohoBooksBillPaymentAccountParams} from './UpdateZohoBooksBillPaymentAccountParams';
 export type {default as UpdateZohoBooksSyncExpensifyCardSettlementsParams} from './UpdateZohoBooksSyncExpensifyCardSettlementsParams';
@@ -186,6 +190,16 @@ export type {default as UpdateCountExportDateParams} from './UpdateCountExportDa
 export type {default as UpdateCountDefaultVendorParams} from './UpdateCountDefaultVendorParams';
 export type {default as UpdateCountCreditCardAccountParams} from './UpdateCountCreditCardAccountParams';
 export type {default as UpdateCountCardHasFeedParams} from './UpdateCountCardHasFeedParams';
+export type {default as UpdateCountAutoSyncParams} from './UpdateCountAutoSyncParams';
+export type {default as UpdateCountAccountingMethodParams} from './UpdateCountAccountingMethodParams';
+export type {default as UpdateCountSyncReimbursedReportsParams} from './UpdateCountSyncReimbursedReportsParams';
+export type {default as UpdateCountBillPaymentAccountParams} from './UpdateCountBillPaymentAccountParams';
+export type {default as UpdateCountBillPaymentAccountHasFeedParams} from './UpdateCountBillPaymentAccountHasFeedParams';
+export type {default as UpdateCountSyncExpensifyCardSettlementsParams} from './UpdateCountSyncExpensifyCardSettlementsParams';
+export type {default as UpdateCountSettlementsAccountParams} from './UpdateCountSettlementsAccountParams';
+export type {default as UpdateCountSyncTravelBillingSettlementsParams} from './UpdateCountSyncTravelBillingSettlementsParams';
+export type {default as UpdateCountTravelBillingSettlementsAccountParams} from './UpdateCountTravelBillingSettlementsAccountParams';
+export type {default as UpdateCountTravelBillingPayableAccountParams} from './UpdateCountTravelBillingPayableAccountParams';
 export type {default as UpdateBusinessCentralCompanyParams} from './UpdateBusinessCentralCompanyParams';
 export type {default as UpdateBusinessCentralCustomerMappingParams} from './UpdateBusinessCentralCustomerMappingParams';
 export type {default as UpdateBusinessCentralEnableNewCategoriesParams} from './UpdateBusinessCentralEnableNewCategoriesParams';
@@ -306,6 +320,7 @@ export type {default as UpdateThemeParams} from './UpdateThemeParams';
 export type {default as UpdateUserAvatarParams} from './UpdateUserAvatarParams';
 export type {default as UpdateGroupChatAvatarParams} from './UpdateGroupChatAvatarParams';
 export type {default as UpdateRoomAvatarParams} from './UpdateRoomAvatarParams';
+export type {default as ResendFailedValidationAmountsParams} from './ResendFailedValidationAmountsParams';
 export type {default as ValidateBankAccountWithTransactionsParams} from './ValidateBankAccountWithTransactionsParams';
 export type {default as ValidateSecondaryLoginParams} from './ValidateSecondaryLoginParams';
 export type {default as ValidateTwoFactorAuthParams} from './ValidateTwoFactorAuthParams';
@@ -594,6 +609,7 @@ export type {default as SetPolicyExpenseMaxAmountNoItemizedReceipt} from './SetP
 export type {default as SetPolicyExpenseMaxAmount} from './SetPolicyExpenseMaxAmount';
 export type {default as SetPolicyExpenseMaxAge} from './SetPolicyExpenseMaxAge';
 export type {default as AddPolicyAgentRuleParams} from './AddPolicyAgentRuleParams';
+export type {default as ApplyToExistingDataParams} from './ApplyToExistingDataParams';
 export type {default as GenerateRuleParams} from './GenerateRuleParams';
 export type {default as UpdatePolicyAgentRuleParams} from './UpdatePolicyAgentRuleParams';
 export type {default as DeletePolicyAgentRuleParams} from './DeletePolicyAgentRuleParams';
@@ -715,7 +731,9 @@ export type {default as MergeWithValidateCodeParams} from './MergeWithValidateCo
 export type {default as OpenWorkspacePlanPageParams} from './OpenWorkspacePlanPage';
 export type {default as ResetSMSDeliveryFailureStatusParams} from './ResetSMSDeliveryFailureStatusParams';
 export type {default as CreatePerDiemRequestParams} from './CreatePerDiemRequestParams';
+export type {default as CalculateExpensifyCardPartialSettlementParams} from './CalculateExpensifyCardPartialSettlementParams';
 export type {default as QueueExpensifyCardForBillingParams} from './QueueExpensifyCardForBillingParams';
+export type {default as QueueExpensifyCardPartialSettlementParams} from './QueueExpensifyCardPartialSettlementParams';
 export type {default as GetCorpayOnboardingFieldsParams} from './GetCorpayOnboardingFieldsParams';
 export type {default as GetWiseEmbeddedLinkParams} from './GetWiseEmbeddedLinkParams';
 export type {default as GetWiseQuoteParams} from './GetWiseQuoteParams';
@@ -805,6 +823,7 @@ export type {default as ToggleConsolidatedDomainBillingParams} from './ToggleCon
 export type {default as RemoveDomainAdminParams} from './RemoveDomainAdminParams';
 export type {default as DeclineDomainAdminshipRequestParams} from './DeclineDomainAdminshipRequestParams';
 export type {default as DenyDomainAccountMergeRequestParams} from './DenyDomainAccountMergeRequestParams';
+export type {default as ApproveDomainAccountMergeRequestParams} from './ApproveDomainAccountMergeRequestParams';
 export type {default as DeleteDomainMemberParams} from './DeleteDomainMemberParams';
 export type {default as ChangeDomainSecurityGroupParams} from './ChangeDomainSecurityGroupParams';
 export type {default as DeleteDomainParams} from './DeleteDomainParams';

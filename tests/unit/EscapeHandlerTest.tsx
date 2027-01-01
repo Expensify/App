@@ -49,10 +49,10 @@ describe('EscapeHandler', () => {
         // When the user presses Escape, also after the handler re-subscribed on top of the stack
         pressEscape();
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: true});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: true});
         });
         await act(async () => {
-            await Onyx.merge(ONYXKEYS.MODAL, {willAlertModalBecomeVisible: false});
+            await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {willAlertModalBecomeVisible: false});
         });
         await waitForBatchedUpdatesWithAct();
         pressEscape();
