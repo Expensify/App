@@ -23,7 +23,12 @@ function BulletItemRenderer({tnode}: {tnode: TNode}) {
             style={[styles.flexRow, styles.w100]}
             dataSet={{[CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT]: true}}
         >
-            <Text style={{color: theme.text, fontSize: fontScale.text, lineHeight: lineHeightScale.text, paddingHorizontal: 8}}>{CONST.DOT_SEPARATOR}</Text>
+            <Text
+                style={{color: theme.text, fontSize: fontScale.text, lineHeight: lineHeightScale.text, paddingHorizontal: 8}}
+                dataSet={{[CONST.SELECTION_SCRAPER_LIST_ITEM_MARKER_ELEMENT]: true}}
+            >
+                {CONST.DOT_SEPARATOR}
+            </Text>
             <View
                 style={styles.flex1}
                 accessible={!!ariaLabel}

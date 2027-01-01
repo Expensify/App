@@ -1,3 +1,4 @@
+import addListMarkers from '@libs/Clipboard/addListMarkers';
 import Parser from '@libs/Parser';
 
 // Block tags that separate messages and paragraphs. htmlToText drops these without a newline, which mashes
@@ -13,7 +14,7 @@ export default function getClipboardText(selection: string, reportIDToName?: Rec
     }
 
     const lines: string[] = [];
-    for (const chunk of selection.split(BLOCK_TAG)) {
+    for (const chunk of addListMarkers(selection).split(BLOCK_TAG)) {
         const text = Parser.htmlToText(chunk, {reportIDToName, accountIDToName});
         if (!text.trim()) {
             continue;

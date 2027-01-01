@@ -21,6 +21,10 @@ const COPYABLE_ROW_SELECTOR = `[data-${CONST.COPYABLE_ROW_ELEMENT}=true]`;
 const COPYABLE_ROW_DATA_SET = {[CONST.COPYABLE_ROW_ELEMENT]: true} as const;
 const copyableRowContinuationAttribute = `data-${CONST.COPYABLE_ROW_CONTINUATION_ELEMENT}`;
 const listItemAttribute = `data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}`;
+const listItemMarkerAttribute = `data-${CONST.SELECTION_SCRAPER_LIST_ITEM_MARKER_ELEMENT}`;
+// A cloned range loses its ancestors. These are the ones replaceNodes needs back: data-testid names the Markdown
+// tag, and the list item row keeps a marker and its text on one line.
+const restoredAncestorSelector = `[${tagAttribute}], [${listItemAttribute}]`;
 
 function normalizeSelectedContent(content: globalThis.DocumentFragment) {
     const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
@@ -327,18 +331,19 @@ const getHTMLOfSelection = (): string => {
             //     </div>
             // and finally commonAncestorContainer.parentNode.closest('data-testid') is targeted dom.
             if (range.commonAncestorContainer instanceof HTMLElement) {
-                parent = range.commonAncestorContainer.closest(`[${tagAttribute}]`);
+                parent = range.commonAncestorContainer.closest(restoredAncestorSelector);
             } else {
-                parent = range.commonAncestorContainer.parentElement?.closest(`[${tagAttribute}]`) ?? null;
+                parent = range.commonAncestorContainer.parentElement?.closest(restoredAncestorSelector) ?? null;
             }
 
-            // Keep traversing up to clone all parents with 'data-testid' attribute.
+            // Keep traversing up to clone all parents with 'data-testid' attribute, and every list item row. A selection
+            // inside one list item has that row as its common ancestor, so the clone would otherwise leave the row out.
             while (parent) {
                 const cloned = parent.cloneNode();
                 cloned.appendChild(child);
                 child = cloned;
 
-                parent = parent.parentElement?.closest(`[${tagAttribute}]`) ?? null;
+                parent = parent.parentElement?.closest(restoredAncestorSelector) ?? null;
             }
 
             div.appendChild(child);
@@ -407,10 +412,15 @@ const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean, isInsideM
         const isEditorChild = isChildOfEditorElement || !!dom.attribs?.[tagAttribute];
         const isMarkdownElement = markdownElements.has(clonedDom.name);
         const isInsideListItemChild = isInsideListItem || isListItem;
-        const transformedChildren = dom.children.map((c) => replaceNodes(c, isEditorChild, isMarkdownElement, isInsideListItemChild));
-        if (isListItem && transformedChildren.length > 1) {
+        const lastChildIndex = dom.children.length - 1;
+        const transformedChildren: ChildNode[] = [];
+        for (const [index, childNode] of dom.children.entries()) {
+            transformedChildren.push(replaceNodes(childNode, isEditorChild, isMarkdownElement, isInsideListItemChild));
             // The marker and its content are visually separated by layout padding, not whitespace in the DOM.
-            transformedChildren.splice(1, 0, new Text(' '));
+            // A marker selected on its own gets no space, so the copy does not end with one.
+            if (index < lastChildIndex && childNode instanceof Element && childNode.attribs?.[listItemMarkerAttribute] === 'true') {
+                transformedChildren.push(new Text(' '));
+            }
         }
         installTransformedChildren(clonedDom, transformedChildren);
         return clonedDom;
