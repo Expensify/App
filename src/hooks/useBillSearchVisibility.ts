@@ -63,8 +63,9 @@ function getBillSearchVisibility(state: OnyxStateView): BillSearchVisibility {
                 }
             }
         } else if (!hasStandaloneInvoice && isInvoiceReport(report) && !report.isHiddenForBillReceiver) {
-            if (report.isBillPayReport !== undefined) {
-                hasStandaloneInvoice = report.isBillPayReport;
+            // Shared report channel updates from SendInvoice can carry a false isBillPayReport flag from the sender, so only accept true here.
+            if (report.isBillPayReport) {
+                hasStandaloneInvoice = true;
             } else {
                 const invoiceRoomID = report.chatReportID ?? report.parentReportID;
                 const invoiceRoom = invoiceRoomID ? reports?.[`${ONYXKEYS.COLLECTION.REPORT}${invoiceRoomID}`] : undefined;

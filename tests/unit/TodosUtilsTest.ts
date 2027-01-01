@@ -948,7 +948,7 @@ describe('TodosUtils', () => {
             expect(payResult.reports.map((report) => report.reportID)).toEqual(['bill_to_pay']);
         });
 
-        it('includes payable standalone received invoices in BILLS_PAY and excludes linked, sent, or unpayable invoices', () => {
+        it('includes payable standalone received invoices in BILLS_PAY and excludes linked invoices, sent invoices, and invoices that cannot be paid', () => {
             // Given a mix of payable standalone invoices (by Auth flag, individual receiver, and business admin receiver) and ineligible invoices
             const receiverPolicy = createMockPolicy('receiver_policy', {
                 type: CONST.POLICY.TYPE.CORPORATE,
@@ -996,6 +996,7 @@ describe('TodosUtils', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 ownerAccountID: OTHER_USER_ACCOUNT_ID,
                 managerID: CURRENT_USER_ACCOUNT_ID,
+                isBillPayReport: false,
                 total: -1200,
             });
             const businessStandaloneInvoice = createMockReport('invoice_business', {

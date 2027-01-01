@@ -411,6 +411,79 @@ describe('useBillSearchVisibility', () => {
         expect(renderCount).toBe(renderCountWhenIdle);
         expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
     });
+
+    it('shows Bills off Search when a newly received invoice arrives via Pusher with isBillPayReport set to false by the sender', async () => {
+        // Given a recipient with the beta and no bills whose FlatNav watcher mounted off Search and froze
+        mockBillPayBeta(true);
+        await setReports([]);
+        const {result} = renderHook(() => useBillSearchVisibility(false));
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
+
+        // When SendInvoice pushes the invoice room and invoice report structured for the sender with isBillPayReport false
+        const invoiceRoom: Report = {
+            reportID: '230',
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+            invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID},
+        };
+        const receivedInvoice: Report = {
+            reportID: '231',
+            type: CONST.REPORT.TYPE.INVOICE,
+            chatReportID: invoiceRoom.reportID,
+            parentReportID: invoiceRoom.reportID,
+            ownerAccountID: otherAccountID,
+            managerID: accountID,
+            isBillPayReport: false,
+            isHiddenForBillReceiver: false,
+            total: -500,
+            currency: CONST.CURRENCY.USD,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+        await act(async () => {
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, {
+                [`${ONYXKEYS.COLLECTION.REPORT}${invoiceRoom.reportID}`]: invoiceRoom,
+                [`${ONYXKEYS.COLLECTION.REPORT}${receivedInvoice.reportID}`]: receivedInvoice,
+            });
+            notifyBillReportWrites([
+                {key: `${ONYXKEYS.COLLECTION.REPORT}${invoiceRoom.reportID}`, value: invoiceRoom},
+                {key: `${ONYXKEYS.COLLECTION.REPORT}${receivedInvoice.reportID}`, value: receivedInvoice},
+            ]);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then Bills becomes visible without opening the invoice room
+        expect(result.current).toEqual({hasBills: true, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: true});
+
+        // When the invoice is linked to a bill or replaced by a sent invoice with isBillPayReport false
+        const sentRoom: Report = {
+            ...invoiceRoom,
+            reportID: '232',
+            invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: otherAccountID},
+        };
+        const sentInvoice: Report = {
+            ...receivedInvoice,
+            reportID: '233',
+            chatReportID: sentRoom.reportID,
+            parentReportID: sentRoom.reportID,
+            ownerAccountID: accountID,
+            managerID: otherAccountID,
+            isBillPayReport: false,
+        };
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${receivedInvoice.reportID}`, {billID: '999'});
+            await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, {
+                [`${ONYXKEYS.COLLECTION.REPORT}${sentRoom.reportID}`]: sentRoom,
+                [`${ONYXKEYS.COLLECTION.REPORT}${sentInvoice.reportID}`]: sentInvoice,
+            });
+            notifyBillReportWrites([{key: `${ONYXKEYS.COLLECTION.REPORT}${sentInvoice.reportID}`, value: sentInvoice}]);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then Bills stays hidden because neither the linked invoice nor the sent invoice is a standalone received invoice
+        expect(result.current).toEqual({hasBills: false, hasBillReports: false, hasBillAwaitingApproval: false, hasStandaloneInvoice: false});
+    });
 });
 
 describe('Spend > Bills', () => {

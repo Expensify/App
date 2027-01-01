@@ -44,14 +44,15 @@ function isBillReport(report: OnyxInputOrEntry<Report>): boolean {
 
 /**
  * Returns whether an invoice report is a standalone received invoice that belongs in Spend > Bills.
- * Uses Auth's isBillPayReport flag when present, and falls back to checking the receiver and linked bill state from Onyx.
+ * Treats a true Auth isBillPayReport flag as a match, and otherwise reads the receiver and linked bill state
+ * from Onyx because shared report channel updates can carry a false flag from the sender.
  */
 function isStandaloneReceivedInvoice({report, currentUserAccountID, chatReport, invoiceReceiverPolicy, invoiceReportNameValuePairs}: StandaloneReceivedInvoiceParams): boolean {
     if (!report || !isInvoiceReport(report) || report.isHiddenForBillReceiver) {
         return false;
     }
-    if (report.isBillPayReport !== undefined) {
-        return report.isBillPayReport;
+    if (report.isBillPayReport) {
+        return true;
     }
     if (invoiceReportNameValuePairs?.billID) {
         return false;
