@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {act, renderHook} from '@testing-library/react-native';
 
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
@@ -2948,18 +2948,22 @@ describe('ReportAlternateTextUtils', () => {
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_OFFICE_LOCATION,
                 {officeID: 'OFFICE1', name: 'Headquarters', address: {addressStreet: '88 Kearny St', city: 'San Francisco', state: 'CA', zipCode: '94108', country: 'US'}},
-                getAddedOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getAddedOfficeLocationMessage(t, action),
             ],
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_OFFICE_LOCATION,
                 {officeID: 'OFFICE1', name: 'HQ', updatedField: CONST.POLICY.OFFICE_LOCATION_FIELD.NAME, newValue: 'HQ', oldValue: 'Headquarters'},
-                getUpdatedOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedOfficeLocationMessage(t, action),
             ],
-            [CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION, {officeID: 'OFFICE1', name: 'Headquarters'}, getDeletedOfficeLocationMessage],
+            [
+                CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.DELETE_OFFICE_LOCATION,
+                {officeID: 'OFFICE1', name: 'Headquarters'},
+                (t: typeof translateLocal, action: ReportAction) => getDeletedOfficeLocationMessage(t, action),
+            ],
             [
                 CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION,
                 {accountID: 1, email: 'member@test.com', name: 'Member One', officeID: 'OFFICE2', officeName: 'New Jersey Office', oldOfficeID: '', oldOfficeName: ''},
-                getUpdatedEmployeeOfficeLocationMessage,
+                (t: typeof translateLocal, action: ReportAction) => getUpdatedEmployeeOfficeLocationMessage(t, formatPhoneNumber, action),
             ],
         ] as const)('%s action', async (actionName, originalMessage, getMessage) => {
             // Given an office location change log, whose stored text is Auth's English message
@@ -4075,7 +4079,7 @@ describe('ReportAlternateTextUtils', () => {
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
                 });
-                expect(lastMessage).toBe(getOverLimitForwardsToUpdateMessage(translateLocal, action, convertToDisplayString));
+                expect(lastMessage).toBe(getOverLimitForwardsToUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString));
             });
         });
 
@@ -4113,7 +4117,7 @@ describe('ReportAlternateTextUtils', () => {
                     currentUserLogin: CURRENT_USER_LOGIN,
                     formatPhoneNumber,
                 });
-                expect(lastMessage).toBe(getApprovalLimitUpdateMessage(translateLocal, action, convertToDisplayString));
+                expect(lastMessage).toBe(getApprovalLimitUpdateMessage(translateLocal, formatPhoneNumber, action, convertToDisplayString));
             });
         });
     });
@@ -4234,6 +4238,37 @@ describe('ReportAlternateTextUtils', () => {
                 formatPhoneNumber,
             });
             expect(result.messageHtml).toContain('UnavailableWorkspaceMarker');
+        });
+
+        it('resolves users mentioned in the workspace description with the provided accountIDToName map', () => {
+            // Given a policy expense chat whose workspace description mentions a user that is not in PERSONAL_DETAILS_LIST,
+            // so the name can only come from the map passed in by the caller
+            const mentionedAccountID = 990099;
+            const MOCK_REPORT: Report = {
+                ...LHNTestUtils.getFakeReport(),
+                chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                type: CONST.REPORT.TYPE.CHAT,
+            };
+            const MOCK_POLICY: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                description: `Ask <mention-user accountID="${mentionedAccountID}"></mention-user> for help`,
+            };
+
+            // When the welcome message is built with an accountIDToName map that names the mentioned user
+            const result = getWelcomeMessage({
+                report: MOCK_REPORT,
+                policy: MOCK_POLICY,
+                invoiceReceiverPolicy: undefined,
+                participantPersonalDetailList: [],
+                translate: translateLocal,
+                localeCompare,
+                conciergeReportID: MOCK_CONCIERGE_REPORT_ID,
+                formatPhoneNumber,
+                accountIDToName: {[mentionedAccountID]: 'mentioned@test.com'},
+            });
+
+            // Then the plain-text welcome message shows the mentioned user's name from the map
+            expect(result.messageText).toBe('Ask @mentioned@test.com for help');
         });
 
         it('resolves the admin room workspace name through the provided translate function', async () => {

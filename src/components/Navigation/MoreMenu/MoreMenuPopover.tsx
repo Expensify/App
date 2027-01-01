@@ -85,6 +85,7 @@ type MoreMenuPopoverProps = {
 };
 
 const SENTRY_LABELS: Record<MoreMenuItem['id'], SentryLabel> = {
+    [MORE_MENU.ITEM.BILLS]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.BILLS,
     [MORE_MENU.ITEM.INVOICES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.INVOICES,
     [MORE_MENU.ITEM.ACCOUNTING]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.ACCOUNTING,
     [MORE_MENU.ITEM.SAVED]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU.SAVED,
@@ -283,6 +284,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                             {items.map((item, index) => {
                                 const indicatorColor = 'indicatorColor' in item ? item.indicatorColor : undefined;
                                 const text = translate(item.translationPath);
+                                const badgeText = 'badgeText' in item ? item.badgeText : undefined;
                                 const isFocused = focusedIndex === index;
                                 const isPressed = !item.isActive && pressedItemID === item.id;
                                 return (
@@ -300,7 +302,8 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                                     >
                                         <FocusableMenuItem
                                             title={text}
-                                            accessibilityLabel={getTabAccessibilityLabel(text, !!indicatorColor, translate)}
+                                            // The row's own label replaces the one MenuItem builds, so it has to carry the todo count itself
+                                            accessibilityLabel={[getTabAccessibilityLabel(text, !!indicatorColor, translate), badgeText].filter(Boolean).join(', ')}
                                             // The highlight and the bold title only show the active entry to the eye.
                                             accessibilityState={{selected: item.isActive}}
                                             role={CONST.ROLE.BUTTON}
@@ -329,7 +332,7 @@ function MoreMenuPopover({isVisible, onClose, onItemPicked, visibility, focusedT
                                             onPressOut={() => setPressedItemID((previousItemID) => (previousItemID === item.id ? undefined : previousItemID))}
                                             shouldShowBasicTitle={!item.isActive}
                                             titleStyle={[styles.flex1, !item.isActive && !isPressed && styles.textSupporting]}
-                                            badgeText={'badgeText' in item ? item.badgeText : undefined}
+                                            badgeText={badgeText}
                                             // The badge is a todo count, which is green everywhere else it is shown.
                                             isBadgeSuccess
                                             sentryLabel={SENTRY_LABELS[item.id]}

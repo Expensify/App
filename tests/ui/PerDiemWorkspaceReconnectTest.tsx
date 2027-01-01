@@ -151,6 +151,33 @@ describe('Per diem workspace reconnect', () => {
         expect(screen.getByTestId('DynamicIOURequestStepDestination').props.shouldShowNotFoundPage).toBe(false);
     });
 
+    it('resolves the workspace of the per diem unit for an unreported draft started in a chat of a workspace without per diem', async () => {
+        // Given a draft started in a chat of a workspace without per diem, which Report > None left unreported, and
+        // which the per diem form pointed at the unit of the only workspace that has per diem
+        const unreportedDraft = createMock<Transaction>({
+            ...transaction,
+            reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+            comment: {customUnit: {customUnitID: 'perDiemUnit'}},
+        });
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}report-workspace`, {id: 'report-workspace'});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}per-diem-workspace`, {
+                id: 'per-diem-workspace',
+                arePerDiemRatesEnabled: true,
+                customUnits: {perDiemUnit: {customUnitID: 'perDiemUnit', name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL, rates: {}}},
+            });
+        });
+
+        // When the destination list opens
+        renderDestination('report-workspace', unreportedDraft);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it asks for the rates of the per diem workspace, because the workspace of the chat has none and the
+        // list would wait for them forever
+        expect(fetchPerDiemRates).toHaveBeenCalledWith('per-diem-workspace');
+        expect(fetchPerDiemRates).not.toHaveBeenCalledWith('report-workspace');
+    });
+
     it('still shows Not here for a genuinely missing workspace after hydration', async () => {
         // Given the selected workspace is absent from Onyx
         renderDestination(CONST.POLICY.ID_FAKE);

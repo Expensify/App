@@ -57,6 +57,7 @@ function CountryPicker({value, errorText, onInputChange = () => {}, label, disab
             >
                 <MenuItemField.Row
                     name={label ?? translate('common.country')}
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- saved addresses can hold legacy country names outside the Country union, and narrowing would change displayed text
                     value={value ? translate(`allCountries.${value}` as TranslationPaths) : undefined}
                     forwardedFSClass={forwardedFSClass}
                 >

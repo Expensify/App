@@ -47,7 +47,7 @@ import {View} from 'react-native';
 
 type TaskPreviewProps = WithCurrentUserPersonalDetailsProps & {
     /** The ID of the associated policy */
-    // eslint-disable-next-line react/no-unused-prop-types
+    // eslint-disable-next-line hosted/no-unused-prop-types
     policyID: string | undefined;
 
     /** Whether the task preview is hovered so we can modify its style */
