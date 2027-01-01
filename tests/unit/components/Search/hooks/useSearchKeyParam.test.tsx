@@ -34,6 +34,10 @@ let mockAccountID = 1;
 let mockCanSendInvoice = true;
 let mockHasBills = true;
 const mockUseOnyx = jest.fn<[unknown], [key: string]>();
+const mockUseBillSearchVisibility = jest.fn((shouldWatch = true, shouldStayIdleWhileNotWatching = false) => {
+    const hasBills = shouldStayIdleWhileNotWatching && !shouldWatch ? false : mockHasBills;
+    return {hasBills, hasBillReports: hasBills, hasBillAwaitingApproval: false, hasStandaloneInvoice: false};
+});
 
 // Mirrors `CommonActions.setParams`, which merges into the focused route's params, so that a param the hook
 // writes is read back by the next render the way it would be in the app.
@@ -72,7 +76,7 @@ jest.mock('@hooks/useCanSendInvoice', () => ({
 
 jest.mock('@hooks/useBillSearchVisibility', () => ({
     __esModule: true,
-    default: () => ({hasBills: mockHasBills, hasBillReports: mockHasBills, hasBillAwaitingApproval: false, hasStandaloneInvoice: false}),
+    default: (shouldWatch?: boolean, shouldStayIdleWhileNotWatching?: boolean) => mockUseBillSearchVisibility(shouldWatch, shouldStayIdleWhileNotWatching),
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -125,6 +129,7 @@ describe('useSearchKeyParam', () => {
         mockUseOnyx.mockReset();
         // `mockClear`, not `mockReset`: the latter would strip the merge implementation.
         mockSetParams.mockClear();
+        mockUseBillSearchVisibility.mockClear();
         mockOnyx();
     });
 
@@ -447,6 +452,58 @@ describe('useSearchKeyParam', () => {
             // Then the key is dropped so More is not highlighted with no active entry and column widths are not stored under a hidden section
             expect(result.current.currentSearchKey).toBeUndefined();
             expect(getRouteSearchKey()).toBeUndefined();
+        });
+
+        it.each([[CONST.SEARCH.SEARCH_KEYS.BILLS], [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE], [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]])(
+            'resolves %s while unfocused when a bill report overlay mounts over a bill search',
+            (expectedSearchKey) => {
+                // Given a user with bills opening a bill report in a new tab so an overlay is focused on top of a bill search
+                const suggestedSearches = getSuggestedSearches(123);
+                const billQuery = suggestedSearches[expectedSearchKey].searchQuery;
+                mockFocusedScreen = {name: SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT, params: {}};
+
+                // When the hook mounts while Search is unfocused
+                const {result, rerender} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                    initialProps: billQuery,
+                });
+
+                // Then bill visibility runs once without staying idle so the background header resolves the Bills key instead of Spend
+                expect(mockUseBillSearchVisibility).toHaveBeenLastCalledWith(false, false);
+                expect(result.current.currentSearchKey).toBe(expectedSearchKey);
+                expect(mockSetParams).not.toHaveBeenCalled();
+
+                // When the bill report closes and Search gains focus
+                mockSearchScreenFocused({searchKey: expectedSearchKey});
+                rerender(billQuery);
+
+                // Then the search key remains the same without jumping from Spend to Bills
+                expect(mockUseBillSearchVisibility).toHaveBeenLastCalledWith(true, false);
+                expect(result.current.currentSearchKey).toBe(expectedSearchKey);
+            },
+        );
+
+        it('keeps an unfocused bill search keyless when the user has no bills', () => {
+            // Given a user without bills or without the newDotBillPay beta opening a bill overlay over a type:bill search
+            mockHasBills = false;
+            mockFocusedScreen = {name: SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT, params: {}};
+
+            // When the hook mounts while Search is unfocused
+            const {result} = renderHook(() => useSearchKeyParam(buildSearchQueryJSON(`type:${CONST.SEARCH.DATA_TYPES.BILL}`), getSuggestedSearches()));
+
+            // Then the query stays keyless because bill visibility still evaluates to false
+            expect(mockUseBillSearchVisibility).toHaveBeenLastCalledWith(false, false);
+            expect(result.current.currentSearchKey).toBeUndefined();
+        });
+
+        it('keeps bill visibility idle while unfocused for searches that are not bill searches', () => {
+            // Given an expense search mounted behind a focused overlay
+            mockNavigationBlurred();
+
+            // When the hook mounts while Search is unfocused
+            renderHook(() => useSearchKeyParam(buildSearchQueryJSON(RECONCILIATION_QUERY), getSuggestedSearches()));
+
+            // Then bill visibility stays idle so unrelated tabs do not scan the report collection on mount
+            expect(mockUseBillSearchVisibility).toHaveBeenLastCalledWith(false, true);
         });
 
         it.each([

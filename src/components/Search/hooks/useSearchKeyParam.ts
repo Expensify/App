@@ -160,7 +160,11 @@ function useSearchKeyParam(
     const searchKeyParam = useRootNavigationState((state) => selectSearchKeyParam(state ?? navigation.getState()));
     const definedSearchKeyParam = usePreviousDefined(searchKeyParam, accountID);
     const isSearchScreenFocused = searchKeyParam !== undefined;
-    const {hasBills} = useBillSearchVisibility(isSearchScreenFocused, true);
+
+    // When a bill search renders behind a focused overlay, such as opening a bill in a new tab, compute bill visibility
+    // without waiting for Search to gain focus so the background header resolves the Bills search key instead of Spend.
+    const isBillSearch = currentSearchQueryJSON?.type === CONST.SEARCH.DATA_TYPES.BILL;
+    const {hasBills} = useBillSearchVisibility(isSearchScreenFocused, !isBillSearch);
 
     const {getSearchKeyForQuery, getDefaultSearchQueryJSON, suggestedSearchKeys, savedSearchIDs} = useSearchKeyResolver(suggestedSearches, shouldResolveOwnSearchesFromQuery, hasBills);
 
