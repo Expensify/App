@@ -3,10 +3,12 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import usePolicy from '@hooks/usePolicy';
 
+import Accessibility from '@libs/Accessibility';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import suppressFocusRing from '@libs/suppressFocusRing';
 
 import AddAgentRulePage from '@pages/workspace/rules/AgentRules/AddAgentRulePage';
 
@@ -21,6 +23,11 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
+
+const mockWriteTabNode = {focus: jest.fn()};
+const mockPromptInput = {focus: jest.fn()};
+let mockCanFocusInput = false;
+let mockHadTabNavigation = false;
 
 jest.mock('@hooks/useLazyAsset', () => ({
     useMemoizedLazyExpensifyIcons: jest.fn(() => ({Feed: 'Feed', Pencil: 'Pencil', Info: 'Info'})),
@@ -52,6 +59,10 @@ jest.mock('@libs/Navigation/Navigation', () => ({
     dismissModal: jest.fn(),
 }));
 jest.mock('@libs/actions/Tab', () => ({setSelectedTab: jest.fn()}));
+jest.mock('@libs/Accessibility', () => ({moveAccessibilityFocus: jest.fn()}));
+jest.mock('@libs/canFocusInputOnScreenFocus', () => () => mockCanFocusInput);
+jest.mock('@libs/hadTabNavigation', () => () => mockHadTabNavigation);
+jest.mock('@libs/suppressFocusRing', () => jest.fn());
 jest.mock('@userActions/Policy/Rules', () => ({
     addPolicyAgentRule: jest.fn(),
     getAgentRuleSuggestions: jest.fn(),
@@ -77,13 +88,33 @@ jest.mock(
 jest.mock('@components/SidePanel/SidePanelButton', () => () => null);
 jest.mock('@components/TabSelector/TabSelectorBase', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
-    const {Pressable} = jest.requireActual<{Pressable: React.ComponentType<{accessibilityLabel?: string; onPress?: () => void}>}>('react-native');
-    return ({tabs, onTabPress}: {tabs: Array<{key: string; title: string}>; onTabPress: (key: string) => void}) =>
-        ReactModule.createElement(
+    const {Pressable} = jest.requireActual<{
+        Pressable: React.ComponentType<{accessibilityLabel?: string; accessibilityRole?: 'tab'; accessibilityState?: {selected: boolean}; onPress?: () => void}>;
+    }>('react-native');
+    return ({
+        tabs,
+        activeTabKey,
+        onTabPress,
+    }: {
+        tabs: Array<{key: string; title: string; tabRef?: React.Ref<{focus: () => void}>}>;
+        activeTabKey: string;
+        onTabPress: (key: string) => void;
+    }) => {
+        ReactModule.useImperativeHandle(tabs.find((tab) => tab.tabRef)?.tabRef, () => mockWriteTabNode);
+        return ReactModule.createElement(
             ReactModule.Fragment,
             null,
-            tabs.map((tab) => ReactModule.createElement(Pressable, {key: tab.key, accessibilityLabel: tab.title, onPress: () => onTabPress(tab.key)})),
+            tabs.map((tab) =>
+                ReactModule.createElement(Pressable, {
+                    key: tab.key,
+                    accessibilityRole: 'tab',
+                    accessibilityLabel: tab.title,
+                    accessibilityState: {selected: tab.key === activeTabKey},
+                    onPress: () => onTabPress(tab.key),
+                }),
+            ),
         );
+    };
 });
 jest.mock(
     '@components/TabSelector/TabSelectorContext',
@@ -111,11 +142,16 @@ let mockWriteTabMountCount = 0;
 jest.mock('@pages/workspace/rules/AgentRules/AddAgentRuleSuggestionsTab', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
     const {Pressable} = jest.requireActual<{Pressable: React.ComponentType<{accessibilityLabel?: string; onPress?: () => void}>}>('react-native');
-    return ({onSelectSuggestion}: {onSelectSuggestion: (suggestion: {id: string; title: string; prompt: string}) => void}) =>
-        ReactModule.createElement(Pressable, {
-            accessibilityLabel: 'PickSuggestion',
-            onPress: () => onSelectSuggestion({id: 'suggestion1', title: mockSuggestionTitle, prompt: mockSuggestionPrompt}),
-        });
+    return ({onSelectSuggestion, onCreateCustomRule}: {onSelectSuggestion: (suggestion: {id: string; title: string; prompt: string}) => void; onCreateCustomRule: () => void}) =>
+        ReactModule.createElement(
+            ReactModule.Fragment,
+            null,
+            ReactModule.createElement(Pressable, {
+                accessibilityLabel: 'PickSuggestion',
+                onPress: () => onSelectSuggestion({id: 'suggestion1', title: mockSuggestionTitle, prompt: mockSuggestionPrompt}),
+            }),
+            ReactModule.createElement(Pressable, {accessibilityLabel: 'CreateCustomRule', onPress: onCreateCustomRule}),
+        );
 });
 jest.mock('@pages/workspace/rules/AgentRules/AddAgentRuleWriteTab', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
@@ -123,7 +159,18 @@ jest.mock('@pages/workspace/rules/AgentRules/AddAgentRuleWriteTab', () => {
         Pressable: React.ComponentType<{accessibilityLabel?: string; onPress?: () => void; children?: React.ReactNode}>;
         Text: React.ComponentType<{children?: React.ReactNode}>;
     }>('react-native');
-    return ({onSave, checkedPrompt, isTabActive}: {onSave: (values: {prompt: string}) => void; checkedPrompt?: string; isTabActive: boolean}) => {
+    return ({
+        onSave,
+        checkedPrompt,
+        isTabActive,
+        promptInputRef,
+    }: {
+        onSave: (values: {prompt: string}) => void;
+        checkedPrompt?: string;
+        isTabActive: boolean;
+        promptInputRef?: React.Ref<typeof mockPromptInput>;
+    }) => {
+        ReactModule.useImperativeHandle(promptInputRef, () => mockPromptInput);
         ReactModule.useEffect(() => {
             mockWriteTabMountCount += 1;
         }, []);
@@ -173,6 +220,8 @@ describe('AddAgentRulePage', () => {
         jest.clearAllMocks();
         mockSavedPrompt = PROMPT;
         mockWriteTabMountCount = 0;
+        mockCanFocusInput = false;
+        mockHadTabNavigation = false;
         mockedUsePolicy.mockReturnValue({
             ...createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE),
             id: POLICY_ID,
@@ -384,6 +433,87 @@ describe('AddAgentRulePage', () => {
         expect(mockWriteTabMountCount).toBe(1);
     });
 
+    it('opens the Write tab with the draft unchanged when the admin creates a custom rule from Suggestions', async () => {
+        // Given the admin typed a draft and went back to Suggestions to search
+        await setAgentRuleDraft(PROMPT);
+        renderAddAgentRulePage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByLabelText('workspace.rules.agentRules.suggestionsTab'));
+        expect(screen.queryByText('WriteTab')).toBeNull();
+
+        // When the search matches nothing and the admin chooses to create a custom rule
+        fireEvent.press(screen.getByLabelText('CreateCustomRule'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the same Write tab opens with the same draft, because the admin's text must not be lost
+        expect(screen.getByText('WriteTab')).toBeVisible();
+        expect(mockWriteTabMountCount).toBe(1);
+        expect(await Onyx.get(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toEqual({prompt: PROMPT});
+    });
+
+    it.each([false, true])('moves focus to the selected Write tab when creating a custom rule on a touch device (existing draft: %s)', async (hasDraft) => {
+        // Given the admin is on a touch device, where the keyboard must not open by itself, and is on Suggestions with or without a draft
+        if (hasDraft) {
+            await setAgentRuleDraft(PROMPT);
+        }
+        renderAddAgentRulePage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByLabelText('workspace.rules.agentRules.suggestionsTab'));
+        expect(Accessibility.moveAccessibilityFocus).not.toHaveBeenCalled();
+
+        // When the focused creation link is about to be hidden by the tab switch
+        fireEvent.press(screen.getByLabelText('CreateCustomRule'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then focus moves to the visible, selected tab instead of remaining in the hidden panel, and the prompt stays unfocused
+        expect(Accessibility.moveAccessibilityFocus).toHaveBeenCalledTimes(1);
+        expect(Accessibility.moveAccessibilityFocus).toHaveBeenCalledWith(mockWriteTabNode);
+        expect(mockPromptInput.focus).not.toHaveBeenCalled();
+
+        // And the tab hides its focus ring, because a tap is not keyboard navigation
+        expect(suppressFocusRing).toHaveBeenCalledWith(mockWriteTabNode);
+        expect(screen.getByRole('tab', {name: 'workspace.rules.agentRules.writeTab', selected: true})).toBeOnTheScreen();
+        expect(screen.getByText('WriteTab')).toBeVisible();
+        expect(mockWriteTabMountCount).toBe(1);
+        if (hasDraft) {
+            expect(await Onyx.get(ONYXKEYS.FORMS.ADD_AGENT_RULE_FORM_DRAFT)).toEqual({prompt: PROMPT});
+        }
+    });
+
+    it('keeps the focus ring on the Write tab for a touch device user who navigates with Tab', async () => {
+        // Given a touch device with a hardware keyboard, where the admin reached the link with Tab
+        mockHadTabNavigation = true;
+        renderAddAgentRulePage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByLabelText('workspace.rules.agentRules.suggestionsTab'));
+
+        // When the admin chooses to create a custom rule
+        fireEvent.press(screen.getByLabelText('CreateCustomRule'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then focus moves to the tab with its ring, because keyboard users need to see where focus went
+        expect(Accessibility.moveAccessibilityFocus).toHaveBeenCalledWith(mockWriteTabNode);
+        expect(suppressFocusRing).not.toHaveBeenCalled();
+    });
+
+    it('focuses the prompt when creating a custom rule on a device with a keyboard', async () => {
+        // Given the admin uses a mouse or keyboard and is on Suggestions
+        mockCanFocusInput = true;
+        renderAddAgentRulePage();
+        await waitForBatchedUpdatesWithAct();
+        fireEvent.press(screen.getByLabelText('workspace.rules.agentRules.suggestionsTab'));
+
+        // When the search matches nothing and the admin chooses to create a custom rule
+        fireEvent.press(screen.getByLabelText('CreateCustomRule'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the prompt takes focus so they can type right away, and the tab doesn't, because focus already left the hidden panel
+        expect(mockPromptInput.focus).toHaveBeenCalledTimes(1);
+        expect(Accessibility.moveAccessibilityFocus).not.toHaveBeenCalled();
+        expect(suppressFocusRing).not.toHaveBeenCalled();
+        expect(screen.getByText('WriteTab')).toBeVisible();
+    });
+
     it('stops Enter from submitting the Write tab while the admin looks at Suggestions', async () => {
         // Given the Write tab is open for a typed draft
         await setAgentRuleDraft(PROMPT);
@@ -501,7 +631,7 @@ describe('AddAgentRulePage', () => {
 
         // Then the log joins the saved rule to the offer on the generationID
         const agentRuleID = jest.mocked(addPolicyAgentRule).mock.calls.at(0)?.at(1);
-        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, undefined);
+        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, undefined, undefined);
         expect(logSpy).toHaveBeenCalledWith('[GenerateRule] Saved agent rule from fallback', false, {policyID: POLICY_ID, generationID: GENERATION_ID, agentRuleID});
         logSpy.mockRestore();
     });
@@ -518,7 +648,7 @@ describe('AddAgentRulePage', () => {
         fireEvent.press(screen.getByLabelText('WriteTab'));
 
         // Then the rule gets the suggestion's title, so the Agents list shows the title right away instead of the prompt
-        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), mockSuggestionPrompt, mockSuggestionTitle);
+        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), mockSuggestionPrompt, mockSuggestionTitle, undefined);
     });
 
     it('saves the title of a suggestion whose prompt the admin edited', async () => {
@@ -532,6 +662,6 @@ describe('AddAgentRulePage', () => {
         fireEvent.press(screen.getByLabelText('WriteTab'));
 
         // Then the rule keeps the suggestion's title as a temporary default until the server generates a new title
-        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, mockSuggestionTitle);
+        expect(addPolicyAgentRule).toHaveBeenCalledWith(POLICY_ID, expect.any(String), PROMPT, mockSuggestionTitle, undefined);
     });
 });

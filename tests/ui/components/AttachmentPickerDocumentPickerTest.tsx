@@ -184,10 +184,10 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         const row = screen.getByRole('button', {name: translateLocal('attachmentPicker.takePhoto')});
 
         // Then the focused row and its icon both show the active state, as a hovered row does, so a keyboard user can see which option Enter picks.
-        expect(row).toHaveStyle({backgroundColor: result.current.border});
+        expect(row).toHaveStyle({backgroundColor: result.current.hoverComponentBG});
         expect(within(row).UNSAFE_getByType(Icon).props.fill).toBe(result.current.iconMenu);
         const unfocusedRow = screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')});
-        expect(unfocusedRow).not.toHaveStyle({backgroundColor: result.current.border});
+        expect(unfocusedRow).not.toHaveStyle({backgroundColor: result.current.hoverComponentBG});
         expect(within(unfocusedRow).UNSAFE_getByType(Icon).props.fill).toBe(result.current.icon);
     });
 

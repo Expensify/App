@@ -1,3 +1,5 @@
+import {act} from '@testing-library/react-native';
+
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import {
@@ -38,6 +40,7 @@ import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
 import {STRIPE_CUSTOMER_ID} from '../utils/TestHelper';
+import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 const billingGraceEndPeriod: BillingGraceEndPeriod = {
     value: 0,
@@ -135,61 +138,24 @@ describe('SubscriptionUtils', () => {
         });
 
         it('should return 0 if the Onyx key is not set', () => {
-            // Given a user without trial dates
-            // When the remaining days are calculated
-            const daysLeft = calculateRemainingFreeTrialDays(undefined, undefined);
-
-            // Then none are left, because there is no trial to count
-            expect(daysLeft).toBe(0);
+            expect(calculateRemainingFreeTrialDays(undefined)).toBe(0);
         });
 
-        it('should return 0 if the current date is after the free trial end date', () => {
-            // Given a 30-day trial that ended 8 days ago
-            const firstDayFreeTrial = formatDate(subDays(new Date(), 38), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-            const lastDayFreeTrial = formatDate(subDays(new Date(), 8), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-
-            // When the remaining days are calculated
-            const daysLeft = calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial);
-
-            // Then none are left, because the count must not go below zero once the trial is over
-            expect(daysLeft).toBe(0);
+        it('should return 0 if the current date is after the free trial end date', async () => {
+            await Onyx.set(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, formatDate(subDays(new Date(), 8), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING));
+            expect(calculateRemainingFreeTrialDays(undefined)).toBe(0);
         });
 
-        it('should return 1 if the current date is on the same day of the free trial end date, but some minutes earlier', () => {
-            // Given a trial that ends in half an hour
-            const firstDayFreeTrial = formatDate(subDays(new Date(), 29), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+        it('should return 1 if the current date is on the same day of the free trial end date, but some minutes earlier', async () => {
             const lastDayFreeTrial = formatDate(addMinutes(new Date(), 30), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-
-            // When the remaining days are calculated
-            const daysLeft = calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial);
-
-            // Then it still counts as one day, because the user can use the trial until it ends
-            expect(daysLeft).toBe(1);
+            await Onyx.set(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, lastDayFreeTrial);
+            expect(calculateRemainingFreeTrialDays(lastDayFreeTrial)).toBe(1);
         });
 
-        it('should return the remaining days if the current date is before the free trial end date', () => {
-            // Given a trial that is under way and ends in 5 days
-            const firstDayFreeTrial = formatDate(subDays(new Date(), 25), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+        it('should return the remaining days if the current date is before the free trial end date', async () => {
             const lastDayFreeTrial = formatDate(addDays(new Date(), 5), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-
-            // When the remaining days are calculated
-            const daysLeft = calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial);
-
-            // Then the days are counted from now, because the trial start no longer matters once it has passed
-            expect(daysLeft).toBe(5);
-        });
-
-        it('should not count more days than the trial has when the device clock is behind the trial start', () => {
-            // Given a 30-day trial the server has just started, seen from a device clock that is a minute behind
-            const trialStart = addMinutes(new Date(), 1);
-            const firstDayFreeTrial = formatDate(trialStart, CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-            const lastDayFreeTrial = formatDate(addDays(trialStart, 30), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-
-            // When the remaining days are calculated
-            const daysLeft = calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial);
-
-            // Then they are counted from the trial start, because the extra minute on the device clock would round up to 31 days
-            expect(daysLeft).toBe(30);
+            await Onyx.set(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, lastDayFreeTrial);
+            expect(calculateRemainingFreeTrialDays(lastDayFreeTrial)).toBe(5);
         });
     });
 
@@ -206,6 +172,16 @@ describe('SubscriptionUtils', () => {
             expect(isUserOnFreeTrial(undefined, undefined)).toBeFalsy();
         });
 
+        it('should return false if the current date is before the free trial start date', async () => {
+            const firstDayFreeTrial = formatDate(addDays(new Date(), 2), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+            await Onyx.multiSet({
+                [ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL]: firstDayFreeTrial,
+                [ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL]: formatDate(addDays(new Date(), 4), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING),
+            });
+
+            expect(isUserOnFreeTrial(firstDayFreeTrial, undefined)).toBeFalsy();
+        });
+
         it('should return false if the current date is after the free trial end date', async () => {
             const firstDayFreeTrial = formatDate(subDays(new Date(), 4), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
             await Onyx.multiSet({
@@ -217,6 +193,8 @@ describe('SubscriptionUtils', () => {
         });
 
         it('should return true if the current date is on the same date of free trial start date', async () => {
+            // Subtract 1 second so firstDayFreeTrial is always in the past relative to when isUserOnFreeTrial reads new Date() internally,
+            // avoiding a race condition where both timestamps land at the exact same millisecond and isAfter() returns false.
             const firstDayFreeTrial = formatDate(subSeconds(new Date(), 1), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
             const lastDayFreeTrial = formatDate(addDays(new Date(), 3), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
             await Onyx.multiSet({
@@ -247,18 +225,6 @@ describe('SubscriptionUtils', () => {
             });
 
             expect(isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial)).toBeTruthy();
-        });
-
-        it('should return true if the trial has just started and the device clock is behind', () => {
-            // Given a trial the server has just started, seen from a device clock that is a minute behind
-            const firstDayFreeTrial = formatDate(addMinutes(new Date(), 1), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-            const lastDayFreeTrial = formatDate(addDays(new Date(), 30), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-
-            // When the trial is checked
-            const isOnFreeTrial = isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial);
-
-            // Then it counts as started, because the server only sets the first day once the trial has started
-            expect(isOnFreeTrial).toBe(true);
         });
     });
 
@@ -352,15 +318,12 @@ describe('SubscriptionUtils', () => {
             expect(canCancelSubscription(CONST.SUBSCRIPTION.TYPE.INVOICING, undefined, undefined, BILLING_FUND_ID, true)).toBeFalsy();
         });
 
-        it('should return false for a user whose trial has a first day but no last day', () => {
-            // Given an annual subscriber whose trial end is unknown
-            const firstDay = formatDate(subDays(new Date(), 2), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-
-            // When cancellation is checked
-            const canCancel = canCancelSubscription(CONST.SUBSCRIPTION.TYPE.ANNUAL, firstDay, undefined, undefined, undefined);
-
-            // Then it isn't offered, because the trial can't be treated as ended
-            expect(canCancel).toBe(false);
+        it('should return false for a pre-trial user whose trial has not started yet', () => {
+            const preTrial = {
+                firstDay: formatDate(addDays(new Date(), 2), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING),
+                lastDay: formatDate(addDays(new Date(), 9), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING),
+            };
+            expect(canCancelSubscription(CONST.SUBSCRIPTION.TYPE.ANNUAL, preTrial.firstDay, preTrial.lastDay, undefined, undefined)).toBeFalsy();
         });
     });
 
@@ -871,6 +834,48 @@ describe('SubscriptionUtils', () => {
             });
         });
 
+        it('should return CARD_EXPIRE_SOON only when the billing card expires in the current month', () => {
+            const getCardStatus = (cardMonth: number, cardYear: number) => {
+                const fundList: FundList = {
+                    defaultCard: {
+                        isDefault: true,
+                        accountData: {
+                            cardYear,
+                            cardMonth,
+                            additionalData: {
+                                isBillingCard: true,
+                            },
+                        },
+                    },
+                };
+
+                return getSubscriptionStatus(undefined, false, undefined, undefined, fundList, undefined, 0, undefined, undefined);
+            };
+
+            jest.useFakeTimers();
+            try {
+                // Given December 2026, only 12/26 expires at the end of the month; 11/26 already expired and 01/27 is next year
+                jest.setSystemTime(new Date(2026, 11, 15));
+                expect(getCardStatus(11, 2026)).toBeUndefined();
+                expect(getCardStatus(12, 2026)).toEqual({status: PAYMENT_STATUS.CARD_EXPIRE_SOON});
+                expect(getCardStatus(1, 2027)).toBeUndefined();
+
+                // Given January 2027, 12/26 already expired across the year boundary
+                jest.setSystemTime(new Date(2027, 0, 15));
+                expect(getCardStatus(12, 2026)).toBeUndefined();
+                expect(getCardStatus(1, 2027)).toEqual({status: PAYMENT_STATUS.CARD_EXPIRE_SOON});
+                expect(getCardStatus(2, 2027)).toBeUndefined();
+
+                // Given June 2027, 05/27 already expired and 07/27 is next month
+                jest.setSystemTime(new Date(2027, 5, 15));
+                expect(getCardStatus(5, 2027)).toBeUndefined();
+                expect(getCardStatus(6, 2027)).toEqual({status: PAYMENT_STATUS.CARD_EXPIRE_SOON});
+                expect(getCardStatus(7, 2027)).toBeUndefined();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
         it('should return RETRY_BILLING_SUCCESS status', async () => {
             await Onyx.multiSet({
                 [ONYXKEYS.FUND_LIST]: {},
@@ -1283,17 +1288,6 @@ describe('SubscriptionUtils', () => {
             });
         });
 
-        it('should start the countdown just under 24 hours when the device clock is behind the trial start', () => {
-            // Given a trial the server has just started, seen from a device clock that is a minute behind
-            const firstDayFreeTrial = formatDate(addMinutes(TEST_DATE, 1), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
-
-            // When the discount is calculated
-            const discountInfo = getEarlyDiscountInfo(firstDayFreeTrial);
-
-            // Then it stays under a full day, because Home leaves out the days and would show 0 hours left
-            expect(discountInfo).toEqual({discountType: 50, days: 0, hours: 23, minutes: 59, seconds: 59});
-        });
-
         it('should return null if the user is not on a free trial', async () => {
             await Onyx.multiSet({
                 [ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL]: null,
@@ -1304,17 +1298,23 @@ describe('SubscriptionUtils', () => {
         });
     });
     describe('shouldShowPreTrialBillingBanner', () => {
-        it('should return true if the user has no free trial yet', () => {
-            // Given a user without free trial dates, because the server only sets them once the trial has started
+        it('should return true if the user is NOT on a free trial and trial has not ended', async () => {
+            const firstDayFreeTrial = formatDate(addDays(new Date(), 5), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+            // Free trial starts in the future → user is not currently on trial
+            await act(async () => {
+                await Onyx.multiSet({
+                    [ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL]: firstDayFreeTrial,
+                    [ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL]: formatDate(addDays(new Date(), 10), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING),
+                });
+            });
+
+            await waitForBatchedUpdatesWithAct();
+
             const introSelected: OnyxEntry<IntroSelected> = {
                 choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
             };
 
-            // When the pre-trial banner is checked
-            const shouldShowBanner = shouldShowPreTrialBillingBanner(introSelected, undefined, undefined);
-
-            // Then it shows, because the trial has neither started nor ended
-            expect(shouldShowBanner).toBe(true);
+            expect(shouldShowPreTrialBillingBanner(introSelected, firstDayFreeTrial, undefined)).toBeTruthy();
         });
 
         it('should return false if the free trial has ended', async () => {
@@ -1361,16 +1361,13 @@ describe('SubscriptionUtils', () => {
         });
 
         it('returns pre-trial billing copy when the trial has not started and has not ended', () => {
-            // Given a workspace owner without free trial dates, because the server only sets them once the trial has started
+            const firstDayFreeTrial = formatDate(addDays(new Date(), 5), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
+            const lastDayFreeTrial = formatDate(addDays(new Date(), 15), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
             const introSelected: OnyxEntry<IntroSelected> = {
                 choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
             };
 
-            // When the badge text is requested
-            const result = getFreeTrialText(true, translate, introSelected, undefined, undefined, undefined);
-
-            // Then it invites them to start a trial, because they don't have one yet
-            expect(result).toBe('preTrial');
+            expect(getFreeTrialText(true, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBe('preTrial');
             expect(translateMock).toHaveBeenCalledWith('subscription.billingBanner.preTrial.title');
         });
 
@@ -1381,7 +1378,7 @@ describe('SubscriptionUtils', () => {
                 choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
             };
 
-            const expectedRemainingDays = calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial);
+            const expectedRemainingDays = calculateRemainingFreeTrialDays(lastDayFreeTrial);
             const result = getFreeTrialText(true, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined);
 
             expect(translateMock).toHaveBeenCalledWith('subscription.billingBanner.trialStarted.badgeTitle', {count: expectedRemainingDays});

@@ -134,6 +134,7 @@ function InlineNumberEditCell({
             isEditing={isEditing}
             onStartEditing={startEditing}
             editIconPosition={isRightAligned ? 'left' : 'right'}
+            accessibilityLabel={[accessibilityLabel, displayText].filter(Boolean).join(', ')}
             editContent={
                 <NumberWithSymbolForm
                     ref={focusOnMount}

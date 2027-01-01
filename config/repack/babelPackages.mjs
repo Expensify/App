@@ -18,7 +18,6 @@ const BABEL_PACKAGES = [
     'deprecated-react-native-prop-types',
     'react-native-blob-util',
     'react-native-config',
-    'react-native-fs',
     'react-native-image-size',
     'react-native-pdf',
     'shallowequal',

@@ -1,3 +1,4 @@
+import ensureDirectory from '@libs/ensureDirectory';
 import {checkFileExistsWithReason} from '@libs/fileDownload/checkFileExists';
 import {cleanFileName, isLocalFile} from '@libs/fileDownload/FileUtils';
 import fileURIToPath from '@libs/fileURIToPath';
@@ -5,7 +6,7 @@ import getReceiptsUploadFolderPath from '@libs/getReceiptsUploadFolderPath';
 import Log from '@libs/Log';
 import {rand64} from '@libs/NumberUtils';
 
-import RNFS from 'react-native-fs';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 
 import type ReceiptStorage from './types';
 
@@ -23,20 +24,26 @@ const SWEEP_IDLE_TIMEOUT_MS = 10000;
 const STAGED_SUFFIX = '.receipt-swap-staged';
 const BACKUP_SUFFIX = '.receipt-swap-backup';
 
-// RNFS `readDir` on the receipts folder costs ~1ms per file on Android and blocks every other native call
+// Listing the receipts folder grows with every queued receipt and blocks every other native call on Android
 // while it runs, so the sweep lists this folder of pending swaps instead.
 const PENDING_SWAPS_FOLDER = '.pending-receipt-swaps';
+
+// A cross-filesystem adoption copies into this folder before renaming the copy onto the receipt's name. Keeping the
+// copies in their own folder lets the startup sweep remove the ones a killed app left behind without listing receipts.
+const PARTIAL_COPIES_FOLDER = '.receipt-partial-copies';
 
 const swapsInFlight = new Map<string, Promise<unknown>>();
 
 const committedSwaps = new Map<string, Promise<void>>();
+
+const restoresInFlight = new Map<string, Promise<boolean>>();
 
 async function waitForCommittedSwap(target: string) {
     await committedSwaps.get(target)?.catch(() => {});
 }
 
 async function verify(dir: string, name: string): Promise<string> {
-    if (!name || !(await RNFS.exists(`${dir}/${name}`))) {
+    if (!name || !(await ReactNativeBlobUtil.fs.exists(`${dir}/${name}`))) {
         throw new Error('[ReceiptStorage] file is not in durable storage');
     }
     return name;
@@ -56,7 +63,7 @@ const adopt: ReceiptStorage['adopt'] = async (uriOrPath, fileName) => {
         return verify(dir, existingName);
     }
 
-    await RNFS.mkdir(dir);
+    await ensureDirectory(dir);
 
     // Strip the characters (#, %, space) that make percent-encoding of the on-disk name ambiguous.
     // The user-visible filename travels on the file object `name` field and stays unchanged.
@@ -64,20 +71,17 @@ const adopt: ReceiptStorage['adopt'] = async (uriOrPath, fileName) => {
     const dotIndex = safeName.lastIndexOf('.');
     const uniqueName = dotIndex > 0 ? `${safeName.slice(0, dotIndex)}_${rand64()}${safeName.slice(dotIndex)}` : `${safeName}_${rand64()}`;
 
-    // On Android the receipts folder sits on external storage while picked and cropped files sit in
-    // the app cache, so this move can cross filesystems. RNFS falls back to copy-then-delete when the
-    // rename fails, which react-native-blob-util's `mv` does not.
-    await RNFS.moveFile(sourcePath, `${dir}/${uniqueName}`);
+    await moveIntoFolder(sourcePath, `${dir}/${uniqueName}`);
 
     return verify(dir, uniqueName);
 };
 
 const discard: ReceiptStorage['discard'] = async (uriOrPath) => {
     const path = fileURIToPath(uriOrPath);
-    if (!(await RNFS.exists(path))) {
+    if (!(await ReactNativeBlobUtil.fs.exists(path))) {
         return;
     }
-    await RNFS.unlink(path);
+    await ReactNativeBlobUtil.fs.unlink(path);
 };
 
 async function discardLeftover(path: string): Promise<boolean> {
@@ -90,42 +94,112 @@ async function discardLeftover(path: string): Promise<boolean> {
     }
 }
 
+/**
+ * Picks a temporary name for an adoption's copy. It does not build on the receipt's name, because a long picked file
+ * name plus a suffix can pass the 255-byte filename limit even when the receipt's own name fits.
+ */
+async function preparePartialCopyPath(folder: string): Promise<string> {
+    // The startup sweep deletes the partial copies folder, so a copy is only written there once the sweep is done.
+    await whenLeftoversSwept(folder);
+    const partialCopiesDir = `${folder}/${PARTIAL_COPIES_FOLDER}`;
+    await ensureDirectory(partialCopiesDir);
+    return `${partialCopiesDir}/${rand64()}`;
+}
+
+type MoveIntoFolderOptions = {
+    /** The destination is a swap's staged file, which is never read as a receipt and which the startup sweep removes after a crash. */
+    isStagedSwapFile?: boolean;
+};
+
+/**
+ * Moves a file into the receipts folder. On Android the receipts folder sits on external storage while picked,
+ * cropped and rotated files sit in the app cache, so the move can cross filesystems, and react-native-blob-util's
+ * `mv` only renames. When the rename fails, the bytes are copied, and the source is removed only once its copy is in place.
+ */
+async function moveIntoFolder(sourcePath: string, destinationPath: string, {isStagedSwapFile = false}: MoveIntoFolderOptions = {}) {
+    try {
+        await ReactNativeBlobUtil.fs.mv(sourcePath, destinationPath);
+        return;
+    } catch (renameError) {
+        // A failed rename leaves the source in place, so a missing source means there is nothing to copy.
+        if (!(await ReactNativeBlobUtil.fs.exists(sourcePath))) {
+            throw renameError;
+        }
+    }
+
+    // A receipt name must never hold a partial file, so an adoption copies into the partial copies folder and renames
+    // the copy into place. A staged swap file takes the copy directly: the swap only renames it onto the receipt once
+    // the copy is complete. Either way the startup sweep removes a copy cut short when the app is killed.
+    const copyPath = isStagedSwapFile ? destinationPath : await preparePartialCopyPath(destinationPath.slice(0, destinationPath.lastIndexOf('/')));
+    try {
+        await ReactNativeBlobUtil.fs.cp(sourcePath, copyPath);
+        if (!isStagedSwapFile) {
+            await ReactNativeBlobUtil.fs.mv(copyPath, destinationPath);
+        }
+    } catch (copyError) {
+        await discardLeftover(copyPath);
+        throw copyError;
+    }
+
+    // The receipt is already in place, so a source that can't be removed only leaves a duplicate in the app cache.
+    await discardLeftover(sourcePath);
+}
+
+function putBackStrandedBackup(target: string): Promise<boolean> {
+    // Readers, the startup sweep and a starting swap can all find the same stranded backup at once. On iOS `mv`
+    // deletes an occupied destination before it finds the source missing, so a second move racing the first would
+    // delete the receipt the first one put back. Callers for the same receipt share one attempt instead.
+    const runningRestore = restoresInFlight.get(target);
+    if (runningRestore) {
+        return runningRestore;
+    }
+
+    const restore = (async () => {
+        const backupPath = `${target}${BACKUP_SUFFIX}`;
+        if (!(await ReactNativeBlobUtil.fs.exists(backupPath))) {
+            return ReactNativeBlobUtil.fs.exists(target);
+        }
+
+        try {
+            await ReactNativeBlobUtil.fs.mv(backupPath, target);
+        } catch (error) {
+            Log.warn('[ReceiptStorage] could not put back a receipt left by an interrupted swap', {error: error instanceof Error ? error.message : String(error)});
+            return ReactNativeBlobUtil.fs.exists(target);
+        }
+
+        Log.info('[ReceiptStorage] put back a receipt left by an interrupted swap');
+        return true;
+    })().finally(() => {
+        restoresInFlight.delete(target);
+    });
+    restoresInFlight.set(target, restore);
+    return restore;
+}
+
 async function restoreInterruptedSwap(target: string, {shouldWaitForRunningSwap = true} = {}): Promise<boolean> {
-    if (await RNFS.exists(target)) {
+    if (await ReactNativeBlobUtil.fs.exists(target)) {
         return true;
     }
 
     if (shouldWaitForRunningSwap && swapsInFlight.has(target)) {
         await swapsInFlight.get(target)?.catch(() => {});
-        return RNFS.exists(target);
+        return ReactNativeBlobUtil.fs.exists(target);
     }
 
-    const backupPath = `${target}${BACKUP_SUFFIX}`;
-    if (!(await RNFS.exists(backupPath))) {
-        return RNFS.exists(target);
-    }
-
-    try {
-        await RNFS.moveFile(backupPath, target);
-    } catch (error) {
-        Log.warn('[ReceiptStorage] could not put back a receipt left by an interrupted swap', {error: error instanceof Error ? error.message : String(error)});
-        return RNFS.exists(target);
-    }
-
-    Log.info('[ReceiptStorage] put back a receipt left by an interrupted swap');
-    return true;
+    return putBackStrandedBackup(target);
 }
 
 async function swapFiles(dir: string, durableName: string, target: string, uriOrPath: string, shouldAbort?: () => boolean): Promise<string> {
-    // Neither platform can move a file onto one that already exists. NSFileManager refuses and Android's
-    // `renameTo` is unreliable, so stage the new bytes beside the receipt, then swap them in with two
-    // renames inside the directory. The original keeps a second name until the swap succeeds.
+    // `mv` deletes an occupied destination before it renames, so moving the new bytes straight onto the
+    // receipt would leave no receipt if that rename then failed. Stage the new bytes beside the receipt, then
+    // swap them in with two renames inside the directory. The original keeps a second name until the swap succeeds.
     const stagedPath = `${target}${STAGED_SUFFIX}`;
     const backupPath = `${target}${BACKUP_SUFFIX}`;
-    // An attempt that died mid-swap would leave these occupied, and iOS refuses an occupied destination.
+    // An attempt that died mid-swap can leave these behind.
     await discard(stagedPath);
     await discard(backupPath);
-    await RNFS.moveFile(fileURIToPath(uriOrPath), stagedPath);
+    // The new photo comes from the app cache, so on Android this move crosses filesystems like an adoption does.
+    await moveIntoFolder(fileURIToPath(uriOrPath), stagedPath, {isStagedSwapFile: true});
 
     if (shouldAbort?.()) {
         await discardLeftover(stagedPath);
@@ -141,17 +215,17 @@ async function swapFiles(dir: string, durableName: string, target: string, uriOr
     );
 
     try {
-        await RNFS.moveFile(target, backupPath);
-        await RNFS.moveFile(stagedPath, target);
+        await ReactNativeBlobUtil.fs.mv(target, backupPath);
+        await ReactNativeBlobUtil.fs.mv(stagedPath, target);
     } catch (error) {
         await discardLeftover(stagedPath);
 
-        if (await RNFS.exists(target)) {
+        if (await ReactNativeBlobUtil.fs.exists(target)) {
             throw error;
         }
 
         try {
-            await RNFS.moveFile(backupPath, target);
+            await ReactNativeBlobUtil.fs.mv(backupPath, target);
         } catch (restoreError) {
             const reason = restoreError instanceof Error ? restoreError.message : String(restoreError);
             throw new Error(`[ReceiptStorage] could not restore the receipt, it is left at ${backupPath}: ${reason}`);
@@ -170,13 +244,17 @@ async function swapFiles(dir: string, durableName: string, target: string, uriOr
 
 async function markSwapStarted(dir: string, durableName: string) {
     const pendingSwapsDir = `${dir}/${PENDING_SWAPS_FOLDER}`;
-    await RNFS.mkdir(pendingSwapsDir);
-    await RNFS.writeFile(`${pendingSwapsDir}/${durableName}`, '', 'utf8');
+    await ensureDirectory(pendingSwapsDir);
+    await ReactNativeBlobUtil.fs.writeFile(`${pendingSwapsDir}/${durableName}`, '', 'utf8');
 }
 
 async function markSwapFinished(dir: string, durableName: string, target: string) {
     try {
-        const [isInPlace, hasStaged, hasBackup] = await Promise.all([RNFS.exists(target), RNFS.exists(`${target}${STAGED_SUFFIX}`), RNFS.exists(`${target}${BACKUP_SUFFIX}`)]);
+        const [isInPlace, hasStaged, hasBackup] = await Promise.all([
+            ReactNativeBlobUtil.fs.exists(target),
+            ReactNativeBlobUtil.fs.exists(`${target}${STAGED_SUFFIX}`),
+            ReactNativeBlobUtil.fs.exists(`${target}${BACKUP_SUFFIX}`),
+        ]);
         if (!isInPlace || hasStaged || hasBackup) {
             return;
         }
@@ -197,11 +275,11 @@ async function swapIntoPlace(dir: string, durableName: string, target: string, u
 
 async function sweepInterruptedSwaps(dir: string) {
     const pendingSwapsDir = `${dir}/${PENDING_SWAPS_FOLDER}`;
-    if (!(await RNFS.exists(pendingSwapsDir))) {
+    if (!(await ReactNativeBlobUtil.fs.exists(pendingSwapsDir))) {
         return;
     }
 
-    const names = (await RNFS.readDir(pendingSwapsDir)).map((entry) => entry.name);
+    const names = await ReactNativeBlobUtil.fs.ls(pendingSwapsDir);
 
     await Promise.all(
         names.map(async (name) => {
@@ -210,7 +288,7 @@ async function sweepInterruptedSwaps(dir: string) {
             const isStagedGone = await discardLeftover(`${target}${STAGED_SUFFIX}`);
 
             if (!isRestored) {
-                if (isStagedGone && !(await RNFS.exists(`${target}${BACKUP_SUFFIX}`))) {
+                if (isStagedGone && !(await ReactNativeBlobUtil.fs.exists(`${target}${BACKUP_SUFFIX}`))) {
                     await discardLeftover(`${pendingSwapsDir}/${name}`);
                 }
                 return;
@@ -224,10 +302,18 @@ async function sweepInterruptedSwaps(dir: string) {
     );
 }
 
+async function sweepInterruptedWork(dir: string) {
+    // Adoptions wait for this sweep before they copy into the partial copies folder, so whatever it holds now was left
+    // by an adoption that never finished. It is removed first, on its own, so the sweep can't finish, even by failing,
+    // while that removal is still running and could delete a copy an adoption has just started.
+    await discardLeftover(`${dir}/${PARTIAL_COPIES_FOLDER}`);
+    await sweepInterruptedSwaps(dir);
+}
+
 let leftoversSwept: Promise<void> | undefined;
 
 function whenLeftoversSwept(dir: string): Promise<void> {
-    leftoversSwept ??= sweepInterruptedSwaps(dir).catch((error: unknown) => {
+    leftoversSwept ??= sweepInterruptedWork(dir).catch((error: unknown) => {
         Log.warn('[ReceiptStorage] could not sweep leftover receipt copies', {error: error instanceof Error ? error.message : String(error)});
     });
     return leftoversSwept;

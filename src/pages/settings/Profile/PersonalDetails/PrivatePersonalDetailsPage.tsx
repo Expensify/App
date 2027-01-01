@@ -22,12 +22,11 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearDraftValues, setDraftValues} from '@libs/actions/FormActions';
 import {normalizeCountryCode, resolveStateCode} from '@libs/CountryUtils';
-import {appendCountryCode} from '@libs/LoginUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
-import {doesContainReservedWord, getAgeRequirementError, getCountryZipRegexDetails, isRequiredFulfilled, isValidDisplayName, isValidPhoneNumber} from '@libs/ValidationUtils';
+import {doesContainReservedWord, getAgeRequirementError, getCountryZipRegexDetails, isRequiredFulfilled, isValidDisplayName, isValidPhoneNumberForAddress} from '@libs/ValidationUtils';
 
 import formSpacingStyles from '@styles/formSpacingStyles';
 
@@ -128,11 +127,8 @@ function PrivatePersonalDetailsPage() {
         const phoneValue = values[INPUT_IDS.PHONE_NUMBER] ?? '';
         if (!isRequiredFulfilled(phoneValue)) {
             errors[INPUT_IDS.PHONE_NUMBER] = translate('common.error.fieldRequired');
-        } else {
-            const phoneWithCountryCode = appendCountryCode(phoneValue, countryCode);
-            if (!isValidPhoneNumber(phoneWithCountryCode)) {
-                errors[INPUT_IDS.PHONE_NUMBER] = translate('common.error.phoneNumber');
-            }
+        } else if (!isValidPhoneNumberForAddress(phoneValue, values[INPUT_IDS.COUNTRY], countryCode)) {
+            errors[INPUT_IDS.PHONE_NUMBER] = translate('common.error.phoneNumber');
         }
 
         const streetValue = values[INPUT_IDS.ADDRESS_LINE_1] ?? '';

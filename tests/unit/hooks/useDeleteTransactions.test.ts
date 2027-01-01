@@ -463,7 +463,7 @@ describe('useDeleteTransactions', () => {
 
             // When the expense is deleted with a barrier that has not settled yet
             act(() => {
-                result.current.deleteTransactions([transactionID], {}, {}, undefined, undefined, undefined, () => barrierSettled);
+                result.current.deleteTransactions([transactionID], {}, {}, undefined, undefined, () => barrierSettled);
             });
             await waitForBatchedUpdates();
 
@@ -500,7 +500,7 @@ describe('useDeleteTransactions', () => {
 
             // When one split is deleted with a barrier
             act(() => {
-                result.current.deleteTransactions(['split-deleted-now'], {}, {}, undefined, undefined, undefined, writeBarrier);
+                result.current.deleteTransactions(['split-deleted-now'], {}, {}, undefined, undefined, writeBarrier);
             });
             await waitForBatchedUpdates();
 

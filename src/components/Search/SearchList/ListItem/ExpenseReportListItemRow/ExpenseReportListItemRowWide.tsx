@@ -173,6 +173,16 @@ function ExpenseReportListItemRowWide({
                 />
             </View>
         ),
+        [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: (
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED)]}>
+                <DateCell
+                    date={item.exportFailed ?? ''}
+                    showTooltip
+                    isLargeScreenWidth
+                    shouldUseLocalTimeZone
+                />
+            </View>
+        ),
         [CONST.SEARCH.TABLE_COLUMNS.STATUS]: (
             <View
                 style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.STATUS), styles.userSelectText]}
@@ -191,6 +201,14 @@ function ExpenseReportListItemRowWide({
             <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.PAID_STATUS)]}>
                 <TextCell
                     text={item.formattedPaidStatus ?? ''}
+                    isLargeScreenWidth
+                />
+            </View>
+        ),
+        [CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE]: (
+            <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE)]}>
+                <TextCell
+                    text={item.formattedApprovalChange ?? ''}
                     isLargeScreenWidth
                 />
             </View>

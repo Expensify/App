@@ -202,7 +202,7 @@ function formatDates({start, end}: ChartPeriod, dateFnsLocale: LocaleContextProp
     if (isWholeUnit(startOfMonth, endOfMonth)) {
         return DateUtils.formatToMonthYear(startDate, dateFnsLocale);
     }
-    return DateUtils.getFormattedDateRangeForSearch(start, end, dateFnsLocale);
+    return DateUtils.getFormattedDateRangeForSearch(startDate, endDate, dateFnsLocale);
 }
 
 /**

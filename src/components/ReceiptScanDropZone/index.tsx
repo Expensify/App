@@ -30,7 +30,7 @@ function ReceiptScanDropZone({children, dropZoneRef, isDisabled = false, dropWra
     const [isDraggingOver, setIsDraggingOver] = useState(false);
 
     return (
-        // eslint-disable-next-line react/jsx-no-constructed-context-values
+        // eslint-disable-next-line hosted/jsx-no-constructed-context-values
         <DragAndDropStateContext.Provider value={{isDraggingOver, dropZoneID: ''}}>
             {children}
             {!isDisabled && (
