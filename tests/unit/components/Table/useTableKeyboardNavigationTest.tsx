@@ -133,7 +133,6 @@ function Harness({items, selectionEnabled = true, initialSelectedKeys = [], hasS
         selectedKeys = keys;
         clearSelection = methods.clearSelection;
     });
-    // eslint-disable-next-line react/jsx-no-constructed-context-values -- the hook has to see the latest value on every render
     const contextValue = Object.assign(
         createMock<TableContextValue<TableData>>({
             processedData: middleware(items),
