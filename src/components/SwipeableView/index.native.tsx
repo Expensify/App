@@ -19,8 +19,7 @@ function SwipeableView({children, onSwipeDown, style}: SwipeableViewProps) {
                 return false;
             },
 
-            // Calls the callback when the swipe down is released; after the completion of the gesture
-            onPanResponderRelease: onSwipeDown,
+            onPanResponderGrant: onSwipeDown,
         }),
     ).current;
 

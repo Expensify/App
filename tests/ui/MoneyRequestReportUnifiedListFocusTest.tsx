@@ -4,13 +4,14 @@ import FlashList from '@components/FlashList';
 import MoneyRequestReportUnifiedList from '@components/MoneyRequestReportView/MoneyRequestReportUnifiedList';
 
 import * as DeviceCapabilities from '@libs/DeviceCapabilities';
+import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 
 import CONST from '@src/CONST';
 
-import type {LayoutChangeEvent} from 'react-native';
+import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 
 import React from 'react';
-import {StyleSheet, View} from 'react-native';
+import {Keyboard, StyleSheet, View} from 'react-native';
 
 import createMock from '../utils/createMock';
 import {buildSystemAction} from '../utils/ReportTestUtils';
@@ -91,6 +92,31 @@ describe('MoneyRequestReportUnifiedList sticky header', () => {
         } finally {
             jest.mocked(DeviceCapabilities.canUseCssPositionSticky).mockReturnValue(false);
         }
+    });
+});
+
+describe('MoneyRequestReportUnifiedList dragging', () => {
+    it.each([
+        {name: 'closes the keyboard while the composer is focused', isComposerFocused: true, isEditFocused: false, expectedDismissals: 1},
+        {name: 'closes the keyboard while a message is being edited', isComposerFocused: false, isEditFocused: true, expectedDismissals: 1},
+        {name: 'keeps the keyboard open while a report field is focused', isComposerFocused: false, isEditFocused: false, expectedDismissals: 0},
+    ])('$name', ({isComposerFocused, isEditFocused, expectedDismissals}) => {
+        jest.spyOn(ReportActionComposeFocusManager, 'isFocused').mockReturnValue(isComposerFocused);
+        jest.spyOn(ReportActionComposeFocusManager, 'isEditFocused').mockReturnValue(isEditFocused);
+        const dismissKeyboard = jest.spyOn(Keyboard, 'dismiss').mockClear();
+        const onScrollBeginDrag = jest.fn();
+        const props = createMock<Props>({
+            controller: {isEmptyTransactions: true, transactionListItems: []},
+            report: {reportID: 'expense-report'},
+            visibleReportActions: [],
+            onScrollBeginDrag,
+        });
+        render(<MoneyRequestReportUnifiedList {...props} />);
+
+        jest.mocked(FlashList).mock.lastCall?.[0].onScrollBeginDrag?.(createMock<NativeSyntheticEvent<NativeScrollEvent>>({}));
+
+        expect(dismissKeyboard).toHaveBeenCalledTimes(expectedDismissals);
+        expect(onScrollBeginDrag).toHaveBeenCalledTimes(1);
     });
 });
 

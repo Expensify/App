@@ -8,6 +8,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import type {ScrollableNodeHolder} from '@hooks/useVerticalScrollbarWidth/types';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import closeComposerKeyboard from '@libs/closeComposerKeyboard';
 import {canUseCssPositionSticky} from '@libs/DeviceCapabilities';
 import mergeRefs from '@libs/mergeRefs';
 
@@ -471,7 +472,10 @@ function MoneyRequestReportUnifiedList({
             }
             keyboardShouldPersistTaps="handled"
             onScroll={handleScroll}
-            onScrollBeginDrag={onScrollBeginDrag}
+            onScrollBeginDrag={() => {
+                closeComposerKeyboard();
+                onScrollBeginDrag();
+            }}
             onContentSizeChange={updateContentSize}
             // Chrome's scroll anchoring would scroll by the height CollapsedReportHeaderSpacer adds above the rows, undoing the
             // header hand-over. It doesn't help with rows above the viewport, which FlashList moves by rewriting their top.

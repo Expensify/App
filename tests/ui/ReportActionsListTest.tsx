@@ -1,11 +1,13 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
+import type * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 /* eslint-disable @typescript-eslint/no-unsafe-type-assertion */
 import type * as InFlightRequests from '@hooks/useInFlightRequests';
+import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLoadReportActions from '@hooks/useLoadReportActions';
 import useNetwork from '@hooks/useNetwork';
@@ -23,6 +25,7 @@ import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViol
 import type useUnreadMarker from '@hooks/useUnreadMarker';
 
 import Navigation from '@libs/Navigation/Navigation';
+import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import Visibility from '@libs/Visibility';
 
@@ -48,9 +51,10 @@ import type * as OnyxTypes from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
 import type ReactNative from 'react-native';
-import type {LayoutChangeEvent} from 'react-native';
+import type {LayoutChangeEvent, ScrollViewProps} from 'react-native';
 
 import React from 'react';
+import {Keyboard} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -93,6 +97,7 @@ jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 jest.mock('@hooks/useTransactionsAndViolationsForReport', () => jest.fn());
 jest.mock('@hooks/usePaginatedReportActions', () => jest.fn());
 jest.mock('@hooks/useParentReportAction', () => jest.fn());
+jest.mock('@hooks/useIsFinancialReportOrExpenseThread', () => jest.fn(() => false));
 jest.mock('@hooks/useIsInSidePanel', () => jest.fn());
 const mockOpenSidePanel = jest.fn();
 jest.mock('@hooks/useSidePanelActions', () => () => ({openSidePanel: mockOpenSidePanel}));
@@ -215,6 +220,8 @@ type MockInvertedFlashListProps = {
     onLayout?: (event: LayoutChangeEvent) => void;
     ListFooterComponent?: React.ReactNode;
     ListHeaderComponent?: React.ReactElement;
+    keyboardDismissMode?: ScrollViewProps['keyboardDismissMode'];
+    onScrollBeginDrag?: () => void;
 };
 
 const mockInvertedFlashList: jest.MockedFunction<(props: MockInvertedFlashListProps) => null> = jest.requireMock('@components/FlashList/InvertedFlashList');
@@ -424,6 +431,36 @@ describe('ReportActionsList (body)', () => {
         expect(counterProps?.onClick).toBe(scrollResult?.scrollToBottomAndMarkReportAsRead);
         expect(counterProps?.onActionBadgePress).toBe(scrollResult?.scrollToActionBadgeTarget);
         expect(counterProps).not.toHaveProperty('shouldShowMarkAsDoneCopy');
+    });
+
+    it.each([
+        {name: 'closes the keyboard when a chat is dragged', isExpense: false, expected: 'on-drag'},
+        {name: 'does not always close the keyboard when an expense is dragged', isExpense: true, expected: 'none'},
+    ])('$name', ({isExpense, expected}) => {
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        jest.mocked(useIsFinancialReportOrExpenseThread).mockReturnValue(isExpense);
+        renderReportActionsList();
+        const listProps = getCapturedListProps();
+        const {renderScrollComponent} = jest.requireActual<typeof ActionSheetAwareScrollView>('@components/ActionSheetAwareScrollView');
+
+        render(renderScrollComponent({keyboardDismissMode: listProps?.keyboardDismissMode, testID: 'scroll-view'}));
+
+        expect(screen.getByTestId('scroll-view')).toHaveProp('keyboardDismissMode', expected);
+    });
+
+    it.each([
+        {name: 'closes the keyboard when an expense is dragged while the composer is focused', isComposerFocused: true, expectedDismissals: 1},
+        {name: 'keeps the keyboard open when an expense is dragged while one of its fields is focused', isComposerFocused: false, expectedDismissals: 0},
+    ])('$name', ({isComposerFocused, expectedDismissals}) => {
+        mockUseNetwork.mockReturnValue({isOffline: false});
+        jest.mocked(useIsFinancialReportOrExpenseThread).mockReturnValue(true);
+        jest.spyOn(ReportActionComposeFocusManager, 'isFocused').mockReturnValue(isComposerFocused);
+        const dismissKeyboard = jest.spyOn(Keyboard, 'dismiss').mockClear();
+        renderReportActionsList();
+
+        getCapturedListProps()?.onScrollBeginDrag?.();
+
+        expect(dismissKeyboard).toHaveBeenCalledTimes(expectedDismissals);
     });
 
     describe('Support survey unread markers', () => {
