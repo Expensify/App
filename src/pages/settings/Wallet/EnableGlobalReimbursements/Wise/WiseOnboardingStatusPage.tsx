@@ -81,12 +81,22 @@ function WiseOnboardingStatusPage({route, navigation}: WiseOnboardingStatusPageP
     }
     const shouldContinueToDirectDebit = isContinuingToDirectDebit && isOnboardingOpen;
 
-    // On native Wise's page opens over this screen, so the page shows the account's own status again when the admin comes back, finished or not. On web the tab leaves instead
+    // On native Wise's page opens over this screen, so the page shows the account's own status again when the admin comes back, finished or not. On web the tab leaves instead.
+    // It waits for the screen to show again, since the screen blurs as soon as Wise's page starts to slide in, and the prompt would show under it until it covers the screen.
+    // Only a focus after that blur counts, since the screen also gains focus as Wise's KYC form closes with the params that start the redirect
     useEffect(() => {
         if (!isContinuingToDirectDebit) {
             return;
         }
-        return navigation.addListener('blur', () => setIsContinuingToDirectDebit(false));
+        let unsubscribeFocus: (() => void) | undefined;
+        const unsubscribeBlur = navigation.addListener('blur', () => {
+            unsubscribeBlur();
+            unsubscribeFocus = navigation.addListener('focus', () => setIsContinuingToDirectDebit(false));
+        });
+        return () => {
+            unsubscribeBlur();
+            unsubscribeFocus?.();
+        };
     }, [navigation, isContinuingToDirectDebit]);
 
     let displayedStatus = accountDisplayedStatus;

@@ -10,7 +10,7 @@ import type {WiseEmbeddedLinkKey} from '@userActions/Wise';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import {useEffect, useState} from 'react';
+import {useEffect, useRef} from 'react';
 
 import useEnvironment from './useEnvironment';
 import useNetwork from './useNetwork';
@@ -40,16 +40,19 @@ function useWiseEmbeddedFlow(linkKey: WiseEmbeddedLinkKey, bankAccountID: number
     // Wise gets no query, because the entry screen's query (for example a Search query) can hold personal data and the entry screen falls back to its defaults without it, and the page's mobile screen opens over the same path
     const [statusPathWithoutQuery = statusPath] = splitPathAndQuery(statusPath.replaceAll(/^\/+/g, ''));
 
-    // Only a link asked for on this visit opens, so a fetch that returns after an earlier visit closed does not, nor one an earlier visit made for another bank account
-    const [hasRequestedLink, setHasRequestedLink] = useState(false);
+    // Only a link asked for on this visit opens, so a fetch that returns after an earlier visit closed does not, nor one an earlier visit made for another bank account.
+    // It opens once, over the path Wise returns to, since a screen that opens on top, such as a report from a push notification, changes the status path while the link stays
+    const requestedStatusPathRef = useRef<string | undefined>(undefined);
     const embeddedLinkURL = embeddedLink?.bankAccountID === bankAccountID ? embeddedLink.url : undefined;
     const isDirectDebit = linkKey === ONYXKEYS.RAM_ONLY_WISE_PAYMENT_INSTRUMENT_EMBEDDED_LINK;
     useEffect(() => {
-        if (!hasRequestedLink || !embeddedLinkURL || !canOpenLink) {
+        const requestedStatusPath = requestedStatusPathRef.current;
+        if (!requestedStatusPath || !embeddedLinkURL || !canOpenLink) {
             return;
         }
-        openWiseEmbeddedFlow(embeddedLinkURL, statusPathWithoutQuery, isDirectDebit);
-    }, [hasRequestedLink, embeddedLinkURL, statusPathWithoutQuery, isDirectDebit, canOpenLink]);
+        requestedStatusPathRef.current = undefined;
+        openWiseEmbeddedFlow(embeddedLinkURL, requestedStatusPath, isDirectDebit);
+    }, [embeddedLinkURL, isDirectDebit, canOpenLink]);
 
     // A fetch can land after an earlier visit closed, so the link is dropped on open and on close
     useEffect(() => {
@@ -58,7 +61,7 @@ function useWiseEmbeddedFlow(linkKey: WiseEmbeddedLinkKey, bankAccountID: number
     }, [linkKey]);
 
     const openEmbeddedFlow = () => {
-        setHasRequestedLink(true);
+        requestedStatusPathRef.current = statusPathWithoutQuery;
         fetchLink(getWiseEmbeddedFlowRedirectURL(statusPathWithoutQuery, environmentURL));
     };
 

@@ -20,6 +20,7 @@ import {useSplashScreenState} from '@src/SplashScreenStateContext';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {Portal} from '@gorhom/portal';
+import {useIsFocused} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 
@@ -34,8 +35,9 @@ type DirectDebitRequiredContentProps = {
 };
 
 function DirectDebitRequiredContent({bankAccountID, statusPath, shouldOpenWisePageOnMount = false}: DirectDebitRequiredContentProps) {
-    // The redirect screen stands in for the prompt until Wise's page opens, so the admin doesn't see a step they are about to skip, and the status page swaps it out once it
-    // does. The prompt shows instead when the link can't be fetched, offline too since a read isn't sent then, and when an unrecorded authorization is sent again instead
+    // The redirect screen stands in for the prompt until Wise's page opens, so the admin doesn't see a step they are about to skip, and the status page swaps it out once the
+    // admin comes back from Wise's page. The prompt shows instead when the link can't be fetched, offline too since a read isn't sent then, and when an unrecorded authorization
+    // is sent again instead
     const [isOpeningWisePage, setIsOpeningWisePage] = useState(shouldOpenWisePageOnMount);
     const [hasShownRedirectLongEnough, setHasShownRedirectLongEnough] = useState(false);
     const {embeddedLink, isOffline, openEmbeddedFlow} = useWiseEmbeddedFlow(
@@ -46,6 +48,13 @@ function DirectDebitRequiredContent({bankAccountID, statusPath, shouldOpenWisePa
         !isOpeningWisePage || hasShownRedirectLongEnough,
     );
     const {splashScreenState} = useSplashScreenState();
+    // Wise's page opens over this screen on native, and the screen reads as focused again one render before the status page swaps this content out when Wise's page closes,
+    // so once the screen loses focus the redirect screen stays on it, instead of covering the whole app over Wise's page as it slides away
+    const isFocused = useIsFocused();
+    const [hasLeftScreen, setHasLeftScreen] = useState(false);
+    if (!isFocused && !hasLeftScreen) {
+        setHasLeftScreen(true);
+    }
     const [unsavedPaymentInstrument] = useOnyx(ONYXKEYS.WISE_UNSAVED_PAYMENT_INSTRUMENTS, {selector: (unsavedPaymentInstruments) => unsavedPaymentInstruments?.[bankAccountID]});
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -99,23 +108,23 @@ function DirectDebitRequiredContent({bankAccountID, statusPath, shouldOpenWisePa
         continueToWise();
     }, [shouldOpenWisePageOnMount, isOffline, isNavigationReady, continueToWise]);
 
-    // On web Wise's page replaces the whole app, so the redirect screen covers the whole app too, or the app would show for a moment between the boot splash and Wise's page
     if (isOpeningWisePage) {
-        return (
-            <Portal>
-                <View style={[StyleSheet.absoluteFill, styles.appBG]}>
-                    <ConfirmationPage>
-                        <ConfirmationPage.Content style={styles.ph5}>
-                            <ConfirmationPage.Illustration illustration={LottieAnimations.ReviewingBankInfo} />
-                            <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.directDebitRequired.redirectingHeading')}</ConfirmationPage.Heading>
-                            <ConfirmationPage.Description style={styles.textSupporting}>
-                                {translate('walletPage.wiseOnboarding.directDebitRequired.redirectingDescription')}
-                            </ConfirmationPage.Description>
-                        </ConfirmationPage.Content>
-                    </ConfirmationPage>
-                </View>
-            </Portal>
+        const redirectScreen = (
+            <View style={[StyleSheet.absoluteFill, styles.appBG]}>
+                <ConfirmationPage>
+                    <ConfirmationPage.Content style={styles.ph5}>
+                        <ConfirmationPage.Illustration illustration={LottieAnimations.ReviewingBankInfo} />
+                        <ConfirmationPage.Heading>{translate('walletPage.wiseOnboarding.directDebitRequired.redirectingHeading')}</ConfirmationPage.Heading>
+                        <ConfirmationPage.Description style={styles.textSupporting}>
+                            {translate('walletPage.wiseOnboarding.directDebitRequired.redirectingDescription')}
+                        </ConfirmationPage.Description>
+                    </ConfirmationPage.Content>
+                </ConfirmationPage>
+            </View>
         );
+
+        // On web Wise's page replaces the whole app, so the redirect screen covers the whole app too, or the app would show for a moment between the boot splash and Wise's page
+        return hasLeftScreen ? redirectScreen : <Portal>{redirectScreen}</Portal>;
     }
 
     return (
