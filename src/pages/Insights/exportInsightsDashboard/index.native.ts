@@ -64,9 +64,11 @@ const exportInsightsDashboard: ExportInsightsDashboard = async (options) => {
             // ViewShot returns bare paths on iOS, but Skia requires file URLs.
             // eslint-disable-next-line no-await-in-loop -- Decode this section before allocating the next native capture.
             const data = await Skia.Data.fromURI(getPhotoSource(uri));
-            const image = Skia.Image.MakeFromEncoded(data);
-            data.dispose();
-            images.push(image);
+            try {
+                images.push(Skia.Image.MakeFromEncoded(data));
+            } finally {
+                data.dispose();
+            }
         }
         const canvas = surface.getCanvas();
         canvas.clear(Skia.Color(backgroundColor));
@@ -76,10 +78,14 @@ const exportInsightsDashboard: ExportInsightsDashboard = async (options) => {
         canvas.drawImage(controlsImage, (controlsBounds.x - headerBounds.x) * INSIGHTS_EXPORT_SCALE, headerHeight + padding, paint);
         canvas.drawImage(contentImage, (contentBounds.x - headerBounds.x) * INSIGHTS_EXPORT_SCALE, headerHeight + controlsHeight + padding * 2, paint);
         surface.flush();
-        const result = surface.makeImageSnapshot();
-        const encoded = await result.encodeToBase64();
-        result.dispose();
         paint.dispose();
+        const result = surface.makeImageSnapshot();
+        let encoded: string;
+        try {
+            encoded = await result.encodeToBase64();
+        } finally {
+            result.dispose();
+        }
         await ReactNativeBlobUtil.fs.writeFile(path, encoded, 'base64');
         await Share.open({url: `file://${path}`, type: 'image/png', failOnCancel: false});
     } finally {

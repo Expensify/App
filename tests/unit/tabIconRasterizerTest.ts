@@ -163,6 +163,51 @@ describe('getTabBarIcon', () => {
         unsubscribe();
     });
 
+    it('should keep the icons of a tab when its new ones cannot be drawn', async () => {
+        // Given a Home tab whose two icons are drawn
+        mockEncodeToBase64.mockReset();
+        mockEncodeToBase64.mockResolvedValue('plain');
+        drawHomeIcon('#aaaaaa');
+        await waitForBatchedUpdates();
+        const plainIcons = readIconSources(drawHomeIcon('#aaaaaa'));
+        expect(plainIcons).toEqual([expect.objectContaining({uri: 'data:image/png;base64,plain'}), expect.objectContaining({uri: 'data:image/png;base64,plain'})]);
+
+        // When its status dot changes and Skia can encode only one of the two new icons
+        mockEncodeToBase64.mockRejectedValueOnce(new Error('Could not encode the image'));
+        drawHomeIcon('#bbbbbb');
+        await waitForBatchedUpdates();
+
+        // Then the tab keeps its old icons, because on iOS 26 the label is part of them and a blank tab could not be read
+        expect(readIconSources(drawHomeIcon('#bbbbbb'))).toEqual(plainIcons);
+    });
+
+    it('should redraw a tab without blanking it after the cache limit drops its icons', async () => {
+        // Given a Home tab whose two icons are drawn
+        mockEncodeToBase64.mockReset();
+        mockEncodeToBase64.mockResolvedValue('first');
+        drawHomeIcon('#cccccc');
+        await waitForBatchedUpdates();
+        const firstIcons = readIconSources(drawHomeIcon('#cccccc'));
+        expect(firstIcons).toEqual([expect.objectContaining({uri: 'data:image/png;base64,first'}), expect.objectContaining({uri: 'data:image/png;base64,first'})]);
+
+        // When enough other icons are drawn to pass the limit of 128, which drops the earlier ones
+        for (let index = 0; index < 128; index++) {
+            getTabIcon(getTabIconsSnapshot(), STACKED_LAYOUT, {name: SCREENS.INSIGHTS, color: `limit-${index}`});
+        }
+        await waitForBatchedUpdates();
+        mockEncodeToBase64.mockClear();
+        mockEncodeToBase64.mockResolvedValue('second');
+
+        // Then the tab still shows its icons while they are drawn again, and gets the new ones once they are ready
+        expect(readIconSources(drawHomeIcon('#cccccc'))).toEqual(firstIcons);
+        await waitForBatchedUpdates();
+        expect(mockEncodeToBase64).toHaveBeenCalledTimes(2);
+        expect(readIconSources(drawHomeIcon('#cccccc'))).toEqual([
+            expect.objectContaining({uri: 'data:image/png;base64,second'}),
+            expect.objectContaining({uri: 'data:image/png;base64,second'}),
+        ]);
+    });
+
     it('should not draw a failed icon again on every render', async () => {
         // Given an icon Skia cannot encode
         mockEncodeToBase64.mockReset();

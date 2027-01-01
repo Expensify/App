@@ -338,4 +338,20 @@ describe('exportInsightsDashboard on native', () => {
         expect(mockSurfaceDispose).toHaveBeenCalledTimes(1);
         expect(Share.open).not.toHaveBeenCalled();
     });
+
+    it('releases the native images when the assembled one cannot be encoded', async () => {
+        // Given three captured sections and a GPU that is lost before the image is encoded
+        mockEncode.mockRejectedValueOnce(new Error('The GPU device was lost'));
+
+        // When the dashboard is exported
+        const capture = exportInsightsDashboardNative({headerRef: makeRef(64), controlsRef: makeRef(30), contentRef: makeRef(1200), fileName, backgroundColor});
+
+        // Then the failure reaches the retry handler, and the sections, the assembled image, the paint and the surface are all
+        // released, since together they hold several full-page bitmaps
+        await expect(capture).rejects.toThrow('The GPU device was lost');
+        expect(mockImageDispose).toHaveBeenCalledTimes(4);
+        expect(mockPaintDispose).toHaveBeenCalledTimes(1);
+        expect(mockSurfaceDispose).toHaveBeenCalledTimes(1);
+        expect(Share.open).not.toHaveBeenCalled();
+    });
 });

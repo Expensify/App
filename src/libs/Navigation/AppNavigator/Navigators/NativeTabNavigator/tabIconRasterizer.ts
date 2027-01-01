@@ -4,7 +4,7 @@ import FontUtils from '@styles/utils/FontUtils';
 import variables from '@styles/variables';
 
 import type {NativeBottomTabIcon, NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
-import type {SkCanvas, SkParagraph, SkPath} from 'react-native-skia';
+import type {SkCanvas, SkParagraph, SkPath, SkSurface} from 'react-native-skia';
 
 import {PixelRatio} from 'react-native';
 // The package root also loads Skia's renderer and views, which the icons don't use, so its native setup is imported on its own.
@@ -417,8 +417,9 @@ async function drawTabIcon(layout: TabIconLayout, params: TabIconParams): Promis
     const {frame, contentSize, measuredLabel} = layOutTabIcon(layout, params, scale);
     const {canvasWidth, canvasHeight, contentLeft, contentTop, labelLeft, labelTop} = frame;
 
-    const surface = Skia.Surface.MakeRaster(canvasWidth, canvasHeight);
+    let surface: SkSurface | undefined;
     try {
+        surface = Skia.Surface.MakeRaster(canvasWidth, canvasHeight);
         const canvas = surface.getCanvas();
         if (dotColor) {
             saveStatusDotCutoutLayer(canvas, scale);
@@ -455,7 +456,7 @@ async function drawTabIcon(layout: TabIconLayout, params: TabIconParams): Promis
         }
     } finally {
         measuredLabel?.paragraph.dispose();
-        surface.dispose();
+        surface?.dispose();
     }
 }
 
@@ -533,17 +534,16 @@ function getTabIcon(icons: TabIcons, layout: TabIconLayout, params: TabIconParam
 
 /**
  * Both selection states as images, given as a function, because React Navigation derives the selected icon only from a
- * function. While either is being drawn, the tab keeps the icons it had, so a status or theme change never blanks it.
+ * function. While either is being drawn, or when it can't be, the tab keeps the icons it had, so a status or theme change
+ * never blanks it.
  */
 function getTabBarIcon(icons: TabIcons, routeName: string, layout: TabIconLayout, getParams: (isSelected: boolean) => TabIconParams): NativeBottomTabNavigationOptions['tabBarIcon'] {
-    const inactiveParams = getParams(false);
-    const activeParams = getParams(true);
-    const inactiveIcon = getTabIcon(icons, layout, inactiveParams);
-    const activeIcon = getTabIcon(icons, layout, activeParams);
-    if (!icons.has(getTabIconKey(layout, inactiveParams)) || !icons.has(getTabIconKey(layout, activeParams))) {
+    const inactiveIcon = getTabIcon(icons, layout, getParams(false));
+    const activeIcon = getTabIcon(icons, layout, getParams(true));
+    if (!inactiveIcon || !activeIcon) {
         return lastTabBarIcons.get(routeName);
     }
-    const tabBarIcon: NativeBottomTabNavigationOptions['tabBarIcon'] = inactiveIcon && activeIcon ? ({focused}) => (focused ? activeIcon : inactiveIcon) : undefined;
+    const tabBarIcon: NativeBottomTabNavigationOptions['tabBarIcon'] = ({focused}) => (focused ? activeIcon : inactiveIcon);
     lastTabBarIcons.set(routeName, tabBarIcon);
     return tabBarIcon;
 }
