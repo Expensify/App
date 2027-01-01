@@ -913,6 +913,7 @@ async function push<TKey extends OnyxKey>(newRequest: OnyxRequest<TKey>): Promis
     let persistencePromise: Promise<void>;
 
     if (newRequest.checkAndFixConflictingRequest) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The queue can contain different Onyx keys, but the resolver expects the new request's key. Filtering would change conflict indices.
         const {conflictAction} = newRequest.checkAndFixConflictingRequest(currentRequests as Array<OnyxRequest<TKey>>);
         Log.info('[SequentialQueue] Conflict action determined', false, {
             command: newRequest.command,

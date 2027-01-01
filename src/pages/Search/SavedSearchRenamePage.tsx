@@ -63,6 +63,7 @@ function SavedSearchRenamePage({route}: SavedSearchRenamePageProps) {
         }
 
         const newName = values[INPUT_IDS.NAME].trim();
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- preserves the empty-object fallback passed to saveSearch when a saved search query fails to parse
         const queryJSON = buildSearchQueryJSON(q) ?? ({} as SearchQueryJSON);
 
         saveSearch({

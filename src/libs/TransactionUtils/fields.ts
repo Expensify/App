@@ -49,7 +49,7 @@ function isCustomUnitRateIDForP2P(transaction: OnyxInputOrEntry<Transaction>): b
 /**
  * Get custom unit rate (distance rate) ID from the transaction object
  */
-function getRateID(transaction: OnyxInputOrEntry<Transaction>): string {
+function getRateID(transaction: OnyxInputOrEntry<Pick<Transaction, 'comment'>>): string {
     return transaction?.comment?.customUnit?.customUnitRateID ?? CONST.CUSTOM_UNITS.FAKE_P2P_ID;
 }
 
@@ -67,7 +67,7 @@ function isDistanceExpenseType(requestType: IOURequestType | undefined): request
     );
 }
 
-function isDistanceRequest(transaction: OnyxEntry<Transaction>): boolean {
+function isDistanceRequest(transaction: OnyxEntry<Pick<Transaction, 'iouRequestType'>>): boolean {
     const requestType = transaction?.iouRequestType;
     return requestType === CONST.IOU.REQUEST_TYPE.DISTANCE || isDistanceExpenseType(requestType);
 }
@@ -131,7 +131,7 @@ function getAmount(
 /**
  * Return the tax code from the transaction.
  */
-function getTaxCode(transaction: OnyxInputOrEntry<Transaction>): string {
+function getTaxCode(transaction: OnyxInputOrEntry<Pick<Transaction, 'taxCode'>>): string {
     return transaction?.taxCode ?? '';
 }
 
@@ -230,7 +230,7 @@ function isScanRequest(transaction: OnyxEntry<Pick<Transaction, 'iouRequestType'
 /**
  * Verify if the transaction is expecting the distance to be calculated on the server
  */
-function isFetchingWaypointsFromServer(transaction: OnyxInputOrEntry<Transaction>): boolean {
+function isFetchingWaypointsFromServer(transaction: OnyxInputOrEntry<Pick<Transaction, 'pendingFields'>>): boolean {
     return !!transaction?.pendingFields?.waypoints;
 }
 
