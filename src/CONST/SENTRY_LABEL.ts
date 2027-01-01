@@ -254,6 +254,7 @@ const SENTRY_LABEL = {
         FLOATING_CAMERA_BUTTON: 'NavigationTabBar-FloatingCameraButton',
         SUPPORTAL_SWITCHER_BUTTON: 'NavigationTabBar-SupportalSwitcherButton',
         MORE_MENU: {
+            BILLS: 'NavigationTabBar-MoreMenu-Bills',
             ACCOUNTING: 'NavigationTabBar-MoreMenu-Accounting',
             INVOICES: 'NavigationTabBar-MoreMenu-Invoices',
             SAVED: 'NavigationTabBar-MoreMenu-Saved',
@@ -264,6 +265,7 @@ const SENTRY_LABEL = {
         FLAT_NAV_SECTION: {
             EXPENSES: 'NavigationTabBar-FlatNavSection-Expenses',
             REPORTS: 'NavigationTabBar-FlatNavSection-Reports',
+            BILLS: 'NavigationTabBar-FlatNavSection-Bills',
             ACCOUNTING: 'NavigationTabBar-FlatNavSection-Accounting',
             INVOICES: 'NavigationTabBar-FlatNavSection-Invoices',
             TRAVEL: 'NavigationTabBar-FlatNavSection-Travel',
@@ -3204,6 +3206,7 @@ const SENTRY_LABEL = {
             SETTINGS_SETTLEMENT_ACCOUNT: 'WorkspaceExpensifyCard-SettingsSettlementAccount',
             SETTINGS_SETTLEMENT_FREQUENCY: 'WorkspaceExpensifyCard-SettingsSettlementFrequency',
             SETTLE_BALANCE: 'WorkspaceExpensifyCard-SettleBalance',
+            SETTLE_BALANCE_SUBMIT: 'WorkspaceExpensifyCard-SettleBalanceSubmit',
             SPEND_RULE_SELECTION_SAVE: 'WorkspaceExpensifyCard-SpendRuleSelectionSave',
             ISSUE_CARD_BUTTON: 'WorkspaceExpensifyCard-IssueCardButton',
             MORE_DROPDOWN: 'WorkspaceExpensifyCard-MoreDropdown',

@@ -72,11 +72,17 @@ const renderRow = (onOpenTripPress = jest.fn(), item: TripListItemType = tripIte
 describe('TripListItemRow', () => {
     beforeAll(() => Onyx.init({keys: ONYXKEYS}));
 
+    beforeEach(() => {
+        // The row adds the year to dates outside the current one, so pin today to the year of the trip fixture. Timers stay real for Onyx.
+        jest.useFakeTimers({doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask', 'setTimeout', 'setInterval'], now: new Date('2026-06-01')});
+    });
+
     afterEach(async () => {
         await act(async () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+        jest.useRealTimers();
     });
 
     it('shows every trip column and opens the trip from View on wide screens', async () => {
