@@ -252,6 +252,7 @@ function getReimbursementAccountCountries(policy: OnyxEntry<Policy>, policyBankA
 }
 
 export {
+    getABAWithdrawalAccount,
     getReimburserEmail,
     getOwnerChangePayerSuccessData,
     isPolicyPayer,

@@ -1040,6 +1040,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: 'come copilota per',
         assistedBy: (agentName: string) => `assistito da ${agentName}`,
         humanSupportAgent: 'un agente di supporto umano',
+        viaExpensifySupport: "tramite l'assistenza Expensify",
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `ha creato questo report per raccogliere tutte le spese da <a href="${reportUrl}">${reportName}</a> che non potevano essere inviate con la frequenza scelta`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -7661,7 +7662,6 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             currentBalanceDescription: 'Il saldo attuale è la somma di tutte le transazioni contabilizzate della Carta Expensify che si sono verificate dalla data dell’ultima liquidazione.',
             balanceWillBeSettledOn: (settlementDate: string) => `Il saldo sarà regolato il ${settlementDate}`,
             settleBalance: 'Saldo da saldare',
-            settleBalanceConfirmationTitle: 'Saldare il saldo?',
             settleBalanceConfirmationPrompt:
                 'Questa operazione salderà il tuo saldo attuale il giorno lavorativo successivo. Una volta completata, l’importo verrà aggiunto nuovamente al tuo limite rimanente.',
             cardLimit: 'Limite carta',
@@ -7737,8 +7737,30 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
             csvColumnLimit: 'Limite',
             noCardFeedsAvailable: 'Nessun feed carta disponibile',
             noCardFeedsAvailableDescription: 'Non sono disponibili flussi di carte per questo spazio di lavoro.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} verrà saldato il ${settlementDate}`,
+            settleBalanceDescription: 'Scegli come vuoi saldare il saldo della tua Carta Expensify.',
+            settleCurrentBalance: 'Saldo attuale da regolare',
+            settlePartialBalance: 'Regola saldo parziale',
+            settlePartialBalanceAmount: 'Importo',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Inserisci un importo fino a ${maximum}`,
+            settleBalanceError: 'Non siamo riusciti a mettere in coda il regolamento. Riprova.',
+            settleBalanceFailedSettlementError: 'Non puoi saldare un saldo parziale mentre una precedente chiusura è non riuscita.',
+            settleBalanceAlreadyQueuedError: 'Una liquidazione è già in coda per questo spazio di lavoro.',
+            settlementFrequencyPartialWarningTitle: 'Saldare il saldo attuale?',
+            settlementFrequencyPartialWarningPrompt:
+                'La modifica della frequenza di regolamento salderà l’intero saldo attuale nel giorno lavorativo successivo. Eventuali regolamenti parziali in coda verranno ignorati.',
+            settlePartialBalanceAmountHint: 'L’importo parziale verrà arrotondato per eccesso all’importo più vicino che corrisponde a un numero intero di transazioni contabilizzate.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `L'importo parziale deve essere maggiore di ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: "L'importo parziale non può superare il saldo attuale",
+            settlePartialBalanceExplanation:
+                'Questo salderà una parte del tuo saldo attuale nel giorno lavorativo successivo. Una volta completata l’operazione, l’importo verrà aggiunto di nuovo al tuo limite residuo.',
             addCardFeed: 'Aggiungi flusso carta',
             shareCardFeedPrompt: 'Conferma che vuoi condividere questo feed di carte e le transazioni con gli amministratori di questo spazio di lavoro.',
+            settlePartialBalanceConfirmTitle: 'Conferma importo',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `L’importo inserito di ${requestedAmount} è stato arrotondato per corrispondere a un numero intero di transazioni saldate.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `L'importo del tuo saldo parziale sarà di <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Non ci sono ancora transazioni registrate da saldare.',
         },
         categories: {
             deleteCategories: 'Elimina categorie',
@@ -8416,6 +8438,20 @@ _Per istruzioni più dettagliate, [visita il nostro sito di assistenza](${CONST.
 Per portare queste funzionalità negli altri tuoi spazi di lavoro, esegui l’upgrade per continuare.
 
 Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
+                controlOnlySettings: {
+                    customRoles: 'ruoli membro personalizzati',
+                    advancedApproval: 'flussi di approvazione avanzati',
+                    autoApproval: 'limiti di approvazione automatica',
+                    autoPay: 'limiti di rimborso automatico',
+                    categoryCodes: 'codici Co.Ge. e paghe delle categorie',
+                    categoryLimits: 'limiti e requisiti delle categorie',
+                    tagGLCodes: 'codici contabili GL dei tag',
+                    multiLevelTags: 'etichette multilivello',
+                    customTaxCodes: 'codici fiscali rinominati',
+                    controlConnection: 'connessioni contabili disponibili solo con il piano Control',
+                    reportFields: 'campi del report',
+                    lockedReportTitles: 'titoli di report bloccati',
+                },
             },
         },
         emptyWorkspace: {
@@ -12130,6 +12166,13 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             emptyPayResults: {
                 title: 'Nessuna spesa da pagare',
                 subtitle: 'Congratulazioni! Hai tagliato il traguardo.',
+            },
+            emptyBillsApproveResults: {
+                title: 'Nessuna fattura da approvare',
+                subtitle: 'Zero fatture. Massimo relax. Ben fatto!',
+            },
+            emptyBillsPayResults: {
+                title: 'Nessuna fattura da pagare',
             },
             emptyExportResults: {
                 title: 'Nessuna spesa da esportare',

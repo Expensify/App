@@ -53,6 +53,7 @@ function usePolicyData(policyID?: string): PolicyData {
         tags: tags ?? {},
         categories: categories ?? {},
         vendors: vendors ?? undefined,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Onyx can return undefined while the policy loads, but category and tag actions require a policy ID.
         policy: policy as OnyxValueWithOfflineFeedback<Policy>,
         reports: Object.values(reports ?? {}) as Array<OnyxValueWithOfflineFeedback<Report>>,
     };

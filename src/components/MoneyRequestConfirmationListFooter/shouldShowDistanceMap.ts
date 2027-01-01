@@ -8,7 +8,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type {OnyxEntry} from 'react-native-onyx';
 
 type ShouldShowDistanceMapParams = {
-    transaction: OnyxEntry<Transaction>;
+    transaction: OnyxEntry<Pick<Transaction, 'pendingFields' | 'errors' | 'errorFields'>>;
     isDistanceRequest: boolean;
     isManualDistanceRequest: boolean;
     isOdometerDistanceRequest: boolean;
