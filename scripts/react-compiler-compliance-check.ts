@@ -14,7 +14,6 @@ import CLI from 'expensify-common/CLI';
 import fs from 'fs';
 import path from 'path';
 
-// eslint-disable-next-line import/extensions
 import type {CompilationResult, CompilerError} from '../config/reactCompiler/checkWithOxc.mjs';
 import type {LostCacheGuard} from './utils/findLostCacheGuards';
 

@@ -35,7 +35,7 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS,
     ONYXKEYS.ONFIDO_TOKEN,
     ONYXKEYS.ONFIDO_APPLICANT_ID,
-    // maskFragileData won't catch this one, since the secret sits in a field named "token"
+    // maskFragileData only runs when masking is on, and this secret must stay out of every export
     ONYXKEYS.MAPBOX_ACCESS_TOKEN,
     // All three hold the picked image itself in "uri", as a base64 data URL on web. Masking it would only
     // trade a copy of the user's photo for an equally large blob of random characters.
@@ -417,6 +417,7 @@ const safeOnyxKeys = new Set<string>([
     ONYXKEYS.PREFERRED_EMOJI_SKIN_TONE,
     ONYXKEYS.PREFERRED_THEME,
     ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING,
+    ONYXKEYS.RAM_ONLY_BILL_REPORT_WRITE_ID,
     ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS,
     ONYXKEYS.RAM_ONLY_HAS_FRESH_SEARCH_PAGE_DATA,
     ONYXKEYS.RAM_ONLY_HOME_TODO_REVIEW,
@@ -711,6 +712,7 @@ const keysToMask = new Set([
     'encryptedAuthToken',
     'firstName',
     'googleOpaquePaymentCard',
+    'idToken',
     'intacctPassword',
     'lastMessageHtml',
     'lastMessageText',
@@ -746,6 +748,7 @@ const keysToMask = new Set([
     'reportName',
     'routingNumber',
     'secret',
+    'secureKey',
     'securityCode',
     'serverSessionID',
     'source',
@@ -757,8 +760,10 @@ const keysToMask = new Set([
     'taxID',
     'taxIDEINNumber',
     'title',
+    'token',
     'tokenID',
     'tokenSecret',
+    'twoFactorAuthCode',
     'validateCode',
     'walletProvisioningToken',
     'zip',

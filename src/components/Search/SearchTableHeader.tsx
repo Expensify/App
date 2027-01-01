@@ -57,6 +57,11 @@ const getExpenseHeaders = (icons: SearchHeaderIcons, groupBy?: SearchGroupBy): S
         isColumnSortable: true,
     },
     {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED,
+        translationKey: 'search.filters.exportFailed',
+        isColumnSortable: true,
+    },
+    {
         columnName: CONST.SEARCH.TABLE_COLUMNS.SUBMITTED,
         translationKey: 'common.submitted',
         isColumnSortable: true,
@@ -348,6 +353,11 @@ const tripHeaders: SearchColumnConfig[] = [
         sortColumnName: CONST.SEARCH.TABLE_COLUMNS.FROM,
     },
     {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.APPROVER,
+        translationKey: 'common.approver',
+        isColumnSortable: false,
+    },
+    {
         columnName: CONST.SEARCH.TABLE_COLUMNS.TOTAL,
         translationKey: 'common.total',
         isColumnSortable: true,
@@ -407,6 +417,11 @@ const getExpenseReportHeaders = (profileIcon?: IconAsset): SearchColumnConfig[] 
         isColumnSortable: true,
     },
     {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED,
+        translationKey: 'search.filters.exportFailed',
+        isColumnSortable: true,
+    },
+    {
         columnName: CONST.SEARCH.TABLE_COLUMNS.STATUS,
         translationKey: 'common.status',
         isColumnSortable: true,
@@ -419,6 +434,11 @@ const getExpenseReportHeaders = (profileIcon?: IconAsset): SearchColumnConfig[] 
     {
         columnName: CONST.SEARCH.TABLE_COLUMNS.DECLINED,
         translationKey: 'search.filters.rejected',
+        isColumnSortable: true,
+    },
+    {
+        columnName: CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE,
+        translationKey: 'search.filters.approvalChange.label',
         isColumnSortable: true,
     },
     {
