@@ -98,7 +98,7 @@ describe('useOptimisticTransactionThreadOffline', () => {
         renderHook(() => useOptimisticTransactionThreadOffline(moneyReport, reportActions, THREAD_REPORT_ID));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the thread keeps its data, because the write stamps new read times that would mark the thread as read
+        // Then the thread keeps its data, because a stored thread already has everything the expense view needs
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_REPORT_ID}`)).toEqual(existingThread);
     });
 });

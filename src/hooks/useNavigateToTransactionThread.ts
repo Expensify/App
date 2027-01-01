@@ -4,7 +4,7 @@ import {useWideRHPActions} from '@components/WideRHPContextProvider';
 import {createTransactionThreadReport, setOptimisticTransactionThread} from '@libs/actions/Report';
 import {setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import Navigation from '@libs/Navigation/Navigation';
-import {getExpenseCreationIOUActionForTransactionID, getSentMoneyReportActionForTransactionID} from '@libs/ReportActionsUtils';
+import {getAllReportActions, getExpenseCreationIOUActionForTransactionID, getSentMoneyReportActionForTransactionID, isDeletedAction} from '@libs/ReportActionsUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -17,6 +17,11 @@ import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@selectors/Polic
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useOnyx from './useOnyx';
+
+/** The action whose thread shows an expense: the one that created it, or for money sent with Pay someone the pay action. */
+function getExpenseThreadAction(reportActions: ReportAction[], transactionID: string): OnyxEntry<ReportAction> {
+    return getExpenseCreationIOUActionForTransactionID(reportActions, transactionID) ?? getSentMoneyReportActionForTransactionID(reportActions, transactionID);
+}
 
 type NavigateToTransactionThreadParams = {
     /** The transaction whose thread should be opened */
@@ -68,7 +73,14 @@ function useNavigateToTransactionThread() {
         // Money sent with Pay someone has no such action, only its pay action. Moving a Pay someone report to a workspace
         // makes it an expense report that still shows a row for that money, so the row opens the pay action's thread, the
         // only thread that money has. Building a thread without a parent action would only show "Not here".
-        const iouAction = getExpenseCreationIOUActionForTransactionID(reportActions, transactionID) ?? getSentMoneyReportActionForTransactionID(reportActions, transactionID);
+        // A long report passes only its newest page, and the action of this expense can be stored on an older one. Without it the
+        // expense would open in a new thread, although the number of its real thread is known.
+        const iouAction =
+            getExpenseThreadAction(reportActions, transactionID) ??
+            getExpenseThreadAction(
+                Object.values(getAllReportActions(report?.reportID)).filter((action) => !isDeletedAction(action)),
+                transactionID,
+            );
         const routeAtPress = Navigation.getActiveRoute();
         const resolvedBackTo = backTo ?? routeAtPress;
         let reportIDToNavigate = iouAction?.childReportID;

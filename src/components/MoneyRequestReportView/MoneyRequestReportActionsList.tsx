@@ -6,6 +6,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePaginatedReportActions from '@hooks/usePaginatedReportActions';
 import useParentReportAction from '@hooks/useParentReportAction';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
+import usePrevious from '@hooks/usePrevious';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportsParentHierarchy from '@hooks/useReportsParentHierarchy';
 import useResponsiveLayoutOnWideRHP from '@hooks/useResponsiveLayoutOnWideRHP';
@@ -16,6 +17,7 @@ import useUnreadMarker from '@hooks/useUnreadMarker';
 import {isBillPayReport, shouldKeepBillPayActorHeader} from '@libs/BillPayReportActionUtils';
 import {isConsecutiveChronosAutomaticTimerAction} from '@libs/ChronosUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import isUnreadStateIncomplete, {isLocallyCreatedReport} from '@libs/isUnreadStateIncomplete';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
@@ -126,6 +128,15 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
     );
     const showReportActionsLoadingState = reportLoadingState?.isLoadingInitialReportActions && !reportLoadingState?.hasOnceLoadedReportActions;
     const isInitialReportLoadPending = !isOffline && isReportLoadPending && !reportLoadingState?.hasOnceLoadedReportActions;
+    // A stored report opens before its first load, which can bring comments this device doesn't know about. The loading state is read directly, because a failed load doesn't bring them.
+    const shouldWaitForFirstLoad = !reportLoadingState?.hasOnceLoadedReportActions && !isLocallyCreatedReport(unfilteredReportActions);
+    // The first load can bring only a part of the missing comments, so the hold lasts until the newest page is in
+    const [isHeldForFirstLoad, setIsHeldForFirstLoad] = useState(shouldWaitForFirstLoad);
+    const shouldHoldForFirstLoad = shouldWaitForFirstLoad || (isHeldForFirstLoad && hasNewerActions);
+    if (shouldHoldForFirstLoad !== isHeldForFirstLoad) {
+        setIsHeldForFirstLoad(shouldHoldForFirstLoad);
+    }
+    const wasHeldForFirstLoad = usePrevious(isHeldForFirstLoad);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(report?.chatReportID)}`);
 
     // Set when the report is opened from an "X Replies" link, which should land on the latest message
@@ -198,8 +209,11 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         isReversed: true,
         sortedReportActions: reportActions,
         oldestUnreadReportActionID: undefined,
-        isScrolledOverThreshold: hasScrolledOverThreshold,
+        // Comments that come with the first load, or with the newer pages after it, are unread history, not messages the user saw arrive
+        isScrolledOverThreshold: hasScrolledOverThreshold || wasHeldForFirstLoad,
         hasOnceLoadedReportActions: !!reportLoadingState?.hasOnceLoadedReportActions,
+        shouldWaitForFirstLoad,
+        isMissingUnreadState: isUnreadStateIncomplete(report, unfilteredReportActions),
     });
 
     const {
@@ -224,6 +238,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         sortedReportActions: reportActions,
         isScrolledToEnd: !hasScrolledOverThreshold,
         hasNewerActions,
+        shouldWaitForFirstLoad,
         scopeKey: 'moneyRequestReport',
         shouldRequireScreenFocus: true,
     });
@@ -248,7 +263,8 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         hasNewerActions,
         unreadMarkerReportActionIndex,
         onScrolledOverThresholdChange: setHasScrolledOverThreshold,
-        markNewestActionAsRead,
+        // A jump to the latest message, for example from an "X Replies" link, must not mark the report as read before the first load either
+        markNewestActionAsRead: shouldWaitForFirstLoad ? completeSkippedMarkAsRead : markNewestActionAsRead,
         completeSkippedMarkAsRead,
         fullPolicySnapshot: report?.policyID && fullPolicySnapshotLastModified ? {policyID: report.policyID, lastModified: fullPolicySnapshotLastModified} : undefined,
     });

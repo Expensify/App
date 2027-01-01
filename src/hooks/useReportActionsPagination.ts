@@ -1,7 +1,8 @@
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import isUnreadStateIncomplete, {isLocallyCreatedReport} from '@libs/isUnreadStateIncomplete';
 import {getOriginalMessage} from '@libs/ReportActionMessageUtils';
-import {getCombinedReportActions, getFilteredReportActionsForReportView, isCreatedAction, isTransactionThread} from '@libs/ReportActionsUtils';
+import {getCombinedReportActions, getFilteredReportActionsForReportView, isCreatedAction, isSentMoneyReportAction, isTransactionThread} from '@libs/ReportActionsUtils';
 import {isConciergeChatReport, isInvoiceReport, isMoneyRequestReport, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
 
 import getReportActionsToDisplay, {buildPlaceholderCreatedAction, buildPlaceholderExpenseAction} from '@pages/inbox/report/getReportActionsToDisplay';
@@ -33,6 +34,8 @@ type UseReportActionsPaginationResult = {
     hasNewerActions: boolean;
     sortedAllReportActions: ReportAction[] | undefined;
     oldestUnreadReportAction: ReportAction | undefined;
+    isMissingUnreadState: boolean;
+    isLocallyCreatedReport: boolean;
     transactionThreadReportID: string | undefined;
     transactionThreadReport: OnyxEntry<Report>;
     parentReportActionForTransactionThread: ReportAction | undefined;
@@ -102,6 +105,13 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
     // reportID of the thread, therefore allReportActionIDs does not contain them.
     const persistedReportActionIDs = [...allReportActionIDs, ...(thread.transactionThreadReportActions ?? []).map((action) => action.reportActionID)];
 
+    // A sent-money report has a thread too, but does not show its comments
+    const isShowingThreadComments =
+        !!thread.transactionThreadReportID && thread.transactionThreadReportID !== CONST.FAKE_REPORT_ID && !unfilteredReportActions.some((action) => isSentMoneyReportAction(action));
+    const isMissingUnreadState =
+        isUnreadStateIncomplete(report, unfilteredReportActions) ||
+        (isShowingThreadComments && isUnreadStateIncomplete(thread.transactionThreadReport, thread.transactionThreadReportActions ?? [], report));
+
     return {
         reportActions,
         allReportActions,
@@ -111,6 +121,8 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
         hasNewerActions,
         sortedAllReportActions,
         oldestUnreadReportAction,
+        isMissingUnreadState,
+        isLocallyCreatedReport: isLocallyCreatedReport(unfilteredReportActions),
         transactionThreadReportID: thread.transactionThreadReportID,
         transactionThreadReport: thread.transactionThreadReport,
         parentReportActionForTransactionThread: thread.parentReportActionForTransactionThread,

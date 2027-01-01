@@ -81,6 +81,36 @@ describe('useNavigateToTransactionThread', () => {
         expect(navigateSpy).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+        ['opens the real thread when its expense is stored on an older page', false, 1],
+        ['ignores a deleted action that is stored for the expense', true, 0],
+    ])('%s', async (_name, isDeleted, expectedRealThreadOpens) => {
+        // Given a long report that shows only its newest page, while the action that created the expense is stored on an older page
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue(REPORT_ROUTE);
+        const olderAction: ReportAction = {
+            ...buildIOUAction(1, 't1', 'threadA'),
+            message: [{type: 'COMMENT', html: isDeleted ? '' : 'expense', text: isDeleted ? '' : 'expense', ...(isDeleted && {deleted: '2026-12-20 10:00:00.000'})}],
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`, {[olderAction.reportActionID]: olderAction});
+        await waitForBatchedUpdates();
+        const {result} = renderHook(() => useNavigateToTransactionThread());
+
+        // When its row is pressed
+        result.current({
+            transactionID: 't1',
+            reportActions: [buildIOUAction(2, 't2', 'threadB')],
+            report: {reportID: IOU_REPORT_ID},
+            transaction: undefined,
+            siblingTransactionIDs: ['t1', 't2'],
+        });
+        await waitForBatchedUpdates();
+
+        // Then the thread that holds the expense's comments opens, unless the stored action belongs to a deleted expense
+        expect(navigateSpy).toHaveBeenCalledTimes(1);
+        expect(navigateSpy.mock.calls.filter(([route]) => String(route).includes('threadA'))).toHaveLength(expectedRealThreadOpens);
+    });
+
     it("opens the pay action's thread for money sent with Pay someone", async () => {
         // Given a Pay someone expense moved to a workspace report, which has only the pay action that sent it and no
         // action that created it

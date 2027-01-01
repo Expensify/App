@@ -108,6 +108,11 @@ function emitSwitchToPreexistingReport(reportID: string, preexistingReportID: st
     });
 }
 
+/** Onyx stores times as datetime strings, which can be compared directly */
+function getNewestTime(firstTime: string | undefined, secondTime: string | undefined): string | undefined {
+    return (firstTime ?? '') > (secondTime ?? '') ? firstTime : secondTime;
+}
+
 function replaceOptimisticReportWithActualReport(report: Report, draftReportComment: string | undefined, currentUserAccountID: number) {
     const {reportID, preexistingReportID, parentReportID, parentReportActionID} = report;
 
@@ -152,6 +157,9 @@ function replaceOptimisticReportWithActualReport(report: Report, draftReportComm
                     ...report,
                     reportID: preexistingReportID,
                     preexistingReportID: null,
+                    // An optimistic expense thread has no read time and only the time of its expense, so the server's newer times stay
+                    lastReadTime: getNewestTime(existingReport?.lastReadTime, report.lastReadTime),
+                    lastVisibleActionCreated: getNewestTime(existingReport?.lastVisibleActionCreated, report.lastVisibleActionCreated),
                     errors: existingReport?.errors,
                     errorFields: existingReport?.errorFields,
                     pendingFields: existingReport?.pendingFields,

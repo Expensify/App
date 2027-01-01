@@ -2936,8 +2936,12 @@ function createTransactionThreadReport(params: CreateTransactionThreadReportPara
     }
 
     const optimisticTransactionThreadReportID = generateReportID();
-    const optimisticTransactionThread = buildTransactionThread(iouReportAction, reportToUse, currentUserAccountID, undefined, optimisticTransactionThreadReportID);
     const shouldAddPendingFields = transaction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD || iouReportAction?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+    const optimisticTransactionThread: OptimisticChatReport = {
+        ...buildTransactionThread(iouReportAction, reportToUse, currentUserAccountID, undefined, optimisticTransactionThreadReportID),
+        // The server can already have a thread with unread comments for an expense it knows, so this one must not claim to be read now
+        ...(!shouldAddPendingFields && {lastReadTime: undefined, lastVisibleActionCreated: iouReportAction?.created ?? transaction?.inserted}),
+    };
     const participantAccountIDsForDetails = [currentUserAccountID];
     if (iouReportAction?.actorAccountID && iouReportAction.actorAccountID !== currentUserAccountID) {
         participantAccountIDsForDetails.push(iouReportAction.actorAccountID);
@@ -3409,6 +3413,14 @@ function navigateToAndOpenChildReport(
 }
 
 /**
+ * The last action time for an expense thread that OpenReport has not loaded. The current time would look like a new comment,
+ * and without any time the Inbox can't sort the thread, so a thread without a stored time gets the time its expense was added.
+ */
+function getStoredOrExpenseActionTime(threadReportID: string, parentReportAction: OnyxEntry<ReportAction>): string | undefined {
+    return allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${threadReportID}`]?.lastVisibleActionCreated ?? parentReportAction?.created;
+}
+
+/**
  * Creates a child report and returns it without checking for existing reports.
  * If childReportID is not provided, creates an optimistic report and calls openReport()
  * so the optimistic data is available when navigating to the thread.
@@ -3474,7 +3486,14 @@ function createChildReport(
             delegateAccountID,
         });
     } else {
-        Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`, newChat);
+        Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`, {
+            ...newChat,
+            // An expense thread that is not on this device can have unread comments, so its read time stays unset until OpenReport brings it
+            ...(ReportActionsUtils.isTransactionThread(parentReportAction) && {
+                lastReadTime: undefined,
+                lastVisibleActionCreated: getStoredOrExpenseActionTime(childReportID, parentReportAction),
+            }),
+        });
     }
 
     return newChat;
@@ -10007,6 +10026,8 @@ function setOptimisticTransactionThread(reportID?: string, parentReportID?: stri
         return;
     }
 
+    const parentReportAction = parentReportActionID ? ReportActionsUtils.getAllReportActions(parentReportID)[parentReportActionID] : undefined;
+
     // Use merge with selective updates to avoid overwriting existing comprehensive data
     // This will only add/update the specified fields without overwriting existing data
     Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {
@@ -10016,9 +10037,8 @@ function setOptimisticTransactionThread(reportID?: string, parentReportID?: stri
         parentReportActionID,
         chatReportID: parentReportID,
         type: CONST.REPORT.TYPE.CHAT,
-        // Add additional fields to ensure complete report structure
-        lastReadTime: DateUtils.getDBTime(),
-        lastVisibleActionCreated: DateUtils.getDBTime(),
+        lastVisibleActionCreated: getStoredOrExpenseActionTime(reportID, parentReportAction),
+        // No read time here: OpenReport sends the stored read time and the server keeps it, so a made-up one would mark unread comments as read
     });
 }
 

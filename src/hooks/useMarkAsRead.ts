@@ -3,8 +3,9 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
+import {getDBTimeWithSkew} from '@libs/NetworkState';
 import {isCurrentActionUnread, isReportPreviewAction} from '@libs/ReportActionsUtils';
-import {getReportNotificationPreference, isArchivedNonExpenseReport, isUnread} from '@libs/ReportUtils';
+import {getReportLastVisibleActionCreated, getReportNotificationPreference, isArchivedNonExpenseReport, isUnread} from '@libs/ReportUtils';
 import {getLHNUnreadState} from '@libs/SidebarUtils';
 import Visibility from '@libs/Visibility';
 
@@ -100,6 +101,12 @@ type UseMarkAsReadParams = {
     /** Whether OpenReport has finished since the report was opened, even if it finished before this list mounted */
     hasReportLoadFinished?: boolean;
 
+    /**
+     * Whether the report is shown before its first successful load of this session. That load can bring comments this device doesn't
+     * know about, and a read covers everything up to now, so it waits for them.
+     */
+    shouldWaitForFirstLoad?: boolean;
+
     /** Identifies the list surface consuming the hook, so unrelated surfaces don't share previous-report tracking. */
     scopeKey?: string;
 
@@ -115,6 +122,15 @@ type UseMarkAsReadResult = {
     completeSkippedMarkAsRead: () => void;
 };
 
+/** The read of an opening that waits for the first load */
+type HeldOpeningRead = {
+    /** When the report was opened. The read covers only what came before, so a later comment stays unread until the user reaches it. */
+    openingTime: string;
+
+    /** The read time after the load, when the load finished while the user was away */
+    readTimeAfterLoad?: string;
+};
+
 function useMarkAsRead({
     reportID,
     transactionThreadReport,
@@ -124,6 +140,7 @@ function useMarkAsRead({
     hasNewerActions,
     oldestUnreadReportActionID,
     hasReportLoadFinished = false,
+    shouldWaitForFirstLoad = false,
     scopeKey = 'default',
     shouldRequireScreenFocus = false,
 }: UseMarkAsReadParams): UseMarkAsReadResult {
@@ -153,7 +170,7 @@ function useMarkAsRead({
     if (isWaitingForUnreadPage && (!isOldestUnreadActionOutsidePages || hasReportLoadFinished)) {
         setIsWaitingForUnreadPage(false);
     }
-    const hasUnloadedNewerActions = hasNewerActions || isWaitingForUnreadPage;
+    const hasUnloadedNewerActions = hasNewerActions || isWaitingForUnreadPage || shouldWaitForFirstLoad;
 
     const [isVisible, setIsVisible] = useState(Visibility.isVisible);
     useEffect(() => {
@@ -169,6 +186,8 @@ function useMarkAsRead({
     useAppFocusEvent(() => setAppFocusCount((count) => count + 1));
 
     const readActionSkippedRef = useRef(false);
+    // Set while the read of the opening waits for the first load
+    const heldOpeningReadRef = useRef<HeldOpeningRead | null>(null);
     const userActiveSince = useRef<string>(DateUtils.getDBTime());
     const lastMessageTime = useRef<string | null>(null);
     const didMarkReportAsReadInitially = useRef(false);
@@ -184,6 +203,7 @@ function useMarkAsRead({
     useEffect(() => {
         userActiveSince.current = DateUtils.getDBTime();
         didMarkReportAsReadInitially.current = false;
+        heldOpeningReadRef.current = null;
     }, [reportID, scopeKey, instanceID]);
 
     useEffect(() => {
@@ -205,6 +225,7 @@ function useMarkAsRead({
             userActiveSince.current = DateUtils.getDBTime();
             // A read skipped before the user marked a message unread must not undo that choice
             readActionSkippedRef.current = false;
+            heldOpeningReadRef.current = null;
         });
         return () => subscription.remove();
     }, [reportID, isAnonymousUser]);
@@ -267,6 +288,10 @@ function useMarkAsRead({
         didMarkReportAsReadInitially.current = true;
 
         if (hasUnloadedNewerActions || !isScrolledToEnd) {
+            // With newer pages already missing on opening, for example from a link to an older comment, only reaching the end reads the report
+            if (shouldWaitForFirstLoad && !hasNewerActions && isScrolledToEnd) {
+                heldOpeningReadRef.current = {openingTime: getDBTimeWithSkew()};
+            }
             return;
         }
 
@@ -300,6 +325,9 @@ function useMarkAsRead({
 
         const isLastActionUnread = !!lastAction && isCurrentActionUnread(report, lastAction, sortedVisibleReportActions);
         if (!isUnread(report, transactionThreadReport, isReportArchived, derivedIsEmptyReport) && !isLastActionUnread) {
+            // A read held back while the report looked unread is not needed once it is read, for example when OpenReport brings its read time
+            readActionSkippedRef.current = false;
+            heldOpeningReadRef.current = null;
             return;
         }
         const isFromNotification = route?.params?.referrer === CONST.REFERRER.NOTIFICATION;
@@ -307,6 +335,7 @@ function useMarkAsRead({
 
         if (shouldReadOnReportChange) {
             readActionSkippedRef.current = false;
+            heldOpeningReadRef.current = null;
             markRead(isReportActionsLoaded);
             if (isFromNotification) {
                 Navigation.setParams({referrer: undefined});
@@ -376,6 +405,7 @@ function useMarkAsRead({
         }
 
         cancelPendingRead();
+        heldOpeningReadRef.current = null;
         readNewestAction(reportID, true);
         userActiveSince.current = DateUtils.getDBTime();
     });
@@ -387,6 +417,7 @@ function useMarkAsRead({
 
     const markNewestActionAsRead = () => {
         readActionSkippedRef.current = false;
+        heldOpeningReadRef.current = null;
         cancelPendingRead();
         readNewestAction(reportID, true);
     };
@@ -415,6 +446,56 @@ function useMarkAsRead({
         }
         completeSkippedReadOnceNewestLoaded();
     }, [hasUnloadedNewerActions]);
+
+    const completeHeldOpeningRead = useEffectEvent(() => {
+        const heldRead = heldOpeningReadRef.current;
+        if (!heldRead) {
+            return;
+        }
+        const lastReadTime = report?.lastReadTime ?? '';
+        const {openingTime, readTimeAfterLoad = lastReadTime} = heldRead;
+        const hasReadTimeChangedAfterLoad = readTimeAfterLoad !== lastReadTime;
+        const isAway = !isVisible || !Visibility.hasFocus() || !isFocused || isHiddenFromUser;
+        if (isAway && !hasReadTimeChangedAfterLoad) {
+            heldOpeningReadRef.current = {openingTime, readTimeAfterLoad};
+            return;
+        }
+        heldOpeningReadRef.current = null;
+        // The load or another tab can show that the report was already read
+        if (!isReportUnreadValue) {
+            readActionSkippedRef.current = false;
+            return;
+        }
+        const isNewestMessageFromBeforeOpening = getReportLastVisibleActionCreated(report, transactionThreadReport) <= openingTime;
+        // A read time that changed while the user was away wins, for example a comment marked as unread in another tab
+        if (hasReadTimeChangedAfterLoad) {
+            if (isNewestMessageFromBeforeOpening) {
+                readActionSkippedRef.current = false;
+            }
+            return;
+        }
+        if (isScrolledToEnd) {
+            markNewestActionAsRead();
+            return;
+        }
+        if (openingTime <= lastReadTime) {
+            return;
+        }
+        if (isNewestMessageFromBeforeOpening) {
+            readActionSkippedRef.current = false;
+        }
+        cancelPendingRead();
+        readNewestAction(reportID, true, false, openingTime);
+    });
+
+    // The load can finish while the user is on another screen or in another window, so this runs again when the user is back.
+    // It also runs when the read time changes, because reading the report in another tab and marking the same comment as unread again ends at the same read time.
+    useEffect(() => {
+        if (hasUnloadedNewerActions) {
+            return;
+        }
+        completeHeldOpeningRead();
+    }, [hasUnloadedNewerActions, isVisible, isFocused, isHiddenFromUser, appFocusCount, report?.lastReadTime]);
 
     return {markNewestActionAsRead, completeSkippedMarkAsRead};
 }
