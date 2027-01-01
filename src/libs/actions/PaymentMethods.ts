@@ -126,7 +126,6 @@ function makeDefaultPaymentMethod(
     if (bankAccountID && accountID) {
         const memberBankAccount = {
             hasBankAccount: true,
-            isCollectOnly: false,
             bankName: accountData?.additionalData?.bankName,
             bankAccountLastFour: getLastFourDigits(accountData && 'accountNumber' in accountData ? (accountData.accountNumber ?? '') : ''),
         };
@@ -144,12 +143,7 @@ function makeDefaultPaymentMethod(
                 key,
                 value: {
                     [accountID]: previousMemberBankAccount
-                        ? {
-                              hasBankAccount: true,
-                              isCollectOnly: previousMemberBankAccount.isCollectOnly ?? null,
-                              bankName: previousMemberBankAccount.bankName ?? null,
-                              bankAccountLastFour: previousMemberBankAccount.bankAccountLastFour ?? null,
-                          }
+                        ? {hasBankAccount: true, bankName: previousMemberBankAccount.bankName ?? null, bankAccountLastFour: previousMemberBankAccount.bankAccountLastFour ?? null}
                         : null,
                 },
             });
