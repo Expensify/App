@@ -1680,6 +1680,15 @@ function isPolicyExpenseChat(option: OnyxInputOrEntry<Report> | OptionData | Par
     return getChatType(option) === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT || !!(option && typeof option === 'object' && 'isPolicyExpenseChat' in option && option.isPolicyExpenseChat);
 }
 
+/**
+ * Whether the report is a workspace chat the user cannot open. The user receives one so a report shared with them can show where it is from, and the user is not one of its participants.
+ */
+function isPolicyExpenseChatWithoutAccess(report: OnyxEntry<Report>, currentUserAccountID: number | undefined): boolean {
+    return (
+        isPolicyExpenseChat(report) && !isThread(report) && !report?.isOwnPolicyExpenseChat && !!report?.participants && !!currentUserAccountID && !report.participants[currentUserAccountID]
+    );
+}
+
 function isInvoiceRoom(report: OnyxEntry<Report>): boolean {
     return getChatType(report) === CONST.REPORT.CHAT_TYPE.INVOICE;
 }
@@ -12002,6 +12011,11 @@ function reasonForReportToBeInOptionList({
 
     const isInDefaultMode = !isInFocusMode;
 
+    // This runs before the focused report check, so a chat the user cannot open is not listed while its link shows not found
+    if (isPolicyExpenseChatWithoutAccess(report, currentUserAccountID)) {
+        return null;
+    }
+
     // Include the currently viewed report. If we excluded the currently viewed report, then there
     // would be no way to highlight it in the options list and it would be confusing to users because they lose
     // a sense of context.
@@ -17011,6 +17025,7 @@ export {
     isPayer,
     isPolicyAdmin,
     isPolicyExpenseChat,
+    isPolicyExpenseChatWithoutAccess,
     isProcessingReport,
     isOpenReport,
     isOpenOrProcessingReport,
