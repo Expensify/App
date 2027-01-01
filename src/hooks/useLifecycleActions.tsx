@@ -232,7 +232,7 @@ function useLifecycleActions({
             showLockedAccountModal();
             return;
         }
-        confirmApproveReportViolations(() => {
+        const approveReport = () => {
             approveMoneyRequest({
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 getCurrencyDecimals,
@@ -264,7 +264,9 @@ function useLifecycleActions({
                 clearSelectedTransactions(true);
                 onCleanup?.();
             }
-        }, isFullApproval);
+        };
+        // A caller that passes menuHidden has already waited for its menu to close, so the modal can open right away.
+        confirmApproveReportViolations(approveReport, isFullApproval, {shouldDeferForPopoverDismiss: !menuHidden});
     };
 
     const isIOUPayable = canIOUBePaid(moneyRequestReport, chatReport, policy, bankAccountList, currentUserPersonalDetails.login ?? '', accountID, undefined, false, isChatReportArchived);

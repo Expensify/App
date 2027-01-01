@@ -20,7 +20,7 @@ type UseConfirmApproveReportViolationsParams = {
 };
 
 type ConfirmApproveReportViolationsOptions = {
-    /** Pass false when a plain button starts the approval, because no menu has to close before the modal can open */
+    /** Pass false when no menu is open, either because a plain button starts the approval or because its menu has already closed */
     shouldDeferForPopoverDismiss?: boolean;
 };
 

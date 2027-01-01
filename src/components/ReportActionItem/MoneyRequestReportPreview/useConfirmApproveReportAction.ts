@@ -13,7 +13,6 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
-import {hasHeldExpensesFromTransactions} from '@libs/ReportUtils';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
 
 import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
@@ -76,8 +75,8 @@ function useConfirmApproveReportAction(actionButtonData: ReturnType<typeof useRe
                     isChatReportArchived,
                 });
             };
-            // Only reports with held expenses are approved from a menu, which has to close before the modal can open.
-            confirmApproveReportViolations(approveReport, full, {shouldDeferForPopoverDismiss: hasHeldExpensesFromTransactions(transactions)});
+            // Either a plain button was pressed, or the approve menu has already closed, so the modal can open right away.
+            confirmApproveReportViolations(approveReport, full, {shouldDeferForPopoverDismiss: false});
         }
     };
 }

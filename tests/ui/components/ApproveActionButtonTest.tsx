@@ -240,9 +240,9 @@ describe('ApproveActionButton', () => {
     });
 
     it.each([
-        ['opens the violation modal directly from the plain Approve button', false, 0],
-        ['waits for the approve menu to close before the violation modal opens when the report has held expenses', true, 1],
-    ])('%s', (_case, hasHeldExpenses, expectedMenuWaits) => {
+        ['the plain Approve button', false],
+        ['the approve menu of a report with held expenses, which has already closed', true],
+    ])('opens the violation modal directly from %s', (_case, hasHeldExpenses) => {
         // Given a report with a visible warning, whose Approve button only opens a menu when it has held expenses
         const transaction = createMock<Transaction>({transactionID: '1', reportID: TEST_IOU_REPORT_ID, merchant: 'Merchant', amount: 1000, currency: 'USD'});
         mockedUseTransactionsAndViolationsForReport.mockReturnValue({
@@ -260,8 +260,8 @@ describe('ApproveActionButton', () => {
 
         // Then the modal opens once
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
-        // And only a menu makes it wait
-        expect(showConfirmModalAfterMoreMenuDismiss).toHaveBeenCalledTimes(expectedMenuWaits);
+        // And it doesn't wait for a menu to close
+        expect(showConfirmModalAfterMoreMenuDismiss).not.toHaveBeenCalled();
     });
 
     it.each([ModalActions.CLOSE, ModalActions.CONFIRM])('waits for the violation modal and handles %s without bypassing confirmation', async (action) => {

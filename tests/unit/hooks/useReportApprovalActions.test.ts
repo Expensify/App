@@ -7,6 +7,8 @@ import useLifecycleActions from '@hooks/useLifecycleActions';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
+import showConfirmModalAfterMoreMenuDismiss from '@libs/showConfirmModalAfterMoreMenuDismiss';
+
 import {approveMoneyRequest, submitReport} from '@userActions/IOU/ReportWorkflow';
 
 import CONST from '@src/CONST';
@@ -60,7 +62,7 @@ jest.mock('@hooks/useConfirmModal', () => ({__esModule: true, default: () => ({s
 jest.mock('@hooks/useLocalize', () => ({__esModule: true, default: () => ({translate: (key: string) => key})}));
 jest.mock('@libs/showConfirmModalAfterMoreMenuDismiss', () => ({
     __esModule: true,
-    default: (showConfirmModal: (options: unknown) => Promise<unknown>, options: unknown) => showConfirmModal(options),
+    default: jest.fn((showConfirmModal: (options: unknown) => Promise<unknown>, options: unknown) => showConfirmModal(options)),
 }));
 
 const REPORT_ID = '1001';
@@ -156,6 +158,63 @@ describe('useLifecycleActions', () => {
             expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
             expect(onCleanup).toHaveBeenCalledTimes(skipAnimation ? 1 : 0);
         });
+    });
+
+    it('opens the approval warning as soon as the menu has closed, without another wait', async () => {
+        // Given a report with a warning, and the menu it is approved from still on screen
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await act(waitForBatchedUpdates);
+        const {promise: menuHidden, resolve: finishHidingMenu} = Promise.withResolvers<void>();
+
+        // When Approve is picked, and the menu passes its hide promise
+        await act(async () => {
+            result.current.confirmApproval(false, menuHidden);
+            await waitForBatchedUpdates();
+        });
+
+        // Then the warning stays closed, since iOS can't present it on top of the menu
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
+
+        // When the menu has hidden
+        await act(async () => {
+            finishHidingMenu();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the warning is open, and it didn't wait for a menu to close again
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        expect(showConfirmModalAfterMoreMenuDismiss).not.toHaveBeenCalled();
+    });
+
+    it('keeps the wait when the caller does not say that its menu has closed', async () => {
+        // Given a report with a warning
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await act(waitForBatchedUpdates);
+
+        // When approval is requested without a hide promise
+        await act(async () => {
+            result.current.confirmApproval();
+            await waitForBatchedUpdates();
+        });
+
+        // Then the warning goes through the wait, because a menu may still be closing
+        expect(showConfirmModalAfterMoreMenuDismiss).toHaveBeenCalledTimes(1);
     });
 
     it.each([

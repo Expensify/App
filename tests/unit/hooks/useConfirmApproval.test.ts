@@ -232,9 +232,9 @@ describe('useConfirmApproval', () => {
     });
 
     it.each([
-        ['opens the warning directly when the plain Approve button is pressed', undefined, 0],
-        ['waits for the approve menu to close before the warning opens when a menu option is picked', Promise.resolve(), 1],
-    ])('%s', async (_case, menuHidden, expectedMenuWaits) => {
+        ['when the plain Approve button is pressed', false],
+        ['once the approve menu has closed', true],
+    ])('opens the warning directly %s', async (_case, isFromMenu) => {
         // Given a report with a violation that asks for confirmation
         const violationKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${unheldTransaction.transactionID}` as const;
         const {result} = renderHook(() =>
@@ -247,14 +247,24 @@ describe('useConfirmApproval', () => {
         await act(waitForBatchedUpdates);
 
         // When approval is requested, with a hide promise only if it comes from a menu
+        const {promise: menuHidden, resolve: finishHidingMenu} = Promise.withResolvers<void>();
+        act(() => {
+            result.current.approveExpenseReport(true, isFromMenu ? menuHidden : undefined);
+        });
+        await act(waitForBatchedUpdates);
+
+        // Then the warning stays closed while the menu is still on screen
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(isFromMenu ? 0 : 1);
+
+        // When the menu has hidden
         await act(async () => {
-            await result.current.approveExpenseReport(true, menuHidden);
+            finishHidingMenu();
+            await waitForBatchedUpdates();
         });
 
-        // Then the warning opens once
+        // Then the warning is open, without another wait for a menu to close
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
-        // And only a menu makes it wait
-        expect(showConfirmModalAfterMoreMenuDismiss).toHaveBeenCalledTimes(expectedMenuWaits);
+        expect(showConfirmModalAfterMoreMenuDismiss).not.toHaveBeenCalled();
     });
 
     it('prefers a live empty violation array over an old snapshot warning', async () => {
