@@ -84,8 +84,6 @@ function useComposerSubmit(reportID: string) {
         }
 
         const shouldRespondInThread = reportID === conciergeReportID;
-        // The Concierge page shows the welcome screen in place of the DM's messages, and each one stays unread until the user opens it
-        const shouldReadNewAction = !(shouldRespondInThread && isInConciergePage);
 
         if (attachmentFileRef.current) {
             const attachments = attachmentFileRef.current;
@@ -105,7 +103,6 @@ function useComposerSubmit(reportID: string) {
                 conciergeReportID,
                 conciergeThreadReportID,
                 openInSidePanel: openThreadInSidePanel,
-                shouldReadNewAction,
             });
             attachmentFileRef.current = null;
             return;
@@ -163,7 +160,6 @@ function useComposerSubmit(reportID: string) {
             conciergeReportID,
             conciergeThreadReportID,
             openInSidePanel: openThreadInSidePanel,
-            shouldReadNewAction,
         });
     };
 

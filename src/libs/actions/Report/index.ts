@@ -477,9 +477,6 @@ type AddCommentParams = {
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
     openInSidePanel?: (reportID: string) => void;
-
-    /** False when the chat's messages aren't on screen, so sending doesn't mark the ones the user hasn't seen as read. Defaults to true. */
-    shouldReadNewAction?: boolean;
 };
 
 type AddActionsParams = {
@@ -501,9 +498,6 @@ type AddActionsParams = {
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
     openInSidePanel?: (reportID: string) => void;
-
-    /** False when the chat's messages aren't on screen, so sending doesn't mark the ones the user hasn't seen as read. Defaults to true. */
-    shouldReadNewAction?: boolean;
 };
 
 type AddAttachmentWithCommentParams = {
@@ -523,9 +517,6 @@ type AddAttachmentWithCommentParams = {
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
     openInSidePanel?: (reportID: string) => void;
-
-    /** False when the chat's messages aren't on screen, so sending doesn't mark the ones the user hasn't seen as read. Defaults to true. */
-    shouldReadNewAction?: boolean;
 };
 
 type MergeReportsProps = {
@@ -1084,7 +1075,6 @@ function addActions({
     conciergeReportID,
     conciergeThreadReportID,
     openInSidePanel,
-    shouldReadNewAction = true,
 }: AddActionsParams) {
     if (!report?.reportID) {
         return;
@@ -1193,7 +1183,7 @@ function addActions({
         lastMessageText: lastCommentText,
         lastMessageHtml: lastCommentText,
         lastActorAccountID: currentUserAccountID,
-        ...(shouldReadNewAction ? {lastReadTime: currentTime} : {}),
+        lastReadTime: currentTime,
         lastActionType: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
     };
 
@@ -1234,10 +1224,6 @@ function addActions({
         clientCreatedTime: file ? attachmentAction?.created : reportCommentAction?.created,
         idempotencyKey: Str.guid(),
     };
-
-    if (!shouldReadNewAction) {
-        parameters.shouldReadNewAction = false;
-    }
 
     if (reportIDDeeplinkedFromOldDot === reportID && isConciergeChat) {
         parameters.isOldDotConciergeChat = true;
@@ -1526,7 +1512,6 @@ function addAttachmentWithComment({
     conciergeReportID,
     conciergeThreadReportID,
     openInSidePanel,
-    shouldReadNewAction = true,
 }: AddAttachmentWithCommentParams) {
     if (!report?.reportID) {
         return;
@@ -1556,7 +1541,6 @@ function addAttachmentWithComment({
             conciergeReportID,
             conciergeThreadReportID,
             openInSidePanel,
-            shouldReadNewAction,
         });
         handlePlaySound();
         return;
@@ -1614,7 +1598,6 @@ function addComment({
     conciergeReportID,
     conciergeThreadReportID,
     openInSidePanel,
-    shouldReadNewAction = true,
 }: AddCommentParams) {
     if (shouldPlaySound) {
         playSound(SOUNDS.DONE);
@@ -1634,7 +1617,6 @@ function addComment({
         conciergeReportID,
         conciergeThreadReportID,
         openInSidePanel,
-        shouldReadNewAction,
     });
 }
 

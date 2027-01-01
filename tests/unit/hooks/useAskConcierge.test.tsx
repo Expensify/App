@@ -22,7 +22,6 @@ const ADMINS_ROOM_REPORT_ID = '200';
 
 let mockSidePanelReportID: string | undefined;
 let mockIsInSidePanel = false;
-let mockIsFlatNavEnabled = false;
 const mockOpenConciergeAnywhere = jest.fn();
 const mockSetShowFullHistory = jest.fn();
 const mockUseConciergeChatHistoryActions = jest.fn<{setShowFullHistory: jest.Mock}, [boolean | undefined]>(() => ({setShowFullHistory: mockSetShowFullHistory}));
@@ -44,11 +43,6 @@ jest.mock('@pages/inbox/ConciergeChatHistoryContext', () => ({
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
     default: () => ({accountID: 1, timezone: {selected: 'Europe/Warsaw'}, login: 'user@domain.com', email: 'user@domain.com', displayName: 'User', avatar: undefined}),
-}));
-
-jest.mock('@hooks/usePermissions', () => ({
-    __esModule: true,
-    default: () => ({isBetaEnabled: () => mockIsFlatNavEnabled}),
 }));
 
 jest.mock('@hooks/useDelegateAccountID', () => ({
@@ -99,7 +93,6 @@ describe('useAskConcierge', () => {
     beforeEach(async () => {
         mockSidePanelReportID = undefined;
         mockIsInSidePanel = false;
-        mockIsFlatNavEnabled = false;
         jest.clearAllMocks();
         await Onyx.clear();
     });
@@ -238,21 +231,6 @@ describe('useAskConcierge', () => {
 
             // Then the filters reach addComment alongside the message
             expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({text: 'Explain the data in Spend over time', sidePanelContext}));
-        });
-
-        it('keeps the other Concierge messages unread with the Concierge page', async () => {
-            // Given the flat navigation, where the Concierge page lists each Concierge message on its own
-            mockIsFlatNavEnabled = true;
-            await seedReports();
-            const {result} = renderAskConcierge({forceConcierge: true});
-
-            // When the user asks Concierge something
-            await act(async () => {
-                await result.current.askConcierge('Where is my expense?');
-            });
-
-            // Then sending doesn't read the chat, because the user hasn't seen its other messages
-            expect(mockAddComment).toHaveBeenCalledWith(expect.objectContaining({shouldReadNewAction: false}));
         });
 
         it('creates a task instead of a comment when the message uses the `[] task` shorthand', async () => {
