@@ -16,6 +16,12 @@ import {isArchivedPolicy, isControlPolicy, isGroupPolicy, isSubmitPolicy} from '
 type PolicyFeature = ValueOf<typeof CONST.POLICY.POLICY_FEATURE>;
 type PolicyFeatureAccess = ValueOf<typeof CONST.POLICY.POLICY_FEATURE_ACCESS>;
 
+/** The workspace fields that decide the user's role: `role`, or, when it is missing or the caller skips it, the role in the `employeeList` entry for the given login */
+type PolicyRoleFields = Pick<Policy, 'role' | 'employeeList'>;
+
+/** The role fields plus the company card and Expensify Card flags, which decide whether the user is a workspace or card admin of a workspace that has a card product enabled */
+type CardAdminPolicyFields = PolicyRoleFields & Pick<Policy, 'areCompanyCardsEnabled' | 'areExpensifyCardsEnabled'>;
+
 type WorkspaceLeaveRestrictions = {
     isRestrictedToPreferredPolicy: boolean;
     preferredPolicyID: string | undefined;
@@ -28,7 +34,7 @@ type WorkspaceLeaveRestrictions = {
  * `policy.role`. When `login` belongs to somebody other than the current user you must pass
  * `shouldCheckGlobalPolicyRole = false`, otherwise the `login` argument is silently ignored.
  */
-const isPolicyAdmin = (policy: OnyxInputOrEntry<Policy>, login?: string, shouldCheckGlobalPolicyRole = true): boolean =>
+const isPolicyAdmin = (policy: OnyxInputOrEntry<PolicyRoleFields>, login?: string, shouldCheckGlobalPolicyRole = true): boolean =>
     getPolicyRole(policy, login, shouldCheckGlobalPolicyRole) === CONST.POLICY.ROLE.ADMIN;
 
 /**
@@ -137,7 +143,8 @@ const ROLE_PERMISSION_BUNDLES: Record<string, Partial<Record<PolicyFeature, Poli
     [CONST.POLICY.ROLE.PEOPLE_ADMIN]: {
         [CONST.POLICY.POLICY_FEATURE.OVERVIEW]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
         [CONST.POLICY.POLICY_FEATURE.MEMBERS]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
-        [CONST.POLICY.POLICY_FEATURE.AGENTS]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        // The server only lets workspace admins create company agents, so People Admins can view agents but not add them.
+        [CONST.POLICY.POLICY_FEATURE.AGENTS]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
         [CONST.POLICY.POLICY_FEATURE.WORKFLOWS]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
         [CONST.POLICY.POLICY_FEATURE.WORKFLOWS_APPROVALS]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
         [CONST.POLICY.POLICY_FEATURE.ROOMS]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
@@ -153,6 +160,16 @@ const ROLE_PERMISSION_BUNDLES: Record<string, Partial<Record<PolicyFeature, Poli
         [CONST.POLICY.POLICY_FEATURE.CREATE_EXPENSES]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
         [CONST.POLICY.POLICY_FEATURE.ALL_REPORTS]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
     },
+    [CONST.POLICY.ROLE.INTEGRATION_ADMIN]: {
+        [CONST.POLICY.POLICY_FEATURE.OVERVIEW]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
+        [CONST.POLICY.POLICY_FEATURE.MEMBERS]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        [CONST.POLICY.POLICY_FEATURE.AGENTS]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
+        [CONST.POLICY.POLICY_FEATURE.ASSIGN_ELEVATED_ROLES]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        [CONST.POLICY.POLICY_FEATURE.ROOMS]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        [CONST.POLICY.POLICY_FEATURE.ACCOUNTING]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        [CONST.POLICY.POLICY_FEATURE.CREATE_EXPENSES]: CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE,
+        [CONST.POLICY.POLICY_FEATURE.ALL_REPORTS]: CONST.POLICY.POLICY_FEATURE_ACCESS.READ,
+    },
 };
 
 const CONTROL_POLICY_ONLY_ROLES = [
@@ -161,6 +178,7 @@ const CONTROL_POLICY_ONLY_ROLES = [
     CONST.POLICY.ROLE.CARD_ADMIN,
     CONST.POLICY.ROLE.PEOPLE_ADMIN,
     CONST.POLICY.ROLE.PAYMENTS_ADMIN,
+    CONST.POLICY.ROLE.INTEGRATION_ADMIN,
     CONST.POLICY.ROLE.APPROVE_ONLY,
 ];
 
@@ -272,7 +290,7 @@ function canMemberManageMemberWithRole(policy: OnyxInputOrEntry<Policy>, login: 
     return isSubmitPolicy(policy) && canMemberWrite(policy, login, CONST.POLICY.POLICY_FEATURE.MEMBERS) && role === CONST.POLICY.ROLE.EDITOR;
 }
 
-function getPolicyRole(policy: OnyxInputOrEntry<Policy>, currentUserLogin?: string, shouldCheckGlobalPolicyRole = true): string | undefined {
+function getPolicyRole(policy: OnyxInputOrEntry<PolicyRoleFields>, currentUserLogin?: string, shouldCheckGlobalPolicyRole = true): string | undefined {
     if (shouldCheckGlobalPolicyRole && policy?.role) {
         return policy.role;
     }
@@ -295,6 +313,7 @@ function getPolicyRole(policy: OnyxInputOrEntry<Policy>, currentUserLogin?: stri
  */
 const POLICY_ROLE_RANKING = [
     CONST.POLICY.ROLE.ADMIN,
+    CONST.POLICY.ROLE.INTEGRATION_ADMIN,
     CONST.POLICY.ROLE.PAYMENTS_ADMIN,
     CONST.POLICY.ROLE.CARD_ADMIN,
     CONST.POLICY.ROLE.PEOPLE_ADMIN,
@@ -327,6 +346,13 @@ function canRolePay(role: string | undefined): boolean {
 }
 
 /**
+ * Whether the given role can manage workspace accounting connections and act as preferred exporter.
+ */
+function canRoleWriteAccounting(role: string | undefined): boolean {
+    return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.ACCOUNTING] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
+}
+
+/**
  * The roles that are allowed to pay (reimburse) on a workspace, derived from the WORKFLOWS_PAYMENTS permission. The
  * Authorized Payer (reimburser) must always hold one of these, so any role change for a payer is restricted to this set.
  */
@@ -339,6 +365,17 @@ function canReimburserChangeRole(policy: OnyxInputOrEntry<Policy>, login: string
 
 function canRoleCreateExpenses(role: string | undefined): boolean {
     return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.CREATE_EXPENSES] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
+}
+
+/**
+ * Role-only counterpart of `canMemberWrite` for the members feature, for callers that have a workspace's role and type
+ * but not the full policy, such as the workspaces list.
+ */
+function canRoleWriteMembers(role: string | undefined, policyType: string | undefined): boolean {
+    if (isControlPolicyOnlyRole(role) && policyType !== CONST.POLICY.TYPE.CORPORATE) {
+        return false;
+    }
+    return !!role && ROLE_PERMISSION_BUNDLES[role]?.[CONST.POLICY.POLICY_FEATURE.MEMBERS] === CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE;
 }
 
 const EXPENSE_CREATOR_ROLES = Object.values(CONST.POLICY.ROLE).filter(canRoleCreateExpenses);
@@ -406,7 +443,7 @@ const isPolicyGuest = (policy: OnyxInputOrEntry<Policy>, currentUserLogin?: stri
 /**
  * Checks if the current user is a workspace or card admin of the policy and the policy has a card product enabled.
  */
-const isAdminOfCardEnabledPolicy = (policy: OnyxInputOrEntry<Policy>, login?: string): boolean =>
+const isAdminOfCardEnabledPolicy = (policy: OnyxInputOrEntry<CardAdminPolicyFields>, login?: string): boolean =>
     (isPolicyAdmin(policy, login) || getPolicyRole(policy, login) === CONST.POLICY.ROLE.CARD_ADMIN) && (!!policy?.areCompanyCardsEnabled || !!policy?.areExpensifyCardsEnabled);
 
 const isPolicyEmployee = (policyID: string | undefined, policy: OnyxEntry<Policy>): boolean => {
@@ -441,6 +478,7 @@ function canSetInvitedMembersCategoryVisibility(policy: OnyxEntry<Policy>): bool
 
 export {
     isPolicyAdmin,
+    isPolicyEditor,
     isPolicyOwner,
     canLeaveWorkspace,
     POLICY_ROLE_RANKING,
@@ -457,8 +495,10 @@ export {
     getPolicyRole,
     getHighestPolicyRole,
     canRolePay,
+    canRoleWriteAccounting,
     canReimburserChangeRole,
     canRoleCreateExpenses,
+    canRoleWriteMembers,
     canCreateExpensesOnPolicy,
     canCreateRoomsOnPolicy,
     canSubmitOwnReportOnPolicy,
@@ -475,4 +515,4 @@ export {
     canSetInvitedMembersCategoryVisibility,
 };
 
-export type {PolicyFeature, PolicyFeatureAccess};
+export type {CardAdminPolicyFields, PolicyFeature, PolicyFeatureAccess};

@@ -28,6 +28,7 @@ type HoldMenuModalWrapperProps = ModalProps & {
     hasNonHeldExpenses?: boolean;
     transactionCount: number;
     onConfirm?: (full: boolean) => void;
+    saveChoice: (runPayOrApprove: RunPayOrApprove) => void;
 };
 
 function HoldMenuModalWrapper({
@@ -43,10 +44,11 @@ function HoldMenuModalWrapper({
     hasNonHeldExpenses,
     transactionCount,
     onConfirm,
+    saveChoice,
 }: HoldMenuModalWrapperProps) {
     const [isVisible, setIsVisible] = useState(true);
     // The choice runs once this modal has hidden, so a modal it opens, like the Wise quote, doesn't stack on top of it
-    const [chosenAction, setChosenAction] = useState<Promise<RunPayOrApprove>>();
+    const [chosenAction, setChosenAction] = useState<RunPayOrApprove>();
     const {translate} = useLocalize();
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout to apply the correct modal type
     // eslint-disable-next-line rulesdir/prefer-shouldUseNarrowLayout-instead-of-isSmallScreenWidth
@@ -65,9 +67,10 @@ function HoldMenuModalWrapper({
         onConfirm,
     });
 
-    const choose = (full: boolean) => {
-        // Read Onyx before the modal hides, because on web its hide callback runs inside an effect, where Onyx reads aren't allowed
-        setChosenAction(onSubmit(full));
+    const choose = async (full: boolean) => {
+        // This reads Onyx, so it finishes before the modal hides. A read after the answer would let the account change before the payment.
+        const runPayOrApprove = await onSubmit(full);
+        setChosenAction(() => runPayOrApprove);
         setIsVisible(false);
     };
 
@@ -88,15 +91,21 @@ function HoldMenuModalWrapper({
             // Callers pass undefined when there is no meaningful partial amount to offer.
             firstOptionText={nonHeldAmount !== undefined ? `${translate(isApprove ? 'iou.approveOnly' : 'iou.payOnly')} ${nonHeldAmount}` : undefined}
             secondOptionText={`${translate(isApprove ? 'iou.approve' : 'iou.pay')} ${fullAmount}`}
-            onFirstOptionSubmit={() => choose(false)}
-            onSecondOptionSubmit={() => choose(true)}
+            onFirstOptionSubmit={() => {
+                choose(false);
+            }}
+            onSecondOptionSubmit={() => {
+                choose(true);
+            }}
             isSmallScreenWidth={isSmallScreenWidth}
             onModalHide={() => {
                 if (isVisible) {
                     return;
                 }
                 closeModal({action: 'CLOSE'});
-                chosenAction?.then((runChosenAction) => runChosenAction());
+                if (chosenAction) {
+                    saveChoice(chosenAction);
+                }
             }}
         />
     );

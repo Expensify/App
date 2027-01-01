@@ -15,10 +15,12 @@ import type {ValueOf} from 'type-fest';
 
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {createContext, useCallback, useContext, useEffect, useMemo, useRef, useState} from 'react';
+import {DeviceEventEmitter} from 'react-native';
 
 import useCollectionDelta from './useCollectionDelta';
 import {useCurrentReportIDState} from './useCurrentReportID';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
+import useGuideAccountIDs from './useGuideAccountIDs';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
@@ -38,6 +40,8 @@ type SidebarOrderedReportsStateContextValue = {
     filteredReportIDs: string[];
     /** All ordered LHN report IDs, unfiltered by the active Inbox tab. Used for total counts (e.g. focus-mode switch) and brick road. */
     orderedReportIDs: string[];
+    /** An empty list is provisional while startup defers computing it. */
+    isReportListPending: boolean;
     currentReportID: string | undefined;
     chatTabBrickRoad: BrickRoad;
     activeTab: ValueOf<typeof CONST.INBOX_TAB>;
@@ -71,6 +75,7 @@ const EMPTY_REPORTS_TO_DISPLAY: ReportsToDisplayInLHN = {};
 const SidebarOrderedReportsStateContext = createContext<SidebarOrderedReportsStateContextValue>({
     filteredReportIDs: [],
     orderedReportIDs: [],
+    isReportListPending: false,
     currentReportID: '',
     chatTabBrickRoad: undefined,
     activeTab: CONST.INBOX_TAB.ALL,
@@ -143,7 +148,7 @@ function SidebarOrderedReportsContextProvider({
     const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     // useOnyx only gives us a new reference when the guide set actually differs, so comparing references
     // below is enough to detect late guide hydration.
-    const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
+    const guideAccountIDs = useGuideAccountIDs();
     const prevGuideAccountIDs = usePrevious(guideAccountIDs);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -509,14 +514,28 @@ function SidebarOrderedReportsContextProvider({
 
     // Held in a ref so getReportIDsForTab stays referentially stable (keeping the actions context stable) and only
     // filters when a bulk tab action actually asks for a tab's reports, rather than on every LHN update.
-    const inboxTabSourcesRef = useRef({orderedReportIDs, reportsToDisplayInLHN});
+    const inboxTabSourcesRef = useRef({orderedReportIDs, reportsToDisplayInLHN, stickyReport});
     useEffect(() => {
-        inboxTabSourcesRef.current = {orderedReportIDs, reportsToDisplayInLHN};
-    }, [orderedReportIDs, reportsToDisplayInLHN]);
-    const getReportIDsForTab = useCallback(
-        (tab: ValueOf<typeof CONST.INBOX_TAB>) => SidebarUtils.filterReportsForInboxTab(inboxTabSourcesRef.current.orderedReportIDs, inboxTabSourcesRef.current.reportsToDisplayInLHN, tab),
-        [],
-    );
+        inboxTabSourcesRef.current = {orderedReportIDs, reportsToDisplayInLHN, stickyReport};
+    }, [orderedReportIDs, reportsToDisplayInLHN, stickyReport]);
+    const getReportIDsForTab = useCallback((tab: ValueOf<typeof CONST.INBOX_TAB>) => {
+        const sources = inboxTabSourcesRef.current;
+        const reportIDs = SidebarUtils.filterReportsForInboxTab(sources.orderedReportIDs, sources.reportsToDisplayInLHN, tab);
+        // The sticky report is still listed under the tab it was opened from, even though it no longer matches the filter.
+        const sticky = sources.stickyReport;
+        if (sticky?.tab === tab && !reportIDs.includes(sticky.reportID)) {
+            return [...reportIDs, sticky.reportID];
+        }
+        return reportIDs;
+    }, []);
+
+    // "Mark all as read" (from a tab or the keyboard shortcut) also reads the sticky report, so stop keeping it in the list.
+    useEffect(() => {
+        const subscription = DeviceEventEmitter.addListener(CONST.EVENTS.MARK_ALL_AS_READ, (readUpToTimes: Record<string, string>) => {
+            setStickyReport((current) => (current && readUpToTimes[current.reportID] ? undefined : current));
+        });
+        return () => subscription.remove();
+    }, []);
 
     const clearLHNCache = useCallback(() => {
         Log.info('[useSidebarOrderedReports] Clearing sidebar cache manually via debug modal');
@@ -544,6 +563,7 @@ function SidebarOrderedReportsContextProvider({
     );
 
     const stateValue: SidebarOrderedReportsStateContextValue = useMemo(() => {
+        const isReportListPending = isReportAttributesComputeDeferred === true;
         // We need to make sure the current report is in the list of reports, but we do not want
         // to have to re-generate the list every time the currentReportID changes. To do that
         // we first generate the list as if there was no current report, then we check if
@@ -569,6 +589,7 @@ function SidebarOrderedReportsContextProvider({
             return {
                 filteredReportIDs: arraysEqual(updatedFilteredIDs, filteredReportIDs) ? filteredReportIDs : updatedFilteredIDs,
                 orderedReportIDs: updatedReportIDs,
+                isReportListPending,
                 currentReportID: derivedCurrentReportID,
                 chatTabBrickRoad: getChatTabBrickRoad(updatedReportIDs, lhnReportAttributes),
                 activeTab,
@@ -580,6 +601,7 @@ function SidebarOrderedReportsContextProvider({
         return {
             filteredReportIDs,
             orderedReportIDs,
+            isReportListPending,
             currentReportID: derivedCurrentReportID,
             chatTabBrickRoad: getChatTabBrickRoad(orderedReportIDs, lhnReportAttributes),
             activeTab,
@@ -597,6 +619,7 @@ function SidebarOrderedReportsContextProvider({
         inboxTabCounts,
         hasStaleUnreadReport,
         reportsToDisplayInLHN,
+        isReportAttributesComputeDeferred,
     ]);
 
     const actionsValue: SidebarOrderedReportsActionsContextValue = useMemo(

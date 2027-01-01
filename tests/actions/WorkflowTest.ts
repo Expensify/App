@@ -1259,7 +1259,12 @@ describe('actions/Workflow', () => {
             await waitForBatchedUpdates();
 
             // When the admin deletes the flagged workflow shown on the Workflows page
-            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({policy, personalDetails: {}, localeCompare: (a: string, b: string) => a.localeCompare(b)});
+            const {approvalWorkflows} = convertPolicyEmployeesToApprovalWorkflows({
+                policy,
+                personalDetails: {},
+                localeCompare: (a: string, b: string) => a.localeCompare(b),
+                hasLoadedMembers: true,
+            });
             const brokenWorkflow = approvalWorkflows.find((workflow) => workflow.approvers.at(0)?.isNotWorkspaceMember);
             expect(brokenWorkflow?.members.map((member) => member.email)).toEqual([employee3Email]);
             if (!brokenWorkflow) {

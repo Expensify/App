@@ -52,6 +52,8 @@ function getSearchErrorMessage<TKey extends OnyxKey>(response: Response<TKey>): 
             return 'search.searchResults.invalidReportID';
         case CONST.SEARCH.QUERY_ERROR_UUID.UNSUPPORTED_FILTER:
             return 'search.searchResults.unsupportedFilter';
+        case CONST.SEARCH.QUERY_ERROR_UUID.UNSUPPORTED_FILTER_FOR_TYPE:
+            return 'search.searchResults.unsupportedFilterForType';
         default:
             return 'errorPage.wrongTypeSubtitle';
     }
@@ -213,7 +215,7 @@ function getErrorsWithTranslationData(errors: Errors): Errors {
     }
 
     if (typeof errors === 'string') {
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         return {'0': getErrorMessageWithTranslationData(errors)};
     }
 

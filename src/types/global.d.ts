@@ -39,11 +39,6 @@ declare module '*.lottie' {
     export default value;
 }
 
-// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
-interface Window {
-    setSupportToken: (token: string, email: string, accountID: number) => void;
-}
-
 // Allows to add generic type in require
 // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
 interface NodeRequire {
@@ -52,9 +47,9 @@ interface NodeRequire {
 }
 
 // Standalone declarations so these globals are also accessible without `global.` prefix
-// eslint-disable-next-line no-var, no-underscore-dangle, @typescript-eslint/naming-convention
+// eslint-disable-next-line no-var, no-underscore-dangle, hosted/naming-convention
 declare var __moduleInitTimes: Record<number | string, number> | undefined;
-// eslint-disable-next-line no-var, no-underscore-dangle, @typescript-eslint/naming-convention
+// eslint-disable-next-line no-var, no-underscore-dangle, hosted/naming-convention
 declare var __moduleNames: Record<number, string> | undefined;
 
 // Define ArrayBuffer.transfer as its a relatively new API and not yet present in all environments

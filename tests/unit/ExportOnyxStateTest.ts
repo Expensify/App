@@ -179,12 +179,23 @@ describe('maskOnyxState', () => {
         expect(result[ONYXKEYS.CURRENT_DATE]).toBe(input[ONYXKEYS.CURRENT_DATE]);
     });
 
+    it.each([false, true])('redacts custom accounting software names when masking is %s', (isMaskingEnabled) => {
+        // Given a draft whose free-text answer can contain private information
+        const input = {[ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]: {integration: 'other', name: 'Private software name'}};
+        // When exporting in either masking mode
+        const result = maskOnyxState(input, isMaskingEnabled);
+        // Then the integration is retained but the free-text name is redacted
+        expect(result[ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]).toHaveProperty('integration', 'other');
+        expect(result[ONYXKEYS.ONBOARDING_ACCOUNTING_DRAFT]).toHaveProperty('name', expect.any(String));
+        expect(JSON.stringify(result)).not.toContain('Private software name');
+    });
+
     it('propagates collection, title and reservation context through nested records and arrays', () => {
         // Given action text, a special title node and reservation fields requiring full masking
         const actionKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}123`;
         const input = {
             [actionKey]: {action: {message: [{text: 'Private text', html: '<p>Private text</p>'}]}},
-            // eslint-disable-next-line @typescript-eslint/naming-convention -- Preserve the persisted title key consumed by the masker.
+            // eslint-disable-next-line hosted/naming-convention -- Preserve the persisted title key consumed by the masker.
             expensify_text_title: {value: 'Private title'},
             reservationList: [{location: 'Private location', children: [{note: 'Private note', date: '2024-01-01'}]}],
         };
@@ -487,27 +498,20 @@ describe('maskOnyxState', () => {
         expect(vendors[externalID].name).not.toBe('Acme Supplies');
     });
 
-    it.each([true, false])('masks cached Insights queries and answers with fragile masking %s', (isMaskingFragileDataEnabled) => {
+    it.each([true, false])('omits stored Insights explanations with fragile masking %s', (isMaskingFragileDataEnabled) => {
         // Given a cached explanation containing private spending details in both the query and answer
-        const explanationKey = `${ONYXKEYS.COLLECTION.INSIGHTS_EXPLANATION}123`;
+        const explanationKey = 'insightsExplanation_123';
         const explanation = {
             jsonQuery: JSON.stringify({explainPrompt: 'Explain spending at Private Merchant', accountID: 42}),
             response: 'Private Merchant spending increased by $500.',
             createdAt: '2024-01-01 00:00:00',
         };
 
-        // When exporting with either setting, since private cache data must always be masked
+        // When exporting with either masking setting
         const result = maskOnyxState({[explanationKey]: explanation}, isMaskingFragileDataEnabled);
-        const maskedExplanation = result[explanationKey];
-        if (!isRecord(maskedExplanation)) {
-            throw new Error('Expected a masked Insights explanation');
-        }
 
-        // Then private content is masked while the timestamp remains available for debugging
-        expect(maskedExplanation.jsonQuery).toMatch(/^[a-z]+$/);
-        expect(maskedExplanation.response).toMatch(/^[a-z]+$/);
-        expect(maskedExplanation.createdAt).toBe(explanation.createdAt);
-        expect(JSON.stringify(result)).not.toContain('Private Merchant');
+        // Then the entire entry is excluded, including its query and answer
+        expect(result).not.toHaveProperty(explanationKey);
     });
 
     it.each([true, false])('should keep a parked attachment edit out of the export verbatim, with fragile masking %s', (isMaskingFragileDataEnabled) => {
@@ -687,7 +691,7 @@ describe('maskOnyxState', () => {
 
     it('should mask emails in keys of objects', () => {
         const input = {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'user@example.com': 'value',
             session: mockSession,
         };
@@ -1013,6 +1017,28 @@ describe('integration credentials in the persisted request queue', () => {
 
         // Then the credential does not appear in the export
         expect(exported).not.toContain(secret);
+    });
+});
+
+describe('access codes and sign-in tokens in the persisted request queue', () => {
+    it.each([
+        ['secureKey', 'JoinReportViaSecureLink'],
+        ['twoFactorAuthCode', 'DisableTwoFactorAuth'],
+        ['idToken', 'SignInWithApple'],
+        ['token', 'SignInWithGoogle'],
+    ])('masks %s on a queued and an ongoing %s request', (fieldName, command) => {
+        // Given the same request waiting in the queue and being sent, since the app stores those two under separate keys
+        const input = {
+            [ONYXKEYS.PERSISTED_REQUESTS]: [{command, data: {[fieldName]: 'queued-secret'}}],
+            [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: {command, data: {[fieldName]: 'ongoing-secret'}},
+        };
+
+        // When the state is exported with masking on
+        const exported = JSON.stringify(maskOnyxState(input, true));
+
+        // Then neither value appears in the export, because anyone who gets the file could use it
+        expect(exported).not.toContain('queued-secret');
+        expect(exported).not.toContain('ongoing-secret');
     });
 });
 

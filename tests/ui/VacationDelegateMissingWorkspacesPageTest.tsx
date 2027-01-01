@@ -457,8 +457,13 @@ describe('VacationDelegateMissingWorkspacesPage', () => {
         expect(apiReadSpy).toHaveBeenCalledWith(
             READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE,
             expect.objectContaining({policyID: ADMIN_POLICY_ID, clientMemberEmails: JSON.stringify([CREATOR_EMAIL])}),
+            expect.anything(),
         );
-        expect(apiReadSpy).toHaveBeenCalledWith(READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE, expect.objectContaining({policyID: SUMMARY_POLICY_ID, clientMemberEmails: '[]'}));
+        expect(apiReadSpy).toHaveBeenCalledWith(
+            READ_COMMANDS.OPEN_WORKSPACE_MEMBERS_PAGE,
+            expect.objectContaining({policyID: SUMMARY_POLICY_ID, clientMemberEmails: '[]'}),
+            expect.anything(),
+        );
 
         // When Invite is pressed
         fireEvent.press(screen.getByRole('button', {name: TestHelper.translateLocal('common.invite')}));

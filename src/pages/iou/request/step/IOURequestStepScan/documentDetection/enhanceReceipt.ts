@@ -14,11 +14,10 @@ import type {CleanedReceipt} from '@expensify/nitro-utils';
 import type {Image} from 'react-native-nitro-image';
 import type {ValueOf} from 'type-fest';
 
-import {getDocumentDetectorNitroModule} from '@expensify/nitro-utils';
-
 import type {QuadPoint} from './types';
 
 import createTimeLimit from './createTimeLimit';
+import getDocumentDetector from './getDocumentDetector';
 import getReceiptCropQuad from './getReceiptCropQuad';
 
 const ENHANCE_TIMEOUT_MS = 1500;
@@ -141,7 +140,7 @@ function applyCleanedReceipt(input: CropResult, cleaned: CleanedReceipt): CropRe
 }
 
 async function enhanceReceipt(image: Image, minConfidence: number, timeoutMs = ENHANCE_TIMEOUT_MS, outline?: QuadPoint[]): Promise<EnhancedReceipt> {
-    const detector = getDocumentDetectorNitroModule();
+    const detector = getDocumentDetector();
     if (!detector) {
         return {image, outcome: CONST.TELEMETRY.ENHANCE_OUTCOME.SKIPPED, sourceReleased: Promise.resolve(), imageReleased: Promise.resolve()};
     }

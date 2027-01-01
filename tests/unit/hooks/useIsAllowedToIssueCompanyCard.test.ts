@@ -23,7 +23,7 @@ const mockPolicy = {...createRandomPolicy(Number(mockPolicyID), CONST.POLICY.TYP
 const linkedFeedDomainID = 22222222;
 
 const mockedFeeds = createMock<CombinedCardFeeds>({
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     'vcf#19475968': {
         liabilityType: 'personal',
         pending: false,
@@ -31,7 +31,7 @@ const mockedFeeds = createMock<CombinedCardFeeds>({
         customFeedName: 'Custom feed name',
         feed: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
     },
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     'vcf#11111111': {
         liabilityType: 'personal',
         pending: false,
@@ -39,7 +39,7 @@ const mockedFeeds = createMock<CombinedCardFeeds>({
         customFeedName: 'Custom feed name 1',
         feed: CONST.COMPANY_CARD.FEED_BANK_NAME.VISA,
     },
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Feed keys use the `vcf#<id>` format from the backend
+    // eslint-disable-next-line hosted/naming-convention -- Feed keys use the `vcf#<id>` format from the backend
     'vcf#22222222': {
         liabilityType: 'personal',
         pending: false,
@@ -75,7 +75,7 @@ describe('useIsAllowedToIssueCompanyCard', () => {
         const domain = createMock<Domain>({});
         domain[`${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}123456`] = currentUserAccountID;
         await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${domainID}`, domain);
-        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, {status: 'loaded'}, undefined, {}, 0]);
+        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, undefined, {}, 0]);
         const {result} = renderHook(() => useIsAllowedToIssueCompanyCard({policyID: mockPolicyID}));
         expect(result?.current).toBe(true);
     });
@@ -90,7 +90,7 @@ describe('useIsAllowedToIssueCompanyCard', () => {
                 email: '+@test.com',
             }),
         );
-        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, {status: 'loaded'}, undefined, {}, 0]);
+        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, undefined, {}, 0]);
         const {result} = renderHook(() => useIsAllowedToIssueCompanyCard({policyID: mockPolicyID}));
         expect(result?.current).toBe(false);
     });
@@ -99,7 +99,7 @@ describe('useIsAllowedToIssueCompanyCard', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${mockPolicy?.policyID}`, {
             role: CONST.POLICY.ROLE.ADMIN,
         });
-        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, {status: 'loaded'}, undefined, {}, 0]);
+        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, undefined, {}, 0]);
         const {result} = renderHook(() => useIsAllowedToIssueCompanyCard({policyID: mockPolicyID}));
         expect(result?.current).toBe(true);
     });
@@ -108,7 +108,7 @@ describe('useIsAllowedToIssueCompanyCard', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${mockPolicy?.policyID}`, {
             role: CONST.POLICY.ROLE.USER,
         });
-        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, {status: 'loaded'}, undefined, {}, 0]);
+        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, undefined, {}, 0]);
         const {result} = renderHook(() => useIsAllowedToIssueCompanyCard({policyID: mockPolicyID}));
         expect(result?.current).toBe(false);
     });
@@ -117,7 +117,7 @@ describe('useIsAllowedToIssueCompanyCard', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${mockPolicy?.policyID}`, {
             role: CONST.POLICY.ROLE.ADMIN,
         });
-        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, {status: 'loaded'}, undefined, {}, 0]);
+        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, undefined, {}, 0]);
         const {result} = renderHook(() => useIsAllowedToIssueCompanyCard({policyID: mockPolicyID}));
         expect(result?.current).toBe(true);
     });
@@ -126,7 +126,7 @@ describe('useIsAllowedToIssueCompanyCard', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${mockPolicy?.policyID}`, {
             role: CONST.POLICY.ROLE.USER,
         });
-        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, {status: 'loaded'}, undefined, {}, 0]);
+        jest.mocked(useCardFeeds).mockReturnValue([mockedFeeds, undefined, {}, 0]);
         const {result} = renderHook(() => useIsAllowedToIssueCompanyCard({policyID: mockPolicyID}));
         expect(result?.current).toBe(false);
     });

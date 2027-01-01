@@ -1,6 +1,6 @@
 import Log from '@libs/Log';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {getAnalytics, logEvent} from '@react-native-firebase/analytics';
 
 import type {GoogleTagManagerEvent} from './types';

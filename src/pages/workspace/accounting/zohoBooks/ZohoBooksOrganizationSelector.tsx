@@ -4,6 +4,7 @@ import SelectionScreen from '@components/SelectionScreen';
 import type {SelectorType} from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -52,9 +53,10 @@ function ZohoBooksOrganizationSelector({policy}: WithPolicyConnectionsProps) {
         : [];
     const {filteredData, textInputOptions} = useSelectionListSearch(data);
 
-    const updateOrganization = ({keyForList, value, isDisabled}: SelectorType) => {
-        if (!keyForList || keyForList === currentOrganizationID || isDisabled) {
-            return;
+    const updateOrganization = ({keyForList, value}: SelectorType) => {
+        if (!keyForList) {
+            // Returning false tells useAccountingSelectionDraft nothing was saved, so it keeps the staged choice
+            return false;
         }
 
         updateZohoBooksSubsidiary(policyID, value, currentOrganizationID);
@@ -78,16 +80,19 @@ function ZohoBooksOrganizationSelector({policy}: WithPolicyConnectionsProps) {
         </View>
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateOrganization, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="ZohoBooksOrganizationSelector"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.ZOHO_BOOKS}
-            onSelectRow={updateOrganization}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={zohoBooksConfig?.subsidiaryID}
             headerContent={listHeaderComponent}
             onBackButtonPress={() => Navigation.goBack()}

@@ -10,6 +10,7 @@ import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
+import type {SpendRuleForm} from '@src/types/form';
 import type {
     BankAccountList,
     Card,
@@ -18,6 +19,7 @@ import type {
     CompanyCardFeed,
     CurrencyList,
     Domain,
+    ExpensifyCardManualBilling,
     ExpensifyCardSettings,
     ExpensifyCardSettingsBase,
     NestedExpensifyCardSettings,
@@ -47,6 +49,7 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {SelectedTimezone} from '@src/types/onyx/PersonalDetails';
 import type {Connections} from '@src/types/onyx/Policy';
 import type {ACHDataReimbursementAccount} from '@src/types/onyx/ReimbursementAccount';
+import type {SearchFeedLabel} from '@src/types/onyx/SearchResults';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
@@ -58,6 +61,8 @@ import type {TupleToUnion, ValueOf} from 'type-fest';
 import {format, fromUnixTime, isBefore, isValid} from 'date-fns';
 import groupBy from 'lodash/groupBy';
 import lodashSortBy from 'lodash/sortBy';
+
+import type {ExpensifyCardFeedEntry} from './ExpensifyCardFeedSelectorUtils';
 
 import {isBankAccountPartiallySetup} from './BankAccountUtils';
 import {CARD_FEED_COLORS, GENERIC_CARD_COLORS} from './CardArtworkColors';
@@ -543,6 +548,11 @@ function getDisplayedExpensifyCardLimitType(limitType: CardLimitType | undefined
     return limitType ?? defaultLimitType;
 }
 
+/** Form pickers pass any value to `onValueChange`, so the card limit pages check it before storing it as a limit type */
+function isExpensifyCardLimitType(value: unknown): value is CardLimitType {
+    return Object.values(CONST.EXPENSIFY_CARD.LIMIT_TYPES).some((limitType) => limitType === value);
+}
+
 function getTranslationKeyForLimitType(limitType: ValueOf<typeof CONST.EXPENSIFY_CARD.LIMIT_TYPES> | undefined): TranslationPaths {
     switch (limitType) {
         case CONST.EXPENSIFY_CARD.LIMIT_TYPES.SMART:
@@ -975,9 +985,10 @@ function feedHasCards(feedName: string, domainID: number, feedKeysWithCards: Fee
  * Feed visibility rules (when feedKeysWithCards is provided):
  * - Commercial feeds (isCustomFeed): always shown
  * - Direct feeds (isDirectFeed): shown if they have oAuthAccountDetails OR assigned cards
- * - Gray zone feeds (everything else): shown only if they have assigned cards
+ * - CSV feeds: also shown without assigned cards when includeCSVFeedsWithoutCards is true (selector only; defaults to false)
+ * - Remaining gray zone feeds: shown only if they have assigned cards
  */
-function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCards?: FeedKeysWithAssignedCards, domainID?: number): CompanyFeeds {
+function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCards?: FeedKeysWithAssignedCards, domainID?: number, includeCSVFeedsWithoutCards = false): CompanyFeeds {
     const oAuthAccountDetails = cardFeeds?.settings?.oAuthAccountDetails;
     const resolvedDomainID = domainID ?? CONST.DEFAULT_NUMBER_ID;
     return Object.fromEntries(
@@ -991,6 +1002,11 @@ function getOriginalCompanyFeeds(cardFeeds: OnyxEntry<CardFeeds>, feedKeysWithCa
 
             // When we don't have card data, we can't make informed filtering decisions - show all feeds.
             if (!feedKeysWithCards) {
+                return true;
+            }
+
+            // The feed selector must allow linking CSV feeds before their cards have been loaded.
+            if (includeCSVFeedsWithoutCards && isCSVUploadFeed(key)) {
                 return true;
             }
 
@@ -1129,7 +1145,7 @@ const getBankCardDetailsImage = (bank: BankName, illustrations: IllustrationsTyp
 
 function getCustomOrFormattedFeedName(
     translate: LocalizedTranslate,
-    // Feed keys include Plaid feeds (plaid.ins_123) that the feed types cannot represent, and only string operations read them
+    // Only string operations read the feed, so any feed key or card bank name can be passed
     feed?: string,
     customFeedName?: string,
     shouldAddCardsSuffix = true,
@@ -1226,6 +1242,24 @@ function getFeedNameForDisplay(
     return getCustomOrFormattedFeedName(translate, feed, customName, shouldAddCardsSuffix) ?? '';
 }
 
+function formatSearchFeedLabel(translate: LocalizedTranslate, label: SearchFeedLabel | null | undefined, fallbackName = ''): string {
+    switch (label?.type) {
+        case 'personal':
+            return translate('cardTransactions.personalCard');
+        case 'deleted':
+            return translate('workspace.companyCards.deletedFeed');
+        case 'travel':
+            return translate('search.filters.card.travelBilling');
+        case 'default':
+            return translate('workspace.companyCards.feedName', label.name);
+        case 'literal':
+            return label.name;
+        default:
+            // Auth sends null when there is no feed; older snapshots may only have the feed name.
+            return label === null ? '' : fallbackName;
+    }
+}
+
 function getPlaidInstitutionIconUrl(feedName?: CardFeedWithNumber | CardFeedWithDomainID) {
     const institutionId = getPlaidInstitutionId(feedName);
     if (!institutionId) {
@@ -1293,6 +1327,7 @@ function getCorrectStepForPlaidSelectedBank(selectedBank: BankName) {
 
 function getSelectedFeed(lastSelectedFeed: OnyxEntry<CompanyCardFeedWithDomainID>, cardFeeds: OnyxEntry<CombinedCardFeeds>): CompanyCardFeedWithDomainID | undefined {
     const availableFeeds = getCompanyFeeds(cardFeeds, true);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
     const defaultFeed = Object.keys(availableFeeds).at(0) as CompanyCardFeedWithDomainID | undefined;
     const isValidLastFeed = !!lastSelectedFeed && lastSelectedFeed.includes(CONST.COMPANY_CARD.FEED_KEY_SEPARATOR) && availableFeeds[lastSelectedFeed];
 
@@ -1336,6 +1371,7 @@ function splitCardFeedWithDomainID(feedName: CardFeedWithNumber | CardFeedWithDo
         return;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
     return {feedName: feedNamePart as CompanyCardFeedWithNumber, domainID};
 }
 
@@ -1454,6 +1490,44 @@ function getDefaultCardName(cardholder?: string) {
 /** Admins can enter where a physical card ships only on the US program, since UK/EU cards need a PIN first */
 function shouldShowShippingAddressStep(data: Partial<IssueNewCardData> | undefined): boolean {
     return data?.cardType === CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL && data?.currency === CONST.CURRENCY.USD;
+}
+
+/** Issue card flow data for a new card with the same details as the given card, so the admin can replace it in a few steps */
+function getIssueNewCardDataFromCard(
+    card: Card,
+    assigneeEmail: string,
+    currency: string,
+    spendRule: SpendRuleForm | undefined,
+    assigneeTimeZone: SelectedTimezone | undefined,
+): Partial<IssueNewCardData> {
+    const isVirtual = !!card.nameValuePairs?.isVirtual;
+    // The issue card flow saves the dates in UTC when the cardholder has no timezone
+    const formatValidityDate = (utcDateTime: string) =>
+        assigneeTimeZone ? DateUtils.formatUTCDateTimeToDateInTimezone(utcDateTime, assigneeTimeZone) : DateUtils.formatMachineDateWithUTCTimeZone(utcDateTime);
+
+    return {
+        assigneeEmail,
+        currency,
+        cardType: isVirtual ? CONST.EXPENSIFY_CARD.CARD_TYPE.VIRTUAL : CONST.EXPENSIFY_CARD.CARD_TYPE.PHYSICAL,
+        limitType: card.nameValuePairs?.limitType,
+        limit: card.nameValuePairs?.unapprovedExpenseLimit,
+        cardTitle: card.nameValuePairs?.cardTitle,
+        validFrom: isVirtual && card.nameValuePairs?.validFrom ? formatValidityDate(card.nameValuePairs.validFrom) : undefined,
+        validThru: isVirtual && card.nameValuePairs?.validThru ? formatValidityDate(card.nameValuePairs.validThru) : undefined,
+        spendRuleEnabled: !!spendRule,
+        // A rule drops out of Copy existing once its last card is deactivated, so it's copied as a new rule
+        spendRuleOption: spendRule ? CONST.EXPENSIFY_CARD.SPEND_RULE_OPTION.CREATE_NEW : undefined,
+        spendRuleValue: spendRule
+            ? {
+                  restrictionAction: spendRule.restrictionAction,
+                  merchantNames: spendRule.merchantNames,
+                  merchantMatchTypes: spendRule.merchantMatchTypes,
+                  categories: spendRule.categories,
+                  currencies: spendRule.currencies,
+                  maxAmount: spendRule.maxAmount,
+              }
+            : undefined,
+    };
 }
 
 /** The admin enters a phone number for the shipping label when they entered the address and the cardholder has no phone number */
@@ -1609,8 +1683,9 @@ function getCardAssignmentStartDate(isEditing: boolean | undefined, existingStar
     return isEditing ? (existingStartDate ?? format(new Date(), CONST.DATE.FNS_FORMAT_STRING)) : format(new Date(), CONST.DATE.FNS_FORMAT_STRING);
 }
 
-function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsData: CombinedCardFeeds, plaidBank?: string) {
+function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsData: CombinedCardFeeds, plaidBank?: string, selectedBank?: string | null) {
     const prevFeeds = Object.keys(prevFeedsData);
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Bank connection expects a company feed, but filtering the combined keys could change which new feed it selects.
     const currentFeeds = Object.keys(currentFeedsData) as CompanyCardFeedWithDomainID[];
     const newFeed = currentFeeds.find((feed) => !prevFeeds.includes(feed));
 
@@ -1620,9 +1695,23 @@ function checkIfNewFeedConnected(prevFeedsData: CombinedCardFeeds, currentFeedsD
           })
         : undefined;
 
+    // Signing in to a bank again renews the expiration of its existing feed, even when no new feed is created.
+    // A feed load can change the expiration too, so changes that arrive while the feed is loading are ignored.
+    const reconnectedFeed = selectedBank
+        ? currentFeeds.find((feed) => {
+              const prevFeed = prevFeedsData[feed];
+              const currentFeed = currentFeedsData[feed];
+              if (!prevFeed || prevFeed.status?.isLoading || currentFeed.status?.isLoading) {
+                  return false;
+              }
+              return getBankName(feed) === selectedBank && (currentFeed.expiration ?? 0) > (prevFeed.expiration ?? 0);
+          })
+        : undefined;
+
     return {
         isNewFeedConnected: currentFeeds.length > prevFeeds.length || plaidBankFound,
         newFeed,
+        reconnectedFeed,
     };
 }
 
@@ -1688,14 +1777,14 @@ function getAllCardsForWorkspace(
     includeDeactivated = false,
 ): CardList {
     const cards: CardList = {};
-    const companyCardsDomainFeeds = Object.entries(cardFeeds ?? {}).map(([feedName, feedData]) => ({domainID: feedData.domainID, feedName}));
+    const companyCardsDomainKeys = new Set(Object.values(cardFeeds ?? {}).map(({domainID, feed}) => `${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${domainID}_${feed}`));
     const expensifyCardsDomainIDs = Object.keys(expensifyCardSettings ?? {})
         .map((key) => key.split('_').at(-1))
         .filter((id): id is string => !!id);
 
     for (const key of Object.keys(allCardList ?? {})) {
         const isWorkspaceAccountCards = workspaceAccountID !== CONST.DEFAULT_NUMBER_ID && key.includes(workspaceAccountID.toString());
-        const isCompanyDomainCards = companyCardsDomainFeeds?.some((domainFeed) => domainFeed.domainID && key.includes(domainFeed.domainID.toString()) && key.includes(domainFeed.feedName));
+        const isCompanyDomainCards = companyCardsDomainKeys.has(key);
         const isExpensifyDomainCards = expensifyCardsDomainIDs.some((domainID) => key.includes(domainID.toString()) && key.includes(CONST.EXPENSIFY_CARD.BANK));
         if (!isWorkspaceAccountCards && !isCompanyDomainCards && !isExpensifyDomainCards) {
             continue;
@@ -1983,6 +2072,14 @@ function isExpensifyCardFullySetUp(policy?: OnyxEntry<Policy>, cardSettings?: On
 }
 
 /**
+ * Whether the feed the Card reconciliation page opens on can be reconciled. The page blocks itself on any other feed,
+ * so a link to it is only offered when this holds.
+ */
+function isReconciliationFeedFullySetUp(policy: OnyxEntry<Policy>, candidates: ExpensifyCardFeedEntry[], fundID: number): boolean {
+    return isExpensifyCardFullySetUp(policy, candidates.find((entry) => entry.fundID === fundID)?.settings);
+}
+
+/**
  * The set of valid card program keys used to key nested settings in ExpensifyCardSettings.
  * 'US' and 'GB' are geo-based programs, 'CURRENT' is the legacy pre-2024 US program,
  * and 'TRAVEL_US' is the travel billing program. These map directly to the keys
@@ -2007,6 +2104,27 @@ function getCardProgramKey(cardSettings: OnyxEntry<ExpensifyCardSettings>): Card
     });
 }
 
+type QueuedExpensifyCardSettlement = {
+    /** Whether anything is queued */
+    isQueued: boolean;
+
+    /** The rounded amount of a queued partial settlement, in cents, unset for a full settlement */
+    partialAmount?: number;
+};
+
+/** Reads what is queued for the next billing run: "true" for a full settlement or a partial settlement object. */
+function getQueuedExpensifyCardSettlement(manualBilling: OnyxEntry<ExpensifyCardManualBilling>): QueuedExpensifyCardSettlement {
+    if (manualBilling && typeof manualBilling === 'object') {
+        return {isQueued: true, partialAmount: manualBilling.amount};
+    }
+    return {isQueued: manualBilling === 'true'};
+}
+
+/** Whether the admin can queue a settlement: only a monthly balance waits to be settled, and only one settlement can be queued at a time */
+function canSettleExpensifyCardBalance(settings: NestedExpensifyCardSettings | undefined, manualBilling: OnyxEntry<ExpensifyCardManualBilling>): boolean {
+    return !!settings?.monthlySettlementDate && !getQueuedExpensifyCardSettlement(manualBilling).isQueued;
+}
+
 function getCardSettings(cardSettings: OnyxEntry<ExpensifyCardSettings>, programKey?: CardProgramKey): NestedExpensifyCardSettings | undefined {
     if (!cardSettings) {
         return undefined;
@@ -2028,15 +2146,7 @@ function getCardSettings(cardSettings: OnyxEntry<ExpensifyCardSettings>, program
 
     // Auto-detect: try known card programs in priority order.
     // Newer domains nest settings under US/GB, legacy ones under CURRENT.
-    // The flat root fallback supports domains that the backend still sends without nesting
-    // (e.g. older accounts that haven't been migrated). Writes always go to the nested key
-    // (via getCardProgramKey), so this flat path is read-only display fallback only.
-    return (
-        getMergedProgramSettings(CONST.COUNTRY.US) ??
-        getMergedProgramSettings(CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT) ??
-        getMergedProgramSettings(CONST.COUNTRY.GB) ??
-        (cardSettings as NestedExpensifyCardSettings)
-    );
+    return getMergedProgramSettings(CONST.COUNTRY.US) ?? getMergedProgramSettings(CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT) ?? getMergedProgramSettings(CONST.COUNTRY.GB);
 }
 
 /**
@@ -2053,7 +2163,6 @@ function getSettlementAccountErrors(cardSettings: OnyxEntry<ExpensifyCardSetting
     return isEmptyObject(rootErrors) ? getLatestError(programErrors) : getLatestError(rootErrors);
 }
 
-/** Backend may nest linkedPolicyIDs under each program block (not only on the settings root). */
 const CARD_PROGRAM_KEYS: readonly CardProgramKey[] = [CONST.COUNTRY.US, CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT, CONST.COUNTRY.GB];
 const NESTED_EXPENSIFY_CARD_PROGRAM_KEYS: readonly CardProgramKey[] = [...CARD_PROGRAM_KEYS, CONST.TRAVEL.PROGRAM_TRAVEL_US];
 
@@ -2086,15 +2195,18 @@ function dedupePolicyIDsCaseInsensitive(ids: string[]): string[] {
 }
 
 /**
- * Linked workspace IDs from the settings root and US / CURRENT / GB / TRAVEL_US nests.
+ * Linked workspace IDs from the program nests, US / CURRENT / GB / TRAVEL_US unless `programKeys` narrows them.
  * Deduplicates case-insensitively; keeps API casing for Onyx lookups.
  */
-function getLinkedPolicyIDsFromExpensifyCardSettings(settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>): string[] | undefined {
+function getLinkedPolicyIDsFromExpensifyCardSettings(
+    settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>,
+    programKeys: readonly CardProgramKey[] = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS,
+): string[] | undefined {
     if (!settings) {
         return undefined;
     }
-    const ids: string[] = [...collectLinkedPolicyIDsFromBase(settings as ExpensifyCardSettingsBase)];
-    for (const key of NESTED_EXPENSIFY_CARD_PROGRAM_KEYS) {
+    const ids: string[] = [];
+    for (const key of programKeys) {
         ids.push(...collectLinkedPolicyIDsFromBase(getNestedExpensifyCardProgramSettings(settings, key)));
     }
     if (ids.length === 0) {
@@ -2126,7 +2238,9 @@ function getPolicyLinkedExpensifyCardFeedIDs(settings: ExpensifyCardSettings, fu
 
     const [cardFeedID, travelFeedID] = getExpensifyCardFeedIDs(fundID);
     const feedIDs: string[] = [];
-    const isLinkedToCardProgram = isLinkedToPolicy(settings) || CARD_PROGRAM_KEYS.some((key) => isLinkedToPolicy(getNestedExpensifyCardProgramSettings(settings, key)));
+    // The root preferredPolicy is the domain's preferred workspace. It links the card programs, while Travel Billing is only linked through its own program settings.
+    const isRootPreferredPolicy = settings.preferredPolicy?.toUpperCase() === policyID.toUpperCase();
+    const isLinkedToCardProgram = isRootPreferredPolicy || CARD_PROGRAM_KEYS.some((key) => isLinkedToPolicy(getNestedExpensifyCardProgramSettings(settings, key)));
     if (isLinkedToCardProgram) {
         feedIDs.push(cardFeedID);
     }
@@ -2136,15 +2250,18 @@ function getPolicyLinkedExpensifyCardFeedIDs(settings: ExpensifyCardSettings, fu
     return feedIDs;
 }
 
-/** Resolves preferredPolicy from the settings root or the first nested program block that defines it. */
-function getPreferredPolicyFromExpensifyCardSettings(settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>): string | undefined {
+/** Resolves preferredPolicy from the settings root or the first nested program block that defines it, among `programKeys` when given. */
+function getPreferredPolicyFromExpensifyCardSettings(
+    settings: ExpensifyCardSettings | OnyxEntry<ExpensifyCardSettings>,
+    programKeys: readonly CardProgramKey[] = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS,
+): string | undefined {
     if (!settings) {
         return undefined;
     }
     if (settings.preferredPolicy) {
         return settings.preferredPolicy;
     }
-    for (const key of NESTED_EXPENSIFY_CARD_PROGRAM_KEYS) {
+    for (const key of programKeys) {
         const preferred = getNestedExpensifyCardProgramSettings(settings, key)?.preferredPolicy;
         if (preferred) {
             return preferred;
@@ -2317,9 +2434,11 @@ function getCardFeedWithoutDomainID(feedWithDomainID: string): string {
 /** Extract feed from feed with domainID */
 function getCompanyCardFeed(feedWithDomainID: CardFeedWithNumber | CardFeedWithDomainID | undefined): CompanyCardFeedWithNumber {
     if (!feedWithDomainID) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The empty fallback is outside the feed type shared by 23 production calls in 20 files.
         return '' as CompanyCardFeedWithNumber;
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
     return getCardFeedWithoutDomainID(feedWithDomainID) as CompanyCardFeedWithNumber;
 }
 
@@ -2594,7 +2713,7 @@ function getCardOrFeedCurrency(card?: OnyxEntry<Card>, cardSettings?: OnyxEntry<
     const feedCountry = card?.nameValuePairs?.feedCountry;
     const programKey = NESTED_EXPENSIFY_CARD_PROGRAM_KEYS.find((key) => key === feedCountry);
     // Skip settings for a nonempty, unrecognized feedCountry to avoid using another program's currency.
-    // If feedCountry is missing or empty, getCardSettings looks for a program and can fall back to flat settings.
+    // If feedCountry is missing or empty, getCardSettings looks for a program.
     const settings = !feedCountry || programKey ? getCardSettings(cardSettings, programKey) : undefined;
     if (settings?.currency) {
         return settings.currency;
@@ -2721,6 +2840,13 @@ function getEffectiveFeedReimbursable(value: string | undefined): SelectableFeed
     return isSelectableFeedReimbursable(value) ? value : undefined;
 }
 
+/**
+ * Whether revealing a card failed while loading its details (ie the network dropped), so the same magic code can still work on a retry
+ */
+function isCardDetailsLoadingError(error: TranslationPaths): boolean {
+    return error === 'cardPage.cardDetailsLoadingFailure' || error === 'cardPage.unexpectedError';
+}
+
 export {
     getEffectiveFeedReimbursable,
     canResolveTransactionCard,
@@ -2746,6 +2872,7 @@ export {
     getCardDescription,
     getMCardNumberString,
     getTranslationKeyForLimitType,
+    isExpensifyCardLimitType,
     getTranslationKeyForCardStatus,
     getVisibleExpensifyCardLimitTypes,
     maskPin,
@@ -2772,6 +2899,7 @@ export {
     doesCardFeedExist,
     getCustomFeedNameFromFeeds,
     getFeedNameForDisplay,
+    formatSearchFeedLabel,
     isCardClosed,
     isPlaidSupportedCountry,
     filterAmexDirectParentCard,
@@ -2780,6 +2908,7 @@ export {
     checkIfNewFeedConnected,
     getDefaultCardName,
     shouldShowShippingAddressStep,
+    getIssueNewCardDataFromCard,
     shouldShowPhoneNumberStep,
     getIssueNewCardShippingStepCount,
     getIssueNewCardStartStepIndex,
@@ -2810,10 +2939,14 @@ export {
     isMatchingCard,
     normalizeCardName,
     hasIssuedExpensifyCard,
+    CARD_PROGRAM_KEYS,
     isExpensifyCardFullySetUp,
+    isReconciliationFeedFullySetUp,
     getCardSettings,
     getSettlementAccountErrors,
     getCardProgramKey,
+    getQueuedExpensifyCardSettlement,
+    canSettleExpensifyCardBalance,
     getExpensifyCardFeedIDs,
     getLinkedPolicyIDsFromExpensifyCardSettings,
     getPolicyLinkedExpensifyCardFeedIDs,
@@ -2879,6 +3012,7 @@ export {
     getSelectedCardsSharedCurrency,
     getCardHintText,
     resolveTransactionCardFields,
+    isCardDetailsLoadingError,
 };
 
 export type {CompanyCardFeedIcons, CompanyCardBankIcons, CardProgramKey};

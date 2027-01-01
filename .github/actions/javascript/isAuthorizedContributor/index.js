@@ -26599,6 +26599,7 @@ var context2 = new Context();
 // .github/actions/javascript/isAuthorizedContributor/isAuthorizedContributor.ts
 var AUTHORIZED_ASSOCIATIONS = /* @__PURE__ */ new Set(["MEMBER", "OWNER", "CONTRIBUTOR", "COLLABORATOR"]);
 var CONTRIBUTOR_PLUS_TEAM_SLUG = "contributor-plus";
+var BACKEND_CONTRIBUTORS_TEAM_SLUG = "backend-contributors";
 var ENGINEERING_TEAM_SLUG = "engineering";
 var ISSUE_URL_PATTERN = /https:\/\/github\.com\/(Expensify\/[^/]+)\/issues\/(\d+)/g;
 function parseExpensifyLink(match) {
@@ -26619,11 +26620,17 @@ function logVerificationError(repoFullName, number, error2) {
   const message = error2 instanceof Error ? error2.message : String(error2);
   console.log(`Could not verify ${repoFullName}#${number}: ${message}`);
 }
-async function isContributorPlusMember(username, orgToken) {
+async function isAuthorizedTeamMember(username, orgToken, teamSlug) {
   GithubUtils_default.initOctokitWithToken(orgToken);
-  const isMember = await isTeamMember_default(GithubUtils_default.octokit, CONST_default.GITHUB_OWNER, CONTRIBUTOR_PLUS_TEAM_SLUG, username);
-  console.log(isMember ? `${username} is a Contributor+ member. Authorized.` : `${username} is not a Contributor+ member.`);
+  const isMember = await isTeamMember_default(GithubUtils_default.octokit, CONST_default.GITHUB_OWNER, teamSlug, username);
+  console.log(isMember ? `${username} is a ${teamSlug} member. Authorized.` : `${username} is not a ${teamSlug} member.`);
   return isMember;
+}
+function isContributorPlusMember(username, orgToken) {
+  return isAuthorizedTeamMember(username, orgToken, CONTRIBUTOR_PLUS_TEAM_SLUG);
+}
+function isBackendContributor(username, orgToken) {
+  return isAuthorizedTeamMember(username, orgToken, BACKEND_CONTRIBUTORS_TEAM_SLUG);
 }
 async function isInternalExpensifyEngineer(username, orgToken) {
   GithubUtils_default.initOctokitWithToken(orgToken);
@@ -26640,7 +26647,7 @@ async function isAuthorizedViaLinkedIssues(prBody, actor) {
       const { data: issue2 } = await GithubUtils_default.octokit.issues.get({
         owner,
         repo,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         issue_number: number
       });
       if (issue2.assignees?.some((assignee) => assignee.login?.toLowerCase() === actor.toLowerCase())) {
@@ -26662,12 +26669,15 @@ async function isAuthorizedContributor({ prNumber, actor, actorAssociation, repo
   if (await isContributorPlusMember(actor, orgToken)) {
     return true;
   }
+  if (await isBackendContributor(actor, orgToken)) {
+    return true;
+  }
   console.log(`${actor} has association "${actorAssociation}". Checking linked issues...`);
   GithubUtils_default.initOctokitWithToken(githubToken);
   const { data: pr } = await GithubUtils_default.octokit.pulls.get({
     owner: repoOwner,
     repo: repoName,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     pull_number: prNumber
   });
   const prBody = pr.body ?? "";
@@ -26707,6 +26717,7 @@ var isAuthorizedContributor_default = run;
 export {
   isAuthorizedContributor_default as default,
   isAuthorizedContributor,
+  isBackendContributor,
   isContributorPlusMember,
   isInternalExpensifyEngineer
 };

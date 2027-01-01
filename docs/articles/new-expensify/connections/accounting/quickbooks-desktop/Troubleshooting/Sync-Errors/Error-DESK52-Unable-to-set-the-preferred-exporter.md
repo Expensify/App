@@ -1,6 +1,6 @@
 ---
 title: Error DESK52 - Unable to set the preferred exporter
-description: Resolve the error "Unable to set user as "preferred exporter" of the Workspace" by contacting Concierge to remove duplicate QuickBooks Desktop connections from the workspace.
+description: Resolve the error "Unable to set user as "preferred exporter" of the Workspace" by requesting human support to review duplicate QuickBooks Desktop connections in the workspace.
 keywords: DESK52, preferred exporter QuickBooks Desktop, multiple QuickBooks connections workspace, Expensify QuickBooks Desktop sync error, Workspace Admin
 internalScope: Audience is Workspace Admins using the QuickBooks Desktop integration. Covers resolving the DESK52 sync error related to multiple QuickBooks Desktop connections in a single Workspace. Does not cover mapping or export configuration errors.
 ---
@@ -33,15 +33,16 @@ This is a configuration conflict, not a data issue.
 
 # How to Fix the DESK52 Sync Error
 
-This issue requires assistance from **Concierge**.
+This issue requires human support to review the connection configuration.
 
-Please contact Concierge and include:
+Select **Account > Help > Talk to a human** to request correction of duplicate or conflicting connections and include:
 
 - The Workspace name.
+- The email address of the intended preferred exporter.
 - Confirmation that multiple QuickBooks Desktop connections may exist.
 - The approximate time the error occurred.
 
-Concierge will review the Workspace configuration and remove any duplicate or conflicting connections.
+The support team can review the Workspace configuration and determine which duplicate or conflicting connections need to be removed or corrected.
 
 ---
 

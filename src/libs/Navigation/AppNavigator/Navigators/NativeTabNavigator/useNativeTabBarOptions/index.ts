@@ -19,7 +19,8 @@ const useNativeTabBarOptions: UseNativeTabBarOptions = () => ({screenOptions: {}
 
 const getFloatingButtonsBottom = (bottomInset: number) => bottomInset;
 
-const getTabBarTop = (bottomInset: number) => bottomInset;
+/** How far above the bottom edge of the screen the native tab bar ends. */
+const getTabBarTop: (bottomInset: number, isTabBarVertical?: boolean) => number = (bottomInset) => bottomInset;
 
 const getTabBarHorizontalInset: GetTabBarHorizontalInset = () => variables.floatingTabBarHorizontalInset;
 

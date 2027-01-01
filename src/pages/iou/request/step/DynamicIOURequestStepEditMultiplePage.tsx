@@ -14,6 +14,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Growl from '@libs/Growl';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {getCurrency} from '@libs/TransactionUtils';
 
 import EditMultipleExpensesForm from '@pages/Search/SearchEditMultiple/EditMultipleExpensesForm';
 import type {EditMultiplePickerRoutes} from '@pages/Search/SearchEditMultiple/EditMultipleExpensesForm';
@@ -47,6 +48,8 @@ function DynamicIOURequestStepEditMultiplePage() {
 
     const selectedTransactionIDs = new Set(bulkEditDraft?.selectedTransactionIDs ?? []);
     const transactions = draftTransactions.filter((transaction): transaction is Transaction => !!transaction && selectedTransactionIDs.has(transaction.transactionID));
+    const transactionCurrencies = new Set(transactions.map((transaction) => getCurrency(transaction)));
+    const sharedCurrency = transactionCurrencies.size === 1 ? [...transactionCurrencies].at(0) : undefined;
 
     const [isSaving, setIsSaving] = useState(false);
 
@@ -63,6 +66,8 @@ function DynamicIOURequestStepEditMultiplePage() {
                 bulkEditTagChanges: bulkEditDraft?.bulkEditTagChanges,
                 policy,
                 policyTags,
+                iouType: bulkEditDraft?.bulkEditIOUType,
+                currentUserAccountID,
                 getCurrencyDecimals,
             });
             Growl.success({bodyText: translate('iou.updatedExpenses', {count: transactions.length})});
@@ -72,8 +77,11 @@ function DynamicIOURequestStepEditMultiplePage() {
 
     return (
         <EditMultipleExpensesForm
-            transactionContexts={transactions.map((transaction) => getDraftTransactionEditContext(transaction, policy, bulkEditDraft?.bulkEditReportType))}
+            transactionContexts={transactions.map((transaction) =>
+                getDraftTransactionEditContext(transaction, policy, bulkEditDraft?.bulkEditReportType, bulkEditDraft?.bulkEditIsNegativeAmountAllowed),
+            )}
             policyID={policyID}
+            defaultCurrency={sharedCurrency}
             ownerAccountID={currentUserAccountID}
             description={translate('iou.editMultipleDescription')}
             isSaving={isSaving}

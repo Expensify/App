@@ -7,7 +7,7 @@ import Tooltip from '@components/Tooltip';
 import React from 'react';
 
 // Jest resolves the native component, which has no tooltip, so the web one is loaded by its file name.
-const {default: TextWithTooltip} = jest.requireActual<{default: typeof TextWithTooltipComponent}>('@components/TextWithTooltip/index.tsx');
+const {default: TextWithTooltip} = jest.requireActual<{default: typeof TextWithTooltipComponent}>('@components/TextWithTooltip/index.web.tsx');
 
 jest.mock('@components/Tooltip', () => ({
     __esModule: true,

@@ -93,6 +93,8 @@ You can start with an insight, open its results in **Spend**, and customize the 
 
 In **Insights**, select **Export** to export the current set of visualizations as a PNG image. On web, the image downloads; on mobile, you can save or share it.
 
+On web in a supported desktop browser, select **More (⋮) > Copy as image** on a loaded chart or table to copy it as a PNG image, then paste it into another app or document.
+
 To download a loaded visualization's data, select **More (⋮) > Download CSV** on that visualization.
 
 To export the underlying expenses, open the related results in **Spend** and select the individual expenses you want to export. This lets you download expense-level data for additional analysis or reporting outside Expensify.

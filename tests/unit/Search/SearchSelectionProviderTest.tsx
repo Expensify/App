@@ -1,5 +1,6 @@
 import {act, renderHook} from '@testing-library/react-native';
 
+import useShouldShowBulkActionBar from '@components/Search/hooks/useShouldShowBulkActionBar';
 import {useSearchSelectionActions, useSearchSelectionContext, useSelectionClearGeneration} from '@components/Search/SearchContext';
 import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
 import {SearchSelectionProvider, useRowSelection} from '@components/Search/SearchSelectionProvider';
@@ -12,9 +13,12 @@ import {getEmptyObject} from '@src/types/utils/EmptyObject';
 
 import React from 'react';
 
+jest.mock('@hooks/useResponsiveLayout');
+
 const expenseQueryJSON = buildSearchQueryJSON('type:expense');
 const expenseReportQueryJSON = buildSearchQueryJSON('type:expense-report');
-if (!expenseQueryJSON || !expenseReportQueryJSON) {
+const billQueryJSON = buildSearchQueryJSON('type:bill');
+if (!expenseQueryJSON || !expenseReportQueryJSON || !billQueryJSON) {
     throw new Error('Expected the search queries to be valid');
 }
 
@@ -383,6 +387,27 @@ describe('SearchSelectionProvider all-matching exclusions', () => {
         // Then the flag is on while nothing is loaded to act on, which is what the bulk bar reads
         expect(result.current.state.areAllMatchingItemsSelected).toBe(true);
         expect(result.current.state.hasSelectedTransactions).toBe(true);
+    });
+
+    it('keeps an empty loaded bill selection active and shows the bulk bar while all matching bills are selected', () => {
+        // Given a Bills search on wide layout with no loaded rows selected
+        mockCurrentSearchQueryJSON = billQueryJSON;
+        const {result} = renderHook(
+            () => ({
+                state: useSearchSelectionContext(),
+                actions: useSearchSelectionActions(),
+                shouldShowBulkActionBar: useShouldShowBulkActionBar(billQueryJSON),
+            }),
+            {wrapper},
+        );
+
+        // When every matching bill is selected
+        act(() => result.current.actions.selectAllMatchingItems(true));
+
+        // Then the selection stays active and the wide bulk action bar stays visible
+        expect(result.current.state.areAllMatchingItemsSelected).toBe(true);
+        expect(result.current.state.hasSelectedTransactions).toBe(true);
+        expect(result.current.shouldShowBulkActionBar).toBe(true);
     });
 });
 

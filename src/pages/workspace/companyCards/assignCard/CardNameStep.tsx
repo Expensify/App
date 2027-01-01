@@ -1,3 +1,4 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
@@ -30,11 +31,13 @@ import INPUT_IDS from '@src/types/form/EditExpensifyCardNameForm';
 
 import React from 'react';
 
+import withAssignCardAccess from './withAssignCardAccess';
+
 type CardNameStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_CARD_NAME>;
 
 function CardNameStep({route}: CardNameStepProps) {
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
+    const {inputCallbackRef} = useAutoFocusInput(true);
     const styles = useThemeStyles();
     const [assignCard] = useOnyx(ONYXKEYS.ASSIGN_CARD);
 
@@ -72,6 +75,7 @@ function CardNameStep({route}: CardNameStepProps) {
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
         >
             <ScreenWrapper
+                shouldEnableMaxHeight
                 testID="CardNameStep"
                 shouldEnablePickerAvoiding={false}
                 enableEdgeToEdgeBottomSafeAreaPadding
@@ -87,29 +91,37 @@ function CardNameStep({route}: CardNameStepProps) {
                     <Text style={[styles.mh5, styles.mt3, styles.mb5]}>{translate('workspace.moreFeatures.companyCards.giveItNameInstruction')}</Text>
                 </CollapsibleHeaderOnKeyboard>
                 <FormProvider
+                    shouldConstrainWebContentHeight
+                    submitFlexEnabled={false}
                     key={cardToAssign?.customCardName}
                     formID={ONYXKEYS.FORMS.EDIT_WORKSPACE_COMPANY_CARD_NAME_FORM}
                     submitButtonText={translate('common.save')}
-                    onSubmit={submit}
+                    onSubmit={(values) => submit({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
                     style={[styles.flex1, styles.mh5]}
                     enabledWhenOffline
-                    validate={validate}
+                    validate={(values) => validate({...values, [INPUT_IDS.NAME]: StringUtils.lineBreaksToSpaces(values[INPUT_IDS.NAME])})}
                     shouldHideFixErrorsAlert
                     addBottomSafeAreaPadding
                 >
-                    <InputWrapper
-                        InputComponent={TextInput}
-                        inputID={INPUT_IDS.NAME}
-                        label={translate('workspace.moreFeatures.companyCards.cardName')}
-                        aria-label={translate('workspace.moreFeatures.companyCards.cardName')}
-                        role={CONST.ROLE.PRESENTATION}
-                        defaultValue={cardToAssign?.customCardName}
-                        ref={inputCallbackRef}
-                    />
+                    <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                        {(maxAutoGrowHeight) => (
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                inputID={INPUT_IDS.NAME}
+                                label={translate('workspace.moreFeatures.companyCards.cardName')}
+                                aria-label={translate('workspace.moreFeatures.companyCards.cardName')}
+                                role={CONST.ROLE.PRESENTATION}
+                                defaultValue={cardToAssign?.customCardName}
+                                ref={inputCallbackRef}
+                                maxAutoGrowHeight={maxAutoGrowHeight}
+                                autoGrowSingleLine
+                            />
+                        )}
+                    </AutoGrowHeightInputContainer>
                 </FormProvider>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
     );
 }
 
-export default CardNameStep;
+export default withAssignCardAccess(CardNameStep);

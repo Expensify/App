@@ -41,9 +41,11 @@ describe.each([
         // When the connection moves to a mode where its syncs set the approvers, so the backend deletes the workspace's approval workflow rules
         updateApprovalMode(policyID, approvalMode, approvalModes.CUSTOM, rules);
 
-        // Then the rule stops routing while the request is pending, so the workflows page shows what the connection will set up,
+        // Then the request tells the backend the admin was warned that the rules get deleted
+        expect(mockWrite).toHaveBeenCalledWith(command, {policyID, approvalMode, hasConfirmedApprovalWorkflowRulesDeletion: true}, expect.anything());
+
+        // And the rule stops routing while the request is pending, so the workflows page shows what the connection will set up,
         // and it is gone once the request succeeds or back if it fails
-        expect(mockWrite).toHaveBeenCalledWith(command, {policyID, approvalMode}, expect.anything());
         const {optimisticData, successData, failureData} = mockWrite.mock.calls.at(0)?.[2] ?? {};
         expect(optimisticData).toContainEqual({
             onyxMethod: Onyx.METHOD.MERGE,
@@ -54,12 +56,22 @@ describe.each([
         expect(failureData).toContainEqual({onyxMethod: Onyx.METHOD.SET, key: approvalWorkflowRuleKey, value: expect.objectContaining({...approvalWorkflowRule, pendingAction: null})});
     });
 
+    it("doesn't confirm deleting approval workflow rules the admin wasn't warned about", () => {
+        // Given a device that has no approval workflow rules stored for the workspace, so the admin saw no deletion warning
+        // When the connection moves to a mode where its syncs set the approvers
+        updateApprovalMode(policyID, approvalModes.BASIC, approvalModes.CUSTOM, {});
+
+        // Then the request doesn't confirm deleting rules, so the backend rejects it if another admin added some meanwhile
+        expect(mockWrite).toHaveBeenCalledWith(command, {policyID, approvalMode: approvalModes.BASIC, hasConfirmedApprovalWorkflowRulesDeletion: false}, expect.anything());
+    });
+
     it("keeps the workspace's approval workflow rules in custom", () => {
         // Given a workspace whose reports an approval workflow rule routes
         // When the connection moves to custom, where its syncs leave the approvers to the workspace's own setup
         updateApprovalMode(policyID, approvalModes.CUSTOM, approvalModes.BASIC, rules);
 
         // Then the request leaves the rules alone, since the backend keeps them too
+        expect(mockWrite).toHaveBeenCalledWith(command, {policyID, approvalMode: approvalModes.CUSTOM, hasConfirmedApprovalWorkflowRulesDeletion: false}, expect.anything());
         const {optimisticData, successData, failureData} = mockWrite.mock.calls.at(0)?.[2] ?? {};
         expect(optimisticData?.some(isRuleUpdate)).toBe(false);
         expect(successData?.some(isRuleUpdate)).toBe(false);

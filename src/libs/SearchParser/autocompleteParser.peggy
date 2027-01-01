@@ -106,6 +106,7 @@ autocompleteKey "key"
       / withdrawalType
       / withdrawalStatus
       / paidStatus
+      / approvalChange
       / type
       / status
       / cardID
@@ -129,6 +130,7 @@ autocompleteKey "key"
       / exportedToTemplate
       / exportedTo
       / exported
+      / exportFailed
       / withdrawn
       / posted
       / has

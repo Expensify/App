@@ -3,8 +3,7 @@
  * eslint-config-expensify presets listed below; the rest is the App's own env, globals, settings, plugins, ignores and
  * overrides.
  */
-/* eslint-disable @typescript-eslint/naming-convention -- the rule names in this file are quoted object keys */
-/* eslint-disable import/extensions -- import/extensions forbids extensions, but Node ESM needs them on relative imports */
+/* eslint-disable hosted/naming-convention -- the rule names in this file are quoted object keys */
 import {buildOxlintConfig} from 'eslint-config-expensify/oxlint';
 
 // An oxlint override replaces a rule's options instead of merging them, so every block that sets
@@ -115,13 +114,21 @@ const restrictedHeaderImportPatterns = [
     {group: ['**/HeaderWithBackButton/**'], message: 'HeaderWithBackButton is being migrated to the composed Header. Please use `@components/Header` instead for new usages.'},
 ];
 
+// The nitro-utils entry creates Nitro hybrid objects when it loads, and those only exist on iOS and Android. The web
+// typecheck can't catch a runtime import of it from shared code, because react-native-nitro-modules declares the same types for every platform.
+const nitroUtilsRestrictedImportPath = {
+    name: '@expensify/nitro-utils',
+    message: 'Nitro modules only exist on iOS and Android. Import @expensify/nitro-utils from a .native, .ios or .android file. Type-only imports are still allowed.',
+    allowTypeImports: true,
+};
+
 // castToSentryLabel tells TypeScript a label is defined, so outside the few wrappers that need it, it would hide a missing
 // label. Those wrappers attach their own handlers or get the label from context, so TypeScript can't narrow it there.
 const CAST_TO_SENTRY_LABEL_FILES = [
     'src/components/Button/Button.tsx',
     'src/components/MenuItem/MenuItem.tsx',
     'src/components/Pressable/PressableWithFeedback.tsx',
-    'src/components/PressableWithSecondaryInteraction/index.tsx',
+    'src/components/PressableWithSecondaryInteraction/index.web.tsx',
     'src/components/PressableWithSecondaryInteraction/index.native.tsx',
 ];
 const castToSentryLabelImportPatterns = [
@@ -168,7 +175,7 @@ const restrictedSyntax = [
     {selector: 'WithStatement', message: '`with` is disallowed in strict mode because it makes code impossible to predict and optimize. It is also deprecated.'},
 ];
 
-export default await buildOxlintConfig({
+const config = await buildOxlintConfig({
     // Runs these four preset rules as oxlint's own nursery versions: no-undef, no-unreachable-loop, no-restricted-exports and
     // react/require-render-return. Nursery rules can change in an oxlint upgrade. Without this option they run from ESLint's
     // code instead. import/export and import/named use oxlint's version either way.
@@ -489,26 +496,31 @@ export default await buildOxlintConfig({
                     {paths: restrictedImportPaths, patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns, ...castToSentryLabelImportPatterns]},
                 ],
                 // Overrides are last-wins: keep this block above the later ones that re-set `no-restricted-imports`.
-                // StratifyNoDeprecated.ts drops tsgolint's findings on object literal keys, which typescript-eslint never reported.
+                // StratifyNoDeprecated.ts drops tsrs-lint's findings on object literal keys, which typescript-eslint never reported.
                 'typescript/no-deprecated': ['error', {allow: ['translateFn']}],
-                // tsgolint misses `<MenuItem />`; see config/oxlint/noDeprecatedSelfClosingJsx.mjs.
-                'hosted/no-deprecated-self-closing-jsx': [
+            },
+        },
+        {
+            files: ['src/**/*.{ts,tsx}'],
+            excludeFiles: ['src/**/*.native.{ts,tsx}', 'src/**/*.ios.{ts,tsx}', 'src/**/*.android.{ts,tsx}'],
+            rules: {
+                'no-restricted-imports': [
                     'error',
                     {
-                        components: [
-                            {
-                                module: 'src/components/MenuItem',
-                                importName: 'default',
-                                reason: 'Compose `MenuItem.Root` with its leaves, or use a preset from `@components/MenuItem/presets/`, for new usages.',
-                            },
-                        ],
+                        paths: [...restrictedImportPaths, nitroUtilsRestrictedImportPath],
+                        patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns, ...castToSentryLabelImportPatterns],
                     },
                 ],
             },
         },
         {
             files: CAST_TO_SENTRY_LABEL_FILES,
-            rules: {'no-restricted-imports': ['error', {paths: restrictedImportPaths, patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns]}]},
+            rules: {
+                'no-restricted-imports': [
+                    'error',
+                    {paths: [...restrictedImportPaths, nitroUtilsRestrictedImportPath], patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns]},
+                ],
+            },
         },
         {files: ['src/**/*'], rules: {'max-lines': ['error', 4000]}},
         {
@@ -550,7 +562,7 @@ export default await buildOxlintConfig({
         // computeReportAttributes.ts computes report names, so the TypeScript-only bans do not apply.
         {
             files: ['src/libs/computeReportAttributes.ts'],
-            rules: {'no-restricted-imports': ['error', {paths: restrictedImportPaths, patterns: restrictedImportPatterns}]},
+            rules: {'no-restricted-imports': ['error', {paths: [...restrictedImportPaths, nitroUtilsRestrictedImportPath], patterns: restrictedImportPatterns}]},
         },
         {
             files: ['src/languages/**', 'src/CONST/index.ts', 'src/CONST/SENTRY_LABEL.ts', 'src/NAICS.ts'],
@@ -561,7 +573,7 @@ export default await buildOxlintConfig({
         {
             files: ['scripts/**', '.github/**'],
             rules: {
-                // tsgolint's no-unsafe-* port is stricter than typescript-eslint's, and this loosely typed
+                // tsrs-lint's no-unsafe-* port is stricter than typescript-eslint's, and this loosely typed
                 // Actions glue is where it shows: hundreds of findings ESLint does not report.
                 'typescript/no-unsafe-assignment': 'off',
                 'typescript/no-unsafe-argument': 'off',
@@ -642,3 +654,5 @@ export default await buildOxlintConfig({
         },
     ],
 });
+
+export default {...config, options: {...config.options, reportUnusedDisableDirectives: 'error'}};

@@ -10,10 +10,13 @@ import type {ReactNode} from 'react';
 import {NavigationContext} from '@react-navigation/core';
 import {createElement} from 'react';
 
-/** Lets the deferred macrotask and the awaited work settle. */
+/** One 16 ms frame plus the zero timeout after it, which is how long the hook holds the work back. */
+const PRESS_WAIT_MS = 17;
+
+/** Lets the held-back work start and settle. */
 const flush = async () => {
     await act(async () => {
-        jest.advanceTimersByTime(1);
+        jest.advanceTimersByTime(PRESS_WAIT_MS);
         await Promise.resolve();
     });
 };
@@ -68,6 +71,102 @@ describe('usePressLoading', () => {
     afterEach(() => {
         jest.useRealTimers();
         jest.restoreAllMocks();
+    });
+
+    it('waits for the next frame before it runs the work', async () => {
+        // Given a press on a screen where nothing else is happening
+        const work = jest.fn();
+        const {result} = renderHook(() => usePressLoading());
+        act(() => {
+            result.current.startWithLoading(work);
+        });
+
+        // When a zero timeout would have fired, but the next frame has not been drawn yet
+        await act(async () => {
+            jest.advanceTimersByTime(1);
+        });
+
+        // Then the work has not started, because Safari would run it before it draws the spinner
+        expect(work).not.toHaveBeenCalled();
+
+        // When the frame has been drawn
+        await flush();
+
+        // Then the work runs, once
+        expect(work).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps waiting when a slow device needs a few hundred milliseconds to draw the frame', async () => {
+        // Given a slow device that has not drawn the spinner yet
+        let drawFrame: FrameRequestCallback = () => {};
+        const requestFrameSpy = jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback) => {
+            drawFrame = callback;
+            return 1;
+        });
+        const work = jest.fn();
+        const {result} = renderHook(() => usePressLoading());
+        act(() => {
+            result.current.startWithLoading(work);
+        });
+
+        // When 300 ms pass without a frame
+        await act(async () => {
+            jest.advanceTimersByTime(300);
+        });
+
+        // Then the work has not started, because it would block the screen before the spinner shows
+        expect(work).not.toHaveBeenCalled();
+
+        // When the browser is about to draw the frame
+        requestFrameSpy.mockRestore();
+        await act(async () => {
+            drawFrame(0);
+        });
+
+        // Then the work still waits, because frame callbacks run before the spinner is on the screen
+        expect(work).not.toHaveBeenCalled();
+
+        // When the frame has been drawn
+        await act(async () => {
+            jest.advanceTimersByTime(1);
+        });
+
+        // Then the work runs
+        expect(work).toHaveBeenCalledTimes(1);
+    });
+
+    it('still runs the work when no frame is drawn, once', async () => {
+        // Given a tab that is hidden right after the press, where browsers stop drawing frames
+        const heldFrames: FrameRequestCallback[] = [];
+        const requestFrameSpy = jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback) => {
+            heldFrames.push(callback);
+            return heldFrames.length;
+        });
+        const work = jest.fn();
+        const {result} = renderHook(() => usePressLoading());
+        act(() => {
+            result.current.startWithLoading(work);
+        });
+
+        // When the tab stays hidden
+        await act(async () => {
+            jest.advanceTimersByTime(1000);
+        });
+
+        // Then the work has run, because the user could close the tab and lose what they just submitted
+        expect(work).toHaveBeenCalledTimes(1);
+
+        // When the user comes back and every held frame is drawn after all, the one the press waited for included
+        requestFrameSpy.mockRestore();
+        await act(async () => {
+            for (const drawFrame of heldFrames) {
+                drawFrame(0);
+            }
+            jest.advanceTimersByTime(1000);
+        });
+
+        // Then the work does not run a second time
+        expect(work).toHaveBeenCalledTimes(1);
     });
 
     it('shows the loading state immediately on press, before the work runs', async () => {
@@ -187,7 +286,7 @@ describe('usePressLoading', () => {
         // When it is pressed
         await act(async () => {
             pressPromise = result.current.startWithLoading(() => Promise.reject(new Error('boom')));
-            jest.advanceTimersByTime(1);
+            jest.advanceTimersByTime(PRESS_WAIT_MS);
         });
 
         // Then the promise resolves, the failure is logged and the consumer is usable again
@@ -205,7 +304,7 @@ describe('usePressLoading', () => {
         // When it is pressed
         await act(async () => {
             pressPromise = result.current.startWithLoading(() => Promise.reject(new Error('boom')));
-            jest.advanceTimersByTime(1);
+            jest.advanceTimersByTime(PRESS_WAIT_MS);
         });
 
         // Then the catch clears the pressed state right away, so the button does not stay stuck, and nothing rejects
@@ -225,7 +324,7 @@ describe('usePressLoading', () => {
             pressPromise = result.current.startWithLoading(() => {
                 throw new Error('boom');
             });
-            jest.advanceTimersByTime(1);
+            jest.advanceTimersByTime(PRESS_WAIT_MS);
         });
 
         // Then the throw is logged rather than escaping as an unhandled rejection, and the spinner is gone
@@ -313,6 +412,36 @@ describe('usePressLoading', () => {
         await flushFrame();
 
         // Then the button is usable again instead of spinning until some later focus event
+        expect(result.current.isLoading).toBe(false);
+    });
+
+    it('ignores a second press when the screen regains focus before the work has started', async () => {
+        // Given a press on a slow device, where the user leaves the screen and comes back before the spinner is drawn
+        const {wrapper, blur, emitFocus} = createNavigationStub();
+        const work = jest.fn();
+        const {result} = renderHook(() => usePressLoading(), {wrapper});
+        act(() => {
+            result.current.startWithLoading(work);
+        });
+        act(() => {
+            blur();
+            emitFocus();
+        });
+
+        // Then the spinner stays, because the first press is still going to run
+        expect(result.current.isLoading).toBe(true);
+
+        // When the user presses again
+        act(() => {
+            result.current.startWithLoading(work);
+        });
+        await flush();
+
+        // Then the work runs once, because the first press is still going to run and a second one would submit twice
+        expect(work).toHaveBeenCalledTimes(1);
+
+        // And the button is usable again afterwards, so skipping the reset doesn't leave it stuck
+        await flushFrame();
         expect(result.current.isLoading).toBe(false);
     });
 
