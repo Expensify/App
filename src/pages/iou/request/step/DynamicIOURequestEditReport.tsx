@@ -80,6 +80,7 @@ function DynamicIOURequestEditReport({route}: DynamicIOURequestEditReportProps) 
     const personalPolicy = usePersonalPolicy();
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const personalDetails = usePersonalDetails();
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the owner's details can lack an accountID until they load, and createNewReport requires one
     const ownerPersonalDetails = getPersonalDetailsForAccountID(selectedReport?.ownerAccountID, personalDetails) as PersonalDetails;
     const [transactions] = useTransactionsByID(transactionIDs);
     const managedCardTransactionID = transactions.find((transaction) => isUnreportedManagedCardTransaction(transaction))?.transactionID;
