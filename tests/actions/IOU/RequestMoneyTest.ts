@@ -1309,6 +1309,7 @@ describe('actions/IOU', () => {
 
             // First create a tracked expense in self DM
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -1373,6 +1374,7 @@ describe('actions/IOU', () => {
             // Now pause fetch and share the tracked expense with accountant
             mockFetch?.pause?.();
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -2051,6 +2053,7 @@ describe('actions/IOU', () => {
 
             // Create a tracked expense
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3275,6 +3278,7 @@ describe('actions/IOU', () => {
 
                 // When it is moved with a stale local receipt file
                 trackExpense({
+                    existingTransactionDraft: undefined,
                     personalDetailsByLogins: {},
                     isDraftChatReport: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3348,6 +3352,7 @@ describe('actions/IOU', () => {
 
                 // When it is moved before its upload response is processed
                 trackExpense({
+                    existingTransactionDraft: undefined,
                     personalDetailsByLogins: {},
                     isDraftChatReport: false,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
@@ -3606,6 +3611,7 @@ describe('actions/IOU', () => {
 
             // When a track expense is created
             trackExpense({
+                existingTransactionDraft: undefined,
                 personalDetailsByLogins: {},
                 isDraftChatReport: false,
                 getCurrencyDecimals: getCurrencyDecimalsLocal,

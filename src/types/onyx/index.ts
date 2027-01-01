@@ -104,6 +104,7 @@ import type ExpenseRule from './ExpenseRule';
 import type ExpenseTableEdit from './ExpenseTableEdit';
 import type ExpensifyCardBankAccountMetadata from './ExpensifyCardBankAccountMetadata';
 import type ExpensifyCardLoadingState from './ExpensifyCardLoadingState';
+import type ExpensifyCardManualBilling from './ExpensifyCardManualBilling';
 import type ExpensifyCardSettings from './ExpensifyCardSettings';
 import type {ExpensifyCardSettingsBase, NestedExpensifyCardSettings} from './ExpensifyCardSettings';
 import type ExpensifyCardStatement from './ExpensifyCardStatement';
@@ -350,6 +351,7 @@ export type {
     CopyPolicySettings,
     WorkspaceCardsList,
     ExpenseRule,
+    ExpensifyCardManualBilling,
     ExpensifyCardSettings,
     ExpensifyCardSettingsBase,
     NestedExpensifyCardSettings,
