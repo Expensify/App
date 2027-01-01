@@ -69,7 +69,7 @@ describe('actions/PaymentMethods', () => {
 
             // Then the workspace they admin with payments on shows the new last four right away
             const paymentsOn = await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${PAYMENTS_ON_POLICY_ID}`);
-            expect(paymentsOn?.[ACCOUNT_ID]).toEqual({hasBankAccount: true, bankName: CONST.BANK_NAMES.CITIBANK, bankAccountLastFour: '5678'});
+            expect(paymentsOn?.[ACCOUNT_ID]).toEqual({hasBankAccount: true, isCollectOnly: false, bankName: CONST.BANK_NAMES.CITIBANK, bankAccountLastFour: '5678'});
 
             // And workspaces where they aren't an admin, or payments are off, are left alone since they don't show the column
             expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${PAYMENTS_OFF_POLICY_ID}`)).toBeUndefined();
