@@ -37,11 +37,7 @@ function mockOnyxValue(key: string) {
 jest.mock('react-native-onyx', () => ({
     __esModule: true,
     ...jest.requireActual<Record<string, unknown>>('react-native-onyx'),
-    useOnyx: (key: string) => [mockOnyxValue(key), {status: 'loaded'}],
-}));
-
-jest.mock('@hooks/usePersonalDetails', () => ({
-    useAllPersonalDetailsWithoutSnapshots: () => [undefined, {status: 'loaded'}],
+    useOnyxState: (selector: (state: Record<string, unknown>) => unknown) => selector(new Proxy({}, {get: (_target, key) => (typeof key === 'string' ? mockOnyxValue(key) : undefined)})),
 }));
 
 // Every report in the collection counts as a to-do, standing in for the device's classification rules

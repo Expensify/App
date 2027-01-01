@@ -1,4 +1,4 @@
-import {screen} from '@testing-library/react-native';
+import {act, screen} from '@testing-library/react-native';
 
 import {useSearchResultsContext} from '@components/Search/SearchContext';
 import {SearchQueryContext} from '@components/Search/SearchContextDefinitions';
@@ -7,12 +7,13 @@ import type {SearchQueryContextValue} from '@components/Search/types';
 import Text from '@components/Text';
 
 import type {SearchKey} from '@libs/SearchKeyUtils';
+import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import {getSections} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 import {measureRenders} from 'reassure';
@@ -145,6 +146,25 @@ function Harness() {
     );
 }
 
+const defaultSearchQueryJSON = buildSearchQueryJSON(buildSearchQueryString());
+const inactiveSearchQueryContextValue: SearchQueryContextValue = {
+    ...searchQueryContextValue,
+    currentSearchHash: defaultSearchQueryJSON?.hash ?? -1,
+    currentSimilarSearchHash: defaultSearchQueryJSON?.similarSearchHash ?? -1,
+    currentSearchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
+    currentSearchQueryJSON: defaultSearchQueryJSON,
+};
+
+function InactiveSearchHarness() {
+    return (
+        <SearchQueryContext value={inactiveSearchQueryContextValue}>
+            <SearchResultsProvider>
+                <Text>Chat is open</Text>
+            </SearchResultsProvider>
+        </SearchQueryContext>
+    );
+}
+
 async function writeRepeatedly(write: (index: number) => Promise<void>) {
     // Let the initial classification settle so only the writes below are measured
     await waitForBatchedUpdates();
@@ -212,5 +232,42 @@ describe('To-do search live data on unrelated writes', () => {
         // Then the to-do rows should not rebuild
         const scenario = () => writeRepeatedly((i) => Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}unrelated1`, {name: `Unrelated ${i}`}));
         await measureRenders(<Harness />, {scenario});
+    });
+
+    test('[TodoSearchLiveData] inactive provider during optimistic chat writes', async () => {
+        let run = 0;
+        const scenario = async () => {
+            // Given the app-wide provider is mounted in Chat with the default, non-to-do query.
+            await screen.findByText('Chat is open');
+            await waitForBatchedUpdates();
+            const reportID = String(100001 + run++);
+
+            // When sending messages merges both the report and its actions, as addComment does.
+            for (let index = 0; index < WRITES_PER_SCENARIO; index++) {
+                const reportActionID = String(index + 1);
+                const created = `2026-10-01 10:00:${String(index).padStart(2, '0')}.000`;
+                const action = createMock<ReportAction>({
+                    reportActionID,
+                    created,
+                    actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                    actorAccountID: USER_ACCOUNT_ID,
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+                });
+                await act(async () => {
+                    await Onyx.update([
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+                            value: {lastMessageText: `Message ${index}`, lastVisibleActionCreated: created, lastActorAccountID: USER_ACCOUNT_ID},
+                        },
+                        {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, value: {[reportActionID]: action}},
+                    ]);
+                    await waitForBatchedUpdates();
+                });
+            }
+
+            // Then Reassure measures the React work the inactive provider performed during those writes.
+        };
+        await measureRenders(<InactiveSearchHarness />, {scenario});
     });
 });
