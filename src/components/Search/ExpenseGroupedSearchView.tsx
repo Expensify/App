@@ -99,6 +99,7 @@ function ExpenseGroupedSearchView({
     onSelectRow,
     ListFooterComponent,
     onEndReached,
+    canLoadMoreRows,
     onLayout,
     onScroll,
     onViewableItemsChanged,
@@ -194,7 +195,7 @@ function ExpenseGroupedSearchView({
         onLongPressRow,
         handleSelectRow,
         scrollToListIndex,
-    } = useSearchListViewState({data, listData, isMobileSelectionModeEnabled, onSelectRow});
+    } = useSearchListViewState({data, listData, isMobileSelectionModeEnabled, onSelectRow, canLoadMoreRows});
 
     // Enter on the focused row must do what clicking it does, and a group that isn't a report has no page to open.
     const activateFocusedRow = (item: SearchListItem) => {

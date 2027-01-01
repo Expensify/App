@@ -42,6 +42,12 @@ type UseSearchListViewStateParams = {
 
     /** Whether long press is suppressed for this view (chat/task lists set this). */
     shouldPreventLongPressRow?: boolean;
+
+    /** Whether more rows can still come in (a page is loading or the server has more), so scroll restoration knows when to stop waiting. */
+    canLoadMoreRows?: boolean;
+
+    /** Hash of the displayed results, for views that stay mounted when the query changes, so scroll restoration forgets the old position. */
+    resultsHash?: number;
 };
 
 /**
@@ -53,7 +59,15 @@ type UseSearchListViewStateParams = {
  * Must be used inside SearchWriteActionsProvider so `toggle`/`toggleAll` resolve to the real actions rather
  * than the no-op defaults.
  */
-function useSearchListViewState({data, listData = data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow = false}: UseSearchListViewStateParams) {
+function useSearchListViewState({
+    data,
+    listData = data,
+    isMobileSelectionModeEnabled,
+    onSelectRow,
+    shouldPreventLongPressRow = false,
+    canLoadMoreRows,
+    resultsHash,
+}: UseSearchListViewStateParams) {
     const {toggle, toggleAll} = useSearchRowSelectionActions();
     const {selectedTransactions} = useSearchSelectionContext();
 
@@ -109,7 +123,7 @@ function useSearchListViewState({data, listData = data, isMobileSelectionModeEna
         listRef.current.scrollToIndex({index, animated, viewOffset: shouldScrollMainHeader ? 0 : -contentHeaderHeight});
     };
 
-    useScrollRestoration(listRef);
+    useScrollRestoration(listRef, data.length, {canLoadMoreRows, isEditingCell: isEditingCell || wasRecentlyEditingCell, resultsHash});
 
     // Lets a fling that hides the scroll-away header carry on into the rows (see SearchListScrollLockContext).
     useRegisterSearchListScroller({

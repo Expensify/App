@@ -45,6 +45,7 @@ function TripSearchView({
     onSelectRow,
     ListFooterComponent,
     onEndReached,
+    canLoadMoreRows,
     onLayout,
     onScroll,
     onViewableItemsChanged,
@@ -54,7 +55,7 @@ function TripSearchView({
     const {type} = queryJSON;
 
     const {isOffline, isKeyboardShown, safeAreaPaddingBottomStyle, isLargeScreenWidth, toggleAll, selectedTransactions, listRef, handleSelectRow, scrollToListIndex} = useSearchListViewState(
-        {data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: true},
+        {data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: true, canLoadMoreRows},
     );
 
     // Trips are a flat list, so visibility and selection counts are a single pass over the rows.
