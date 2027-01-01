@@ -1,3 +1,4 @@
+import useBeforeRemove from '@hooks/useBeforeRemove';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
@@ -8,13 +9,13 @@ import {getValidatedImageSource} from '@libs/AvatarUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {canUserPerformWriteAction, isReportNotFound} from '@libs/ReportUtils';
+import revokeBlobURL from '@libs/revokeBlobURL';
 
 import type {AttachmentModalBaseContentProps} from '@pages/media/AttachmentModalScreen/AttachmentModalBaseContent/types';
 import AttachmentModalContainer from '@pages/media/AttachmentModalScreen/AttachmentModalContainer';
 import AttachmentModalContext from '@pages/media/AttachmentModalScreen/AttachmentModalContext';
 import useDownloadAttachment from '@pages/media/AttachmentModalScreen/routes/hooks/useDownloadAttachment';
 import useNavigateToReportOnRefresh from '@pages/media/AttachmentModalScreen/routes/hooks/useNavigateToReportOnRefresh';
-import useReportAttachmentModalType from '@pages/media/AttachmentModalScreen/routes/hooks/useReportAttachmentModalType';
 import type {AttachmentModalScreenProps} from '@pages/media/AttachmentModalScreen/types';
 
 import CONST from '@src/CONST';
@@ -127,7 +128,6 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
 
     const source = validFiles ? validFiles.at(0)?.uri : getValidatedImageSource(sourceParam);
 
-    const modalType = useReportAttachmentModalType(source, validFiles);
     useNavigateToReportOnRefresh({source: sourceParam, file: validFiles, reportID});
 
     let isLoading;
@@ -138,6 +138,24 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
         isLoading =
             !!isLoadingApp || isEmptyReport || (reportLoadingState?.isLoadingInitialReportActions !== false && shouldFetchReport) || (Array.isArray(validFiles) && validFiles.length === 0);
     }
+
+    const isConfirmedRef = useRef(false);
+    const markAsConfirmed = () => {
+        isConfirmedRef.current = true;
+    };
+
+    // Each picked file carries a blob URL that only this preview reads until the file is sent. When the preview is dismissed
+    // without sending, nothing reads those URLs again, so release them. Sent files keep theirs, because the optimistic
+    // message and the offline queue still read them.
+    const releaseUnsentFiles = () => {
+        if (isConfirmedRef.current) {
+            return;
+        }
+        for (const file of validFiles ?? []) {
+            revokeBlobURL(file.uri);
+        }
+    };
+    useBeforeRemove(releaseUnsentFiles);
 
     const onConfirm = (f: FileObject | FileObject[]) => {
         if (Array.isArray(validFiles) && validFiles.length > 0) {
@@ -170,6 +188,7 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
                   confirmLeavesScreen,
                   submitRef,
                   onConfirm,
+                  onWillConfirm: markAsConfirmed,
                   onDownloadAttachment,
                   downloadingSources,
                   AttachmentContent: AddAttachmentModalCarouselView,
@@ -179,7 +198,6 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
         <AttachmentModalContainer
             navigation={navigation}
             contentProps={contentProps}
-            modalType={modalType}
             onShow={onShow}
             onClose={onClose}
         />

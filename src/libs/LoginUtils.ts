@@ -3,6 +3,7 @@ import CONST from '@src/CONST';
 
 import {PUBLIC_DOMAINS_SET, Str} from 'expensify-common';
 
+import {getCountryCode} from './CountryUtils';
 import {isRecord} from './ObjectUtils';
 import {parsePhoneNumber} from './PhoneNumber';
 
@@ -111,10 +112,11 @@ function formatE164PhoneNumber(phoneNumber: string, countryCode: number) {
 
 /** Reads a number without a country code as one from the address country, so it matches the admin shipping form */
 function parsePhoneNumberForAddress(phoneNumber: string, addressCountry: string | undefined, countryCode: number) {
-    if (!addressCountry) {
+    const regionCode = getCountryCode(addressCountry);
+    if (!regionCode) {
         return parsePhoneNumber(appendCountryCode(phoneNumber, countryCode));
     }
-    return parsePhoneNumber(phoneNumber, {regionCode: addressCountry});
+    return parsePhoneNumber(phoneNumber, {regionCode});
 }
 
 /**

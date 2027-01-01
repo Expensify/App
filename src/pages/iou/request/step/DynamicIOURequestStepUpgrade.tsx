@@ -365,6 +365,7 @@ function DynamicIOURequestStepUpgrade({
             policyName: params.name,
             policyID: params.policyID,
             currency: params.currency,
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- createWorkspace expects a File, but dropping the native image returned by the form would lose the avatar.
             file: params.avatarFile as File,
             engagementChoice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE,
             introSelected,

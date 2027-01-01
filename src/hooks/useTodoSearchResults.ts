@@ -15,7 +15,7 @@ import {shallowEqual} from 'fast-equals';
 import {useState} from 'react';
 
 import useOnyxState from './useOnyxState';
-import {selectAllPersonalDetails} from './usePersonalDetails';
+import {selectPersonalDetailsFromState} from './usePersonalDetails';
 
 type TodoSearchResultsData = SearchResults['data'];
 
@@ -201,7 +201,7 @@ function useTodoSearchResults(
                       allReportMetadata: state[ONYXKEYS.COLLECTION.REPORT_METADATA],
                       bankAccountList: state[ONYXKEYS.BANK_ACCOUNT_LIST],
                       session: state[ONYXKEYS.SESSION],
-                      personalDetailsList: selectAllPersonalDetails(state),
+                      personalDetailsList: selectPersonalDetailsFromState(state, (details) => details),
                       allTransactionViolations: state[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS],
                       rules: state[ONYXKEYS.COLLECTION.RULE],
                       approvalRulesByPolicyID: state[ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID],

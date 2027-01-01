@@ -74,8 +74,11 @@ describe('DigitsBillPaymentAccountPage', () => {
 
         // When the admin picks the account already shown as the default
         act(() => {
-            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow?.(createMock<SelectorType>({value: 'bank'}));
+            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow?.(createMock<SelectorType>({value: 'bank', keyForList: 'bank'}));
         });
+        expect(updateDigitsBillPaymentAccount).not.toHaveBeenCalled();
+        expect(mockedSelectionScreen.mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(false);
+        act(() => mockedSelectionScreen.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
 
         // Then it's saved, so a later change to the default doesn't move the admin's choice
         expect(updateDigitsBillPaymentAccount).toHaveBeenCalledWith('1', 'bank', undefined);

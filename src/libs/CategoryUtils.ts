@@ -150,17 +150,6 @@ function isCategoryVisibleToMember(policyCategory: PolicyCategory | undefined, a
 }
 
 /**
- * The categories among `categoryNames` whose member visibility can be changed. The server rejects a change on a disabled
- * category. A pending enabled change means unchecking every member just disabled it, so it still counts while that saves.
- */
-function getCategoryNamesWithEditableVisibility(policyCategories: PolicyCategories | undefined, categoryNames: string[]): string[] {
-    return categoryNames.filter((name) => {
-        const category = policyCategories?.[name];
-        return !!category && (category.enabled || !!category.pendingFields?.enabled);
-    });
-}
-
-/**
  * A workspace default category, such as the distance or per diem one, only applies to members who can use it, so this
  * returns an empty category for a member it's hidden from. The default is kept while the category isn't loaded, since
  * its visibility isn't known yet.
@@ -208,6 +197,11 @@ function hasAnyCategoryGLCode(policyCategories: PolicyCategories | undefined): b
 
 function getDecodedCategoryName(categoryName: string) {
     return Str.htmlDecode(categoryName);
+}
+
+/** Returns the decoded category an expense row shows, or an empty string when the expense has no real category */
+function getCategoryForDisplay(category: string | undefined): string {
+    return isCategoryMissing(category) ? '' : getDecodedCategoryName(category ?? '');
 }
 
 function normalizeCategoryAuditName(value: unknown): string | undefined {
@@ -390,6 +384,7 @@ function hasAnyCategoryRules(categories: PolicyCategories | undefined): boolean 
 
 export {
     getCategoryApproverRule,
+    getCategoryForDisplay,
     updateCategoryInMccGroup,
     getEnabledCategoriesCount,
     getMemberVisibleCategoryNames,
@@ -414,7 +409,6 @@ export {
     getDisabledCategoryKey,
     canCreateCategoryFromSearch,
     isCategoryVisibleToMember,
-    getCategoryNamesWithEditableVisibility,
     getMemberDefaultCategory,
 };
 export type {CategoryVisibleToPatches};

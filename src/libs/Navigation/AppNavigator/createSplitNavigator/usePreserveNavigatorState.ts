@@ -39,6 +39,7 @@ const clearPreservedNavigatorStates = () => {
     }
 };
 
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- preservedNavigatorStates stores heterogeneous navigator states by route key, so lookup cannot statically recover the caller's NavigationState subtype T
 const getPreservedNavigatorState = <T extends NavigationState = StackNavigationState<ParamListBase>>(key: string): T | undefined => preservedNavigatorStates[key] as T | undefined;
 
 const setPreservedNavigatorState = (key: string, state: State) => {

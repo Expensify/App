@@ -58,15 +58,16 @@ function useAllPersonalDetails<TReturn>(selector?: (value: PersonalDetailsList |
     return useOnyx(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector});
 }
 
+/** Keeps the personal details storage key here when a useOnyxState selector also depends on other keys. */
+function selectPersonalDetailsFromState<TReturn>(state: OnyxStateView, selector: (value: OnyxEntry<PersonalDetailsList>) => TReturn): TReturn {
+    return selector(state[ONYXKEYS.PERSONAL_DETAILS_LIST]);
+}
+
 // @hooks/useOnyx redirects this key to the search snapshot. Search surfaces need the live list.
 function useAllPersonalDetailsWithoutSnapshots(): UseOnyxResult<PersonalDetailsList | undefined>;
 function useAllPersonalDetailsWithoutSnapshots<TReturn>(selector: (value: PersonalDetailsList | undefined) => TReturn): UseOnyxResult<TReturn>;
 function useAllPersonalDetailsWithoutSnapshots<TReturn>(selector?: (value: PersonalDetailsList | undefined) => TReturn) {
     return useOnyxWithoutSnapshots(ONYXKEYS.PERSONAL_DETAILS_LIST, {selector});
-}
-
-function selectAllPersonalDetails(state: OnyxStateView): OnyxEntry<PersonalDetailsList> {
-    return state[ONYXKEYS.PERSONAL_DETAILS_LIST];
 }
 
 // Live list, so attendees on Search show current names and avatars like everywhere else
@@ -85,5 +86,5 @@ export {
     useAllPersonalDetailsWithoutSnapshots,
     usePersonalDetailsForLogins,
     useAccountIDsForLogins,
-    selectAllPersonalDetails,
+    selectPersonalDetailsFromState,
 };
