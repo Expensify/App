@@ -35,6 +35,7 @@ jest.mock('@components/ReceiptImage', () => {
 
 const RECEIPT_URL = 'https://www.expensify.com/receipts/w_invoice.jpg';
 const NEXT_RECEIPT_URL = 'https://www.expensify.com/receipts/w_till.jpg';
+const LOCAL_RECEIPT_URL = 'blob:local-receipt';
 const PDF_RECEIPT_URL = 'https://www.expensify.com/receipts/w_invoice.pdf';
 const PDF_THUMBNAIL_URL = 'https://www.expensify.com/receipts/w_invoice.jpg.1024.jpg';
 
@@ -125,6 +126,20 @@ describe('ReportActionItemImage in the wide receipt panel', () => {
         // Then the copy of the first receipt is released and the next one gets its small thumbnail, never the first receipt's copy
         expect(mockRevokeObjectURL).toHaveBeenCalledWith('blob:1');
         expect(screen.getByTestId('receipt-image')).toHaveProp('defaultSource', {uri: `${NEXT_RECEIPT_URL}.320.jpg`});
+    });
+
+    it('does not look for a stored copy when the photo is still on the device', async () => {
+        // Given a receipt added on this device, whose local file is kept, and a larger thumbnail that is already stored
+        storedUrls.add(`${RECEIPT_URL}.1024.jpg`);
+        const transaction = buildTransaction(RECEIPT_URL);
+
+        // When the wide panel opens it
+        render(renderPanelImage({...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URL}}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the local photo is shown directly, so the store is never read
+        expect(mockCacheOpen).not.toHaveBeenCalled();
+        expect(screen.getByTestId('receipt-image')).toHaveProp('source', {uri: LOCAL_RECEIPT_URL});
     });
 
     it.each([

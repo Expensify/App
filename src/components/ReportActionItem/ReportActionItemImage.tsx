@@ -159,8 +159,11 @@ function ReportActionItemImage({
     const {report: contextReport, transactionThreadReport} = useShowContextMenuState();
     const {isOffline} = useNetwork();
     const isPDF = filename && Str.isPDF(filename);
+    const localSource = ReceiptStorage.resolve(transaction?.receipt?.localSource);
+    const effectiveIsLocalFile = isLocalFile || !!localSource;
+    const shouldLoadFullImage = shouldUseThumbnailImage === false;
     // The full photo can take seconds to load. If a chat preview already stored the larger thumbnail, show that sharp copy under the spinner instead of the small one
-    const isRemotePhoto = shouldUseThumbnailImage === false && !isLocalFile && typeof thumbnail === 'string' && !isPDF;
+    const isRemotePhoto = shouldLoadFullImage && !effectiveIsLocalFile && typeof thumbnail === 'string' && !isPDF;
     const {cachedUri: storedThumbnail} = useCachedAuthImage(isRemotePhoto ? tryResolveUrlFromApiRoot(thumbnail) : undefined, isRemotePhoto);
     const isMapDistanceRequest = !!transaction && isDistanceRequest(transaction) && !isManualDistanceRequest(transaction);
     const hasErrors = !isEmptyObject(transaction?.errors) || !isEmptyObject(transaction?.errorFields?.route) || !isEmptyObject(transaction?.errorFields?.waypoints);
@@ -215,8 +218,6 @@ function ReportActionItemImage({
         );
     }
 
-    const localSource = ReceiptStorage.resolve(transaction?.receipt?.localSource);
-    const effectiveIsLocalFile = isLocalFile || !!localSource;
     const effectiveThumbnail = localSource ?? thumbnail;
     const receiptURIs = transaction ? getThumbnailAndImageURIs(transaction, null, null) : undefined;
     const effectivePreviewUri = localSource ? undefined : (storedThumbnail ?? receiptURIs?.thumbnail320);
@@ -235,7 +236,7 @@ function ReportActionItemImage({
         propsObj = {
             shouldUseThumbnailImage: shouldUseThumbnailImage ?? true,
 
-            source: isPDF || shouldUseThumbnailImage !== false ? thumbnailSource : originalImageSource,
+            source: isPDF || !shouldLoadFullImage ? thumbnailSource : originalImageSource,
             fallbackIcon: icons.Receipt,
             fallbackIconSize: isSingleImage ? variables.iconSizeSuperLarge : variables.iconSizeExtraLarge,
             isAuthTokenRequired: true,
