@@ -104,7 +104,7 @@ describe('ExpenseDefaultRuleUtils', () => {
                     {name: ACTION.SET, field: FIELD.MERCHANT, value: 'Starbucks Coffee'},
                     {name: ACTION.SET, field: FIELD.CATEGORY, value: 'Coffee'},
                     {name: ACTION.SET, field: FIELD.TAG, value: 'Team A'},
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     {name: ACTION.SET, field: FIELD.TAX, value: {field_id_TAX: {externalID: TAX_KEY, value: '10%', name: 'GST'}}},
                     {name: ACTION.SET, field: FIELD.VENDOR_ID, value: 'vendor-1'},
                     {name: ACTION.SET, field: FIELD.COMMENT, value: Parser.replace('A description')},
@@ -144,7 +144,7 @@ describe('ExpenseDefaultRuleUtils', () => {
         it('still records the tax external ID when the rate is missing from the policy', () => {
             const rule = buildExpenseDefaultRule({merchantToMatch: 'Starbucks', tax: 'id_UNKNOWN'}, policy);
 
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(Object.values(rule?.actions ?? {}).at(0)?.value).toEqual({field_id_TAX: {externalID: 'id_UNKNOWN'}});
         });
     });
@@ -991,7 +991,7 @@ describe('ExpenseDefaultRuleUtils', () => {
                 {
                     name: CONST.RULES.ACTIONS.SET,
                     field: CONST.RULES.EXPENSE_DEFAULT.FIELD.TAX,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     value: {field_id_TAX: {externalID: taxID}},
                 },
             ]),
