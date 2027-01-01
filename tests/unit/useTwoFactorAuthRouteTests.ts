@@ -40,13 +40,13 @@ describe('useTwoFactorAuthRoute', () => {
         expect(result.current.is2FAEnabled).toBe(false);
     });
 
-    it('returns the dynamic setup route when user is validated and 2FA is not enabled', () => {
+    it('returns the security code route, the first setup step, when user is validated and 2FA is not enabled', () => {
         mockUseOnyx.mockReturnValue([{requiresTwoFactorAuth: false, validated: true}]);
 
         const {result} = renderHook(() => useTwoFactorAuthRoute());
         const route = result.current.getTwoFactorAuthRoute();
 
-        expect(route).toBe('current-path/two-factor-auth');
+        expect(route).toBe('current-path/two-factor-auth/security-code');
         expect(result.current.is2FAEnabled).toBe(false);
     });
 
@@ -68,13 +68,13 @@ describe('useTwoFactorAuthRoute', () => {
         expect(route).toBe('settings/security/two-factor-auth/verify-account');
     });
 
-    it('passes backTo through to createDynamicRoute for setup route', () => {
+    it('passes backTo through to createDynamicRoute for the security code route', () => {
         mockUseOnyx.mockReturnValue([{requiresTwoFactorAuth: false, validated: true}]);
 
         const {result} = renderHook(() => useTwoFactorAuthRoute());
         const route = result.current.getTwoFactorAuthRoute('settings/security' as Route);
 
-        expect(route).toBe('settings/security/two-factor-auth');
+        expect(route).toBe('settings/security/two-factor-auth/security-code');
     });
 
     it('treats undefined account as not validated and 2FA not enabled', () => {

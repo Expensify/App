@@ -14,7 +14,7 @@ function DynamicTwoFactorAuthVerifyAccountPage() {
     return (
         <VerifyAccountPageBase
             navigateBackTo={backPath}
-            navigateForwardTo={createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path, backPath)}
+            navigateForwardTo={createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_SECURITY_CODE.path, backPath)}
         />
     );
 }

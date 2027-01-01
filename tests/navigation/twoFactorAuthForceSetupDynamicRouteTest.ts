@@ -25,24 +25,28 @@ function getFocusedRoute(state: PartialState<NavigationState>): FocusedRoute {
 /** Builds each 2FA step URL the way the pages do: the next step is appended to the back path of the current one. */
 function getTwoFactorAuthStepPaths(basePath: string) {
     const setupPath = createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path, basePath);
+    const securityCodePath = createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_SECURITY_CODE.path, stripDynamicRouteSuffixFromPath(setupPath, DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path));
     const verifyPath = createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_VERIFY.path, stripDynamicRouteSuffixFromPath(setupPath, DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path));
     const successPath = createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_SUCCESS.path, stripDynamicRouteSuffixFromPath(verifyPath, DYNAMIC_ROUTES.TWO_FACTOR_AUTH_VERIFY.path));
-    return {setupPath, verifyPath, successPath};
+    return {setupPath, securityCodePath, verifyPath, successPath};
 }
 
 describe('2FA forceSetup dynamic route params', () => {
     it('carries forceSetup from the Security base into the params of every 2FA step', () => {
         // Given the require-2FA overlay opens setup on the Security base with forceSetup
-        const {setupPath, verifyPath, successPath} = getTwoFactorAuthStepPaths(ROUTES.SETTINGS_SECURITY.getRoute(true));
+        const {setupPath, securityCodePath, verifyPath, successPath} = getTwoFactorAuthStepPaths(ROUTES.SETTINGS_SECURITY.getRoute(true));
 
         // When each step's URL is resolved to navigation state
         const setupRoute = getFocusedRoute(getStateFromPath(setupPath));
+        const securityCodeRoute = getFocusedRoute(getStateFromPath(securityCodePath));
         const verifyRoute = getFocusedRoute(getStateFromPath(verifyPath));
         const successRoute = getFocusedRoute(getStateFromPath(successPath));
 
         // Then forceSetup reaches the success screen's params, which DynamicSuccessPage reads to send the user Home
         expect(setupRoute.name).toBe(SCREENS.TWO_FACTOR_AUTH.DYNAMIC_ROOT);
         expect(setupRoute.params).toMatchObject({forceSetup: 'true'});
+        expect(securityCodeRoute.name).toBe(SCREENS.TWO_FACTOR_AUTH.DYNAMIC_SECURITY_CODE);
+        expect(securityCodeRoute.params).toMatchObject({forceSetup: 'true'});
         expect(verifyRoute.name).toBe(SCREENS.TWO_FACTOR_AUTH.DYNAMIC_VERIFY);
         expect(verifyRoute.params).toMatchObject({forceSetup: 'true'});
         expect(successRoute.name).toBe(SCREENS.TWO_FACTOR_AUTH.DYNAMIC_SUCCESS);

@@ -1,6 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
+import FullscreenLoadingIndicator from '@components/FullscreenLoadingIndicator';
 import PressableWithDelayToggle from '@components/Pressable/PressableWithDelayToggle';
 import RenderHTML from '@components/RenderHTML';
 import ScrollView from '@components/ScrollView';
@@ -8,6 +9,7 @@ import Section from '@components/Section';
 import Text from '@components/Text';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import useEnteredSecurityCode from '@hooks/useEnteredSecurityCode';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -18,6 +20,7 @@ import Clipboard from '@libs/Clipboard';
 import getPlatform from '@libs/getPlatform';
 import localFileDownload from '@libs/localFileDownload';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
+import stripDynamicRouteSuffixFromPath from '@libs/Navigation/helpers/dynamicRoutesUtils/stripDynamicRouteSuffixFromPath';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {TwoFactorAuthNavigatorParamList} from '@libs/Navigation/types';
@@ -62,6 +65,8 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
     };
 
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
+    const {securityCode} = useEnteredSecurityCode();
+
     // EnableTwoFactorAuth mints a new secret on every call. Guard the in-flight request so a focus
     // flicker before recovery codes land cannot send a second Toggle and invalidate the first QR code.
     const hasRequestedEnableRef = useRef(false);
@@ -83,6 +88,9 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
 
     const hasLeftFlowRef = useRef(false);
 
+    // Set once this step has shown the recovery codes, so the effect below can tell the user coming back to it from a later step
+    const hasShownCodesRef = useRef(false);
+
     // A failed EnableTwoFactorAuth leaves no codes. Clear the guard only after that request has
     // finished, so the next focus can retry without firing a second request while one is in flight.
     const wasEnableRequestLoadingRef = useRef(false);
@@ -95,6 +103,10 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
     }, [account?.isLoading, account?.recoveryCodes]);
 
     useEffect(() => {
+        if (isFocused && securityCode) {
+            hasShownCodesRef.current = true;
+        }
+
         // Once 2FA is on, this step has no use. This check comes first because the forced-onboarding handoff resets the account
         // data while this page is still mounted, and the checks below must not start another step from that state.
         if (is2FAEnabled && !isFocused) {
@@ -139,6 +151,38 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
             return;
         }
 
+        // The server only turns on 2FA when it also gets a security code emailed to the account, so someone with a stolen session
+        // can't lock the owner out. It is asked for first, on its own step, because the authenticator code expires within a minute
+        // and checking email can take longer. Without the code, for example after a reload, go to that step before creating or
+        // showing the recovery codes.
+        if (isFocused && !is2FAEnabled && !securityCode) {
+            // Back from the security code step leaves setup. When the server rejected the code, that step replaced the verify step,
+            // which sits on top of this page on web, so browser Back lands here without a code. Leave setup here too, instead of
+            // opening that step again and emailing another code.
+            if (hasShownCodesRef.current) {
+                if (!hasLeftFlowRef.current) {
+                    hasLeftFlowRef.current = true;
+                    // `backPath` follows the URL a render behind focus, so it still names the security code step here. Read the
+                    // URL now, while this step is on top.
+                    quitAndNavigateBack(false, stripDynamicRouteSuffixFromPath(Navigation.getActiveRoute(), DYNAMIC_ROUTES.TWO_FACTOR_AUTH_ROOT.path));
+                }
+                return;
+            }
+
+            // Cancelled on cleanup, so a run that React undoes before navigation is ready doesn't open the step twice, which
+            // would email a second code
+            let isCancelled = false;
+            Navigation.isNavigationReady().then(() => {
+                if (isCancelled) {
+                    return;
+                }
+                Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.TWO_FACTOR_AUTH_SECURITY_CODE.path, backPath), {forceReplace: true});
+            });
+            return () => {
+                isCancelled = true;
+            };
+        }
+
         // toggleTwoFactorAuth(true) is a mutation (ENABLE_TWO_FACTOR_AUTH), not a fetch, so it must never run once 2FA
         // is enabled. The forced-onboarding post-verify handoff has 2FA enabled, setup still in progress and no codes
         // (the Onyx reset after validation drops them), and enabling again there would rotate the recovery codes.
@@ -161,15 +205,20 @@ function DynamicTwoFactorAuthPage({navigation, route}: DynamicTwoFactorAuthPageP
         // Without it the page would keep rendering an empty codes box with no way to continue. The `is2FAEnabled`
         // guard above keeps this re-run from enabling 2FA a second time.
         // eslint-disable-next-line react-hooks/exhaustive-deps -- We want to run this when component mounts
-    }, [isUserValidated, isFocused, is2FAEnabled, is2FASetupInProgress, recoveryCodes]);
+    }, [isUserValidated, isFocused, is2FAEnabled, is2FASetupInProgress, recoveryCodes, securityCode]);
+
+    // The effect above opens the security code step in place of this page, so the recovery codes don't show without the code
+    if (isUserValidated && !is2FAEnabled && !securityCode) {
+        return <FullscreenLoadingIndicator shouldUseGoBackButton />;
+    }
 
     return (
         <TwoFactorAuthWrapper
             title={translate('twoFactorAuth.headerTitle')}
             stepCounter={{
-                step: 1,
+                step: 2,
                 text: translate('twoFactorAuth.stepCodes'),
-                total: 2,
+                total: 3,
             }}
             shouldEnableKeyboardAvoidingView={false}
             stepName={CONST.TWO_FACTOR_AUTH_STEPS.COPY_CODES}

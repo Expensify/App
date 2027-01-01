@@ -25,6 +25,8 @@ jest.mock('@libs/Navigation/linkingConfig/config', () => ({
         SplitExpenseScreen: {path: 'split-expense/:reportID'},
         SplitExpenseQueryScreen: {path: 'split-expense-q/:reportID'},
         SubPageFlowScreen: {path: 'sub-flow/:subPage?/:action?'},
+        TwoFactorAuthCodesScreen: {path: 'two-factor-auth'},
+        TwoFactorAuthVerifyScreen: {path: 'two-factor-auth/verify'},
 
         AmountTab: {path: 'amount'},
         ScanTab: {path: 'scan'},
@@ -42,6 +44,8 @@ jest.mock('@src/ROUTES', () => ({
         SPLIT_EXPENSE: {path: 'split-expense/:reportID'},
         SPLIT_EXPENSE_QUERY: {path: 'split-expense-q/:reportID', queryParams: ['currency']},
         SUB_FLOW: {path: 'sub-flow/:subPage?/:action?'},
+        TWO_FACTOR_AUTH_ROOT: {path: 'two-factor-auth'},
+        TWO_FACTOR_AUTH_VERIFY: {path: 'two-factor-auth/verify'},
     },
 }));
 
@@ -374,6 +378,17 @@ describe('getPathFromState', () => {
 
             // Then only the earlier step is skipped and the other dynamic screen stays in the base
             expect(result).toBe('/settings/wallet/verify-account/sub-flow/job-title');
+        });
+
+        it('builds a 2FA step pushed on top of the codes step on the page that started setup', () => {
+            // Given the verify step was pushed on top of the codes step, as Download codes does on web
+            const state = buildState([{name: 'WalletScreen'}, {name: 'TwoFactorAuthCodesScreen'}, {name: 'TwoFactorAuthVerifyScreen'}]);
+
+            // When the URL is built for the verify step
+            const result = getPathFromState(state);
+
+            // Then the codes step is not added as a layer, so the verify step's back path is the page that started setup
+            expect(result).toBe('/settings/wallet/two-factor-auth/verify');
         });
 
         it('only dynamic route, no base (state has single route)', () => {
