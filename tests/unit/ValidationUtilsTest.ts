@@ -6,7 +6,6 @@ import {
     containsHtmlTag,
     getAddressFieldErrors,
     getCountryZipRegexDetails,
-    getDateRangeError,
     getDisplayNameErrors,
     getFieldRequiredErrors,
     isValidZipCodeForCountry,
@@ -27,6 +26,7 @@ import {
     isValidPaymentZipCode,
     isValidPersonName,
     isValidPhoneNumber,
+    isValidPhoneNumberForAddress,
     isValidPIN,
     isValidRegistrationNumber,
     isValidRoomName,
@@ -284,6 +284,21 @@ describe('ValidationUtils', () => {
             expect(isValid).toBe(false);
         });
 
+        test('Should accept a card until the end of the month it expires in', () => {
+            // Given times around the change of month and year, because a card stays valid through the last day of its expiry month
+            jest.setSystemTime(new Date(2026, 11, 23, 10));
+            expect(isValidExpirationDate('11/26')).toBe(false);
+            expect(isValidExpirationDate('12/26')).toBe(true);
+            expect(isValidExpirationDate('01/27')).toBe(true);
+
+            jest.setSystemTime(new Date(2026, 11, 31, 23, 59));
+            expect(isValidExpirationDate('12/26')).toBe(true);
+
+            jest.setSystemTime(new Date(2027, 0, 1));
+            expect(isValidExpirationDate('12/26')).toBe(false);
+            expect(isValidExpirationDate('01/27')).toBe(true);
+        });
+
         test('Should return false for an invalid expiration date format', () => {
             const invalidExpirationDate = '2006'; // Invalid format, missing YYMM
             const isValid = isValidExpirationDate(invalidExpirationDate);
@@ -354,59 +369,6 @@ describe('ValidationUtils', () => {
             const invalidDate = '2023-07-32'; // Invalid date
             const error = getAgeRequirementError(translateLocal, invalidDate, 18, 150);
             expect(error).toBe(translateLocal('common.error.dateInvalid'));
-        });
-    });
-
-    describe('getDateRangeError', () => {
-        const minimumDate = new Date(2008, 0, 10);
-        const maximumDate = new Date(2008, 9, 16);
-
-        test('Should return an empty string for a date inside the range', () => {
-            // Given a date the calendar would have offered
-            // When it is validated against that calendar's bounds
-            // Then nothing is reported, since there is no problem to tell the user about
-            expect(getDateRangeError(translateLocal, '2008-05-20', minimumDate, maximumDate)).toBe('');
-        });
-
-        test('Should accept the bounds themselves', () => {
-            // Given a date on either bound
-            // When it is validated
-            // Then it passes, because a calendar offers the first and last dates it shows
-            expect(getDateRangeError(translateLocal, '2008-01-10', minimumDate, maximumDate)).toBe('');
-            expect(getDateRangeError(translateLocal, '2008-10-16', minimumDate, maximumDate)).toBe('');
-        });
-
-        test('Should return an error message for a date after the maximum', () => {
-            // Given a date past the newest the calendar offers, which only typing can reach
-            // When it is validated
-            // Then the error names the bound, so the user knows what to correct it to
-            expect(getDateRangeError(translateLocal, '2008-12-25', minimumDate, maximumDate)).toBe(
-                translateLocal('privatePersonalDetails.error.dateShouldBeBefore', format(maximumDate, CONST.DATE.FNS_FORMAT_STRING)),
-            );
-        });
-
-        test('Should return an error message for a date before the minimum', () => {
-            // Given a date before the oldest the calendar offers
-            // When it is validated
-            // Then the error names the bound it fell short of
-            expect(getDateRangeError(translateLocal, '2007-12-31', minimumDate, maximumDate)).toBe(
-                translateLocal('privatePersonalDetails.error.dateShouldBeAfter', format(minimumDate, CONST.DATE.FNS_FORMAT_STRING)),
-            );
-        });
-
-        test('Should ignore the time of day on the bounds', () => {
-            // Given bounds carrying a time, which a date field never shows
-            // When a date on the same day as the maximum is validated
-            // Then it passes, since the comparison is by day and not by the hour the bound happens to hold
-            expect(getDateRangeError(translateLocal, '2008-10-16', new Date(2008, 0, 10, 23, 59), new Date(2008, 9, 16, 1, 0))).toBe('');
-        });
-
-        test('Should return an error message for a date that does not exist', () => {
-            // Given digits that read as a date but name a day the month does not have
-            // When they are validated
-            // Then they are reported as invalid rather than as out of range, since there is no range to place them in
-            expect(getDateRangeError(translateLocal, '2008-02-31', minimumDate, maximumDate)).toBe(translateLocal('common.error.dateInvalid'));
-            expect(getDateRangeError(translateLocal, '', minimumDate, maximumDate)).toBe(translateLocal('common.error.dateInvalid'));
         });
     });
 
@@ -941,6 +903,35 @@ describe('ValidationUtils', () => {
 
         test('Should return false for an empty string', () => {
             expect(isValidPhoneNumber('')).toBe(false);
+        });
+    });
+
+    describe('isValidPhoneNumberForAddress', () => {
+        test('Should accept a US number without a calling code on a location with a different calling code', () => {
+            // Given a US address while the location's calling code is North Macedonia's, where this number is not possible
+            // When the number is validated without a calling code
+            const isValid = isValidPhoneNumberForAddress('9833330123', CONST.COUNTRY.US, 389);
+
+            // Then it is read as a US number, matching how it is submitted
+            expect(isValid).toBe(true);
+        });
+
+        test('Should fall back to the location calling code when the address has no country', () => {
+            // Given an address with no country yet
+            // When a local UK number is validated on a UK location
+            const isValid = isValidPhoneNumberForAddress('2071234567', '', 44);
+
+            // Then the location calling code is used instead of rejecting the number
+            expect(isValid).toBe(true);
+        });
+
+        test.each(['983--333-0123', '9833330123abc', '123'])('Should reject "%s" with a US address', (phoneNumber) => {
+            // Given a US address
+            // When a number with repeated separators, letters or too few digits is validated
+            const isValid = isValidPhoneNumberForAddress(phoneNumber, CONST.COUNTRY.US, 1);
+
+            // Then the same character and length rules as isValidPhoneNumber still apply
+            expect(isValid).toBe(false);
         });
     });
 

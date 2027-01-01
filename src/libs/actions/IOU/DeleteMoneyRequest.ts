@@ -1,6 +1,7 @@
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import * as API from '@libs/API';
+import type {WriteReadyBarrier} from '@libs/API';
 import type {DeleteMoneyRequestParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {convertToDisplayStringEnLocale} from '@libs/CurrencyUtils';
@@ -46,6 +47,7 @@ import Onyx from 'react-native-onyx';
 
 import {getAllReportActionsFromIOU, getAllTransactions} from '.';
 import {getReportPreviewReportAction, maybeUpdateReportNameForFormulaTitle} from './MoneyRequestBuilder';
+import {IMMEDIATE} from './resolveWriteBarrier';
 import {getGroupPendingDeleteOnyxUpdate} from './SearchUpdate';
 
 type PrepareToCleanUpMoneyRequestResult = {
@@ -72,7 +74,6 @@ type DeleteMoneyRequestFunctionParams = {
     chatReport: OnyxEntry<OnyxTypes.Report>;
     isChatIOUReportArchived: boolean;
     isArchivedIOUReport: boolean;
-    isSingleTransactionView?: boolean;
     transactionIDsPendingDeletion?: string[];
     selectedTransactionIDs?: string[];
     /** The grouped-search snapshot hash the delete was fired from. */
@@ -88,6 +89,9 @@ type DeleteMoneyRequestFunctionParams = {
     policy?: OnyxEntry<OnyxTypes.Policy>;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** Delays the write and its optimistic data until it settles. READs started meanwhile wait for the write. */
+    writeBarrier?: WriteReadyBarrier;
 };
 
 type PrepareToCleanUpMoneyRequestParams = {
@@ -706,7 +710,7 @@ function getCleanUpTransactionThreadReportOnyxData({
     transactionThreadID?: string;
     shouldDeleteTransactionThread: boolean;
     isChatIOUReportArchived?: boolean;
-    updatedReportPreviewAction?: ReportAction;
+    updatedReportPreviewAction?: Partial<ReportAction>;
     shouldAddUpdatedReportPreviewActionToOnyxData?: boolean;
     currentUserAccountID: number;
     transactionThread?: OnyxEntry<OnyxTypes.Report>;
@@ -842,7 +846,7 @@ function getCleanUpTransactionThreadReportOnyxData({
             childCommenterCount,
             childLastVisibleActionCreated,
             childOldestFourAccountIDs,
-        } as ReportAction;
+        };
     }
 
     return {
@@ -857,8 +861,6 @@ function getCleanUpTransactionThreadReportOnyxData({
  *
  * @param transactionID  - The transactionID of IOU
  * @param reportAction - The reportAction of the transaction in the IOU report
- * @param isSingleTransactionView - whether we are in the transaction thread report
- * @return the url to navigate back once the money request is deleted
  */
 function deleteMoneyRequest({
     transactionID,
@@ -871,7 +873,6 @@ function deleteMoneyRequest({
     chatReport,
     isChatIOUReportArchived,
     isArchivedIOUReport,
-    isSingleTransactionView = false,
     transactionIDsPendingDeletion,
     selectedTransactionIDs,
     searchHash,
@@ -883,6 +884,7 @@ function deleteMoneyRequest({
     policy,
     getCurrencyDecimals,
     chatReportActions,
+    writeBarrier,
 }: DeleteMoneyRequestFunctionParams) {
     if (!transactionID) {
         return;
@@ -896,7 +898,6 @@ function deleteMoneyRequest({
         updatedIOUReport,
         updatedReportPreviewAction,
         transactionThreadID,
-        transaction,
         reportPreviewAction,
         iouReportActions,
         isTotalIndeterminate,
@@ -917,20 +918,6 @@ function deleteMoneyRequest({
         chatReportActions,
     });
 
-    const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
-        transactionID,
-        reportAction,
-        transactionThreadReport,
-        iouReport,
-        iouReportTransactions,
-        chatReport,
-        isChatReportArchived: isChatIOUReportArchived,
-        getCurrencyDecimals,
-        currentUserAccountID,
-        isSingleTransactionView,
-        chatReportActions,
-    });
-
     // STEP 2: Build Onyx data
     // The logic mostly resembles the cleanUpMoneyRequest function
     const optimisticData: Array<
@@ -943,9 +930,9 @@ function deleteMoneyRequest({
         >
     > = [
         {
-            onyxMethod: Onyx.METHOD.SET,
+            onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`,
-            value: {...transaction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+            value: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
         },
     ];
 
@@ -1241,10 +1228,8 @@ function deleteMoneyRequest({
     }
 
     // STEP 3: Make the API request
-    API.write(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData});
+    API.writeWhenReady(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData}, writeBarrier ?? IMMEDIATE);
     clearPdfByOnyxKey(transactionID);
-
-    return urlToNavigateBack;
 }
 
 export {cleanUpMoneyRequest, deleteMoneyRequest, getNavigationUrlOnMoneyRequestDelete, getCleanUpTransactionThreadReportOnyxData, navigateAwayFromDeletedLastExpenseReport};

@@ -60,6 +60,7 @@ jest.mock('@libs/SearchUIUtils', () => ({
     getSuggestedSearchesVisibility: jest.fn(() => ({visibility: {}, shouldShowExpensifyCard: false})),
     isTodoSearch: jest.fn(() => false),
     isCreatedDateType: jest.fn(() => false),
+    isReportSearchType: jest.fn((type: string) => type === 'expense-report' || type === 'bill'),
     isCashBackWithdrawalGroup: jest.fn((item: Record<string, unknown>) => item.groupedBy === 'withdrawal-id' && !!item.isCashBack),
     getSettlementStatus: jest.fn(() => undefined),
     getSettlementStatusBadgeProps: jest.fn(() => null),
@@ -236,6 +237,7 @@ const mockTransaction: TransactionListItemType = {
         displayName: 'Main Applause QA',
     },
     reportManagerLogin: undefined,
+    reportOwnerLogin: undefined,
 };
 
 const mockNonEmptyReport: TransactionReportGroupListItemType = {
@@ -365,7 +367,6 @@ function ExpandableTransactionGroupListItem(props: ExpandableTransactionGroupLis
     const [isExpanded, setIsExpanded] = useState(false);
     return (
         <TransactionGroupListItem
-            // eslint-disable-next-line react/jsx-props-no-spreading -- the harness only adds the open state the list would own
             {...props}
             isExpanded={isExpanded}
             onToggle={() => setIsExpanded((prev) => !prev)}

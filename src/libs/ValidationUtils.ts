@@ -13,7 +13,7 @@ import type {Report, TaxRates} from '@src/types/onyx';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {addYears, endOfMonth, format, isAfter, isBefore, isSameDay, isValid, isWithinInterval, parse, parseISO, startOfDay, subYears} from 'date-fns';
+import {addYears, format, isAfter, isBefore, isSameDay, isValid, isWithinInterval, parse, parseISO, startOfDay, subYears} from 'date-fns';
 import {CONST as COMMON_CONST, PUBLIC_DOMAINS_SET, Str, TLD_REGEX, Url} from 'expensify-common';
 import isEmpty from 'lodash/isEmpty';
 import isObject from 'lodash/isObject';
@@ -22,7 +22,7 @@ import {getMonthFromExpirationDateString, getYearFromExpirationDateString} from 
 import containsHtmlTag from './containsHtmlTag';
 import DateUtils from './DateUtils';
 import {addErrorMessage} from './ErrorUtils';
-import {getPhoneNumberWithoutSpecialChars} from './LoginUtils';
+import {getPhoneNumberWithoutSpecialChars, parsePhoneNumberForAddress} from './LoginUtils';
 import {parsePhoneNumber} from './PhoneNumber';
 import StringUtils from './StringUtils';
 
@@ -217,9 +217,7 @@ function isValidExpirationDate(string: string): boolean {
         return false;
     }
 
-    // Use the last of the month to check if the expiration date is in the future or not
-    const expirationDate = `${getYearFromExpirationDateString(string)}-${getMonthFromExpirationDateString(string)}-01`;
-    return isAfter(new Date(expirationDate), endOfMonth(new Date()));
+    return !DateUtils.isCardExpired(Number(getMonthFromExpirationDateString(string)), Number(getYearFromExpirationDateString(string)));
 }
 
 /**
@@ -378,28 +376,6 @@ function getAgeRequirementError(translate: LocalizedTranslate, date: string, min
 }
 
 /**
- * Validate that a date sits inside the range its calendar would have offered. Typing reaches dates the calendar
- * cannot, so a field that once could only hold a date the calendar offered now has to say when it does not.
- */
-function getDateRangeError(translate: LocalizedTranslate, date: string, minimumDate: Date, maximumDate: Date): string {
-    const testDate = parse(date, CONST.DATE.FNS_FORMAT_STRING, new Date());
-
-    if (!isValid(testDate)) {
-        return translate('common.error.dateInvalid');
-    }
-
-    if (isAfter(testDate, startOfDay(maximumDate))) {
-        return translate('privatePersonalDetails.error.dateShouldBeBefore', format(maximumDate, CONST.DATE.FNS_FORMAT_STRING));
-    }
-
-    if (isBefore(testDate, startOfDay(minimumDate))) {
-        return translate('privatePersonalDetails.error.dateShouldBeAfter', format(minimumDate, CONST.DATE.FNS_FORMAT_STRING));
-    }
-
-    return '';
-}
-
-/**
  * Validate that given date is not in the past.
  */
 function getDatePassedError(translate: LocalizedTranslate, inputDate: string): string {
@@ -452,12 +428,27 @@ function isValidUSPhone(phoneNumber = '', isCountryCodeOptional?: boolean): bool
     return parsedPhoneNumber.possible && validUSRegionCodes.includes(parsedPhoneNumber.regionCode ?? '');
 }
 
+function hasValidPhoneCharacters(phoneNumber: string): boolean {
+    return CONST.ACCEPTED_PHONE_CHARACTER_REGEX.test(phoneNumber) && !CONST.REPEATED_SPECIAL_CHAR_PATTERN.test(phoneNumber);
+}
+
 function isValidPhoneNumber(phoneNumber: string): boolean {
-    if (!CONST.ACCEPTED_PHONE_CHARACTER_REGEX.test(phoneNumber) || CONST.REPEATED_SPECIAL_CHAR_PATTERN.test(phoneNumber)) {
+    if (!hasValidPhoneCharacters(phoneNumber)) {
         return false;
     }
     const parsedPhoneNumber = parsePhoneNumber(phoneNumber);
     return parsedPhoneNumber.possible;
+}
+
+/**
+ * Validates a number the way it will be submitted: without a calling code, it's read as a number from the address country,
+ * falling back to the location's calling code when the address has no recognized country
+ */
+function isValidPhoneNumberForAddress(phoneNumber: string, addressCountry: string | undefined, countryCode: number): boolean {
+    if (!hasValidPhoneCharacters(phoneNumber)) {
+        return false;
+    }
+    return parsePhoneNumberForAddress(phoneNumber, addressCountry, countryCode).possible;
 }
 
 function isValidValidateCode(validateCode: string): boolean {
@@ -1028,6 +1019,7 @@ export {
     getFieldRequiredErrors,
     isValidUSPhone,
     isValidPhoneNumber,
+    isValidPhoneNumberForAddress,
     isValidWebsite,
     isValidTwoFactorCode,
     isNumericWithSpecialChars,
@@ -1047,7 +1039,6 @@ export {
     isNumeric,
     isValidAccountRoute,
     getDatePassedError,
-    getDateRangeError,
     isValidRecoveryCode,
     validateDateTimeIsAtLeastOneMinuteInFuture,
     prepareValues,

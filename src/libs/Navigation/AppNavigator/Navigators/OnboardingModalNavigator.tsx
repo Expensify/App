@@ -95,7 +95,10 @@ function OnboardingModalNavigator() {
         gestureDirection: 'horizontal',
         web: {
             // The .forHorizontalIOS interpolator from `@react-navigation` is misbehaving on Safari, so we override it with Expensify custom interpolator
-            cardStyleInterpolator: isMobileSafari() ? (props) => customInterpolator({props, enter: {kind: 'slide-from-width'}}) : CardStyleInterpolators.forHorizontalIOS,
+            // A step pinned to the viewport is as tall as the window, so in the padded centered card its bottom would be cut off.
+            cardStyleInterpolator: isMobileSafari()
+                ? (props) => customInterpolator({props, enter: {kind: 'slide-from-width'}, shouldPinCardToViewport: !onboardingIsMediumOrLargerScreenWidth})
+                : CardStyleInterpolators.forHorizontalIOS,
             gestureDirection: 'horizontal',
             cardStyle: {
                 height: '100%',

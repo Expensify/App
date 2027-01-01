@@ -4,9 +4,10 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCompanyCardDescription} from '@libs/CardUtils';
-import {getDecodedCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
+import {getCategoryForDisplay} from '@libs/CategoryUtils';
+import getTransactionMissingFieldError from '@libs/getTransactionMissingFieldError';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
-import {isExpenseOrBillReport, isSettled, shouldShowMarkAsDone} from '@libs/ReportUtils';
+import {isExpenseOrBillReport, shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {
     getAmount,
     getDescription,
@@ -14,9 +15,6 @@ import {
     getMerchantName,
     getTransactionSelectionAccessibilityLabel,
     getCreated as getTransactionCreated,
-    hasMissingSmartscanFields,
-    isAmountMissing,
-    isMerchantMissing,
     shouldShowAttendees as shouldShowAttendeesUtils,
 } from '@libs/TransactionUtils';
 
@@ -98,6 +96,7 @@ function TransactionItemRow({
     canEditCategory,
     canEditAmount,
     canEditTag,
+    draftTransactionID,
     shouldSkipDeferRBR = false,
 }: TransactionItemRowProps) {
     const shouldDeferRBR = !shouldSkipDeferRBR;
@@ -120,35 +119,12 @@ function TransactionItemRow({
     const merchant = getMerchantName(transactionItem, translate);
     const selectionAccessibilityLabel = getTransactionSelectionAccessibilityLabel(transactionItem, translate);
 
-    const getMissingFieldError = () => {
-        if (isSettled(report)) {
-            return '';
-        }
-
-        const hasFieldErrors = hasMissingSmartscanFields(transactionItem, report);
-        if (hasFieldErrors) {
-            const amountMissing = isAmountMissing(transactionItem);
-            const merchantMissing = isMerchantMissing(transactionItem);
-
-            if (amountMissing && merchantMissing) {
-                return translate('violations.reviewRequired');
-            }
-            if (amountMissing) {
-                return translate('iou.missingAmount');
-            }
-            if (merchantMissing) {
-                return translate('iou.missingMerchant');
-            }
-        }
-
-        return '';
-    };
-    const missingFieldError = getMissingFieldError();
+    const missingFieldError = getTransactionMissingFieldError(transactionItem, report, translate);
 
     if (shouldUseNarrowLayout) {
         const description = getDescription(transactionItem);
         const merchantOrDescription = merchant || description;
-        const categoryForDisplay = !shouldShowCategoryOnNarrowLayout || isCategoryMissing(transactionItem?.category) ? '' : getDecodedCategoryName(transactionItem?.category ?? '');
+        const categoryForDisplay = shouldShowCategoryOnNarrowLayout ? getCategoryForDisplay(transactionItem?.category) : '';
         const shouldRenderChatBubbleCell = columns?.includes(CONST.SEARCH.TABLE_COLUMNS.COMMENTS) ?? false;
 
         // TransactionItemRowNarrow intentionally omits column sizing, hover, action button, and related table-only props that only the wide layout consumes.
@@ -252,6 +228,7 @@ function TransactionItemRow({
         canEditCategory,
         canEditAmount,
         canEditTag,
+        draftTransactionID,
     };
 
     const description = getDescription(transactionItem);

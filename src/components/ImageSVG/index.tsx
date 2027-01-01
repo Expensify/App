@@ -1,15 +1,13 @@
-import type {SvgProps} from 'react-native-svg';
-
 import React from 'react';
 
 import type ImageSVGProps from './types';
 
 function ImageSVG({src, width = '100%', height = '100%', fill, hovered = false, pressed = false, style, pointerEvents, preserveAspectRatio, 'aria-hidden': ariaHidden}: ImageSVGProps) {
-    if (!src) {
+    if (typeof src !== 'function') {
         return null;
     }
 
-    const ImageSvgComponent = src as React.FC<SvgProps>;
+    const ImageSvgComponent = src;
     const additionalProps: Pick<ImageSVGProps, 'fill' | 'pointerEvents' | 'preserveAspectRatio'> = {};
 
     if (fill) {

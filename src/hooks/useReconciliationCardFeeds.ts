@@ -9,8 +9,7 @@ import useExpensifyCardFeedsForFeedSelector from './useExpensifyCardFeedsForFeed
 import useOnyx from './useOnyx';
 import useWorkspaceAccountID from './useWorkspaceAccountID';
 
-// The feed selectors leave out the deprecated CURRENT program, but its feeds still reconcile, so they stay reachable from the reconciliation toggle.
-const RECONCILIATION_CARD_FEED_PROGRAMS: ExpensifyCardFeedProgram[] = [CONST.COUNTRY.US, CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT, CONST.COUNTRY.GB];
+const RECONCILIATION_CARD_FEED_PROGRAMS: ExpensifyCardFeedProgram[] = [CONST.COUNTRY.US, CONST.COUNTRY.GB];
 
 /**
  * The card feeds whose Continuous Reconciliation settings this workspace's admin can configure.
@@ -23,7 +22,7 @@ const RECONCILIATION_CARD_FEED_PROGRAMS: ExpensifyCardFeedProgram[] = [CONST.COU
 function useReconciliationCardFeeds(policyID: string | undefined): {candidates: ExpensifyCardFeedEntry[]; defaultFundID: number} {
     const workspaceAccountID = useWorkspaceAccountID(policyID);
     const defaultFundID = useDefaultFundID(policyID);
-    const {allFeeds} = useExpensifyCardFeedsForFeedSelector(policyID, RECONCILIATION_CARD_FEED_PROGRAMS);
+    const {allFeeds} = useExpensifyCardFeedsForFeedSelector(policyID);
     const [domains] = useOnyx(ONYXKEYS.COLLECTION.DOMAIN);
 
     const candidates = allFeeds.filter((entry) => {
@@ -41,14 +40,16 @@ function useReconciliationCardFeeds(policyID: string | undefined): {candidates: 
             return false;
         }
 
-        const preferredPolicyID = getPreferredPolicyFromExpensifyCardSettings(entry.settings);
+        // Only the card programs decide who a feed belongs to. A Travel Billing program on the same domain is linked
+        // to workspaces on its own, and it is not reconciled, so a workspace it reaches gains no claim on the cards.
+        const preferredPolicyID = getPreferredPolicyFromExpensifyCardSettings(entry.settings, RECONCILIATION_CARD_FEED_PROGRAMS);
         if (preferredPolicyID) {
             return !!policyID && preferredPolicyID.toUpperCase() === policyID.toUpperCase();
         }
 
         // An unclaimed domain feed is only offered once this workspace is linked to it. Without a link there is
         // no relationship to reconcile, so claiming it here would come out of nowhere.
-        return !!policyID && isPolicyIDInLinkedExpensifyCardPolicyList(getLinkedPolicyIDsFromExpensifyCardSettings(entry.settings), policyID);
+        return !!policyID && isPolicyIDInLinkedExpensifyCardPolicyList(getLinkedPolicyIDsFromExpensifyCardSettings(entry.settings, RECONCILIATION_CARD_FEED_PROGRAMS), policyID);
     });
 
     // Resolve the default from the candidates only. useDefaultFundID prioritizes the last-selected-feed NVP, which the

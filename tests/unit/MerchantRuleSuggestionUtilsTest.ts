@@ -1,12 +1,23 @@
-import {getChangedTagLevels, getMerchantRuleDraftFromTransaction, getOfferableMerchantRuleSuggestionFields, isMerchantRuleSuggestionLive} from '@libs/MerchantRuleSuggestionUtils';
+import {
+    canSeedPersonalRuleTax,
+    getChangedTagLevels,
+    getExpenseRuleDraftFromTransaction,
+    getMerchantRuleDraftFromTransaction,
+    getOfferableMerchantRuleSuggestionFields,
+    getRuleSuggestionTarget,
+    isMerchantRuleSuggestionLive,
+} from '@libs/MerchantRuleSuggestionUtils';
 
 import CONST from '@src/CONST';
-import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, Transaction} from '@src/types/onyx';
+import ONYXKEYS from '@src/ONYXKEYS';
+import type {MerchantRuleSuggestion, MerchantRuleSuggestionConfirmation, Policy, PolicyTagLists, Transaction} from '@src/types/onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import createMock from '../utils/createMock';
 
 const TRANSACTION_ID = '1234567890';
 const OTHER_TRANSACTION_ID = '9999';
+const CURRENT_USER_LOGIN = 'member@test.com';
 
 /**
  * A minimal expense the draft builder can read. Tests override only the fields they exercise, so the seeding table is
@@ -28,16 +39,50 @@ const buildTransaction = (overrides: Partial<Transaction> = {}) =>
 const buildEditedTagLevels = (levels: number[]): Record<string, boolean> => Object.fromEntries(levels.map((level) => [level, true]));
 
 /** A workspace holding one tax rate, to exercise seeding a rate that is still there against one that is not. */
-const buildPolicyWithTax = (taxCode: string): Policy => {
-    const policy = createRandomPolicy(0);
+const buildPolicyWithTax = (taxCode: string, value = '0%', policyIndex = 0): Policy => {
+    const policy = createRandomPolicy(policyIndex);
     policy.taxRates = {
         name: 'Tax',
         defaultExternalID: taxCode,
         defaultValue: '0%',
         foreignTaxDefault: taxCode,
-        taxes: Object.fromEntries([[taxCode, {name: 'Tax exempt', value: '0%'}]]),
+        taxes: Object.fromEntries([[taxCode, {name: 'Tax exempt', value}]]),
     };
     return policy;
+};
+
+/**
+ * Dependent tags: `Ops` exists under both departments, `General` applies under any department, and `East` only under
+ * `Sales:Ops`.
+ */
+const DEPENDENT_TAG_LISTS: PolicyTagLists = {
+    Department: {
+        name: 'Department',
+        required: false,
+        orderWeight: 0,
+        tags: {
+            Sales: {name: 'Sales', enabled: true},
+            Marketing: {name: 'Marketing', enabled: true},
+        },
+    },
+    Team: {
+        name: 'Team',
+        required: false,
+        orderWeight: 1,
+        tags: {
+            Ops: {name: 'Ops', enabled: true, rules: {parentTagsFilter: '^Sales$'}},
+            OpsMarketing: {name: 'Ops', enabled: true, rules: {parentTagsFilter: '^Marketing$'}},
+            General: {name: 'General', enabled: true},
+        },
+    },
+    Region: {
+        name: 'Region',
+        required: false,
+        orderWeight: 2,
+        tags: {
+            East: {name: 'East', enabled: true, rules: {parentTagsFilter: '^Sales:Ops$'}},
+        },
+    },
 };
 
 const buildSuggestion = (overrides: Partial<MerchantRuleSuggestion> = {}) =>
@@ -166,6 +211,172 @@ describe('getOfferableMerchantRuleSuggestionFields', () => {
     });
 });
 
+describe('getRuleSuggestionTarget', () => {
+    const buildPolicy = (type: Policy['type'], role: Policy['role']): Policy => ({...createRandomPolicy(0), type, role, areRulesEnabled: true});
+
+    it.each([
+        ['an admin of a Control workspace with Rules on', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN, true, CONST.MERCHANT_RULE_SUGGESTION_TARGET.WORKSPACE],
+        ['an editor who can write Rules on a Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, true, CONST.MERCHANT_RULE_SUGGESTION_TARGET.WORKSPACE],
+        ['a member of a Control workspace', CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.USER, false, CONST.MERCHANT_RULE_SUGGESTION_TARGET.PERSONAL],
+        ['a member who can write Rules on a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.USER, true, CONST.MERCHANT_RULE_SUGGESTION_TARGET.PERSONAL],
+        ['the owner of their personal workspace', CONST.POLICY.TYPE.PERSONAL, CONST.POLICY.ROLE.ADMIN, true, CONST.MERCHANT_RULE_SUGGESTION_TARGET.PERSONAL],
+        ['an admin of a Collect workspace', CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.ADMIN, true, undefined],
+        ['an editor of a Submit workspace', CONST.POLICY.TYPE.SUBMIT, CONST.POLICY.ROLE.EDITOR, true, undefined],
+    ] as const)('offers %s: %s', (_, type, role, canWriteRules, expected) => {
+        // Given a workspace of this plan and a user with this role and Rules access
+        const policy = buildPolicy(type, role);
+
+        // When the kind of rule their edit could become is resolved
+        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules, currentUserLogin: CURRENT_USER_LOGIN});
+
+        // Then only those who can open the workspace rule page get one, admins and editors elsewhere get nothing, and
+        // everyone else gets a personal rule
+        expect(target).toBe(expected);
+    });
+
+    it('offers nothing to an admin of a Control workspace with Rules off', () => {
+        // Given a Control workspace whose Rules feature is off
+        const policy = {...buildPolicy(CONST.POLICY.TYPE.CORPORATE, CONST.POLICY.ROLE.ADMIN), areRulesEnabled: false};
+
+        // When the kind of rule an admin's edit could become is resolved
+        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules: true, currentUserLogin: CURRENT_USER_LOGIN});
+
+        // Then nothing is offered, since the workspace rule page is unreachable and admins never get a personal rule
+        expect(target).toBeUndefined();
+    });
+
+    it.each([
+        ['an admin', CONST.POLICY.ROLE.ADMIN],
+        ['an editor', CONST.POLICY.ROLE.EDITOR],
+    ] as const)('offers nothing to %s of a Collect workspace whose role is only in its member list', (_, role) => {
+        // Given a Collect workspace that doesn't carry the user's role yet, but lists it for their login
+        const policy = createMock<Policy>({
+            ...buildPolicy(CONST.POLICY.TYPE.TEAM, CONST.POLICY.ROLE.USER),
+            role: undefined,
+            employeeList: {[CURRENT_USER_LOGIN]: {email: CURRENT_USER_LOGIN, role}},
+        });
+
+        // When the kind of rule their edit could become is resolved
+        const target = getRuleSuggestionTarget({policy, policyCategories: undefined, canWriteRules: false, currentUserLogin: CURRENT_USER_LOGIN});
+
+        // Then the role is read from the member list, so they get nothing rather than a member's personal rule
+        expect(target).toBeUndefined();
+    });
+});
+
+describe('canSeedPersonalRuleTax', () => {
+    const taxCode = 'id_TAX_EXEMPT';
+    const transaction = buildTransaction({taxCode});
+
+    it('seeds a rate that every workspace holding its code holds at the same value', () => {
+        // Given the expense's workspace and the personal rule form agree on the rate for its code
+        const policy = buildPolicyWithTax(taxCode);
+
+        // When checking whether a personal rule may carry the expense's tax
+        const canSeed = canSeedPersonalRuleTax(transaction, policy, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy});
+
+        // Then it may, since the rule would save the rate the expense has
+        expect(canSeed).toBe(true);
+    });
+
+    it('leaves out a rate whose code another workspace holds at a different value', () => {
+        // Given another workspace, listed first, holds the expense's code at 20%
+        const policy = buildPolicyWithTax(taxCode);
+        const otherPolicy = buildPolicyWithTax(taxCode, '20%', 1);
+        const policies = {[`${ONYXKEYS.COLLECTION.POLICY}${otherPolicy.id}`]: otherPolicy, [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy};
+
+        // When checking whether a personal rule may carry the expense's tax
+        const canSeed = canSeedPersonalRuleTax(transaction, policy, policies);
+
+        // Then it may not, since the rule would apply a rate the expense never had
+        expect(canSeed).toBe(false);
+    });
+
+    it("leaves out a rate whose code another workspace holds at a different value, even when the expense's workspace comes first", () => {
+        // Given the expense's workspace holds the code at 0% and comes first, and another workspace holds it at 20%
+        const policy = buildPolicyWithTax(taxCode);
+        const otherPolicy = buildPolicyWithTax(taxCode, '20%', 1);
+        const policies = {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy, [`${ONYXKEYS.COLLECTION.POLICY}${otherPolicy.id}`]: otherPolicy};
+
+        // When checking whether a personal rule may carry the expense's tax
+        const canSeed = canSeedPersonalRuleTax(transaction, policy, policies);
+
+        // Then it may not, since the rule holds only the code and would apply 20% on the other workspace's expenses
+        expect(canSeed).toBe(false);
+    });
+
+    it('seeds a rate when the other workspaces do not hold its code', () => {
+        // Given another workspace that has no rate with the expense's code
+        const policy = buildPolicyWithTax(taxCode);
+        const otherPolicy = buildPolicyWithTax('id_OTHER', '20%', 1);
+        const policies = {[`${ONYXKEYS.COLLECTION.POLICY}${otherPolicy.id}`]: otherPolicy, [`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy};
+
+        // When checking whether a personal rule may carry the expense's tax
+        const canSeed = canSeedPersonalRuleTax(transaction, policy, policies);
+
+        // Then it may, since no workspace reads the code as another rate
+        expect(canSeed).toBe(true);
+    });
+
+    it('leaves out a rate the workspace no longer holds', () => {
+        // Given the expense's tax code is gone from its workspace
+        const policy = buildPolicyWithTax('id_OTHER');
+
+        // When checking whether a personal rule may carry the expense's tax
+        const canSeed = canSeedPersonalRuleTax(transaction, policy, {[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`]: policy});
+
+        // Then it may not, since there is no rate to carry
+        expect(canSeed).toBe(false);
+    });
+});
+
+describe('getMerchantRuleDraftFromTransaction with dependent tags', () => {
+    const buildTagDraft = (tag: string, editedLevels: number[]) =>
+        getMerchantRuleDraftFromTransaction(buildTransaction({tag}), [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.TAG], undefined, buildEditedTagLevels(editedLevels), DEPENDENT_TAG_LISTS);
+
+    it('keeps the parent a selected tag needs', () => {
+        // Given `Ops` was picked under `Sales`, and this `Ops` only applies under `Sales`
+        // When the rule draft is built
+        // Then `Sales` comes along, so the rule's tag picker can select `Ops`
+        expect(buildTagDraft('Sales:Ops', [1])?.tag).toBe('Sales:Ops');
+    });
+
+    it('keeps the parent of the same-named tag the expense used', () => {
+        // Given `Ops` was picked under `Marketing`, where a different `Ops` than the one under `Sales` lives
+        // When the rule draft is built
+        // Then `Marketing` comes along, not `Sales`
+        expect(buildTagDraft('Marketing:Ops', [1])?.tag).toBe('Marketing:Ops');
+    });
+
+    it('leaves out the parent of a tag that applies under any parent', () => {
+        // Given `General` was picked under `Sales`, and `General` applies under every department
+        // When the rule draft is built
+        // Then the department stays out, so the rule doesn't overwrite it on future expenses
+        expect(buildTagDraft('Sales:General', [1])?.tag).toBe(':General');
+    });
+
+    it('sets no tag when the edited level was cleared', () => {
+        // Given `Ops` was added and then cleared, leaving only the unedited `Sales`
+        // When the rule draft is built
+        // Then no tag is set, since the user never changed the department
+        expect(buildTagDraft('Sales', [1])).not.toHaveProperty('tag');
+    });
+
+    it('keeps every parent of a deeper tag', () => {
+        // Given `East` was picked under `Sales:Ops`, and `East` only applies there
+        // When the rule draft is built
+        // Then both parents come along
+        expect(buildTagDraft('Sales:Ops:East', [2])?.tag).toBe('Sales:Ops:East');
+    });
+
+    it('keeps the parent of a tag whose own parent was edited too', () => {
+        // Given the department and team were both edited, to `Sales` and `Ops`
+        // When the rule draft is built
+        // Then the tag is carried whole
+        expect(buildTagDraft('Sales:Ops', [0, 1])?.tag).toBe('Sales:Ops');
+    });
+});
+
 describe('getChangedTagLevels', () => {
     it('reports no change when the tag is untouched', () => {
         expect(getChangedTagLevels('Sales:South America', 'Sales:South America')).toEqual([]);
@@ -281,5 +492,53 @@ describe('getMerchantRuleDraftFromTransaction', () => {
         expect(draft?.category).toBe('Benefits');
         expect(draft?.tag).toBe('Sales');
         expect(draft?.billable).toBe(true);
+    });
+});
+
+describe('getExpenseRuleDraftFromTransaction', () => {
+    it('returns nothing when the expense has no merchant to match on', () => {
+        // Given an expense whose merchant is missing
+        const transaction = buildTransaction({merchant: '', modifiedMerchant: ''});
+
+        // When the personal rule draft is built from it
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY], undefined);
+
+        // Then there is no draft, because a personal rule also needs a merchant to match on
+        expect(draft).toBeUndefined();
+    });
+
+    it('seeds the merchant and the edited category', () => {
+        // Given an expense from Starbucks whose category was edited to Meals
+        const transaction = buildTransaction({category: 'Meals'});
+
+        // When the personal rule draft is built from the category edit
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY], undefined);
+
+        // Then the rule matches Starbucks and sets the category to Meals, and nothing else
+        expect(draft).toEqual({merchantToMatch: 'Starbucks', category: 'Meals'});
+    });
+
+    it('stores billable and reimbursable as the strings the personal rule form expects', () => {
+        // Given an expense marked billable and non-reimbursable
+        const transaction = buildTransaction({billable: true, reimbursable: false});
+
+        // When the personal rule draft is built from both edits
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.BILLABLE, CONST.MERCHANT_RULE_SUGGESTION_FIELDS.REIMBURSABLE], undefined);
+
+        // Then both are strings, since the personal form reads 'true' and 'false' rather than booleans
+        expect(draft?.billable).toBe('true');
+        expect(draft?.reimbursable).toBe('false');
+    });
+
+    it('leaves billable and reimbursable unset when they were not edited', () => {
+        // Given an expense whose only edit was the category
+        const transaction = buildTransaction({category: 'Meals', billable: true});
+
+        // When the personal rule draft is built from that edit
+        const draft = getExpenseRuleDraftFromTransaction(transaction, [CONST.MERCHANT_RULE_SUGGESTION_FIELDS.CATEGORY], undefined);
+
+        // Then the unedited toggles keep the form's "Don't change" default
+        expect(draft).not.toHaveProperty('billable');
+        expect(draft).not.toHaveProperty('reimbursable');
     });
 });

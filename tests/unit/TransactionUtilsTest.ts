@@ -1,4 +1,5 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
+import PendingCardSubmitBlockPrompt from '@components/PendingCardSubmitBlockPrompt';
 
 import DateUtils from '@libs/DateUtils';
 import {translate as translateWithLocale} from '@libs/Localize';
@@ -17,6 +18,7 @@ import {
 } from '@libs/TransactionUtils';
 import {removeSettledAndApprovedTransactions} from '@libs/TransactionUtils/duplicates';
 import hasDistanceRouteErrors from '@libs/TransactionUtils/hasDistanceRouteErrors';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -47,6 +49,8 @@ import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 import {formatPhoneNumber, getCurrencyDecimalsLocal, getCurrencySymbolLocal, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+jest.mock('@components/PendingCardSubmitBlockPrompt', () => () => null);
 
 function generateTransaction(values: Partial<Transaction> = {}): Transaction {
     const reportID = '1';
@@ -463,7 +467,7 @@ describe('TransactionUtils', () => {
                         ...CONST.DEFAULT_TAX,
                         taxes: {
                             ...CONST.DEFAULT_TAX.taxes,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_RATE_2: {name: 'Tax Rate 2', value: '8%', isDisabled: isRateTaxDisabled},
                         },
                     },
@@ -544,7 +548,7 @@ describe('TransactionUtils', () => {
                         ...CONST.DEFAULT_TAX,
                         taxes: {
                             ...CONST.DEFAULT_TAX.taxes,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_RATE_1: {name: 'Tax Rate 1', value: '5%', isDisabled: true},
                         },
                     },
@@ -600,9 +604,9 @@ describe('TransactionUtils', () => {
                 taxRates: {
                     ...CONST.DEFAULT_TAX,
                     taxes: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         id_TAX_EXEMPT: {name: 'Tax exempt', value: '0%', isDisabled: isDefaultTaxDisabled},
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         id_TAX_RATE_1: {name: 'Tax Rate 1', value: '5%', isDisabled: isRateTaxDisabled},
                     },
                 },
@@ -2058,6 +2062,44 @@ describe('TransactionUtils', () => {
     describe('getSubmitBlockReason', () => {
         const holdComment = {hold: '1234'};
 
+        it.each([undefined, CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT])('blocks pending corporate liability %s only on statements', (liabilityType) => {
+            // Given a statement mixing pending corporate expenses with a posted expense
+            const pending = generateTransaction({managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING, comment: {liabilityType}});
+            const posted = generateTransaction({status: CONST.TRANSACTION.STATUS.POSTED});
+
+            // When checking a statement and an ordinary report
+            // Then only the statement is blocked, and all-pending still takes precedence
+            expect(TransactionUtils.getSubmitBlockReason([pending, posted], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT);
+            expect(TransactionUtils.getSubmitBlockReason([pending, posted], false)).toBeUndefined();
+            expect(TransactionUtils.getSubmitBlockReason([pending], true)).toBe(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CARD);
+        });
+
+        it('allows personal liability and posted corporate expenses', () => {
+            // Given pending personal-liability expenses alongside a posted corporate expense
+            const pending = generateTransaction({managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING, comment: {liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW}});
+            const posted = generateTransaction({managedCard: true, status: CONST.TRANSACTION.STATUS.POSTED});
+
+            // When checking the statement
+            // Then no locked pending corporate expense would move
+            expect(TransactionUtils.getSubmitBlockReason([pending, posted], true)).toBeUndefined();
+        });
+
+        it('does not block a stale pending authorization whose posted counterpart is present', () => {
+            // Given an offline client that has both the pending authorization and its settled transaction
+            const pending = generateTransaction({transactionID: 'auth1', managedCard: true, bank: CONST.EXPENSIFY_CARD.BANK, status: CONST.TRANSACTION.STATUS.PENDING});
+            const posted = generateTransaction({
+                transactionID: 'clear1',
+                parentTransactionID: 'auth1',
+                managedCard: true,
+                bank: CONST.EXPENSIFY_CARD.BANK,
+                status: CONST.TRANSACTION.STATUS.POSTED,
+            });
+
+            // When checking the statement
+            // Then a superseded pending row does not prevent submission
+            expect(TransactionUtils.getSubmitBlockReason([pending, posted], true)).toBeUndefined();
+        });
+
         it('returns the pending card reason when every expense is a pending card transaction', () => {
             // Given a report with only a pending card transaction
             const pendingTransaction = generateTransaction({status: CONST.TRANSACTION.STATUS.PENDING});
@@ -2142,321 +2184,6 @@ describe('TransactionUtils', () => {
         it('returns true while a distance/rate edit is regenerating the receipt', () => {
             expect(TransactionUtils.hasPendingDistanceReceiptRegeneration(generateTransaction({pendingFields: {waypoints: UPDATE}}))).toBe(true);
             expect(TransactionUtils.hasPendingDistanceReceiptRegeneration(generateTransaction({pendingFields: {merchant: UPDATE}}))).toBe(true);
-        });
-    });
-
-    describe('getDisplayTransactionWithoutInvalidCommuterExclusion', () => {
-        const translate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
-        const policyWithDistanceRate: Policy = {
-            ...createRandomPolicy(0),
-            customUnits: {
-                distance: {
-                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                    customUnitID: 'distance',
-                    rates: {
-                        rate1: {
-                            customUnitRateID: 'rate1',
-                            currency: CONST.CURRENCY.USD,
-                            rate: 76,
-                        },
-                    },
-                    attributes: {
-                        unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            },
-        };
-
-        it('rebuilds full-route amount and merchant for personal distance expenses with commuter metadata', () => {
-            const transaction = generateTransaction({
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: 415,
-                convertedAmount: 415,
-                currency: CONST.CURRENCY.EUR,
-                modifiedAmount: 415,
-                merchant: '5.46 mi @ $0.76 / mi',
-                modifiedMerchant: '5.46 mi @ $0.76 / mi',
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'rate1',
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            });
-
-            const displayTransaction = TransactionUtils.getDisplayTransactionWithoutInvalidCommuterExclusion({
-                transaction,
-                isPolicyExpenseChat: false,
-                policy: policyWithDistanceRate,
-                translate,
-                getCurrencySymbol: getCurrencySymbolLocal,
-            });
-
-            expect(displayTransaction).toBeDefined();
-            if (!displayTransaction) {
-                throw new Error('Expected a normalized display transaction');
-            }
-            expect(displayTransaction.amount).toBe(491);
-            expect(displayTransaction.convertedAmount).toBeUndefined();
-            expect(displayTransaction.modifiedAmount).toBeUndefined();
-            expect(displayTransaction.merchant).toContain('6.46 mi');
-            expect(displayTransaction.merchant).not.toContain('5.46 mi');
-            expect(displayTransaction.modifiedMerchant).toBeUndefined();
-            expect(displayTransaction.currency).toBe(CONST.CURRENCY.USD);
-        });
-
-        it('returns an ordinary transaction unchanged when no commuter exclusion is applied', () => {
-            const transaction = generateTransaction({
-                iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
-                amount: 415,
-                merchant: 'Lunch',
-            });
-
-            expect(
-                TransactionUtils.getDisplayTransactionWithoutInvalidCommuterExclusion({
-                    transaction,
-                    isPolicyExpenseChat: false,
-                    translate,
-                    getCurrencySymbol: getCurrencySymbolLocal,
-                }),
-            ).toBe(transaction);
-        });
-
-        it('preserves a negative sign when rebuilding from the base amount', () => {
-            const transaction = generateTransaction({
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: -415,
-                modifiedAmount: undefined,
-                merchant: '5.46 mi @ $0.76 / mi',
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'rate1',
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            });
-
-            const displayTransaction = TransactionUtils.getDisplayTransactionWithoutInvalidCommuterExclusion({
-                transaction,
-                isPolicyExpenseChat: false,
-                policy: policyWithDistanceRate,
-                translate,
-                getCurrencySymbol: getCurrencySymbolLocal,
-            });
-
-            expect(displayTransaction?.amount).toBe(-491);
-        });
-
-        it('returns the stored transaction when the full distance is missing', () => {
-            const transaction = generateTransaction({
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: 415,
-                merchant: '5.46 mi @ $0.76 / mi',
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'rate1',
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            });
-
-            expect(
-                TransactionUtils.getDisplayTransactionWithoutInvalidCommuterExclusion({
-                    transaction,
-                    isPolicyExpenseChat: false,
-                    policy: policyWithDistanceRate,
-                    translate,
-                    getCurrencySymbol: getCurrencySymbolLocal,
-                }),
-            ).toBe(transaction);
-        });
-
-        it('returns the stored transaction when the distance rate ID is missing', () => {
-            const transaction = generateTransaction({
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: 415,
-                merchant: '5.46 mi @ $0.76 / mi',
-                comment: {
-                    customUnit: {
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            });
-
-            expect(
-                TransactionUtils.getDisplayTransactionWithoutInvalidCommuterExclusion({
-                    transaction,
-                    isPolicyExpenseChat: false,
-                    policy: policyWithDistanceRate,
-                    translate,
-                    getCurrencySymbol: getCurrencySymbolLocal,
-                }),
-            ).toBe(transaction);
-        });
-
-        it('uses the mileage rate unit when the transaction distance unit is missing', () => {
-            const transaction = generateTransaction({
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: 415,
-                merchant: '5.46 mi @ $0.76 / mi',
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'rate1',
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                    },
-                },
-            });
-
-            const displayTransaction = TransactionUtils.getDisplayTransactionWithoutInvalidCommuterExclusion({
-                transaction,
-                isPolicyExpenseChat: false,
-                policy: policyWithDistanceRate,
-                translate,
-                getCurrencySymbol: getCurrencySymbolLocal,
-            });
-
-            expect(displayTransaction?.amount).toBe(491);
-            expect(displayTransaction?.merchant).toContain('6.46 mi');
-        });
-
-        it('returns the stored transaction when the distance unit cannot be resolved', () => {
-            const transaction = generateTransaction({
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: 415,
-                merchant: '5.46 mi @ $0.76 / mi',
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'missingRate',
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                    },
-                },
-            });
-
-            expect(
-                TransactionUtils.getDisplayTransactionWithoutInvalidCommuterExclusion({
-                    transaction,
-                    isPolicyExpenseChat: false,
-                    policy: policyWithDistanceRate,
-                    translate,
-                    getCurrencySymbol: getCurrencySymbolLocal,
-                }),
-            ).toBe(transaction);
-        });
-
-        it('uses the transaction currency when the mileage rate has no currency', () => {
-            const policyWithoutRateCurrency: Policy = {
-                ...policyWithDistanceRate,
-                customUnits: {
-                    distance: {
-                        ...policyWithDistanceRate.customUnits?.distance,
-                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                        customUnitID: 'distance',
-                        rates: {
-                            rate1: {
-                                ...policyWithDistanceRate.customUnits?.distance?.rates?.rate1,
-                                customUnitRateID: 'rate1',
-                                currency: undefined,
-                            },
-                        },
-                    },
-                },
-            };
-            const transaction = generateTransaction({
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: 415,
-                currency: CONST.CURRENCY.EUR,
-                merchant: '5.46 mi @ EUR0.76 / mi',
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'rate1',
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            });
-
-            const displayTransaction = TransactionUtils.getDisplayTransactionWithoutInvalidCommuterExclusion({
-                transaction,
-                isPolicyExpenseChat: false,
-                policy: policyWithoutRateCurrency,
-                translate,
-                getCurrencySymbol: getCurrencySymbolLocal,
-            });
-
-            expect(displayTransaction?.currency).toBe(CONST.CURRENCY.EUR);
-        });
-
-        it('keeps commuter-excluded values for policy expense chats', () => {
-            const transaction = generateTransaction({
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: -415,
-                modifiedAmount: -415,
-                merchant: '5.46 mi @ $0.76 / mi',
-                modifiedMerchant: '5.46 mi @ $0.76 / mi',
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'rate1',
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            });
-
-            expect(
-                TransactionUtils.getDisplayTransactionWithoutInvalidCommuterExclusion({
-                    transaction,
-                    isPolicyExpenseChat: true,
-                    policy: policyWithDistanceRate,
-                    translate,
-                    getCurrencySymbol: getCurrencySymbolLocal,
-                }),
-            ).toBe(transaction);
-        });
-
-        it('falls back to stored values when the distance rate cannot be resolved', () => {
-            const transaction = generateTransaction({
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: 415,
-                merchant: '5.46 mi @ $0.76 / mi',
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'missingRate',
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            });
-
-            expect(
-                TransactionUtils.getDisplayTransactionWithoutInvalidCommuterExclusion({
-                    transaction,
-                    isPolicyExpenseChat: false,
-                    policy: policyWithDistanceRate,
-                    translate,
-                    getCurrencySymbol: getCurrencySymbolLocal,
-                }),
-            ).toBe(transaction);
         });
     });
 
@@ -3677,6 +3404,21 @@ describe('TransactionUtils', () => {
             expect(result?.displayName).toBe(currentUserPersonalDetails.displayName);
             expect(result?.avatarUrl).toBe('');
         });
+
+        it('should return an empty avatarUrl when avatar is not a string and avatarThumbnail is missing', () => {
+            // Given personal details whose avatar is an SVG component rather than a URL string
+            const avatar = () => null;
+
+            // When building the report owner attendee without an avatarThumbnail
+            const result = TransactionUtils.getReportOwnerAsAttendee({accountID: SECOND_USER_ID, login: OTHER_USER_EMAIL, avatar});
+
+            // Then avatarUrl falls back to an empty string instead of storing the non-string component
+            expect(result).toEqual({
+                email: OTHER_USER_EMAIL,
+                displayName: OTHER_USER_EMAIL,
+                avatarUrl: '',
+            });
+        });
     });
 
     describe('getReportOwnerAccountIDAsAttendee', () => {
@@ -4713,6 +4455,26 @@ describe('TransactionUtils', () => {
         });
     });
 
+    it('formats the matched tax rate for a renamed code and preserves the recorded value on request', () => {
+        // Given a renamed workspace default and an expense that still has the old code and value
+        const policy = createMock<Policy>({
+            outputCurrency: 'USD',
+            taxRates: {
+                defaultExternalID: 'sales',
+                taxes: {sales: {name: 'Sales Tax (10%)', value: '10%', previousTaxCode: 'old-sales'}},
+            },
+        });
+        const expense = generateTransaction({currency: 'USD', taxCode: 'old-sales', taxValue: '8%'});
+
+        // When displaying the tax with and without the original-value fallback
+        const displayName = TransactionUtils.getTaxName(translateLocal, policy, expense);
+        const recordedValue = TransactionUtils.getTaxName(translateLocal, policy, expense, true);
+
+        // Then the label includes the default suffix and the fallback retains the value saved on the expense
+        expect(displayName).toBe(`Sales Tax (10%) ${CONST.DOT_SEPARATOR} Default`);
+        expect(recordedValue).toBe('8%');
+    });
+
     describe('getTaxRateTitle', () => {
         const policy: Policy = {
             ...createRandomPolicy(0),
@@ -4726,7 +4488,7 @@ describe('TransactionUtils', () => {
                 ...CONST.DEFAULT_TAX,
                 taxes: {
                     ...CONST.DEFAULT_TAX.taxes,
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     id_TAX_RATE_1: {
                         name: 'Tax Rate 1 - Default Policy',
                         value: '15%',
@@ -5228,7 +4990,7 @@ describe('TransactionUtils', () => {
 
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, policyCategories);
 
-                expect(result.change.category).toEqual(expect.arrayContaining(['Travel', '']));
+                expect(result.change.category).toEqual(['Travel', '']);
             });
         });
 
@@ -5374,8 +5136,35 @@ describe('TransactionUtils', () => {
             const fakePolicy = {...createRandomPolicy(0), id: 'fakePolicyID', areTagsEnabled: true};
             const result = compareDuplicateTransactionFields(singleLevelPolicyTags, transaction1, [transaction2], fakeReport, undefined, fakePolicy, undefined);
 
-            expect(result.change.tag).toContain('Engineering');
-            expect(result.change.tag).toContain('');
+            expect(result.change.tag).toEqual(['Engineering', '']);
+        });
+
+        it.each([
+            {name: 'keeps valid choices when the other expense has missing fields', category: 'Travel', tag: 'Engineering'},
+            {name: 'treats explicitly blank and missing fields as equal', category: '', tag: ''},
+        ])('$name', ({category, tag}) => {
+            // Given a workspace with valid category and tag choices and a duplicate with both fields missing
+            const policy = {...mockPolicy, areCategoriesEnabled: true, areTagsEnabled: true};
+            const policyCategories = {Travel: {name: 'Travel', enabled: true}};
+            const policyTags = {
+                Department: {
+                    name: 'Department',
+                    required: false,
+                    orderWeight: 0,
+                    tags: {Engineering: {name: 'Engineering', enabled: true}},
+                },
+            };
+            const reviewingTransaction = generateTransaction({category, tag});
+            const duplicate = generateTransaction({category: undefined, tag: undefined});
+
+            // When deciding whether an omitted field should give the reviewer another choice
+            const result = compareDuplicateTransactionFields(policyTags, reviewingTransaction, [duplicate], mockReport, undefined, policy, policyCategories);
+
+            // Then missing values don't add a choice or replace the first expense's values
+            expect(result.change.category).toBeUndefined();
+            expect(result.change.tag).toBeUndefined();
+            expect(result.keep.category).toBe(category);
+            expect(result.keep.tag).toBe(tag);
         });
 
         describe('description field comparison', () => {
@@ -5458,6 +5247,35 @@ describe('TransactionUtils', () => {
         });
 
         describe('taxCode field comparison', () => {
+            it.each([false, true])('deduplicates a renamed tax code when a different rate is present: %s', (hasDifferentRate) => {
+                // Given expenses coded to the same tax rate before and after a rename
+                const previousTaxCode = 'id_OLD_VAT';
+                const currentTaxCode = 'id_VAT';
+                const otherTaxCode = 'id_OTHER_VAT';
+                const policy = {
+                    ...mockPolicy,
+                    taxRates: {
+                        ...CONST.DEFAULT_TAX,
+                        taxes: {
+                            [currentTaxCode]: {name: 'Standard VAT', value: '5%', previousTaxCodes: [previousTaxCode]},
+                            [otherTaxCode]: {name: 'Other VAT', value: '10%'},
+                        },
+                    },
+                };
+                const reviewingTransaction = generateTransaction({taxCode: previousTaxCode});
+                const duplicates = [generateTransaction({taxCode: currentTaxCode})];
+                if (hasDifferentRate) {
+                    duplicates.push(generateTransaction({taxCode: otherTaxCode}));
+                }
+
+                // When deciding whether the old and current codes represent separate tax choices
+                const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, undefined);
+
+                // Then the renamed rate is kept under its current code or appears once alongside the other rate
+                expect(result.keep.taxCode).toBe(hasDifferentRate ? undefined : currentTaxCode);
+                expect(result.change.taxCode).toEqual(hasDifferentRate ? [currentTaxCode, otherTaxCode] : undefined);
+            });
+
             it('should keep taxCode when all tax codes are the same', () => {
                 const reviewingTransaction = generateTransaction({
                     taxCode: 'id_TAX_EXEMPT',
@@ -5484,12 +5302,12 @@ describe('TransactionUtils', () => {
                         foreignTaxDefault: 'id_TAX_EXEMPT',
                         name: 'Tax',
                         taxes: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_EXEMPT: {
                                 name: 'Tax Exempt',
                                 value: '0%',
                             },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_DISABLED: {
                                 name: 'Disabled Tax',
                                 value: '10%',
@@ -5525,12 +5343,12 @@ describe('TransactionUtils', () => {
                         foreignTaxDefault: 'id_TAX_EXEMPT',
                         name: 'Tax',
                         taxes: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_EXEMPT: {
                                 name: 'Tax Exempt',
                                 value: '0%',
                             },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             id_TAX_DELETED: {
                                 name: 'Deleted Tax',
                                 value: '10%',
@@ -5893,6 +5711,7 @@ describe('TransactionUtils', () => {
             });
 
             it('should filter out settled and approved transactions', () => {
+                // Given duplicates on open, approved, and reimbursed reports
                 const reviewingTransaction = generateTransaction({
                     merchant: 'Amazon',
                     reportID: FAKE_OPEN_REPORT_ID,
@@ -5907,17 +5726,21 @@ describe('TransactionUtils', () => {
                         merchant: 'Target',
                         reportID: FAKE_OPEN_REPORT_ID,
                     }),
+                    generateTransaction({
+                        merchant: 'Costco',
+                        reportID: FAKE_SETTLED_REPORT_ID,
+                    }),
                 ];
 
+                // When deciding whether expenses on approved or reimbursed reports can contribute merchant choices
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, mockPolicy, undefined);
 
-                // Should compare all transactions (Amazon, Best Buy, Target) since removeSettledAndApprovedTransactions
-                // checks the actual report state from Onyx, and in this case all reports may not be properly settled
-                expect(result.change.merchant).toBeDefined();
-                expect(result.change.merchant?.length).toBeGreaterThan(1);
+                // Then only the merchants from open reports are offered as choices
+                expect(result.change.merchant).toEqual(['Amazon', 'Target']);
             });
 
-            it('should handle multiple duplicate transactions with mixed fields', () => {
+            it('should keep the review step order and show category choices in workspace order', () => {
+                // Given duplicates that encounter categories in a different order from the workspace
                 const reviewingTransaction = generateTransaction({
                     merchant: 'Starbucks',
                     category: 'Food',
@@ -5943,14 +5766,17 @@ describe('TransactionUtils', () => {
                 };
 
                 const policyCategories = {
-                    Food: {name: 'Food', enabled: true},
                     Travel: {name: 'Travel', enabled: true},
+                    Food: {name: 'Food', enabled: true},
                 };
 
+                // When comparing the fields for review
                 const result = compareDuplicateTransactionFields({}, reviewingTransaction, duplicates, mockReport, undefined, policy, policyCategories);
 
+                // Then the review still visits category before billable and shows the workspace's category order
                 expect(result.keep.merchant).toBe('Starbucks');
-                expect(result.change.category).toEqual(expect.arrayContaining(['Food', 'Travel']));
+                expect(Object.keys(result.change)).toEqual(['category', 'billable']);
+                expect(result.change.category).toEqual(['Travel', 'Food']);
                 expect(result.change.billable).toEqual(expect.arrayContaining([true, false]));
             });
         });
@@ -7350,12 +7176,29 @@ describe('isCardTransactionReimbursableEditable', () => {
 describe('showSubmitBlockModal', () => {
     const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translateWithLocale(CONST.LOCALES.EN, path, ...parameters);
 
+    it.each([false, true])('forwards the pending statement transactions and mark as done mode (%s) to the prompt', (shouldShowMarkAsDoneCopy) => {
+        // Given a statement blocked by pending corporate card expenses
+        const showConfirmModal = jest.fn();
+        const transactions = [generateTransaction({managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING})];
+
+        // When showing the block modal for the current action
+        showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT, showConfirmModal, mockTranslate, shouldShowMarkAsDoneCopy, transactions);
+
+        // Then the prompt receives the same action mode as the title and the affected transactions
+        expect(showConfirmModal).toHaveBeenCalledWith({
+            title: mockTranslate(shouldShowMarkAsDoneCopy ? 'iou.error.unableToMarkAsDone' : 'iou.error.unableToSubmitReport'),
+            prompt: expect.objectContaining({type: PendingCardSubmitBlockPrompt, props: {transactions, shouldShowMarkAsDoneCopy}}),
+            confirmText: mockTranslate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+        });
+    });
+
     it('shows a confirm modal explaining that a report with only held expenses cannot be submitted', () => {
         // Given a report blocked because every expense is held
         const showConfirmModal = jest.fn();
 
         // When showing the block modal for a Submit button
-        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, showConfirmModal, mockTranslate);
+        showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, showConfirmModal, mockTranslate);
 
         // Then the modal uses the Submit copy for held expenses
         expect(showConfirmModal).toHaveBeenCalledWith({
@@ -7371,7 +7214,7 @@ describe('showSubmitBlockModal', () => {
         const showConfirmModal = jest.fn();
 
         // When showing the block modal for a Mark as done button
-        TransactionUtils.showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT, showConfirmModal, mockTranslate, true);
+        showSubmitBlockModal(CONST.REPORT.SUBMIT_BLOCK_REASON.HELD_CORPORATE_CARD_ON_STATEMENT, showConfirmModal, mockTranslate, true);
 
         // Then the modal matches the button's Mark as done copy
         expect(showConfirmModal).toHaveBeenCalledWith({

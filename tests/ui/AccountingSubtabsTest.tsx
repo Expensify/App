@@ -10,6 +10,7 @@ import AccountingSubtabSwitcher from '@components/Search/SearchPageHeader/Accoun
 import type {SearchQueryContextValue} from '@components/Search/types';
 
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
+import useTodoCounts from '@hooks/useTodoCounts';
 
 import FLAT_NAV from '@libs/Navigation/FlatNav/FLAT_NAV';
 import type {SearchKey} from '@libs/SearchKeyUtils';
@@ -68,13 +69,13 @@ jest.mock('@components/Search/SearchContext', () => {
 });
 jest.mock('@components/Search/SearchPageHeader/SearchPageHeaderCommon', () => {
     // The factory is hoisted above the imports, so it loads what it renders itself.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {Text: MockText} = require('react-native');
     return ({accountingSubtabDefinition}: {accountingSubtabDefinition?: {id: string}}) => <MockText>{`title:${accountingSubtabDefinition?.id ?? 'search'}`}</MockText>;
 });
 jest.mock('@components/PopoverMenu', () => {
     // The factory is hoisted above the imports, so it loads what it renders itself.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {Text: MockText} = require('react-native');
     return ({isVisible, headerText, menuItems}: {isVisible: boolean; headerText?: string; menuItems: PopoverMenuItem[]}) =>
         isVisible ? (
@@ -114,6 +115,27 @@ function mockVisibleSearches(keys: SearchKey[]) {
     jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue(sections);
 }
 
+function mockAwaitingExportCount(count: number) {
+    jest.mocked(useTodoCounts).mockReturnValue({
+        counts: {
+            [SEARCH_KEYS.SUBMIT]: 0,
+            [SEARCH_KEYS.APPROVE]: 0,
+            [SEARCH_KEYS.PAY]: 0,
+            [SEARCH_KEYS.EXPORT]: count,
+            [SEARCH_KEYS.BILLS_APPROVE]: 0,
+            [SEARCH_KEYS.BILLS_PAY]: 0,
+        },
+        reportIDs: {
+            [SEARCH_KEYS.SUBMIT]: [],
+            [SEARCH_KEYS.APPROVE]: [],
+            [SEARCH_KEYS.PAY]: [],
+            [SEARCH_KEYS.EXPORT]: [],
+            [SEARCH_KEYS.BILLS_APPROVE]: [],
+            [SEARCH_KEYS.BILLS_PAY]: [],
+        },
+    });
+}
+
 function mockCurrentSearch(searchKey: SearchKey) {
     jest.mocked(useSearchQueryContext).mockReturnValue({...defaultSearchContext, currentSearchKey: searchKey});
 }
@@ -148,6 +170,7 @@ describe('Accounting subtabs', () => {
 
     beforeEach(async () => {
         await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
+        mockAwaitingExportCount(0);
         await waitForBatchedUpdatesWithAct();
     });
 
@@ -186,6 +209,19 @@ describe('Accounting subtabs', () => {
             expect(getTabNames()).toEqual([label(SEARCH_KEYS.MISSING_RECEIPT)]);
         });
 
+        it('should list Missing receipt and Missing coding as the Exceptions tabs', async () => {
+            // Given a user on Missing coding who also sees the other Accounting searches
+            mockVisibleSearches([...ALL_ACCOUNTING_KEYS, SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.MISSING_CODING, SEARCH_KEYS.OUT_OF_POLICY]);
+            mockCurrentSearch(SEARCH_KEYS.MISSING_CODING);
+
+            // When the wide header renders
+            await renderWithProviders(<AccountingSubtabPageHeaderWide queryJSONType={CONST.SEARCH.DATA_TYPES.EXPENSE} />);
+
+            // Then the page is titled Exceptions and lists both of its searches in subtab order
+            expect(screen.getByText(`title:${FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS}`)).toBeOnTheScreen();
+            expect(getTabNames()).toEqual([label(SEARCH_KEYS.MISSING_RECEIPT), label(SEARCH_KEYS.MISSING_CODING)]);
+        });
+
         it('should title the Out of policy page Audit, with Out of policy as its only tab', async () => {
             // Given a user on Out of policy who also sees the other Accounting searches
             mockVisibleSearches([...ALL_ACCOUNTING_KEYS, SEARCH_KEYS.MISSING_RECEIPT, SEARCH_KEYS.OUT_OF_POLICY]);
@@ -211,6 +247,19 @@ describe('Accounting subtabs', () => {
             // Then that search opens the same way the navigation bar opens it
             expect(navigateToFlatNavItem).toHaveBeenCalledTimes(1);
             expect(jest.mocked(navigateToFlatNavItem).mock.calls.at(0)?.at(0)).toMatchObject({key: SEARCH_KEYS.RECONCILIATION});
+        });
+
+        it('should badge the Awaiting export tab with its to-do count', async () => {
+            // Given three reports awaiting export
+            mockVisibleSearches(ALL_ACCOUNTING_KEYS);
+            mockCurrentSearch(SEARCH_KEYS.STATEMENTS);
+            mockAwaitingExportCount(3);
+
+            // When the wide header renders
+            await renderWithProviders(<AccountingSubtabPageHeaderWide queryJSONType={CONST.SEARCH.DATA_TYPES.EXPENSE} />);
+
+            // Then the Awaiting export tab carries the count, the same as its pill on the narrow layout
+            expect(screen.getByText('3')).toBeOnTheScreen();
         });
 
         it('should keep the search title and show no tabs for a search the user cannot see', async () => {

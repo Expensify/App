@@ -12,6 +12,9 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import interceptAnonymousUser from '@libs/interceptAnonymousUser';
+import Navigation from '@libs/Navigation/Navigation';
+
 import NavigationTabBarAvatar from '@pages/inbox/sidebar/NavigationTabBarAvatar';
 import NavigationTabBarFloatingActionButton from '@pages/inbox/sidebar/NavigationTabBarFloatingActionButton';
 import SupportalSwitcherButton from '@pages/inbox/sidebar/SupportalSwitcherButton';
@@ -24,6 +27,7 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import InboxTabButton from './InboxTabButton';
 import InsightsTabButton from './InsightsTabButton';
@@ -31,7 +35,6 @@ import LeftNavigationTabBarScrollView from './LeftNavigationTabBarScrollView';
 import NAVIGATION_TABS from './NAVIGATION_TABS';
 import SearchTabButton from './SearchTabButton';
 import TabBarItem from './TabBarItem';
-import useAccountTabNavigation from './useAccountTabNavigation';
 import useHomeTabNavigation from './useHomeTabNavigation';
 import useIsNavigationTabBarCompact from './useIsNavigationTabBarCompact';
 import WorkspacesTabButton from './WorkspacesTabButton';
@@ -56,7 +59,15 @@ function NavigationTabBar({selectedTab, shouldShowFloatingButtons = true}: Navig
 
     const navigateToNewDotHome = useHomeTabNavigation(selectedTab === NAVIGATION_TABS.HOME);
 
-    const navigateToSettings = useAccountTabNavigation(selectedTab === NAVIGATION_TABS.SETTINGS);
+    const navigateToSettings = async () => {
+        if (selectedTab === NAVIGATION_TABS.SETTINGS) {
+            return;
+        }
+        const session = await Onyx.get(ONYXKEYS.SESSION);
+        interceptAnonymousUser(() => {
+            Navigation.navigate(ROUTES.SETTINGS);
+        }, session);
+    };
 
     const {isCompact, updateTabListHeight} = useIsNavigationTabBarCompact(WIDE_LAYOUT_ROW_COUNT);
 

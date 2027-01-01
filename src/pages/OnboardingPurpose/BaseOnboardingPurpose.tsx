@@ -7,7 +7,6 @@ import Text from '@components/Text';
 
 import useAutoCreateSubmitWorkspace from '@hooks/useAutoCreateSubmitWorkspace';
 import useAutoCreateTrackWorkspace from '@hooks/useAutoCreateTrackWorkspace';
-import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
@@ -36,16 +35,21 @@ import {clearOnboardingMergeAccountBlocked, setOnboardingErrorMessage, setOnboar
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {OnboardingWorkEmailForm} from '@src/types/form';
 import INPUT_IDS from '@src/types/form/OnboardingWorkEmailForm';
 import type {OnboardingPurpose} from '@src/types/onyx';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
 
+import type {OnyxEntry} from 'react-native-onyx';
+
 import {useIsFocused} from '@react-navigation/native';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
+import {accountIDSelector} from '@selectors/Session';
 import {PUBLIC_DOMAINS_SET} from 'expensify-common';
 import React, {useEffect, useImperativeHandle, useRef} from 'react';
 import {View} from 'react-native';
 import {ScrollView} from 'react-native-gesture-handler';
+import Onyx from 'react-native-onyx';
 
 import type {BaseOnboardingPurposeProps} from './types';
 
@@ -57,6 +61,10 @@ function getOnboardingChoices(customChoices: OnboardingPurpose[]) {
     }
 
     return selectableOnboardingChoices.filter((choice) => customChoices.includes(choice));
+}
+
+function getOnboardingWorkEmail(form: OnyxEntry<OnboardingWorkEmailForm>) {
+    return form?.[INPUT_IDS.ONBOARDING_WORK_EMAIL];
 }
 
 const purposeItemSentryLabels = {
@@ -84,30 +92,17 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
         [CONST.ONBOARDING_CHOICES.LOOKING_AROUND]: illustrations.Binoculars,
     };
     const {onboardingIsMediumOrLargerScreenWidth, shouldUseNarrowLayout} = useResponsiveLayout();
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const delegateAccountID = useDelegateAccountID();
     const [conciergeReportID = ''] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const {onboardingMessages} = useOnboardingMessages();
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const isAnonymousUser = useIsAnonymousUser();
 
-    const isPrivateDomainAndHasAccessiblePolicies = !account?.isFromPublicDomain && !!account?.hasAccessibleDomainPolicies;
-
     const [onboardingErrorMessage] = useOnyx(ONYXKEYS.ONBOARDING_ERROR_MESSAGE_TRANSLATION_KEY);
-    const [onboardingPolicyID] = useOnyx(ONYXKEYS.ONBOARDING_POLICY_ID);
     const [onboardingAdminsChatReportID] = useOnyx(ONYXKEYS.ONBOARDING_ADMINS_CHAT_REPORT_ID);
     const [adminsChatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${onboardingAdminsChatReportID}`);
-    const [personalDetailsForm] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM);
-    const [workEmailForm] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM);
-    const workEmail = workEmailForm?.[INPUT_IDS.ONBOARDING_WORK_EMAIL];
-    const [onboardingCompanySize] = useOnyx(ONYXKEYS.ONBOARDING_COMPANY_SIZE);
-    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [isSelfTourViewed] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: hasSeenTourSelector});
-    const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
+    const [workEmail] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM, {selector: getOnboardingWorkEmail});
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const isValidated = isCurrentUserValidated(loginList, session?.email);
-    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
     const autoCreateSubmitWorkspace = useAutoCreateSubmitWorkspace();
     const autoCreateTrackWorkspace = useAutoCreateTrackWorkspace();
@@ -119,7 +114,7 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
 
     const onboardingChoices = getOnboardingChoices(customChoices);
 
-    const selectPurpose = (choice: OnboardingPurpose) => {
+    const selectPurpose = async (choice: OnboardingPurpose) => {
         if (choice === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && isJoinWorkspaceNavigationPending.current) {
             return;
         }
@@ -138,6 +133,8 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
             // A merge blocked earlier in onboarding leaves isMergingAccountBlocked set, which would make the work
             // email step reopen in its blocked state instead of showing the form.
             clearOnboardingMergeAccountBlocked();
+            const loginList = await Onyx.get(ONYXKEYS.LOGINS);
+            const isValidated = isCurrentUserValidated(expensifyLoginsSelector(loginList), session?.email);
             const isCurrentPrimaryPublicDomain = PUBLIC_DOMAINS_SET.has(session?.email?.split('@').at(1)?.toLowerCase() ?? '');
             if (isValidated && !isCurrentPrimaryPublicDomain) {
                 Navigation.navigate(ROUTES.ONBOARDING_WORKSPACES.getRoute(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute()));
@@ -156,6 +153,19 @@ function BaseOnboardingPurpose({shouldUseNativeStyles, shouldEnableMaxHeight, ro
             Navigation.navigate(ROUTES.ONBOARDING_PERSONAL_TRACK_GOAL.getRoute(route.params?.backTo));
             return;
         }
+
+        const [account, personalDetailsForm, onboardingPolicyID, onboardingCompanySize, introSelected, onboarding, conciergeChat] = await Onyx.multiGet([
+            ONYXKEYS.ACCOUNT,
+            ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM,
+            ONYXKEYS.ONBOARDING_POLICY_ID,
+            ONYXKEYS.ONBOARDING_COMPANY_SIZE,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.NVP_ONBOARDING,
+            `${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`,
+        ]);
+        const isPrivateDomainAndHasAccessiblePolicies = !account?.isFromPublicDomain && !!account?.hasAccessibleDomainPolicies;
+        const isSelfTourViewed = hasSeenTourSelector(onboarding);
+        const currentUserAccountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
 
         if (choice === CONST.ONBOARDING_CHOICES.EMPLOYER) {
             if (personalDetailsForm?.firstName) {

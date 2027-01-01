@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Animated vector drawables run on the RenderThread, so the exit stays smooth while the UI thread mounts the first screen. -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:name="root"
+            android:width="1dp"
+            android:height="1dp"
+            android:viewportWidth="1"
+            android:viewportHeight="1">
+            <path
+                android:fillColor="@color/bootsplash_background"
+                android:pathData="M0,0h1v1h-1z" />
+        </vector>
+    </aapt:attr>
+    <target android:name="root">
+        <aapt:attr name="android:animation">
+            <objectAnimator
+                android:duration="250"
+                android:interpolator="@interpolator/bootsplash_fade_out"
+                android:propertyName="alpha"
+                android:valueFrom="1"
+                android:valueTo="0" />
+        </aapt:attr>
+    </target>
+</animated-vector>

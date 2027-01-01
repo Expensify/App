@@ -9,6 +9,7 @@ import {useResolvedSelfDMReport} from '@hooks/useSelfDMReport';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
+import {buildExpenseReportsSearchQuery} from '@libs/SearchExpenseReportUtils';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 
 import {sendBulkActionSummaryFromConcierge} from '@userActions/BulkAction';
@@ -26,6 +27,7 @@ import {View} from 'react-native';
 
 import ActivityIndicator from './ActivityIndicator';
 import Button from './Button';
+import HeaderTitle from './HeaderTitle';
 import Modal from './Modal';
 import Text from './Text';
 
@@ -97,9 +99,12 @@ function BulkActionRunning({action, isBankPayment, onSendFromConcierge}: BulkAct
     return (
         <>
             <View style={[styles.flexRow, styles.justifyContentBetween, styles.alignItemsCenter, styles.mb2]}>
-                <Text style={[styles.exportDownloadTitle, styles.flexShrink1]}>
+                <HeaderTitle.Text
+                    style={styles.flexShrink1}
+                    numberOfLines={0}
+                >
                     {translate(isBankPayment ? 'bulkAction.payingWithBankTitle' : RUNNING_TITLES[action ?? CONST.SEARCH.BULK_ACTION_TYPES.PAY])}
-                </Text>
+                </HeaderTitle.Text>
                 <ActivityIndicator size="small" />
             </View>
             <Text style={styles.mb5}>{translate('bulkAction.runningBody')}</Text>
@@ -126,7 +131,12 @@ function BulkActionConcierge({onClose}: BulkActionConciergeProps) {
 
     return (
         <>
-            <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('bulkAction.conciergeTitle')}</Text>
+            <HeaderTitle.Text
+                style={styles.mb2}
+                numberOfLines={0}
+            >
+                {translate('bulkAction.conciergeTitle')}
+            </HeaderTitle.Text>
             <Text style={styles.mb5}>{translate('bulkAction.conciergeBody')}</Text>
             <Button
                 sentryLabel={CONST.SENTRY_LABEL.BULK_ACTION_STATUS_MODAL.GO_TO_CONCIERGE}
@@ -200,7 +210,7 @@ function BulkActionDone({action, total, failedReportIDs, skippedReportIDs, isBan
         // close() runs the modal's onClose, which clears the record.
         close(() => Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query: buildSearchQueryString(queryJSON)})));
     };
-    const viewUnpaidReports = () => viewInSearch(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID}:${reportIDsToView.join(',')}`);
+    const viewUnpaidReports = () => viewInSearch(buildExpenseReportsSearchQuery(reportIDsToView));
     const viewUnreportedExpenses = () =>
         viewInSearch(
             `type:${CONST.SEARCH.DATA_TYPES.EXPENSE} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}:${CONST.SEARCH.STATUS.EXPENSE.UNREPORTED} ${CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM}:${accountID}`,
@@ -208,7 +218,12 @@ function BulkActionDone({action, total, failedReportIDs, skippedReportIDs, isBan
 
     return (
         <>
-            <Text style={[styles.exportDownloadTitle, total === 0 || unpaidReportIDs.length > 0 ? styles.mb2 : styles.mb5]}>{doneTitle}</Text>
+            <HeaderTitle.Text
+                style={total === 0 || unpaidReportIDs.length > 0 ? styles.mb2 : styles.mb5}
+                numberOfLines={0}
+            >
+                {doneTitle}
+            </HeaderTitle.Text>
             {total === 0 && <Text style={styles.mb5}>{translate('bulkAction.noReportsBody')}</Text>}
             {unpaidReportIDs.length > 0 && (
                 <>
@@ -227,7 +242,7 @@ function BulkActionDone({action, total, failedReportIDs, skippedReportIDs, isBan
                             onPress={viewUnpaidReports}
                             style={[styles.w100, styles.mb3]}
                         >
-                            <Button.Text>{translate('bulkAction.viewFailedReports')}</Button.Text>
+                            <Button.Text>{translate('common.viewReports')}</Button.Text>
                         </Button>
                     )}
                     {hasUnreportedExpenses && (
@@ -264,7 +279,12 @@ function BulkActionFailed({onClose}: BulkActionFailedProps) {
 
     return (
         <>
-            <Text style={[styles.exportDownloadTitle, styles.mb2]}>{translate('bulkAction.failedTitle')}</Text>
+            <HeaderTitle.Text
+                style={styles.mb2}
+                numberOfLines={0}
+            >
+                {translate('bulkAction.failedTitle')}
+            </HeaderTitle.Text>
             <Text style={styles.mb5}>{translate('bulkAction.failedBody')}</Text>
             <Button
                 sentryLabel={CONST.SENTRY_LABEL.BULK_ACTION_STATUS_MODAL.CLOSE}

@@ -18,7 +18,14 @@ import ControlSelection from '@libs/ControlSelection';
 import DateUtils from '@libs/DateUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {getDelegateAccountIDFromReportAction, getHumanAgentAccountIDFromReportAction, getManagerOnVacation, getModerationFlagState, getVacationer} from '@libs/ReportActionsUtils';
+import {
+    getDelegateAccountIDFromReportAction,
+    getHumanAgentAccountIDFromReportAction,
+    getManagerOnVacation,
+    getModerationFlagState,
+    getSupportAccountIDFromReportAction,
+    getVacationer,
+} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -99,6 +106,7 @@ function ReportActionItemSingle({
     } = useActionAvatar({action, report: potentialIOUReport ?? report, shouldUseRealActor: isOnSearch});
     const delegateAccountID = getDelegateAccountIDFromReportAction(action);
     const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(action);
+    const supportAccountID = getSupportAccountIDFromReportAction(action);
     const mainAccountID = delegateAccountID ? (reportPreviewSenderID ?? potentialIOUReport?.ownerAccountID ?? action?.childOwnerAccountID) : undefined;
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
 
@@ -248,6 +256,7 @@ function ReportActionItemSingle({
                     />
                 )}
                 {!!humanAgentAccountID && <HumanAgentAssistedByText action={action} />}
+                {!!supportAccountID && <Text style={[styles.chatDelegateMessage]}>{translate('reportAction.viaExpensifySupport')}</Text>}
                 {hasVacationDelegate && <VacationDelegateText action={action} />}
                 <View style={hasBeenFlagged ? styles.blockquote : {}}>{children}</View>
             </View>

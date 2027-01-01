@@ -110,6 +110,9 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     /** The order `initialSortColumn` is initially sorted in, used as the reset target for sort controls. */
     initialSortOrder: SortOrder;
 
+    /** Whether the current sort column or order is different from the initial sort. */
+    isSortingChanged: boolean;
+
     activeSearchString: string;
 
     /** Methods exposed by the Table component for programmatic control. */
@@ -165,13 +168,13 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     },
     initialSortColumn: undefined,
     initialSortOrder: CONST.SEARCH.SORT_ORDER.ASC,
+    isSortingChanged: false,
     activeSearchString: '',
     tableMethods: {
         updateSorting: () => {},
         toggleColumnSorting: () => {},
         getActiveSorting: () => ({...defaultTableContextValue.activeSorting}),
         updateFilter: () => {},
-        getActiveFilters: () => ({...defaultActiveFilters}),
         updateSearchString: () => {},
         getActiveSearchString: () => defaultTableContextValue.activeSearchString,
         handleSelectAll: () => {},
@@ -227,6 +230,7 @@ function useTableContext<DataType extends TableData, ColumnKey extends string = 
         throw new Error('useTableContext must be used within a Table provider');
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Shared TableContext has one fixed base value type, so useTableContext restores each table's DataType and ColumnKey types
     return context as unknown as TableContextValue<DataType, ColumnKey>;
 }
 

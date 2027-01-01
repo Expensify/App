@@ -8,6 +8,7 @@ import Tooltip from '@components/Tooltip';
 
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import usePopoverPosition from '@hooks/usePopoverPosition';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
@@ -18,9 +19,10 @@ import mergeRefs from '@libs/mergeRefs';
 
 import CONST from '@src/CONST';
 import type {AnchorPosition} from '@src/styles';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
-import type {GestureResponderEvent, StyleProp, TextStyle} from 'react-native';
+import type {StyleProp, TextStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
@@ -106,6 +108,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
+    const {translate} = useLocalize();
     const [selectedItemIndex, setSelectedItemIndex] = useState(defaultSelectedIndex);
     const [isMenuVisible, setIsMenuVisible] = useState(false);
     // In tests, skip the popover anchor position calculation. The default values are needed for popover menu to be rendered in tests.
@@ -117,6 +120,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
     const {isSmallScreenWidth} = useResponsiveLayout();
     const dropdownButtonRef = mergeRefs(buttonRef, isSplitButton ? undefined : dropdownAnchor);
     const selectedItem = options.at(selectedItemIndex) ?? options.at(0);
+    const buttonText = customText ?? selectedItem?.text ?? '';
     const areAllOptionsDisabled = options.every((option) => option.disabled);
     const innerStyleDropButton = StyleUtils.getDropDownButtonHeight(size);
     const isButtonSizeLarge = size === CONST.BUTTON_SIZE.LARGE;
@@ -147,7 +151,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
         calculatePopoverPosition(dropdownAnchor, anchorAlignment).then(setPopoverAnchorPosition);
     }, [isMenuVisible, calculatePopoverPosition, anchorAlignment]);
 
-    const handleSingleOptionPress = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handleSingleOptionPress = (event: PressEvent | undefined) => {
         const option = options.at(0);
         if (!option) {
             return;
@@ -195,7 +199,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
     const nonSplitButtonStyle = buttonStyle ? [styles.w100, buttonStyle] : defaultStyle;
     const isTextTooLong = customText && customText?.length > 6;
 
-    const handlePress = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const handlePress = (event?: PressEvent) => {
         if (!isSplitButton) {
             setIsMenuVisible(!isMenuVisible);
         } else if (selectedItem?.value) {
@@ -238,7 +242,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                         )}
                         {secondLineText ? (
                             <DoubleLineButtonText
-                                primaryText={customText ?? selectedItem?.text ?? ''}
+                                primaryText={buttonText}
                                 primaryTextStyle={[
                                     isTextTooLong && shouldUseShortForm ? {...styles.textExtraSmall, ...styles.textBold} : {},
                                     !!splitButtonIcon && styles.textAlignLeft,
@@ -247,9 +251,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                                 secondLineText={secondLineText}
                             />
                         ) : (
-                            <Button.Text style={[isTextTooLong && shouldUseShortForm ? {...styles.textExtraSmall, ...styles.textBold} : {}]}>
-                                {customText ?? selectedItem?.text ?? ''}
-                            </Button.Text>
+                            <Button.Text style={[isTextTooLong && shouldUseShortForm ? {...styles.textExtraSmall, ...styles.textBold} : {}]}>{buttonText}</Button.Text>
                         )}
                         {!isSplitButton && !isLoading && options?.length > 0 && (
                             <Button.Icon
@@ -266,6 +268,7 @@ function ButtonWithDropdownMenu<IValueType>({ref, ...props}: ButtonWithDropdownM
                             ref={dropdownAnchor}
                             variant={variant}
                             isDisabled={isDisabled}
+                            accessibilityLabel={buttonText ? translate('accessibilityHints.moreButtonOptions', buttonText) : translate('common.more')}
                             accessibilityState={{expanded: isMenuVisible}}
                             stayNormalOnDisable={stayNormalOnDisable}
                             style={[styles.pl0]}
