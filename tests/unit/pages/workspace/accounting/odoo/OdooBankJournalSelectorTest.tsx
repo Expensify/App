@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import OdooBankJournalSelector from '@pages/workspace/accounting/odoo/advanced/OdooBankJournalSelector';
 
@@ -10,11 +10,12 @@ import React from 'react';
 
 import createRandomPolicy from '../../../../../utils/collections/policies';
 
-type CapturedRow = {value: string; text: string; isSelected: boolean};
+type CapturedRow = {value: string; text: string; isSelected: boolean; keyForList?: string};
 
 // Capture the rows and the select handler so the tests can check the picker without rendering the list
 let mockListedJournals: CapturedRow[] = [];
 let mockSelectRow: ((item: CapturedRow) => void) | undefined;
+let mockConfirm: (() => void) | undefined;
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
 jest.mock('@hooks/useThemeStyles', () => () => ({}));
@@ -22,11 +23,16 @@ jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyIllustrations: () => ({}
 jest.mock('@hooks/useSelectionListSearch', () => (data: unknown[]) => ({filteredData: data, textInputOptions: {value: ''}}));
 jest.mock('@libs/actions/connections/Odoo', () => ({clearOdooErrorField: jest.fn()}));
 jest.mock('@libs/Navigation/Navigation', () => ({goBack: jest.fn()}));
-jest.mock('@components/SelectionScreen', () => ({data, onSelectRow}: {data: CapturedRow[]; onSelectRow: (item: CapturedRow) => void}) => {
-    mockListedJournals = data.map(({value, text, isSelected}) => ({value, text, isSelected}));
-    mockSelectRow = onSelectRow;
-    return null;
-});
+jest.mock(
+    '@components/SelectionScreen',
+    () =>
+        ({data, onSelectRow, confirmButtonOptions}: {data: CapturedRow[]; onSelectRow: (item: CapturedRow) => void; confirmButtonOptions?: {onConfirm?: () => void}}) => {
+            mockListedJournals = data.map(({value, text, isSelected}) => ({value, text, isSelected}));
+            mockSelectRow = onSelectRow;
+            mockConfirm = confirmButtonOptions?.onConfirm;
+            return null;
+        },
+);
 
 const POLICY_ID = 'policy-1';
 
@@ -129,7 +135,9 @@ describe('OdooBankJournalSelector', () => {
         const onSelectJournal = renderSelector([createJournal('1', 'Bank', CONST.ODOO_JOURNAL_TYPE.BANK), createJournal('2', 'Second Bank', CONST.ODOO_JOURNAL_TYPE.BANK)], jest.fn(), '1');
 
         // When the admin picks the other journal
-        mockSelectRow?.({value: '2', text: 'Second Bank', isSelected: false});
+        act(() => mockSelectRow?.({value: '2', keyForList: '2', text: 'Second Bank', isSelected: false}));
+        expect(onSelectJournal).not.toHaveBeenCalled();
+        act(() => mockConfirm?.());
 
         // Then the new journal is saved, and the old one is passed along for the failure data
         expect(onSelectJournal).toHaveBeenCalledWith(POLICY_ID, '2', '1');

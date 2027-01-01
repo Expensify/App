@@ -359,7 +359,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
         });
     };
 
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const contextValue: TableContextValue<DataType, ColumnKey, FilterKey> = {
         title,
         listHeaderElement,
@@ -413,6 +413,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     const rendersBodyWhenEmpty = doesBodyRenderWhenEmpty(listProps, listHeaderElement);
 
     return (
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Shared TableContext has one fixed base value type while each table supplies its own invariant DataType, ColumnKey, and FilterKey
         <TableContext.Provider value={contextValue as unknown as TableContextValue<TableData, string, string>}>
             <TableSelectionModeSync
                 shouldEnableSelectionInNarrowPaneModal={shouldEnableSelectionInNarrowPaneModal}

@@ -299,7 +299,7 @@ describe('TravelBillingUtils', () => {
 
         it('Should return undefined when no travel card exists', () => {
             const cardList = createMock<CardList>({
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1234': {
                     cardID: 1234,
                     state: 3,
@@ -315,7 +315,7 @@ describe('TravelBillingUtils', () => {
 
         it('Should return the travel card when feedCountry is PROGRAM_TRAVEL_US', () => {
             const cardList = createMock<CardList>({
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1234': {
                     cardID: 1234,
                     state: 3,
@@ -332,7 +332,7 @@ describe('TravelBillingUtils', () => {
 
         it('Should return first travel card when multiple cards exist', () => {
             const cardList = createMock<CardList>({
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1111': {
                     cardID: 1111,
                     state: 3,
@@ -341,7 +341,7 @@ describe('TravelBillingUtils', () => {
                         feedCountry: 'OTHER_COUNTRY',
                     },
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '2222': {
                     cardID: 2222,
                     state: 3,
@@ -359,7 +359,7 @@ describe('TravelBillingUtils', () => {
 
     describe('isTravelCVVEligible', () => {
         const mockTravelCardList = createMock<CardList>({
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             '1234': {
                 cardID: 1234,
                 state: 3,
@@ -371,7 +371,7 @@ describe('TravelBillingUtils', () => {
         });
 
         const mockNonTravelCardList = createMock<CardList>({
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             '5678': {
                 cardID: 5678,
                 state: 3,
