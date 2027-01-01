@@ -3,6 +3,7 @@ import {useSearchQueryContext, useSearchResultsActions, useSearchResultsContext,
 import type {SearchParams, SearchQueryJSON} from '@components/Search/types';
 import {usePlaybackActionsContext} from '@components/VideoPlayerContexts/PlaybackContext';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDiscardExpenseTableEditOnLeave from '@hooks/useDiscardExpenseTableEditOnLeave';
 import useDocumentTitle from '@hooks/useDocumentTitle';
 import useEndSubmitNavigationSpans from '@hooks/useEndSubmitNavigationSpans';
@@ -26,12 +27,13 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {searchInServer} from '@libs/actions/Report';
 import {clearFooterConversion, search} from '@libs/actions/Search';
 import {shouldHideBillSearch} from '@libs/BillUtils';
+import getFromFilterPreview from '@libs/getFromFilterPreview';
 import {isStaleWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPreMountRouteKey';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SearchFullscreenNavigatorParamList} from '@libs/Navigation/types';
 import {isQueryARefinement} from '@libs/SearchQueryRefinement';
 import {getWideSearchResultsKey} from '@libs/SearchQueryUtils';
-import {isSearchDataLoaded} from '@libs/SearchUIUtils';
+import {isSearchDataLoaded, isSearchPending} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -47,6 +49,7 @@ import SearchPageWide from './SearchPageWide';
 type SearchPageProps = PlatformStackScreenProps<SearchFullscreenNavigatorParamList, typeof SCREENS.SEARCH.ROOT>;
 
 function SearchPage({route}: SearchPageProps) {
+    const {accountID} = useCurrentUserPersonalDetails();
     const {translate} = useLocalize();
     useDocumentTitle(translate('common.spend'));
     const {shouldUseNarrowLayout} = useResponsiveLayout();
@@ -188,16 +191,19 @@ function SearchPage({route}: SearchPageProps) {
 
     // Only a filter refinement is worth holding for. A sidebar item or saved search is a different search, so its
     // results area starts from the skeleton rather than showing rows that belong to the query the user just left.
-    const shouldHoldLastResolvedSearch =
+    const isRefiningSearch =
         !isBillSearchHidden &&
         !shouldUseLiveData &&
         !isSearchResolvedForCurrentQuery &&
         !!lastResolvedSearch &&
-        !hasStaleHoldTimedOut &&
+        !!currentSearchQueryJSON &&
         isQueryARefinement(currentSearchQueryJSON?.inputQuery);
+    const preview = isRefiningSearch ? getFromFilterPreview(lastResolvedSearch.queryJSON, currentSearchQueryJSON, lastResolvedSearch.searchResults, accountID) : undefined;
+    // Matching rows can stay visible past the stale hold while the request is running.
+    const shouldHoldLastResolvedSearch = isRefiningSearch && (!hasStaleHoldTimedOut || (!!preview && isSearchPending(currentSearchResults)));
     const pageQueryJSON = currentSearchQueryJSON ?? pendingCardSearchQueryJSON;
     const contentQueryJSON = shouldHoldLastResolvedSearch ? lastResolvedSearch.queryJSON : pageQueryJSON;
-    const contentSearchResults = shouldHoldLastResolvedSearch ? lastResolvedSearch.searchResults : searchResults;
+    const contentSearchResults = shouldHoldLastResolvedSearch ? (preview ?? lastResolvedSearch.searchResults) : searchResults;
 
     const isTravelApprovalEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
     const handleSearchAction = (value: SearchParams | string) => {

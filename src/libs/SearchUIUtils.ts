@@ -2981,12 +2981,7 @@ function createAndOpenSearchTransactionThread({
     return targetReportID;
 }
 
-/**
- * @private
- * Organizes data into List Sections for display, for the ReportActionListItemType of Search Results.
- *
- * Do not use directly, use only via `getSections()` facade.
- */
+/** Returns visible chat rows and the original action count used for pagination. */
 function getReportActionsSections(
     data: OnyxTypes.SearchResults['data'],
     reportAttributes: OnyxTypes.ReportAttributesDerivedValue['reports'] | undefined,
@@ -3051,7 +3046,8 @@ function getReportActionsSections(
             }
         }
     }
-    return [reportActionItems, n];
+    // Paging counts omitted bill actions in the server offset even though the list hides them.
+    return [omitBillPayReportActionRows(reportActionItems, data), n];
 }
 
 /**
@@ -4584,9 +4580,8 @@ function getSections({
     accountIDToName,
 }: GetSectionsParams): GetSectionsResult {
     if (type === CONST.SEARCH.DATA_TYPES.CHAT) {
-        // The count keeps the omitted bill pay actions, because paging compares it with the server offset, which counts them.
         const [reportActionRows, reportActionCount] = getReportActionsSections(data, reportAttributes, currentAccountID, visibleReportActionsData);
-        return [omitBillPayReportActionRows(reportActionRows, data), reportActionCount, false];
+        return [reportActionRows, reportActionCount, false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TASK) {
         return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributes, queryJSON, accountIDToName), false];
@@ -9305,6 +9300,7 @@ export {
     isEverySearchBulkEditExpenseOwnedBy,
     getSearchBulkEditExpenseOwnerAccountID,
     getSuggestedSearches,
+    getReportActionsSections,
     getSections,
     getSuggestedSearchesVisibility,
     isApproveSuggestedByPolicies,
