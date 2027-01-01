@@ -184,7 +184,7 @@ describe('BulkActionStatusManager', () => {
         // When the user opens those reports
         expect(screen.getByText('bulkAction.approvedTitle')).toBeTruthy();
         expect(screen.getByText('bulkAction.notApprovedBody')).toBeTruthy();
-        fireEvent.press(screen.getByText('bulkAction.viewFailedReports'));
+        fireEvent.press(screen.getByText('common.viewReports'));
 
         // Then Search opens on exactly those reports and the record is cleared
         expect(mockNavigate).toHaveBeenCalledWith(expect.stringMatching(/reportID%3A111%2C222/));
@@ -201,7 +201,7 @@ describe('BulkActionStatusManager', () => {
         await waitForBatchedUpdatesWithAct();
 
         // When the user goes to see them
-        expect(screen.queryByText('bulkAction.viewFailedReports')).toBeNull();
+        expect(screen.queryByText('common.viewReports')).toBeNull();
         fireEvent.press(screen.getByText('bulkAction.viewUnreportedExpenses'));
 
         // Then Search opens on unreported expenses, since the self DM isn't a report Search can show
@@ -221,7 +221,7 @@ describe('BulkActionStatusManager', () => {
 
         // When the user goes to see the reports
         expect(screen.getByText('bulkAction.viewUnreportedExpenses')).toBeTruthy();
-        fireEvent.press(screen.getByText('bulkAction.viewFailedReports'));
+        fireEvent.press(screen.getByText('common.viewReports'));
 
         // Then Search opens on the report only
         const [route] = mockNavigate.mock.calls.at(0) ?? [];
@@ -238,7 +238,7 @@ describe('BulkActionStatusManager', () => {
 
         // When the user closes the modal
         expect(screen.getByText('bulkAction.submittedTitle')).toBeTruthy();
-        expect(screen.queryByText('bulkAction.viewFailedReports')).toBeNull();
+        expect(screen.queryByText('common.viewReports')).toBeNull();
         fireEvent.press(screen.getByText('common.close'));
 
         // Then the record is cleared so the modal doesn't come back
@@ -324,7 +324,7 @@ describe('BulkActionStatusManager', () => {
         expect(screen.getByText('bulkAction.paidWithBankTitle')).toBeTruthy();
         expect(screen.getByText('bulkAction.skippedBankPayBody')).toBeTruthy();
         expect(screen.queryByText('bulkAction.notPaidBody')).toBeNull();
-        fireEvent.press(screen.getByText('bulkAction.viewFailedReports'));
+        fireEvent.press(screen.getByText('common.viewReports'));
 
         // Then Search opens on the skipped reports, so the user can mark them as paid manually
         expect(mockNavigate).toHaveBeenCalledWith(expect.stringMatching(/reportID%3A333%2C444/));
@@ -348,7 +348,7 @@ describe('BulkActionStatusManager', () => {
         // When the user opens the reports that weren't paid
         expect(screen.getByText('bulkAction.notPaidBody')).toBeTruthy();
         expect(screen.getByText('bulkAction.skippedBankPayBody')).toBeTruthy();
-        fireEvent.press(screen.getByText('bulkAction.viewFailedReports'));
+        fireEvent.press(screen.getByText('common.viewReports'));
 
         // Then Search opens on both, since neither was paid and each needs the user's attention
         expect(mockNavigate).toHaveBeenCalledWith(expect.stringMatching(/reportID%3A111%2C333/));
@@ -380,7 +380,7 @@ describe('BulkActionStatusManager', () => {
         expect(screen.getByText('bulkAction.skippedNeedsQuoteBody')).toBeTruthy();
         expect(screen.getByText('bulkAction.notPaidBody')).toBeTruthy();
         expect(screen.queryByText('bulkAction.skippedBankPayBody')).toBeNull();
-        fireEvent.press(screen.getByText('bulkAction.viewFailedReports'));
+        fireEvent.press(screen.getByText('common.viewReports'));
 
         // Then each reason gets its own explanation, the unknown one still reads as not paid, and Search opens on every unpaid report
         expect(mockNavigate).toHaveBeenCalledWith(expect.stringMatching(/reportID%3A111%2C222%2C333%2C444%2C555/));

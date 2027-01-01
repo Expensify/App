@@ -6,7 +6,6 @@ import * as OnyxDerivedUtils from '@userActions/OnyxDerived/utils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-/* eslint-disable @typescript-eslint/naming-convention */
 import Onyx from 'react-native-onyx';
 
 import {createRandomReport} from '../utils/collections/reports';

@@ -181,7 +181,7 @@ describe('WalletStatementModal on web', () => {
 
 describe('WalletStatementModal on native', () => {
     function sendNativeMessage(data: string) {
-        fireEvent(screen.getByTestId('wallet-statement-webview'), 'message', {nativeEvent: {data}});
+        fireEvent(screen.getByTestId('wallet-statement-webview'), 'message', {nativeEvent: {data, url: STATEMENT_PAGE_ORIGIN}});
     }
 
     beforeEach(() => {
@@ -207,18 +207,21 @@ describe('WalletStatementModal on native', () => {
         expect(jest.mocked(handleWalletStatementNavigation).mock.calls.at(0)?.slice(-2)).toEqual(expectedArgs);
     });
 
-    it('logs and ignores invalid JSON messages', () => {
+    it('ignores invalid JSON messages without logging them', () => {
         // Given the statement page is open inside the native WebView
-        const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
         render(<NativeWalletStatementModal statementPageURL={STATEMENT_PAGE_URL} />);
+        const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
 
-        // When the WebView delivers a payload that fails JSON.parse
-        sendNativeMessage('{invalid-json');
+        try {
+            // When the WebView sends invalid JSON
+            sendNativeMessage('{invalid-json');
 
-        // Then the error is logged and navigation is not called
-        expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
-        expect(handleWalletStatementNavigation).not.toHaveBeenCalled();
-        consoleErrorSpy.mockRestore();
+            // Then the app does not log the error or open another screen
+            expect(consoleErrorSpy).not.toHaveBeenCalled();
+            expect(handleWalletStatementNavigation).not.toHaveBeenCalled();
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
     });
 
     it.each([
@@ -241,15 +244,14 @@ describe('WalletStatementModal on native', () => {
         ['a number', 123],
         ['an object', {href: PAY_SOMEONE_MESSAGE.url}],
         ['an array containing an action', [CONST.WALLET.STATEMENT_ACTIONS.PAY_SOMEONE]],
-    ])('passes undefined instead of a non-string URL (%s)', (_label, url) => {
+    ])('ignores statement actions with a non-string URL (%s)', (_label, url) => {
         // Given the statement page is open inside the native WebView
         render(<NativeWalletStatementModal statementPageURL={STATEMENT_PAGE_URL} />);
 
         // When the WebView delivers a statement action whose url is not a string
         sendNativeMessage(JSON.stringify({type: CONST.WALLET.WEB_MESSAGE_TYPE.STATEMENT, url}));
 
-        // Then the handler receives undefined for url so statement navigation is skipped safely
-        expect(handleWalletStatementNavigation).toHaveBeenCalledTimes(1);
-        expect(jest.mocked(handleWalletStatementNavigation).mock.calls.at(0)?.slice(-2)).toEqual([CONST.WALLET.WEB_MESSAGE_TYPE.STATEMENT, undefined]);
+        // Then the app ignores the action before it reaches the navigation handler
+        expect(handleWalletStatementNavigation).not.toHaveBeenCalled();
     });
 });

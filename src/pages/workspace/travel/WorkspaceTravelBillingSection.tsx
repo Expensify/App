@@ -179,8 +179,9 @@ function WorkspaceTravelBillingSection({policyID}: WorkspaceTravelBillingSection
 
     // Only show error indicator if we have settlement account errors
     const hasSettlementAccountError = !!settlementAccountErrors;
-    const hasSettlementFrequencyError = !!cardSettings?.errorFields?.[CONST.TRAVEL.MONTHLY_SETTLEMENT_DATE];
-    const settlementFrequencyErrors = hasSettlementFrequencyError ? cardSettings?.errorFields?.[CONST.TRAVEL.MONTHLY_SETTLEMENT_DATE] : null;
+    // Only the latest error is shown, so the server's specific message replaces the generic one
+    const settlementFrequencyErrors = getLatestErrorField(cardSettings, CONST.TRAVEL.MONTHLY_SETTLEMENT_DATE);
+    const hasSettlementFrequencyError = !isEmptyObject(settlementFrequencyErrors);
     const hasMonthlyLimitError = !!cardSettings?.errorFields?.monthlySpendLimitPerUser;
     const monthlyLimitErrors = hasMonthlyLimitError ? cardSettings?.errorFields?.monthlySpendLimitPerUser : null;
     const formattedMonthlyLimit = convertToDisplayString(travelSettings?.monthlySpendLimitPerUser ?? 0, CONST.CURRENCY.USD);

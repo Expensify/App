@@ -101,6 +101,7 @@ import RemovedFromApprovalChainContent from './RemovedFromApprovalChainContent';
 import ReportActionMessageContent from './ReportActionMessageContent';
 import ReportMentionWhisperContent from './ReportMentionWhisperContent';
 import SimpleMessageContent from './SimpleMessageContent';
+import TravelBookingDecisionContent from './TravelBookingDecisionContent';
 
 type ActionContentRouterProps = {
     action: OnyxTypes.ReportAction;
@@ -430,6 +431,14 @@ function ActionContentRouter({
             <ReportActionItemBasicMessage message="">
                 <RenderHTML html={`<comment><muted-text>${getTravelUpdateMessage(translate, action, formatTravelDate)}</muted-text></comment>`} />
             </ReportActionItemBasicMessage>
+        );
+    }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION)) {
+        return (
+            <TravelBookingDecisionContent
+                action={action}
+                reportID={reportID}
+            />
         );
     }
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE)) {

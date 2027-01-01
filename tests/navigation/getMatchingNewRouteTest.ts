@@ -556,6 +556,7 @@ describe('getBestMatchingPath', () => {
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/choose-bank-account')).toBe('/workspaces/p123/expensify-card/choose-bank-account');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/select-feed')).toBe('/workspaces/p123/expensify-card/select-feed');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/issue-new')).toBe('/workspaces/p123/expensify-card/issue-new');
+        expect(getMatchingNewRoute('/workspaces/p123/expensify-card/settle-balance')).toBe('/workspaces/p123/expensify-card/settle-balance');
         expect(getMatchingNewRoute('/workspaces/p123/expensify-card/workspace-currency?shouldStartExpensifyCardEnrollment=true')).toBe(
             '/workspaces/p123/expensify-card/workspace-currency?shouldStartExpensifyCardEnrollment=true',
         );
@@ -643,6 +644,23 @@ describe('getBestMatchingPath', () => {
     it('does not redirect the already-migrated money request category dynamic routes', () => {
         expect(getMatchingNewRoute('/r/456/category?action=create&iouType=expense&transactionID=123&reportID=456')).toBe(undefined);
         expect(getMatchingNewRoute('/r/456/category/add-category?action=create&iouType=expense&transactionID=123&reportID=456')).toBe(undefined);
+    });
+
+    it('redirects legacy money request vendor paths to the vendor dynamic route', () => {
+        // Given legacy vendor step URLs with and without an optional reportActionID segment or query params
+        // When they are resolved against the old routes
+        // Then each redirects to the new dynamic vendor route with all parameters preserved
+        expect(getMatchingNewRoute('/edit/submit/vendor/123/456')).toBe('/r/456/vendor?action=edit&iouType=submit&transactionID=123&reportID=456');
+        expect(getMatchingNewRoute('/edit/submit/vendor/123/456/789')).toBe('/r/456/vendor?action=edit&iouType=submit&transactionID=123&reportID=456&reportActionID=789');
+        expect(getMatchingNewRoute('/edit/submit/vendor/123/456?backTo=/home')).toBe('/r/456/vendor?action=edit&iouType=submit&transactionID=123&reportID=456&backTo=/home');
+    });
+
+    it('does not redirect the already-migrated money request vendor dynamic routes', () => {
+        // Given URLs already on the dynamic vendor and add-vendor routes
+        // When they are resolved against the old routes
+        // Then no redirect matches
+        expect(getMatchingNewRoute('/r/456/vendor?action=edit&iouType=submit&transactionID=123&reportID=456')).toBe(undefined);
+        expect(getMatchingNewRoute('/r/456/vendor/add-vendor?action=edit&iouType=submit&transactionID=123&reportID=456')).toBe(undefined);
     });
 
     it('redirects legacy per diem time step to the per diem tab, where the time is now a field of the form', () => {
