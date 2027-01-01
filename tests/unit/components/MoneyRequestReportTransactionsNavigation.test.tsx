@@ -112,6 +112,9 @@ jest.mock('@react-navigation/native', () => ({
     useIsFocused: () => true,
 }));
 
+// The Home review content swap reads the screen's route, and these tests render the arrows outside a navigator.
+jest.mock('@hooks/usePlayHomeTodoContentSwap', () => () => jest.fn());
+
 const mockSingleExpenseReportView = {shouldUseSingleExpenseTableView: false};
 
 jest.mock('@hooks/useSingleExpenseReportView', () => ({
@@ -177,7 +180,9 @@ jest.mock('@libs/actions/Report', () => ({
 }));
 
 jest.mock('@libs/actions/TransactionThreadNavigation', () => ({
+    CAROUSEL_SOURCE: jest.requireActual<{CAROUSEL_SOURCE: unknown}>('@libs/actions/TransactionThreadNavigation').CAROUSEL_SOURCE,
     clearActiveTransactionIDs: jest.fn(),
+    getActiveTransactionIDs: jest.fn(() => ({})),
 }));
 
 jest.mock('@libs/TransactionThreadNavigationUtils', () => ({

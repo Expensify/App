@@ -54,6 +54,9 @@ jest.mock('@react-navigation/native', () => {
     };
 });
 
+// The Home review content swap reads the screen's route, and these tests render the arrows outside a navigator.
+jest.mock('@hooks/usePlayHomeTodoContentSwap', () => () => jest.fn());
+
 // The unified list is a FlashList. The tests below only need the controller it is handed, which carries the rendered
 // row order and the real column-header element.
 jest.mock('@components/MoneyRequestReportView/MoneyRequestReportUnifiedList', () => ({
