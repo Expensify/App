@@ -122,6 +122,10 @@ export default {
         if (isSuccessful || !isAuthorizeTransactionPayload(payload)) {
             return CONST.MULTIFACTOR_AUTHENTICATION.CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN;
         }
+        // The approval stands, and the outcome screen reports it as approved. This is also how the server answers a re-sent approve whose first answer was lost.
+        if (callbackInput.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.CLIENT_ERRORS.ALREADY_APPROVED_APPROVE_ATTEMPTED) {
+            return CONST.MULTIFACTOR_AUTHENTICATION.CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN;
+        }
         if (callbackInput.reason === CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.UNCONFIRMED) {
             forgetLocallyProcessed3DSTransactionReview(payload.transactionID);
         } else if (!callbackInput.isCancelConfirmed) {

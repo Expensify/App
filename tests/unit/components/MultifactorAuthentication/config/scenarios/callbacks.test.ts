@@ -283,6 +283,19 @@ describe('MFA scenario callbacks through the finalize-outcome actor', () => {
             expect(fireAndForgetDenyTransaction).toHaveBeenCalledWith({transactionID: TRANSACTION_ID});
         });
 
+        it('sends no deny when the server says the transaction is already approved', async () => {
+            // Given the answer to the first approve was lost, so the re-send is told the transaction is already approved
+            const error = createMFAErrorFromApiResponse(CONST.JSON_CODE.BAD_REQUEST, REASON.CLIENT_ERRORS.ALREADY_APPROVED_APPROVE_ATTEMPTED, undefined);
+
+            // When the callback runs
+            const output = await runScenario(SCENARIO.AUTHORIZE_TRANSACTION, {error, payload});
+
+            // Then nothing contradicts the approval the outcome screen reports, and this device keeps its decision
+            expect(output).toEqual({callbackResponse: CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN});
+            expect(fireAndForgetDenyTransaction).not.toHaveBeenCalled();
+            expect(forgetLocallyProcessed3DSTransactionReview).not.toHaveBeenCalled();
+        });
+
         it('sends no deny when the user closes an unconfirmed approve, since it may have gone through', async () => {
             // Given the user closed the flow without knowing whether the approve went through
             // When the callback runs
