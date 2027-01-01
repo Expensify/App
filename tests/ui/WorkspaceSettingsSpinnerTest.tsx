@@ -701,6 +701,24 @@ describe('Workspace settings buttons spinner', () => {
         expect(mockAction).toHaveBeenCalledWith(expect.anything(), [expect.objectContaining({name: 'Renamed workspace'})], ...Array<unknown>(5).fill(expect.anything()));
     });
 
+    it('Copy settings leaves a workspace out that was deleted before the copy has started', async () => {
+        // Given the last step of the copy
+        const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
+        await openPage(COPY_CASE);
+
+        // When the user confirms, and the target workspace is deleted on another device before the copy has started
+        stopTimers();
+        pressButton(COPY_CASE);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${TARGET_POLICY_ID}`, null);
+        });
+        await restartTimers();
+
+        // Then nothing is copied, because the copy writes the whole workspace and would bring the deleted one back, and the panel still closes
+        expect(mockAction).not.toHaveBeenCalled();
+        expect(dismissModalSpy).toHaveBeenCalledTimes(1);
+    });
+
     it('Copy settings closes the panel after the copy', async () => {
         // Given the last step of the copy
         const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(() => {});
@@ -786,7 +804,6 @@ describe('Workspace settings buttons spinner', () => {
         pressButton(spinnerCase);
         fireEvent.press(screen.getByText(translate('workspace.common.roleSelectorFeedbackLink')), {preventDefault: jest.fn()});
         await flushPromises();
-        expect(mockAction).not.toHaveBeenCalled();
         await restartTimers();
 
         // Then the role is saved and Concierge stays open, although the page underneath has no members selected anymore

@@ -101,9 +101,11 @@ function CopyPolicySettingsConfirmPage() {
                 ONYXKEYS.COLLECTION.POLICY_TAGS,
                 ONYXKEYS.COLLECTION.RULE,
             ]);
-            // The copy replaces the whole target workspace, so a change that arrived since the press would be lost with the workspaces from the press
-            const currentTargetPolicies = targetPolicies.map((policy) => allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`] ?? policy);
-            copyPolicySettings(sourcePolicy, currentTargetPolicies, parts, allPolicyCategories, allPolicyTags, allRules, isOffline);
+            // The copy replaces the whole target workspace, so with the workspaces from the press it would undo a change that arrived since, or bring back a deleted workspace
+            const currentTargetPolicies = targetPolicies.flatMap((policy) => allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`] ?? []);
+            if (currentTargetPolicies.length > 0) {
+                copyPolicySettings(sourcePolicy, currentTargetPolicies, parts, allPolicyCategories, allPolicyTags, allRules, isOffline);
+            }
             // On a busy device the user can go back before this runs, and closing the panel would also close the step they went back to
             if (navigation.isFocused()) {
                 Navigation.dismissModal();
