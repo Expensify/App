@@ -498,6 +498,25 @@ describe('ContextMenuActions copy message', () => {
         expect(mockSetString).not.toHaveBeenCalled();
     });
 
+    it('copies the expense report name for a report preview', () => {
+        // Given a report preview of an expense report
+        const expenseReportID = 'previewedExpenseReport';
+        const expenseReport = createMock<Report>({reportID: expenseReportID, type: CONST.REPORT.TYPE.EXPENSE, reportName: 'Team offsite expenses'});
+        const reportAction = createMock<CopyMessagePayload['reportAction']>({
+            actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+            childReportID: expenseReportID,
+            childReportName: 'Old report name',
+            originalMessage: {linkedReportID: expenseReportID},
+        });
+        mockCanSetHtml.mockReturnValue(false);
+
+        // When the report preview's message is copied
+        copyMessageAction.onPress(false, {...createReportActionPayload(reportAction), childReport: expenseReport});
+
+        // Then the expense report's current name is copied rather than the older name stored on the preview
+        expect(mockSetString).toHaveBeenCalledWith('Team offsite expenses');
+    });
+
     describe('queued payment in a thread', () => {
         beforeAll(() => {
             Onyx.init({keys: ONYXKEYS});

@@ -1684,14 +1684,6 @@ function isInvoiceRoom(report: OnyxEntry<Report>): boolean {
     return getChatType(report) === CONST.REPORT.CHAT_TYPE.INVOICE;
 }
 
-function isInvoiceRoomWithID(reportID?: string): boolean {
-    if (!reportID) {
-        return false;
-    }
-    const report = getReport(reportID, deprecatedAllReports);
-    return isInvoiceRoom(report);
-}
-
 /**
  * Checks if a report is a completed task report.
  */
@@ -7038,11 +7030,10 @@ type GetReportPreviewMessageBaseParams = {
  * `translateLocal`.
  */
 function getReportPreviewMessageForCopy(
-    params: Pick<GetReportPreviewMessageBaseParams, 'reportOrID' | 'iouReportAction' | 'originalReportAction'> & {derivedReportName: string | undefined},
+    params: Pick<GetReportPreviewMessageBaseParams, 'iouReportAction' | 'originalReportAction'> & {report: OnyxEntry<Report>; derivedReportName: string | undefined},
 ): string {
-    const {reportOrID, iouReportAction = null, derivedReportName} = params;
+    const {report, iouReportAction = null, derivedReportName} = params;
     const originalReportAction = params.originalReportAction ?? iouReportAction;
-    const report = typeof reportOrID === 'string' ? getReport(reportOrID, deprecatedAllReports) : reportOrID;
     if (report) {
         return getReportName(report, derivedReportName) || (originalReportAction?.childReportName ?? '');
     }
@@ -17046,7 +17037,6 @@ export {
     isValidReportIDFromPath,
     isWorkspaceMemberLeavingWorkspaceRoom,
     isInvoiceRoom,
-    isInvoiceRoomWithID,
     isInvoiceReport,
     isOpenInvoiceReport,
     isReportTransactionThread,
