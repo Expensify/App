@@ -186,7 +186,7 @@ describe('actions/VacationDelegate', () => {
                 // onyxData, which the API layer applies before the caller ever sees the response.
                 await Onyx.merge(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {
                     // an ID map key is not a name!
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     errors: {1788970253939928: "Vacation delegate is not part of all of vacationer's policies."},
                 });
                 return getPolicyDiffWarningResponse(policyDiff);
@@ -238,7 +238,7 @@ describe('actions/VacationDelegate', () => {
             mockSideEffectRequest(async () => {
                 await Onyx.merge(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE, {
                     // an ID map key is not a name!
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     errors: {1788970253939928: "Vacation delegate is not part of all of vacationer's policies."},
                 });
                 return getPolicyDiffWarningResponse();

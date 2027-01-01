@@ -1,7 +1,7 @@
 import useDefaultAvatars from '@hooks/useDefaultAvatars';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
-import {useReportName} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportNames';
 
 import {getReportName} from '@libs/ReportNameUtils';
 import {isThread} from '@libs/ReportTypeAndStatus';

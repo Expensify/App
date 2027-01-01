@@ -58,7 +58,7 @@ import {getEnvironmentURL, getOldDotEnvironmentURL} from './Environment/Environm
 import getBase62ReportID from './getBase62ReportID';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {toLocaleOrdinal} from './LocaleDigitUtils';
-import {formatPhoneNumber} from './LocalePhoneNumber';
+import {formatPhoneNumber as legacyFormatPhoneNumber} from './LocalePhoneNumber';
 import {formatList, formatMessageElementList} from './Localize';
 import Log from './Log';
 import getReportURLForCurrentContext from './Navigation/helpers/getReportURLForCurrentContext';
@@ -770,7 +770,8 @@ function getSystemMessageDisplayState(
                 elapsedTime > CONST.REPORT.ACTIONS.MAX_SYSTEM_MESSAGE_COLLAPSE_TIME ||
                 Number(getReportActionActorAccountID(nextAction, undefined, undefined)) !== Number(actorAccountID) ||
                 getDelegateAccountIDFromReportAction(nextAction) !== getDelegateAccountIDFromReportAction(reportAction) ||
-                getHumanAgentAccountIDFromReportAction(nextAction) !== getHumanAgentAccountIDFromReportAction(reportAction)
+                getHumanAgentAccountIDFromReportAction(nextAction) !== getHumanAgentAccountIDFromReportAction(reportAction) ||
+                getSupportAccountIDFromReportAction(nextAction) !== getSupportAccountIDFromReportAction(reportAction)
             ) {
                 break;
             }
@@ -1037,6 +1038,29 @@ function getDelegateAccountIDFromReportAction(reportAction: OnyxInputOrEntry<Rep
     return undefined;
 }
 
+/**
+ * Returns the accountID of the support agent who took this action through Supportal. The UI only uses it to label the action, because the
+ * agent's personal details aren't shared with the customer.
+ */
+function getSupportAccountIDFromReportAction(reportAction: OnyxInputOrEntry<ReportAction>): number | undefined {
+    // The server stamps every action a support request adds, including the ones Concierge posts in it, and the agent didn't take those.
+    if (!reportAction || reportAction.actorAccountID === CONST.ACCOUNT_ID.CONCIERGE) {
+        return undefined;
+    }
+
+    if (typeof reportAction.supportAccountID === 'number') {
+        return reportAction.supportAccountID;
+    }
+
+    // Report history from the server keeps the agent only in the stored message, which the client receives as originalMessage.
+    const originalMessage = getOriginalMessage(reportAction);
+    if (originalMessage && typeof originalMessage === 'object' && 'supportAccountID' in originalMessage && typeof originalMessage.supportAccountID === 'number') {
+        return originalMessage.supportAccountID;
+    }
+
+    return undefined;
+}
+
 function getHumanAgentAccountIDFromReportAction(reportAction: OnyxInputOrEntry<ReportAction>): number | undefined {
     if (!reportAction || reportAction?.actorAccountID !== CONST.ACCOUNT_ID.CONCIERGE) {
         return undefined;
@@ -1078,6 +1102,10 @@ function isIntegrationMessageAction(reportAction: OnyxInputOrEntry<ReportAction>
 
 function isTravelUpdate(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE> {
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE);
+}
+
+function isTravelBookingDecision(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION> {
+    return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION);
 }
 
 function isTravelNudge(reportAction: OnyxInputOrEntry<ReportAction>): reportAction is ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_NUDGE> {
@@ -1572,6 +1600,11 @@ function canActionsBeGrouped(currentAction?: ReportAction, adjacentAction?: Repo
         return false;
     }
 
+    // Each support action carries its own "via Expensify Support" label, so it can't be folded under the customer's own action.
+    if (getSupportAccountIDFromReportAction(currentAction) !== getSupportAccountIDFromReportAction(adjacentAction)) {
+        return false;
+    }
+
     // Do not group if one of previous / adjacent action is report preview and another one is not report preview
     if ((isReportPreviewAction(adjacentAction) && !isReportPreviewAction(currentAction)) || (isReportPreviewAction(currentAction) && !isReportPreviewAction(adjacentAction))) {
         return false;
@@ -1817,7 +1850,7 @@ function shouldReportActionBeVisible(
         return false;
     }
 
-    if (isTripPreview(reportAction) || isTravelUpdate(reportAction) || isTravelNudge(reportAction)) {
+    if (isTripPreview(reportAction) || isTravelUpdate(reportAction) || isTravelNudge(reportAction) || isTravelBookingDecision(reportAction)) {
         return true;
     }
 
@@ -2114,6 +2147,22 @@ function getLastVisibleMessage(
     }
     return {
         lastMessageText: messageText,
+    };
+}
+
+/**
+ * The report's last message fields as they were before an optimistic comment, to put back when the comment fails to post.
+ * A report without a visible message gets empty ones.
+ */
+function getLastVisibleMessageFailureData(reportID: string | undefined, lastVisibleAction: OnyxEntry<ReportAction>, currentUserAccountID: number | undefined): Partial<Report> {
+    const {lastMessageText = ''} = getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID);
+    if (!lastMessageText) {
+        return {lastMessageText: '', lastVisibleActionCreated: ''};
+    }
+    return {
+        lastMessageText,
+        lastVisibleActionCreated: lastVisibleAction?.created,
+        lastActorAccountID: lastVisibleAction?.actorAccountID,
     };
 }
 
@@ -2904,7 +2953,7 @@ function getMemberChangeMessageElements(
     }
 
     if (isLeaveAction) {
-        verb = getPolicyChangeLogEmployeeLeftMessage(translate, reportAction, actorDetails);
+        verb = getPolicyChangeLogEmployeeLeftMessage(translate, legacyFormatPhoneNumber, reportAction, actorDetails);
     }
 
     const originalMessage = getOriginalMessage(reportAction);
@@ -2912,7 +2961,7 @@ function getMemberChangeMessageElements(
 
     const mentionElements = targetAccountIDs.map((accountID): MemberChangeMessageUserMentionElement => {
         const personalDetail = targetAccountDetailsList?.[accountID];
-        const handleText = personalDetail ? getEffectiveDisplayName(formatPhoneNumber, personalDetail) : translate('common.hidden');
+        const handleText = personalDetail ? getEffectiveDisplayName(legacyFormatPhoneNumber, personalDetail) : translate('common.hidden');
 
         return {
             kind: 'userMention',
@@ -3155,6 +3204,26 @@ function getMessageOfOldDotReportAction(
             return translate('report.actions.type.unshare', originalMessage.to);
         case CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL:
             return translate('report.actions.type.takeControl');
+        default:
+            return '';
+    }
+}
+
+/** A decision made in Expensify names the approver as the actor, while Concierge posts the ones made in Spotnana or by a deadline */
+function getTravelBookingDecisionMessage(translate: LocalizedTranslate, action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION>): string {
+    const originalMessage = getOriginalMessage(action);
+    const bookingTitle = originalMessage?.bookingTitle;
+    const isPostedByConcierge = action.actorAccountID === CONST.ACCOUNT_ID.CONCIERGE;
+
+    switch (originalMessage?.decision) {
+        case CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED:
+            return isPostedByConcierge ? translate('travel.approval.decision.wasApproved', bookingTitle) : translate('travel.approval.decision.approved', bookingTitle);
+        case CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED:
+            return isPostedByConcierge ? translate('travel.approval.decision.wasRejected', bookingTitle) : translate('travel.approval.decision.rejected', bookingTitle);
+        case CONST.TRAVEL.BOOKING_APPROVAL.DECISION.AUTO_APPROVED:
+            return translate('travel.approval.decision.autoApproved', bookingTitle);
+        case CONST.TRAVEL.BOOKING_APPROVAL.DECISION.CANCELED:
+            return translate('travel.approval.decision.canceled', bookingTitle);
         default:
             return '';
     }
@@ -3404,6 +3473,11 @@ function getReportActionMessageFragments(
         return [{text: message, html: `<muted-text>${message}</muted-text>`, type: 'COMMENT'}];
     }
 
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION)) {
+        const message = getTravelBookingDecisionMessage(translate, action);
+        return [{text: message, html: `<muted-text>${Str.htmlEncode(message)}</muted-text>`, type: 'COMMENT'}];
+    }
+
     if (isConciergeCategoryOptions(action) || isConciergeDescriptionOptions(action)) {
         const message = getReportActionMessageText(action, undefined, accountIDToName);
         return [{text: message, html: message, type: 'COMMENT'}];
@@ -3477,7 +3551,7 @@ function getActionableMentionWhisperMessage(
 
     const mentionElements = targetAccountIDs.map((accountID): string => {
         const personalDetail = targetAccountDetails?.[accountID];
-        const displayName = personalDetail ? getEffectiveDisplayName(formatPhoneNumber, personalDetail) : undefined;
+        const displayName = personalDetail ? getEffectiveDisplayName(legacyFormatPhoneNumber, personalDetail) : undefined;
         const handleText = isEmpty(displayName) ? translate('common.hidden') : displayName;
         return `<mention-user accountID=${accountID}>@${handleText}</mention-user>`;
     });
@@ -3684,13 +3758,19 @@ function getIOUActionForTransactionID(reportActions: ReportAction[], transaction
  * don't scan every action once per transaction. Each entry is what getIOUActionForTransactionID returns for that
  * transaction: the first matching action, or with `shouldPreferLiveAction` the first live one, falling back to the first match.
  */
-function getIOUActionsByTransactionID(reportActions: OnyxEntry<ReportActions> | ReportAction[], shouldPreferLiveAction = false): Map<string, ReportAction> {
-    const actionsByTransactionID = new Map<string, ReportAction>();
+function getIOUActionsByTransactionID(
+    reportActions: OnyxEntry<ReportActions> | ReportAction[],
+    shouldPreferLiveAction = false,
+): Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> {
+    const actionsByTransactionID = new Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>();
     const reportActionsArray = Array.isArray(reportActions) ? reportActions : Object.values(reportActions ?? {});
     // Transactions whose stored action is live, so later live actions don't replace it
     const transactionIDsWithLiveAction = new Set<string>();
     for (const reportAction of reportActionsArray) {
-        const transactionID = isMoneyRequestAction(reportAction) ? getOriginalMessage(reportAction)?.IOUTransactionID : undefined;
+        if (!isMoneyRequestAction(reportAction)) {
+            continue;
+        }
+        const transactionID = getOriginalMessage(reportAction)?.IOUTransactionID;
         if (!transactionID) {
             continue;
         }
@@ -3715,8 +3795,10 @@ function getIOUActionsByTransactionID(reportActions: OnyxEntry<ReportActions> | 
  * actions are indexed once, on first use, instead of scanned per transaction. The lookup reads the actions as they are when a
  * report is first indexed, so use it within one synchronous pass.
  */
-function createIOUActionForReportIDLookup(shouldPreferLiveAction = false): (reportID: string | undefined, transactionID: string | undefined) => OnyxEntry<ReportAction> {
-    const iouActionsByReportID = new Map<string, Map<string, ReportAction>>();
+function createIOUActionForReportIDLookup(
+    shouldPreferLiveAction = false,
+): (reportID: string | undefined, transactionID: string | undefined) => OnyxEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> {
+    const iouActionsByReportID = new Map<string, Map<string, ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>>();
     return (reportID, transactionID) => {
         if (!reportID || !transactionID) {
             return undefined;
@@ -4037,7 +4119,11 @@ function isPolicyChangeLogAddEmployeeMessage(reportAction: OnyxInputOrEntry<Repo
     return isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_EMPLOYEE);
 }
 
-function getPolicyChangeLogAddEmployeeMessage(translate: LocalizedTranslate, reportAction: OnyxInputOrEntry<ReportAction>): string {
+function getPolicyChangeLogAddEmployeeMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    reportAction: OnyxInputOrEntry<ReportAction>,
+): string {
     if (!isPolicyChangeLogAddEmployeeMessage(reportAction)) {
         return '';
     }
@@ -4068,6 +4154,7 @@ type PolicyChangeLogApprovalLimitContext = {
 
 function buildPolicyChangeLogUpdateEmployeeSingleFieldMessage(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     field: string | undefined,
     oldValue: unknown,
     newValue: unknown,
@@ -4129,6 +4216,7 @@ function buildPolicyChangeLogUpdateEmployeeSingleFieldMessage(
 
 function getPolicyChangeLogUpdateEmployee(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     reportAction: OnyxInputOrEntry<ReportAction>,
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     accountIDToName?: Record<string, string>,
@@ -4160,7 +4248,15 @@ function getPolicyChangeLogUpdateEmployee(
             if (!fieldChange || typeof fieldChange !== 'object') {
                 return '';
             }
-            return buildPolicyChangeLogUpdateEmployeeSingleFieldMessage(translate, fieldChange.field, fieldChange.oldValue, fieldChange.newValue, email, approvalLimitContext);
+            return buildPolicyChangeLogUpdateEmployeeSingleFieldMessage(
+                translate,
+                formatPhoneNumber,
+                fieldChange.field,
+                fieldChange.oldValue,
+                fieldChange.newValue,
+                email,
+                approvalLimitContext,
+            );
         });
 
         if (messages.every(Boolean)) {
@@ -4173,6 +4269,7 @@ function getPolicyChangeLogUpdateEmployee(
 
     const message = buildPolicyChangeLogUpdateEmployeeSingleFieldMessage(
         translate,
+        formatPhoneNumber,
         originalMessage?.field,
         originalMessage?.oldValue,
         originalMessage?.newValue,
@@ -4184,6 +4281,7 @@ function getPolicyChangeLogUpdateEmployee(
 
 function getPolicyChangeLogEmployeeLeftMessage(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.LEAVE_POLICY>,
     actorDetails: OnyxEntry<PersonalDetails>,
     useName = false,
@@ -4285,7 +4383,7 @@ function getCategoryVisibilityUpdateMessage(
     const getQuotedCategoryNames = () => normalizedCategoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
     const getMemberNames = () => {
         const hiddenTranslation = translate('common.hidden');
-        return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation}));
+        return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber: legacyFormatPhoneNumber, hiddenTranslation}));
     };
 
     let members: string;
@@ -5104,7 +5202,7 @@ function getMccGroupCategoryMessage(translate: LocalizedTranslate, action: Repor
     return translate('workspaceActions.updatedMccGroupCategory', {mccGroupName, oldCategory, newCategory});
 }
 
-function formatMemberListWithAnd(members: Array<{email: string; name: string}>): string {
+function formatMemberListWithAnd(formatPhoneNumber: LocaleContextProps['formatPhoneNumber'], members: Array<{email: string; name: string}>): string {
     const emails = members.map((m) => formatPhoneNumber(m.email));
 
     if (emails.length === 1) {
@@ -5119,7 +5217,12 @@ function formatMemberListWithAnd(members: Array<{email: string; name: string}>):
     return `${allButLast.join(', ')}, and ${last}`;
 }
 
-function getDefaultApproverUpdateMessage(translate: LocalizedTranslate, action: ReportAction, accountIDToName?: Record<string, string>): string {
+function getDefaultApproverUpdateMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    action: ReportAction,
+    accountIDToName?: Record<string, string>,
+): string {
     const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_DEFAULT_APPROVER) ? getOriginalMessage(action) : undefined;
 
     if (!originalMessage) {
@@ -5212,7 +5315,12 @@ function buildOverLimitForwardsToMessage(
     });
 }
 
-function getSubmitsToUpdateMessage(translate: LocalizedTranslate, action: ReportAction, accountIDToName?: Record<string, string>): string {
+function getSubmitsToUpdateMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    action: ReportAction,
+    accountIDToName?: Record<string, string>,
+): string {
     const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_SUBMITS_TO) ? getOriginalMessage(action) : undefined;
 
     if (!originalMessage) {
@@ -5220,7 +5328,7 @@ function getSubmitsToUpdateMessage(translate: LocalizedTranslate, action: Report
     }
 
     return buildSubmitsToMessage(translate, {
-        members: formatMemberListWithAnd(originalMessage.members ?? []),
+        members: formatMemberListWithAnd(formatPhoneNumber, originalMessage.members ?? []),
         approver: originalMessage.approver ? formatPhoneNumber(originalMessage.approver.email) : '',
         previousApprover: originalMessage.previousApprover ? formatPhoneNumber(originalMessage.previousApprover.email) : undefined,
         isDefaultApprover: originalMessage.isDefaultApprover ?? false,
@@ -5228,7 +5336,12 @@ function getSubmitsToUpdateMessage(translate: LocalizedTranslate, action: Report
     });
 }
 
-function getForwardsToUpdateMessage(translate: LocalizedTranslate, action: ReportAction, accountIDToName?: Record<string, string>): string {
+function getForwardsToUpdateMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    action: ReportAction,
+    accountIDToName?: Record<string, string>,
+): string {
     const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_FORWARDS_TO) ? getOriginalMessage(action) : undefined;
 
     if (!originalMessage) {
@@ -5236,7 +5349,7 @@ function getForwardsToUpdateMessage(translate: LocalizedTranslate, action: Repor
     }
 
     return buildForwardsToMessage(translate, {
-        approver: formatMemberListWithAnd(originalMessage.approvers ?? []),
+        approver: formatMemberListWithAnd(formatPhoneNumber, originalMessage.approvers ?? []),
         forwardsTo: originalMessage.forwardsTo ? formatPhoneNumber(originalMessage.forwardsTo.email) : '',
         previousForwardsTo: originalMessage.previousForwardsTo ? formatPhoneNumber(originalMessage.previousForwardsTo.email) : undefined,
     });
@@ -5244,6 +5357,7 @@ function getForwardsToUpdateMessage(translate: LocalizedTranslate, action: Repor
 
 function getOverLimitForwardsToUpdateMessage(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     action: ReportAction,
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     accountIDToName?: Record<string, string>,
@@ -5266,6 +5380,7 @@ function getOverLimitForwardsToUpdateMessage(
 
 function getApprovalLimitUpdateMessage(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     action: ReportAction,
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     accountIDToName?: Record<string, string>,
@@ -5309,7 +5424,12 @@ function getInvoiceCompanyWebsiteUpdateMessage(translate: LocalizedTranslate, ac
     return getReportActionText(action, undefined, accountIDToName);
 }
 
-function getReimburserUpdateMessage(translate: LocalizedTranslate, action: ReportAction, accountIDToName?: Record<string, string>): string {
+function getReimburserUpdateMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    action: ReportAction,
+    accountIDToName?: Record<string, string>,
+): string {
     const originalMessage = isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_REIMBURSER) ? getOriginalMessage(action) : undefined;
 
     if (originalMessage?.reimburser?.email && originalMessage?.previousReimburser?.email) {
@@ -5514,7 +5634,11 @@ function getPolicyChangeLogDefaultTitleEnforcedMessage(translate: LocalizedTrans
     return getReportActionText(action, undefined, accountIDToName);
 }
 
-function getPolicyChangeLogDeleteMemberMessage(translate: LocalizedTranslate, reportAction: OnyxInputOrEntry<ReportAction>): string {
+function getPolicyChangeLogDeleteMemberMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    reportAction: OnyxInputOrEntry<ReportAction>,
+): string {
     if (!isPolicyChangeLogDeleteMemberMessage(reportAction)) {
         return '';
     }
@@ -5974,7 +6098,12 @@ function getPolicyWorkArrangementMessage(translate: LocalizedTranslate, reportAc
     return translate('workspaceActions.workArrangement.changed', {arrangement, previousArrangement});
 }
 
-function getUpdatedMemberWorkArrangementMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, accountIDToName?: Record<string, string>): string {
+function getUpdatedMemberWorkArrangementMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    reportAction: OnyxEntry<ReportAction>,
+    accountIDToName?: Record<string, string>,
+): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_WORK_ARRANGEMENT)) {
         return getReportActionText(reportAction, undefined, accountIDToName);
     }
@@ -5995,7 +6124,7 @@ function getUpdatedMemberWorkArrangementMessage(translate: LocalizedTranslate, r
     return translate('workspaceActions.updatedMemberWorkArrangement', {displayName, newArrangement, oldArrangement});
 }
 
-function getUpdatedMemberTravelAccessMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>): string {
+function getUpdatedMemberTravelAccessMessage(translate: LocalizedTranslate, formatPhoneNumber: LocaleContextProps['formatPhoneNumber'], reportAction: OnyxEntry<ReportAction>): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_MEMBER_TRAVEL_ACCESS)) {
         return getReportActionText(reportAction);
     }
@@ -6057,7 +6186,12 @@ function getDeletedOfficeLocationMessage(translate: LocalizedTranslate, reportAc
     return translate('workspaceActions.officeLocation.removed', {name: getOriginalMessage(reportAction)?.name ?? ''});
 }
 
-function getUpdatedEmployeeOfficeLocationMessage(translate: LocalizedTranslate, reportAction: OnyxEntry<ReportAction>, accountIDToName?: Record<string, string>): string {
+function getUpdatedEmployeeOfficeLocationMessage(
+    translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    reportAction: OnyxEntry<ReportAction>,
+    accountIDToName?: Record<string, string>,
+): string {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_EMPLOYEE_OFFICE_LOCATION)) {
         return getReportActionText(reportAction, undefined, accountIDToName);
     }
@@ -6383,7 +6517,7 @@ function getAutoPayFeeDisclosureMessage(
     adminDetails: OnyxEntry<PersonalDetails>,
 ): string {
     const {policyID = '', bankName = '', lastFour = ''} = getOriginalMessage(action) ?? {};
-    const adminName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: adminDetails, translate, formatPhoneNumber});
+    const adminName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: adminDetails, translate, formatPhoneNumber: legacyFormatPhoneNumber});
     const autoPaySettingsURL = `${environmentURL}/${ROUTES.RULES_AUTO_PAY_REPORTS_UNDER.getRoute(policyID)}`;
     return translate('report.actions.type.autoPayFeeDisclosure', Str.htmlEncode(adminName), Str.htmlEncode(bankName), lastFour, autoPaySettingsURL);
 }
@@ -6820,6 +6954,7 @@ export {
     getLastVisibleAction,
     getLastVisibleActionIncludingTransactionThread,
     getLastVisibleMessage,
+    getLastVisibleMessageFailureData,
     getLatestReportActionFromOnyxData,
     getLinkedTransactionID,
     resolveTransactionThreadReport,
@@ -6985,6 +7120,7 @@ export {
     shouldShowAddMissingDetails,
     getActionableCardFraudAlertResolutionMessage,
     getJoinRequestMessage,
+    getTravelBookingDecisionMessage,
     getTravelUpdateMessage,
     getWorkspaceCategoryUpdateMessage,
     getWorkspaceUpdateFieldMessage,
@@ -7094,6 +7230,7 @@ export {
     getUpdatedIndividualBudgetNotificationMessage,
     getUpdatedSharedBudgetNotificationMessage,
     getDelegateAccountIDFromReportAction,
+    getSupportAccountIDFromReportAction,
     getHumanAgentAccountIDFromReportAction,
     getHumanAgentFirstName,
     filterOutDeprecatedReportActions,

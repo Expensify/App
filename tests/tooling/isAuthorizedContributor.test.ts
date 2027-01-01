@@ -91,7 +91,7 @@ describe('isAuthorizedContributor', () => {
             // When checking backend contributor membership
             // Then the user is a backend contributor, and the backend-contributors team is the one queried
             await expect(isBackendContributor('backendUser', 'org-token')).resolves.toBe(true);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(mockGetMembershipForUserInOrg).toHaveBeenCalledWith(expect.objectContaining({team_slug: 'backend-contributors', username: 'backendUser'}));
         });
 
