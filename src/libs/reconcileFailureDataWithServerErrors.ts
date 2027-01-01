@@ -1,12 +1,15 @@
 /**
- * Reconciles expense creation and edit failureData against server-provided transaction and report action errors so the server rejection message shows without duplicating generic errors or losing receipt retry metadata.
+ * Reconciles expense creation, edit, and fraud alert failureData against server responses so the right error message shows without duplicating generic errors or losing receipt retry metadata.
  */
+import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 
 import {WRITE_COMMANDS} from './API/types';
 import {getLatestStringErrorMessage, isReceiptError} from './ErrorUtils';
+import {translate} from './Localize';
 import {isRecord} from './ObjectUtils';
 
 const EXPENSE_CREATION_COMMANDS = new Set<string>([
@@ -95,17 +98,7 @@ function replaceVendorCreationErrorsWithServerMessage<TKey extends OnyxKey>(fail
     });
 }
 
-function replaceEditActionErrorsWithServerError<TKey extends OnyxKey>(failureData: Array<OnyxUpdate<TKey>>, responseOnyxData: Array<OnyxUpdate<TKey>>): Array<OnyxUpdate<TKey>> {
-    const serverError = responseOnyxData
-        .map((update) => {
-            const value: unknown = update.value;
-            return update.key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION) && isRecord(value) ? getLatestStringErrorMessage(value.errors) : undefined;
-        })
-        .find((error) => !!error);
-    if (!serverError) {
-        return failureData;
-    }
-
+function replaceReportActionErrorsWithMessage<TKey extends OnyxKey>(failureData: Array<OnyxUpdate<TKey>>, message: string): Array<OnyxUpdate<TKey>> {
     return failureData.map((update) => {
         const value: unknown = update.value;
         if (!update.key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS) || !isRecord(value)) {
@@ -117,7 +110,7 @@ function replaceEditActionErrorsWithServerError<TKey extends OnyxKey>(failureDat
                 if (!isRecord(action) || !isRecord(action.errors)) {
                     return [actionID, action];
                 }
-                return [actionID, {...action, errors: Object.fromEntries(Object.keys(action.errors).map((errorKey) => [errorKey, serverError]))}];
+                return [actionID, {...action, errors: Object.fromEntries(Object.keys(action.errors).map((errorKey) => [errorKey, message]))}];
             }),
         );
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Only the errors of matching actions change, so the reportActions update shape stays intact.
@@ -125,11 +118,26 @@ function replaceEditActionErrorsWithServerError<TKey extends OnyxKey>(failureDat
     });
 }
 
+function replaceEditActionErrorsWithServerError<TKey extends OnyxKey>(failureData: Array<OnyxUpdate<TKey>>, responseOnyxData: Array<OnyxUpdate<TKey>>): Array<OnyxUpdate<TKey>> {
+    const serverError = responseOnyxData
+        .map((update) => {
+            const value: unknown = update.value;
+            return update.key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION) && isRecord(value) ? getLatestStringErrorMessage(value.errors) : undefined;
+        })
+        .find((error) => !!error);
+    if (!serverError) {
+        return failureData;
+    }
+
+    return replaceReportActionErrorsWithMessage(failureData, serverError);
+}
+
 function reconcileFailureDataWithServerErrors<TKey extends OnyxKey>(
     command: string | undefined,
     failureData: Array<OnyxUpdate<TKey>>,
     responseOnyxData: Array<OnyxUpdate<TKey>> | undefined,
     responseMessage?: string,
+    responseJsonCode?: number | string,
 ): Array<OnyxUpdate<TKey>> {
     if (!command) {
         return failureData;
@@ -138,6 +146,14 @@ function reconcileFailureDataWithServerErrors<TKey extends OnyxKey>(
     if (command === WRITE_COMMANDS.CREATE_POLICY_VENDOR) {
         const trimmedMessage = responseMessage?.trim();
         return trimmedMessage ? replaceVendorCreationErrorsWithServerMessage(failureData, trimmedMessage) : failureData;
+    }
+
+    if (command === WRITE_COMMANDS.RESOLVE_FRAUD_ALERT) {
+        // Web-Expensify forwards Auth's 403 cooldown response with no onyxData error entry, so this must run before the responseOnyxData check and show localized copy with a Concierge link instead of the raw status line.
+        if (responseJsonCode === CONST.JSON_CODE.FORBIDDEN && responseMessage?.includes(CONST.ERROR_TITLE.HIGH_RISK_ACTIONS_PAUSED)) {
+            return replaceReportActionErrorsWithMessage(failureData, translate(IntlStore.getCurrentLocale(), 'cardPage.cardFraudAlert.cooldownErrorMessage'));
+        }
+        return failureData;
     }
 
     if (!responseOnyxData?.length) {

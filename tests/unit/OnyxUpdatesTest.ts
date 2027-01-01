@@ -4,8 +4,10 @@ import SaveResponseInOnyx from '@libs/Middleware/SaveResponseInOnyx';
 import Pusher from '@libs/Pusher';
 import PusherUtils from '@libs/PusherUtils';
 import registerReportActionsPagination from '@libs/registerReportActionsPagination';
+import {getOriginalMessage} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import * as OnyxUpdates from '@src/libs/actions/OnyxUpdates';
 import {flushQueue, queueOnyxUpdates} from '@src/libs/actions/QueuedOnyxUpdates';
 import DateUtils from '@src/libs/DateUtils';
@@ -671,6 +673,8 @@ describe('OnyxUpdatesTest', () => {
     describe('request data', () => {
         const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1` as const;
 
+        beforeAll(() => IntlStore.load(CONST.LOCALES.EN));
+
         const readResponse = (jsonCode: number): OnyxUpdatesFromServer<OnyxKey> => ({
             type: CONST.ONYX_UPDATE_TYPES.HTTPS,
             previousUpdateID: 0,
@@ -730,6 +734,74 @@ describe('OnyxUpdatesTest', () => {
 
             // Then the failure data is skipped, because it would show an error the user can't dismiss, while the loading state still clears
             expect(await getOnyxValue(loadingKey)).toStrictEqual({isLoadingInitialReportActions: false});
+        });
+
+        it('shows the localized cooldown message when Auth blocks clearing a fraud alert', async () => {
+            // Given a fraud alert clear attempt whose failureData rolls back the card and flags the alert with a generic error
+            const reportID = '1';
+            const reportActionID = '2';
+            const cardID = 3;
+            const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+            const previousPossibleFraud = {fraudAlertReportID: Number(reportID)};
+            const errorKey = '1';
+            await Onyx.merge(reportActionsKey, {
+                [reportActionID]: {
+                    originalMessage: {resolution: CONST.CARD_FRAUD_ALERT_RESOLUTION.RECOGNIZED},
+                    pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                },
+            });
+            await Onyx.merge(ONYXKEYS.CARD_LIST, {[cardID]: {cardID, nameValuePairs: {possibleFraud: null}}});
+            await waitForBatchedUpdates();
+
+            // When the server answers with Auth's 403 cooldown response and no onyxData
+            await OnyxUpdates.apply({
+                type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                previousUpdateID: 0,
+                lastUpdateID: 0,
+                request: {
+                    command: WRITE_COMMANDS.RESOLVE_FRAUD_ALERT,
+                    data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+                    failureData: [
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: reportActionsKey,
+                            value: {
+                                [reportActionID]: {
+                                    originalMessage: {resolution: null},
+                                    pendingAction: null,
+                                    errors: {[errorKey]: 'Something went wrong. Please try again.'},
+                                },
+                            },
+                        },
+                        {
+                            onyxMethod: Onyx.METHOD.MERGE,
+                            key: ONYXKEYS.CARD_LIST,
+                            value: {
+                                [cardID]: {
+                                    nameValuePairs: {possibleFraud: previousPossibleFraud},
+                                },
+                            },
+                        },
+                    ],
+                },
+                response: {
+                    jsonCode: CONST.JSON_CODE.FORBIDDEN,
+                    message: '403 High risk actions are paused',
+                    onyxData: [],
+                },
+            });
+            await flushQueue();
+            await waitForBatchedUpdates();
+
+            // Then the alert shows the cooldown message with a Concierge link, its pending state and optimistic resolution are cleared, and the card's previous fraud data is restored
+            const reportActions = await getOnyxValue(reportActionsKey);
+            const errors = reportActions?.[reportActionID]?.errors;
+            expect(Object.keys(errors ?? {})).toEqual([errorKey]);
+            expect(errors?.[errorKey]).toContain('<concierge-link>');
+            expect(reportActions?.[reportActionID]?.pendingAction).toBeUndefined();
+            expect(getOriginalMessage(reportActions?.[reportActionID])).not.toHaveProperty('resolution');
+            const cardList = await getOnyxValue(ONYXKEYS.CARD_LIST);
+            expect(cardList?.[cardID]?.nameValuePairs?.possibleFraud).toEqual(previousPossibleFraud);
         });
     });
 

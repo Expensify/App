@@ -3962,6 +3962,8 @@ const translations = {
             deactivatedMessage: ({cardLastFour}: {cardLastFour: string}) => `deactivated the card ending in ${cardLastFour}`,
             alertMessage: ({cardLastFour, amount, merchant, date}: {cardLastFour: string; amount: string; merchant: string; date: string}) =>
                 `identified suspicious activity on card ending in ${cardLastFour}. Do you recognize this charge?\n\n${amount} for ${merchant} - ${date}`,
+            cooldownErrorMessage:
+                "For your security, high-risk actions are paused for up to 24 hours, so you can't clear this alert right now. If you need help, <concierge-link>reach out to Concierge</concierge-link>.",
         },
         setYourPin: 'Set the PIN for your card.',
         confirmYourPin: 'Enter your PIN again to confirm.',

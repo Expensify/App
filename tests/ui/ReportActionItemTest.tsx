@@ -35,6 +35,7 @@ import * as ReportActions from '@userActions/Report';
 import type CONFIGType from '@src/CONFIG';
 import type CONSTType from '@src/CONST';
 import CONST from '@src/CONST';
+import en from '@src/languages/en';
 import type {IntegrationsMessageParams} from '@src/languages/params';
 import type {TranslationPaths} from '@src/languages/types';
 import * as ReportActionUtils from '@src/libs/ReportActionsUtils';
@@ -4091,6 +4092,23 @@ describe('ReportActionItem', () => {
                 // Then there is nothing left to resolve
                 expect(screen.queryByText('Yes, I do')).not.toBeOnTheScreen();
                 expect(screen.queryByText("No, it wasn't me")).not.toBeOnTheScreen();
+            });
+
+            it('shows the cooldown guidance with a Concierge link when clearing the alert is blocked', async () => {
+                // Given the cardholder's alert that failed to clear because Auth paused high-risk actions
+                await act(async () => {
+                    await Onyx.merge(ONYXKEYS.CARD_LIST, {[CARD_ID]: {cardID: CARD_ID, nameValuePairs: {possibleFraud: {fraudAlertReportID: Number(FRAUD_REPORT_ID)}}}});
+                });
+                await waitForBatchedUpdatesWithAct();
+
+                // When the fraud alert renders with the localized cooldown error
+                const errorKey = '1';
+                renderItemWithAction({...fraudAlertAction, errors: {[errorKey]: en.cardPage.cardFraudAlert.cooldownErrorMessage}});
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the cardholder reads the cooldown guidance and gets a link to Concierge instead of the raw 403 status
+                expect(screen.getByText(/high-risk actions are paused for up to 24 hours/i)).toBeOnTheScreen();
+                expect(screen.getByRole(CONST.ROLE.LINK, {name: 'reach out to Concierge'})).toBeOnTheScreen();
             });
         });
 
