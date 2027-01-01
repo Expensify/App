@@ -23,7 +23,7 @@ import {payBill} from '@libs/actions/BillPay';
 import {exportReceiptsToZip, exportReportsToPDF} from '@libs/actions/Export';
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
-import {getBankAccountToSetUpBeforePaying, payInvoice, payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
+import {getBankAccountToSetUpBeforePaying, payInvoice, payMoneyRequest, savePreferredPaymentMethod} from '@libs/actions/IOU/PayMoneyRequest';
 import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
 import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
 import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
@@ -2004,6 +2004,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             if (amountsByReportID) {
                 const isBankPayment = expensePayments.at(0)?.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA;
                 queueBulkPaySelectedReports(amountsByReportID, isBankPayment ? {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, bankAccountID: expenseReportBankAccountID} : undefined);
+
+                // The backend saves the last used payment method but doesn't send it back
+                for (const {iouReport, paymentType} of expensePayments) {
+                    savePreferredPaymentMethod(iouReport?.policyID, paymentType, CONST.LAST_PAYMENT_METHOD.EXPENSE);
+                }
                 paidReportCount += expensePayments.length;
             } else if (!shouldConfirmWiseQuotes) {
                 payExpenseReports();
