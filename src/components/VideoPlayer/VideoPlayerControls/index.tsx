@@ -53,6 +53,9 @@ type VideoPlayerControlsProps = {
 
     reportID: string | undefined;
 
+    /** Called with the dropped position, so the controls show it before the player reports it. */
+    onSeek?: (position: number) => void;
+
     /** Callback when user starts dragging the progress bar. */
     onSeekStart?: () => void;
 
@@ -101,6 +104,7 @@ function VideoPlayerControls({
     togglePlayCurrentVideo,
     controlsStatus = CONST.VIDEO_PLAYER.CONTROLS_STATUS.SHOW,
     reportID,
+    onSeek,
     onSeekStart,
     onSeekEnd,
 }: VideoPlayerControlsProps) {
@@ -127,6 +131,7 @@ function VideoPlayerControls({
         }
         // eslint-disable-next-line no-param-reassign
         videoPlayerRef.current.currentTime = newPosition;
+        onSeek?.(newPosition);
     };
 
     const durationFormatted = convertSecondsToTime(duration);

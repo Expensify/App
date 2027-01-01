@@ -103,7 +103,13 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
     // `useEvent` — direct `.playing` read wouldn't re-render when play state changes.
     const {isPlaying} = useEvent(videoPlayerRef.current, 'playingChange', {isPlaying: videoPlayerRef.current.playing, oldIsPlaying: false});
 
-    const {currentTime} = useEvent(videoPlayerRef.current, 'timeUpdate', {currentTime: 0, bufferedPosition: 0, currentLiveTimestamp: null, currentOffsetFromLive: null});
+    const [currentTime, setCurrentTime] = useState(0);
+    // The last write wins: a drop shows the seek at once, and every player update replaces it.
+    const [position, setPosition] = useState(0);
+    useEventListener(videoPlayerRef.current, 'timeUpdate', (event) => {
+        setCurrentTime(event.currentTime);
+        setPosition(event.currentTime);
+    });
     const {status} = useEvent(videoPlayerRef.current, 'statusChange', {status: shouldUseSharedVideoElement ? playerStatus.current : 'loading'});
 
     const isLoading = useMemo(() => {
@@ -206,7 +212,8 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         // finished and should be replayed. We rely on the position rather than the `isEnded` flag because
         // changing the playback speed can spuriously clear `isEnded` on iOS (the playbackRate write briefly
         // resumes playback and fires `playingChange`), which would otherwise make Play a no-op at the end.
-        if (duration > 0 && currentTime >= duration - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS) {
+        // A paused player sends no time updates, so the live player time is read to include a seek made after the video ended.
+        if (duration > 0 && player.currentTime >= duration - CONST.VIDEO_PLAYER.REPLAY_END_THRESHOLD_SECONDS) {
             allowSharedAutoPlayRef.current = true;
             replayVideo();
             return;
@@ -214,7 +221,7 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
 
         allowSharedAutoPlayRef.current = true;
         playVideo();
-    }, [isOffline, isCurrentlyURLSet, isLoading, currentTime, duration, playVideo, updateCurrentURLAndReportID, url, report, reportID, pauseVideo, replayVideo]);
+    }, [isOffline, isCurrentlyURLSet, isLoading, duration, playVideo, updateCurrentURLAndReportID, url, report, reportID, pauseVideo, replayVideo]);
 
     const hideControl = useCallback(() => {
         if (isEnded || isSeeking) {
@@ -329,12 +336,13 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
         onSourceLoaded?.(event);
     });
 
+    // `position` includes a paused seek, which the player has not reported yet, so moving the element keeps it.
     useEffect(() => {
-        if (currentTime <= 0) {
+        if (position <= 0) {
             return;
         }
-        savedCurrentTimeRef.current = currentTime;
-    }, [currentTime]);
+        savedCurrentTimeRef.current = position;
+    }, [position]);
 
     useEffect(() => {
         if (!videoPlayerRef.current.duration) {
@@ -659,7 +667,8 @@ function BaseVideoPlayer(props: BaseVideoPlayerProps) {
                                 (isPopoverVisible || isHovered || canUseTouchScreen || isEnded) && (
                                     <VideoPlayerControls
                                         duration={duration || 0}
-                                        position={currentTime || 0}
+                                        position={position || 0}
+                                        onSeek={setPosition}
                                         url={url}
                                         fileName={fileName}
                                         videoPlayerRef={videoPlayerRef}
