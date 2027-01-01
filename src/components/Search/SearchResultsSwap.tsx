@@ -178,7 +178,17 @@ type SearchResultsLayerProps = {
 function SearchResultsLayer({layer, markReady, style, isCovered, isInteractive}: SearchResultsLayerProps) {
     const {resultsKey} = layer;
     // The same mounted table can receive a new query hash before its first layout, such as when changing its sort.
-    const [markLayerReady] = useState(() => () => markReady(resultsKey));
+    const [markLayerReady] = useState(() => {
+        let isMarked = false;
+        return () => {
+            // An empty or failed search calls this after every render, and each dispatch schedules one more
+            if (isMarked) {
+                return;
+            }
+            isMarked = true;
+            markReady(resultsKey);
+        };
+    });
 
     return (
         <SearchQueryContext value={layer.queryContext}>

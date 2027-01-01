@@ -25,12 +25,23 @@ function renderScroller(contentHeight: number) {
     const listWheel = jest.fn();
     list.addEventListener('wheel', listWheel);
 
-    const hook = renderHook(() => useNestedWheelScroll());
+    const countRender = jest.fn();
+    const hook = renderHook(() => {
+        countRender();
+        return useNestedWheelScroll();
+    });
     act(() => hook.result.current(scroller));
+
+    // React does this to a callback ref that is a new function on every render, like the one the text input passes down
+    const reattachScroller = () =>
+        act(() => {
+            hook.result.current(null);
+            hook.result.current(scroller);
+        });
 
     // The wheel starts on the text, as it does when the pointer is over the description
     const wheelOverText = () => text.dispatchEvent(new WheelEvent('wheel', {deltaY: 40, bubbles: true}));
-    return {listWheel, wheelOverText, unmount: hook.unmount};
+    return {listWheel, wheelOverText, countRender, reattachScroller, unmount: hook.unmount};
 }
 
 describe('useNestedWheelScroll', () => {
@@ -81,6 +92,43 @@ describe('useNestedWheelScroll', () => {
         wheelOverText();
 
         // Then the list hears it again, since no listener is left behind
+        expect(listWheel).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not render again when the scroller is attached', () => {
+        // Given a field that has rendered with its scroller attached
+        const {countRender, reattachScroller} = renderScroller(VISIBLE_HEIGHT * 3);
+
+        // When React attaches the scroller again, as it does after every letter typed in the description
+        reattachScroller();
+
+        // Then the field has only rendered once, since an update made while React attaches refs is a nested one, and
+        // React throws "Maximum update depth exceeded" when too many of those follow each other
+        expect(countRender).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the wheel in a scroller that was attached again', () => {
+        // Given a scroller with more to show that React has detached and attached again
+        const {listWheel, wheelOverText, reattachScroller} = renderScroller(VISIBLE_HEIGHT * 3);
+        reattachScroller();
+
+        // When the wheel turns over its text
+        wheelOverText();
+
+        // Then the list still doesn't hear it, so the description can be scrolled while it is being typed in
+        expect(listWheel).not.toHaveBeenCalled();
+    });
+
+    it('still leaves the wheel to a scrolling list after the scroller was attached again', () => {
+        // Given a scroller that React attaches again while the list is scrolling
+        const {listWheel, wheelOverText, reattachScroller} = renderScroller(VISIBLE_HEIGHT * 3);
+        DeviceEventEmitter.emit(CONST.EVENTS.SCROLLING, true);
+        reattachScroller();
+
+        // When the wheel keeps turning over the scroller
+        wheelOverText();
+
+        // Then the list keeps the wheel, since attaching the scroller says nothing about the list having stopped
         expect(listWheel).toHaveBeenCalledTimes(1);
     });
 });
