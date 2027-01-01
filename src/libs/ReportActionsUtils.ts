@@ -770,7 +770,8 @@ function getSystemMessageDisplayState(
                 elapsedTime > CONST.REPORT.ACTIONS.MAX_SYSTEM_MESSAGE_COLLAPSE_TIME ||
                 Number(getReportActionActorAccountID(nextAction, undefined, undefined)) !== Number(actorAccountID) ||
                 getDelegateAccountIDFromReportAction(nextAction) !== getDelegateAccountIDFromReportAction(reportAction) ||
-                getHumanAgentAccountIDFromReportAction(nextAction) !== getHumanAgentAccountIDFromReportAction(reportAction)
+                getHumanAgentAccountIDFromReportAction(nextAction) !== getHumanAgentAccountIDFromReportAction(reportAction) ||
+                getSupportAccountIDFromReportAction(nextAction) !== getSupportAccountIDFromReportAction(reportAction)
             ) {
                 break;
             }
@@ -1032,6 +1033,29 @@ function getDelegateAccountIDFromReportAction(reportAction: OnyxInputOrEntry<Rep
 
     if ('delegateAccountID' in originalMessage) {
         return originalMessage.delegateAccountID;
+    }
+
+    return undefined;
+}
+
+/**
+ * Returns the accountID of the support agent who took this action through Supportal. The UI only uses it to label the action, because the
+ * agent's personal details aren't shared with the customer.
+ */
+function getSupportAccountIDFromReportAction(reportAction: OnyxInputOrEntry<ReportAction>): number | undefined {
+    // The server stamps every action a support request adds, including the ones Concierge posts in it, and the agent didn't take those.
+    if (!reportAction || reportAction.actorAccountID === CONST.ACCOUNT_ID.CONCIERGE) {
+        return undefined;
+    }
+
+    if (typeof reportAction.supportAccountID === 'number') {
+        return reportAction.supportAccountID;
+    }
+
+    // Report history from the server keeps the agent only in the stored message, which the client receives as originalMessage.
+    const originalMessage = getOriginalMessage(reportAction);
+    if (originalMessage && typeof originalMessage === 'object' && 'supportAccountID' in originalMessage && typeof originalMessage.supportAccountID === 'number') {
+        return originalMessage.supportAccountID;
     }
 
     return undefined;
@@ -1573,6 +1597,11 @@ function canActionsBeGrouped(currentAction?: ReportAction, adjacentAction?: Repo
     }
 
     if (getHumanAgentAccountIDFromReportAction(currentAction) !== getHumanAgentAccountIDFromReportAction(adjacentAction)) {
+        return false;
+    }
+
+    // Each support action carries its own "via Expensify Support" label, so it can't be folded under the customer's own action.
+    if (getSupportAccountIDFromReportAction(currentAction) !== getSupportAccountIDFromReportAction(adjacentAction)) {
         return false;
     }
 
@@ -7201,6 +7230,7 @@ export {
     getUpdatedIndividualBudgetNotificationMessage,
     getUpdatedSharedBudgetNotificationMessage,
     getDelegateAccountIDFromReportAction,
+    getSupportAccountIDFromReportAction,
     getHumanAgentAccountIDFromReportAction,
     getHumanAgentFirstName,
     filterOutDeprecatedReportActions,
