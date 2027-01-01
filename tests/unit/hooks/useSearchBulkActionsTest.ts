@@ -1534,7 +1534,9 @@ describe('useSearchBulkActions - Approve for selected reports', () => {
     }
 
     it('approves several selected reports in one request', async () => {
-        // Given two selected reports the user can approve, when they select Approve
+        // Given two selected reports the user can approve
+
+        // When they select Approve
         await approveSelectedReports([
             createMock<Report>({reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
             createMock<Report>({reportID: 'report2', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
@@ -1548,7 +1550,9 @@ describe('useSearchBulkActions - Approve for selected reports', () => {
     });
 
     it('approves a single selected report with its own request', async () => {
-        // Given one selected report, when the user selects Approve
+        // Given one selected report
+
+        // When the user selects Approve
         await approveSelectedReports([createMock<Report>({reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'})]);
 
         // Then it is approved right away, without the status modal of a bulk action
@@ -1557,7 +1561,9 @@ describe('useSearchBulkActions - Approve for selected reports', () => {
     });
 
     it('approves each report with its own request when a bill is selected', async () => {
-        // Given a selected report and a selected bill, when the user selects Approve
+        // Given a selected report and a selected bill
+
+        // When the user selects Approve
         await approveSelectedReports([
             createMock<Report>({reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
             createMock<Report>({reportID: 'bill1', type: CONST.REPORT.TYPE.BILL, policyID: 'policy1'}),
@@ -1586,8 +1592,10 @@ describe('useSearchBulkActions - Approve for selected reports', () => {
     });
 
     it('approves each report with its own request when the user went offline after opening the menu', async () => {
-        // Given two selected reports and a connection that dropped after Approve was shown, when the user approves them
+        // Given two selected reports and a connection that dropped after Approve was shown
         mockIsNetworkOffline = true;
+
+        // When the user approves them
         await approveSelectedReports([
             createMock<Report>({reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
             createMock<Report>({reportID: 'report2', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}),
