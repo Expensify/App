@@ -93,6 +93,10 @@ type WorkspaceInviteMessageComponentProps = {
     shouldShowBackButton?: boolean;
     shouldShowMemberNames?: boolean;
     isInviteNewMemberStep?: boolean;
+
+    /** The step renders under a progress bar, which already leaves the gap above the title */
+    isUnderProgressBar?: boolean;
+
     goToNextStep?: () => void;
 };
 
@@ -105,6 +109,7 @@ function WorkspaceInviteMessageComponent({
     shouldShowBackButton = true,
     shouldShowMemberNames = true,
     isInviteNewMemberStep = false,
+    isUnderProgressBar = false,
     goToNextStep,
 }: WorkspaceInviteMessageComponentProps) {
     const styles = useThemeStyles();
@@ -445,7 +450,7 @@ function WorkspaceInviteMessageComponent({
                     addBottomSafeAreaPadding
                 >
                     {(isInviteNewMemberStep || isWorkflowApprovalExpensesFromRoute) && (
-                        <Text style={[styles.textHeadlineLineHeightXXL, styles.mv3]}>{translate('workspace.card.issueNewCard.inviteNewMember')}</Text>
+                        <Text style={[styles.textHeadlineLineHeightXXL, isUnderProgressBar ? styles.mb3 : styles.mv3]}>{translate('workspace.card.issueNewCard.inviteNewMember')}</Text>
                     )}
                     <View style={[styles.mv4, styles.justifyContentCenter, styles.alignItemsCenter]}>
                         <AvatarTooltipsProvider isEnabled={shouldShowTooltip}>

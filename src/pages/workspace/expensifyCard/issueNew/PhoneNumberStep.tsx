@@ -95,7 +95,7 @@ function PhoneNumberStep({policyID, stepNames, startStepIndex}: PhoneNumberStepP
                 shouldHideFixErrorsAlert
                 addBottomSafeAreaPadding
             >
-                <Text style={[styles.textHeadlineLineHeightXXL, styles.mt3]}>{translate('workspace.card.issueNewCard.enterPhoneNumber')}</Text>
+                <Text style={styles.textHeadlineLineHeightXXL}>{translate('workspace.card.issueNewCard.enterPhoneNumber')}</Text>
                 <Text style={[styles.textSupporting, styles.mv3]}>{translate('workspace.card.issueNewCard.phoneNumberDescription')}</Text>
                 <InputWrapper
                     InputComponent={TextInput}

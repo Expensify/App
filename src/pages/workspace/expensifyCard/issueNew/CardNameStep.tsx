@@ -103,7 +103,7 @@ function CardNameStep({policyID, stepNames, startStepIndex}: CardNameStepProps) 
             stepNames={stepNames}
             enableEdgeToEdgeBottomSafeAreaPadding
         >
-            {!isInLandscapeMode && <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mv3]}>{translate('workspace.card.issueNewCard.giveItName')}</Text>}
+            {!isInLandscapeMode && <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mb3]}>{translate('workspace.card.issueNewCard.giveItName')}</Text>}
             <FormProvider
                 shouldConstrainWebContentHeight
                 submitFlexEnabled={false}
@@ -116,7 +116,7 @@ function CardNameStep({policyID, stepNames, startStepIndex}: CardNameStepProps) 
                 shouldHideFixErrorsAlert
                 addBottomSafeAreaPadding
             >
-                {isInLandscapeMode && <Text style={[styles.textHeadlineLineHeightXXL, styles.mv3]}>{translate('workspace.card.issueNewCard.giveItName')}</Text>}
+                {isInLandscapeMode && <Text style={[styles.textHeadlineLineHeightXXL, styles.mb3]}>{translate('workspace.card.issueNewCard.giveItName')}</Text>}
                 <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
                     {(maxAutoGrowHeight) => (
                         <InputWrapper

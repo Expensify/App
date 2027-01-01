@@ -143,7 +143,7 @@ function ShippingAddressStep({policyID, stepNames, startStepIndex}: ShippingAddr
                     const isEnteringAddress = (inputValues.shippingAddressOption ?? defaultOption) === CONST.EXPENSIFY_CARD.SHIPPING_ADDRESS_OPTION.ENTER_ADDRESS;
                     return (
                         <>
-                            <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mt3]}>{translate('workspace.card.issueNewCard.enterShippingAddress')}</Text>
+                            <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5]}>{translate('workspace.card.issueNewCard.enterShippingAddress')}</Text>
                             <Text style={[styles.textSupporting, styles.ph5, styles.mv3]}>{translate('workspace.card.issueNewCard.shippingAddressDescription')}</Text>
                             <InputWrapper
                                 InputComponent={ValuePicker}
