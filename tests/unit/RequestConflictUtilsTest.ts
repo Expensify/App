@@ -207,6 +207,23 @@ describe('RequestConflictUtils', () => {
         });
     });
 
+    it('resolveEditCommentWithNewAddCommentRequest should not change the queued request', () => {
+        // Given a frozen queued comment, since Onyx holds the same object in its cache and skips the save when that object is changed in place
+        const reportActionID = '2';
+        const queuedAddComment = Object.freeze({
+            command: 'AddTextAndAttachment',
+            data: Object.freeze({reportActionID, reportComment: 'test', file: {uri: 'blob:local'}, attachmentID: '5'}),
+        });
+        const parameters = {reportID: '1', reportActionID, reportComment: 'new edit comment'};
+
+        // When the comment is edited and its attachment removed
+        const {conflictAction} = resolveEditCommentWithNewAddCommentRequest([queuedAddComment], parameters, reportActionID, 0, ['5']);
+
+        // Then the edit is only in the returned request
+        expect(conflictAction).toMatchObject({type: 'replace', index: 0, request: {data: {reportComment: 'new edit comment'}}});
+        expect(queuedAddComment.data.reportComment).toBe('test');
+    });
+
     it('resolveEditCommentWithNewAddCommentRequest should drop the queued attachment when the edit removed it', () => {
         const reportActionID = '2';
         const persistedRequests = [{command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file: {uri: 'blob:local'}, attachmentID: '5'}}, {command: 'OpenReport'}];
@@ -332,18 +349,17 @@ describe('RequestConflictUtils', () => {
         const reportActionID = '2';
         const attachmentID = '5';
         const file = new File(['id,total\n1,2'], 'data.csv', {type: 'text/csv'});
-        const queuedRequest = {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID}};
-        const persistedRequests = [queuedRequest, {command: 'OpenReport'}];
+        const persistedRequests = [{command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID}}, {command: 'OpenReport'}];
         const parameters = {reportID: '1', reportActionID, reportComment: 'text edited'};
 
         // When an edit renames the attachment before the request is sent
-        resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
-        const renamedFile = queuedRequest.data.file;
+        const {conflictAction} = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
+        const renamedFile = conflictAction.type === 'replace' ? conflictAction.request?.data?.file : undefined;
 
         // Then a new File under the new name replaces it and keeps the original type
         expect(renamedFile).toBeInstanceOf(File);
-        expect(renamedFile.name).toBe('renamed.csv');
-        expect(renamedFile.type).toBe('text/csv');
+        expect(renamedFile).toHaveProperty('name', 'renamed.csv');
+        expect(renamedFile).toHaveProperty('type', 'text/csv');
     });
 
     it('resolveEditCommentWithNewAddCommentRequest should keep the native upload properties when it renames a File', () => {
@@ -352,18 +368,20 @@ describe('RequestConflictUtils', () => {
         const attachmentID = '5';
         const localUri = 'file:///storage/emulated/0/Android/data/com.expensify.chat/files/Download/Receipts-Upload/data.csv';
         const file = Object.assign(new File(['id,total\n1,2'], 'data.csv', {type: 'text/csv'}), {uri: localUri, source: localUri});
-        const queuedRequest = {command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID}};
-        const persistedRequests = [queuedRequest, {command: 'OpenReport'}];
+        const persistedRequests = [{command: 'AddTextAndAttachment', data: {reportActionID, reportComment: 'test', file, attachmentID}}, {command: 'OpenReport'}];
         const parameters = {reportID: '1', reportActionID, reportComment: 'text edited'};
 
         // When an offline edit renames it
-        resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
-        const renamedFile = queuedRequest.data.file;
+        const {conflictAction} = resolveEditCommentWithNewAddCommentRequest(persistedRequests, parameters, reportActionID, 0, [], {[attachmentID]: 'renamed.csv'});
+        const renamedFile = conflictAction.type === 'replace' ? conflictAction.request?.data?.file : undefined;
 
         // Then the properties the native payload reads to find the file on disk survive the rename
-        expect(renamedFile.name).toBe('renamed.csv');
-        expect(renamedFile.source).toBe(localUri);
-        expect(renamedFile.uri).toBe(localUri);
+        expect(renamedFile).toHaveProperty('name', 'renamed.csv');
+        expect(renamedFile).toHaveProperty('source', localUri);
+        expect(renamedFile).toHaveProperty('uri', localUri);
+
+        // And the name and type are still there after the queue is stored as JSON, so they survive an app restart
+        expect(JSON.parse(JSON.stringify(renamedFile))).toMatchObject({name: 'renamed.csv', type: 'text/csv'});
     });
 
     it('resolveEditCommentWithNewAddCommentRequest should keep the queued attachment when the edit kept it', () => {

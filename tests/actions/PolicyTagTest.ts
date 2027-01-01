@@ -1010,6 +1010,39 @@ describe('actions/Policy', () => {
             await waitForBatchedUpdates();
         });
 
+        it('should restore the approval rule of the renamed tag when the server rejects the rename', async () => {
+            // Given a tag with an approver, next to another rule that also has no ID from the server yet
+            const fakePolicy = createRandomPolicy(0);
+            const tagListName = 'Fake tag';
+            const fakePolicyTags = createRandomPolicyTags(tagListName, 1);
+            const oldTagName = Object.keys(fakePolicyTags?.[tagListName]?.tags).at(0) ?? '';
+            const buildRule = (value: string) => ({
+                id: '-1',
+                applyWhen: [{condition: CONST.POLICY.RULE_CONDITIONS.MATCHES, field: CONST.POLICY.FIELDS.TAG, value}],
+                approver: 'admin@company.com',
+            });
+            fakePolicy.rules = {approvalRules: [buildRule('Other tag'), buildRule(oldTagName)]};
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}` as const;
+            mockFetch.pause();
+            await Onyx.set(policyKey, fakePolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${fakePolicy.id}`, fakePolicyTags);
+
+            // When the tag is renamed
+            renamePolicyTag({policy: fakePolicy, tags: fakePolicyTags, categories: {}, reports: [], transactionsAndViolations: {}}, {oldName: oldTagName, newName: 'New tag'}, 0, false);
+            await waitForBatchedUpdates();
+
+            // Then only its own rule gets the new name
+            expect((await OnyxUtils.get(policyKey))?.rules?.approvalRules).toEqual([buildRule('Other tag'), buildRule('New tag')]);
+
+            // When the server rejects the rename
+            mockFetch.fail();
+            await mockFetch.resume();
+            await waitForBatchedUpdates();
+
+            // Then the rule has the old name again
+            expect((await OnyxUtils.get(policyKey))?.rules?.approvalRules).toEqual([buildRule('Other tag'), buildRule(oldTagName)]);
+        });
+
         it('should work with data from usePolicyData hook', async () => {
             // Given a policy with tags from usePolicyData hook
             const fakePolicy = createRandomPolicy(0);
