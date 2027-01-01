@@ -75,7 +75,7 @@ describe('DomainMembersTable section visibility', () => {
                     members={MEMBERS}
                     mergeRequests={MERGE_REQUESTS}
                     selectionEnabled
-                    selectedKeys={[]}
+                    selectedKeys={new Set()}
                     onRowSelectionChange={jest.fn()}
                     shouldShowGroupColumn
                     filterConfig={{group: {label: 'Group', options: [{label: group, value: group}]}}}

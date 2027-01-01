@@ -34,6 +34,7 @@ import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useSearchBackPress from '@hooks/useSearchBackPress';
+import useSelectedKeysArray from '@hooks/useSelectedKeysArray';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
@@ -169,12 +170,13 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const {translate, formatPhoneNumber, localeCompare} = useLocalize();
     const {isAccountLocked} = useLockedAccountState();
     const {showLockedAccountModal} = useLockedAccountActions();
-    const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
+    const [selectedEmployeeKeys, setSelectedEmployees] = useState<ReadonlySet<string>>(() => new Set());
+    const selectedEmployees = useSelectedKeysArray(selectedEmployeeKeys);
     const [isLeaveFlowActive, setIsLeaveFlowActive] = useState(false);
     const {isBetaEnabled} = usePermissions();
     const preferredPolicy = usePreferredPolicy();
     const [membersSelectedForBulkEditCount = 0] = useOnyx(ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_BULK_EDIT, {selector: (selection) => selection?.accountIDs.length});
-    useEndSelectionWhenBulkEditCleared(membersSelectedForBulkEditCount, () => setSelectedEmployees([]));
+    useEndSelectionWhenBulkEditCleared(membersSelectedForBulkEditCount, () => setSelectedEmployees(new Set()));
 
     const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const {showDownloadErrorModal} = useAlertModals();
@@ -233,7 +235,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     useMergeSyncResultsPage(policyID);
 
     useSearchBackPress({
-        onClearSelection: () => setSelectedEmployees([]),
+        onClearSelection: () => setSelectedEmployees(new Set()),
         onNavigationCallBack: () => Navigation.goBack(),
     });
 
@@ -246,7 +248,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         setWasRoleChangeSaved(isRoleChangeSaved);
 
         if (isRoleChangeSaved) {
-            setSelectedEmployees([]);
+            setSelectedEmployees(new Set());
         }
     }
 
@@ -347,7 +349,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             });
         }
 
-        setSelectedEmployees([]);
+        setSelectedEmployees(new Set());
         removeMembers(policy, selectedEmployees, policyMemberEmailsToAccountIDs);
     };
 
@@ -620,7 +622,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
 
         // The Authorized Payer (reimburser) must stay a valid payer, so a selection holding them may only be moved to a role that can pay.
         const reimburserEmail = getReimburserEmail(policy);
-        const hasAtLeastOnePayer = !!reimburserEmail && selectedEmployees.includes(reimburserEmail);
+        const hasAtLeastOnePayer = !!reimburserEmail && selectedEmployeeKeys.has(reimburserEmail);
         const selectableRoles = getSelectableRoles(policy, currentUserLogin ?? '', hasAtLeastOnePayer ? [...PAYER_ROLES] : undefined);
 
         if (isPaidGroupPolicy(policy) && canManageSelectedEmployees && selectableRoles.length > 0) {
@@ -847,7 +849,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             policyFeature={CONST.POLICY.POLICY_FEATURE.MEMBERS}
             onBackButtonPress={() => {
                 if (isMobileSelectionModeEnabled) {
-                    setSelectedEmployees([]);
+                    setSelectedEmployees(new Set());
                     turnOffMobileSelectionMode();
                     return;
                 }
@@ -881,7 +883,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                         policy={policy}
                         rulesCollection={rulesCollection}
                         canSelectMembers={canWriteMembers}
-                        selectedKeys={selectedEmployees}
+                        selectedKeys={selectedEmployeeKeys}
                         shouldShowCustomField1Column={shouldShowCustomField1Column}
                         shouldShowCustomField2Column={shouldShowCustomField2Column}
                         shouldShowApproverColumn={shouldShowApproverColumn}

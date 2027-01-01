@@ -65,7 +65,7 @@ function useReportTransactionShiftRange({
         isItemSelected: (transaction) => selectedTransactionIDsSet.has(transaction.transactionID),
         // The rows the checkbox disables, so a range cannot check what a click cannot.
         isDisabledItem: (transaction) => !isSelectableReportTransaction(transaction),
-        onApplyRange: (batch) => writeSelection(applyShiftRangeBatchToKeySet(batch, selectedTransactionIDs, (transaction) => transaction.transactionID)),
+        onApplyRange: (batch) => writeSelection(Array.from(applyShiftRangeBatchToKeySet(batch, selectedTransactionIDs, (transaction) => transaction.transactionID))),
     });
 
     useEffect(() => {

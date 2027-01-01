@@ -41,6 +41,7 @@ import {
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
 import {getMemberCustomRowProps, hasDomainMembersSettingsErrors} from '@libs/DomainUtils';
 import {getLatestError} from '@libs/ErrorUtils';
+import filterSet from '@libs/filterSet';
 import Growl from '@libs/Growl';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 
@@ -91,9 +92,9 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
     const illustrations = useMemoizedLazyIllustrations(['LaptopWithMembers', 'LockClosed', 'BuildingCross', 'Encryption']);
     const icons = useMemoizedLazyExpensifyIcons(['Plus', 'Gear', 'DotIndicator', 'RemoveMembers', 'Download', 'Transfer', 'Exclamation', 'Close']);
     const {shouldUseNarrowLayout} = useResponsiveLayout();
-    const [selectedMembers, setSelectedMembers] = useState<string[]>([]);
+    const [selectedMembers, setSelectedMembers] = useState<ReadonlySet<string>>(() => new Set());
     const clearSelectedMembers = () => {
-        setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.length > 0 ? [] : prevSelectedMembers));
+        setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.size > 0 ? new Set() : prevSelectedMembers));
     };
     const isMobileSelectionModeEnabled = useMobileSelectionMode(clearSelectedMembers);
     const {isOffline} = useNetwork();
@@ -205,7 +206,14 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
         submittingMergeRequests.add(submissionKey);
         // Deselect the request so its soon-to-be-disabled checkbox cannot linger in the selection and block the members' bulk actions.
         const rowKey = getMergeRequestRowKey(requestID);
-        setSelectedMembers((prevSelectedMembers) => (prevSelectedMembers.includes(rowKey) ? prevSelectedMembers.filter((key) => key !== rowKey) : prevSelectedMembers));
+        setSelectedMembers((prevSelectedMembers) => {
+            if (!prevSelectedMembers.has(rowKey)) {
+                return prevSelectedMembers;
+            }
+            const nextSelectedMembers = new Set(prevSelectedMembers);
+            nextSelectedMembers.delete(rowKey);
+            return nextSelectedMembers;
+        });
         // The confirmation toast fires from the successData marker, not here, so it reflects the real server outcome; track the submission so only this tab toasts it.
         submittedResolutions.current.set(requestID, isApproval);
         const resolveRequest = isApproval ? approveDomainAccountMergeRequest : denyDomainAccountMergeRequest;
@@ -266,12 +274,12 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
 
     // Requests can disappear in another session, so only count selections that still have a row.
     const validKeys = new Set([...members, ...mergeRequests].map((row) => row.keyForList));
-    const visibleSelectedKeys = selectedMembers.filter((key) => validKeys.has(key));
+    const visibleSelectedKeys = filterSet(selectedMembers, (key) => validKeys.has(key));
 
     // Merge-request rows share the table's selection, but the bulk actions only apply to members, so split out the selected members
     const memberKeys = new Set(members.map((member) => member.keyForList));
-    const selectedMemberIDs = visibleSelectedKeys.filter((key) => memberKeys.has(key));
-    const areAllSelectedRowsMembers = visibleSelectedKeys.length > 0 && selectedMemberIDs.length === visibleSelectedKeys.length;
+    const selectedMemberIDs = Array.from(visibleSelectedKeys).filter((key) => memberKeys.has(key));
+    const areAllSelectedRowsMembers = visibleSelectedKeys.size > 0 && selectedMemberIDs.length === visibleSelectedKeys.size;
 
     const showCloseAccountModal = async () => {
         const shouldForceCloseAccount = await showCloseDomainAccountModal(selectedMemberIDs.length);
@@ -370,13 +378,13 @@ function DomainMembersPage({route}: DomainMembersPageProps) {
                 sentryLabel={CONST.SENTRY_LABEL.DOMAIN.MEMBERS.BULK_ACTIONS_DROPDOWN}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 shouldAlwaysShowDropdownMenu
-                customText={translate('workspace.common.selected', {count: visibleSelectedKeys.length})}
+                customText={translate('workspace.common.selected', {count: visibleSelectedKeys.size})}
                 size={CONST.BUTTON_SIZE.MEDIUM}
                 onPress={() => null}
                 options={getBulkActionsButtonOptions()}
                 isSplitButton={false}
                 style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
-                isDisabled={!visibleSelectedKeys.length}
+                isDisabled={!visibleSelectedKeys.size}
                 testID="DomainMembersPage-header-dropdown-menu-button"
                 wrapperStyle={shouldDisplayButtonsInSeparateLine && styles.flexGrow1}
             />

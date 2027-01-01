@@ -25,7 +25,7 @@ function TableBulkActionBar<TValueType>({onClearSelection, ...bulkActionBarProps
 
     return (
         <BulkActionBar
-            selectedCount={selectedKeys.length}
+            selectedCount={selectedKeys.size}
             onClearSelection={onClearSelection ?? tableMethods.clearSelection}
             {...bulkActionBarProps}
         />

@@ -73,7 +73,7 @@ type AgentsTableProps = {
     canSelectAgents: boolean;
 
     /** Keys of the currently selected rows */
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 
     /** Whether to show the role column */
     shouldShowRoleColumn?: boolean;
@@ -84,7 +84,7 @@ type AgentsTableProps = {
     /** Key the dragged column widths are saved under. Each page passes its own, since each shows different columns. */
     columnResizingID: string;
 
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
 
     /** The actions the selected agents support, offered in the floating bar the wide layout shows while rows are selected. */
     bulkActionOptions?: Array<DropdownOption<DeepValueOf<typeof CONST.AGENTS.BULK_ACTION_TYPES>>>;

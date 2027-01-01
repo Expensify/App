@@ -36,7 +36,7 @@ function WorkspacePerDiemTableRow({item, rowIndex, shouldUseNarrowTableLayout}: 
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
     const {selectedKeys, isMobileSelectionEnabled} = useTableContext();
     // Checked here instead of in the row data, so toggling selection mode doesn't rebuild every row.
-    const isSelectionModeActive = selectedKeys.length > 0 || isMobileSelectionEnabled;
+    const isSelectionModeActive = selectedKeys.size > 0 || isMobileSelectionEnabled;
 
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
 

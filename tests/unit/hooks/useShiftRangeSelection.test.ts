@@ -1209,46 +1209,51 @@ describe('applyShiftRangeBatchToKeySet', () => {
     type Item = {keyForList: string; isDisabled?: boolean};
     const getKey = (i: Item) => i.keyForList;
 
-    it('returns a deduped copy of prevKeys for empty batches', () => {
-        const prev = ['a', 'a', 'b'];
+    it('returns a fresh set for an empty batch', () => {
+        // Given a controlled selection in insertion order.
+        const prev = new Set(['a', 'b']);
+
+        // When the range makes no changes.
         const out = applyShiftRangeBatchToKeySet({toSelect: [], toDeselect: []}, prev, getKey);
-        expect(out).toEqual(['a', 'b']);
+
+        // Then the caller gets a new set with the same order and can keep using the old one.
+        expect(Array.from(out)).toEqual(['a', 'b']);
         expect(out).not.toBe(prev);
     });
 
     it('adds toSelect keys when the previous list is empty', () => {
         const out = applyShiftRangeBatchToKeySet({toSelect: [{keyForList: 'a'}, {keyForList: 'b'}], toDeselect: []}, [] as string[], getKey);
-        expect(out).toEqual(['a', 'b']);
+        expect(Array.from(out)).toEqual(['a', 'b']);
     });
 
     it('adds toSelect keys, preserving prevKeys order then new keys', () => {
         const out = applyShiftRangeBatchToKeySet({toSelect: [{keyForList: 'c'}, {keyForList: 'd'}], toDeselect: []}, ['a', 'b'], getKey);
-        expect(out).toEqual(['a', 'b', 'c', 'd']);
+        expect(Array.from(out)).toEqual(['a', 'b', 'c', 'd']);
     });
 
     it('removes toDeselect keys', () => {
         const out = applyShiftRangeBatchToKeySet({toSelect: [], toDeselect: [{keyForList: 'b'}]}, ['a', 'b', 'c'], getKey);
-        expect(out).toEqual(['a', 'c']);
+        expect(Array.from(out)).toEqual(['a', 'c']);
     });
 
     it('dedupes new keys against prevKeys', () => {
         const out = applyShiftRangeBatchToKeySet({toSelect: [{keyForList: 'a'}, {keyForList: 'b'}, {keyForList: 'c'}], toDeselect: []}, ['a'], getKey);
-        expect(out).toEqual(['a', 'b', 'c']);
+        expect(Array.from(out)).toEqual(['a', 'b', 'c']);
     });
 
     it('dedupes keys already duplicated within prevKeys', () => {
         const out = applyShiftRangeBatchToKeySet({toSelect: [{keyForList: 'b'}], toDeselect: []}, ['a', 'a'], getKey);
-        expect(out).toEqual(['a', 'b']);
+        expect(Array.from(out)).toEqual(['a', 'b']);
     });
 
     it('re-adds a key at the end when it appears in both toDeselect and toSelect', () => {
         const out = applyShiftRangeBatchToKeySet({toSelect: [{keyForList: 'b'}], toDeselect: [{keyForList: 'b'}]}, ['a', 'b', 'c'], getKey);
-        expect(out).toEqual(['a', 'c', 'b']);
+        expect(Array.from(out)).toEqual(['a', 'c', 'b']);
     });
 
     it('skips items whose key is null/undefined', () => {
         type WithNullKey = {keyForList: string | null};
         const out = applyShiftRangeBatchToKeySet<WithNullKey, string>({toSelect: [{keyForList: null}, {keyForList: 'c'}], toDeselect: []}, ['a'], (i) => i.keyForList);
-        expect(out).toEqual(['a', 'c']);
+        expect(Array.from(out)).toEqual(['a', 'c']);
     });
 });

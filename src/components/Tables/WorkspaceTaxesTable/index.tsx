@@ -26,12 +26,12 @@ type WorkspaceTaxTableColumnKey = 'name' | 'taxRate' | 'taxCode' | 'enabled' | '
 type WorkspaceTaxesTableProps = {
     taxes: WorkspaceTaxTableRowData[];
     selectionEnabled: boolean;
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 
     /** Whether tax codes are available for sorting. Narrow and medium layouts hide the cells, but keep the sort option. */
     shouldShowTaxCodeColumn: boolean;
 
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     headerComponent?: React.ReactElement;
 
     /** The actions the selected rates support, offered in the floating bar the wide layout shows while rows are selected. */

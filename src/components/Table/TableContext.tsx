@@ -61,7 +61,7 @@ type TableContextValue<DataType extends TableData, ColumnKey extends string = st
     selectionEnabled?: boolean;
 
     /** The keys of the rows the selection currently covers. */
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 
     /**
      * Whether the floating bulk action bar is showing for the current selection. The list reads it too, because it has
@@ -196,7 +196,7 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
     },
     isEmptyResult: false,
     isDefaultViewEmpty: false,
-    selectedKeys: [],
+    selectedKeys: new Set<string>(),
     isBulkActionBarVisible: false,
     shouldUseNarrowTableLayout: false,
     isMobileSelectionEnabled: false,

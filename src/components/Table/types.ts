@@ -274,8 +274,8 @@ type TableProps<DataType extends TableData, ColumnKey extends string = string, F
         /** Optional initial search string to apply on mount. */
         initialSearchString?: string;
 
-        /** The list of selected keys for the table, if selection is enabled */
-        selectedKeys?: string[];
+        /** The selected keys for the table. Replace the set when selection changes so Table can detect the update. */
+        selectedKeys?: ReadonlySet<string>;
 
         /**
          * Comparison function for sorting items.
@@ -299,7 +299,8 @@ type TableProps<DataType extends TableData, ColumnKey extends string = string, F
         /** Ref to access table methods programmatically. */
         ref?: React.Ref<TableHandle<DataType, ColumnKey, FilterKey>>;
 
-        onRowSelectionChange?: (selectedRowKeys: string[]) => void;
+        /** Receives the next selection in insertion order. */
+        onRowSelectionChange?: (selectedRowKeys: ReadonlySet<string>) => void;
 
         /** Optional callback fired when the active search string changes. */
         onSearchStringChange?: (searchString: string) => void;

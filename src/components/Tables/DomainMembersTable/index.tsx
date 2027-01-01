@@ -72,8 +72,8 @@ type DomainMembersTableProps = {
     /** Pending account merge requests this admin may review, rendered above the member list. */
     mergeRequests?: DomainMembersMergeRequestRowData[];
     selectionEnabled: boolean;
-    selectedKeys: string[];
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    selectedKeys: ReadonlySet<string>;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     shouldShowGroupColumn: boolean;
     filterConfig?: FilterConfig<DomainMembersTableFilterKey>;
     isItemInFilter?: IsItemInFilterCallback<DomainMemberRowData>;

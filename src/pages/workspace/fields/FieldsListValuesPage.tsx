@@ -164,10 +164,11 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
     const getListValueIndex = (value: string) => listValueIndexByValue.get(value) ?? -1;
 
     const filterListValueRow = (row?: ReportFieldListValueRowData) => !!row;
-    const [selectedKeys, setSelectedKeys] = useFilteredSelection(listValueRowsKeyed, filterListValueRow);
+    const [selectedValueKeys, setSelectedKeys] = useFilteredSelection(listValueRowsKeyed, filterListValueRow);
+    const selectedKeys = Array.from(selectedValueKeys);
 
     const clearTableSelection = () => {
-        setSelectedKeys((prevSelectedKeys) => (prevSelectedKeys.length > 0 ? [] : prevSelectedKeys));
+        setSelectedKeys((prevSelectedKeys) => (prevSelectedKeys.size > 0 ? new Set() : prevSelectedKeys));
     };
 
     useCleanupSelectedOptions(clearTableSelection);
@@ -388,7 +389,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                 <WorkspaceReportFieldListValuesTable
                     listValues={listValueRows}
                     selectionEnabled={canWrite}
-                    selectedKeys={selectedKeys}
+                    selectedKeys={selectedValueKeys}
                     headerComponent={isInvoicePage ? undefined : tableHeaderComponent}
                     onRowSelectionChange={setSelectedKeys}
                     isInvoicePage={isInvoicePage}

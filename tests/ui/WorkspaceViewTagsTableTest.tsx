@@ -70,7 +70,7 @@ function TestWrapper({tags, hasDependentTags}: {tags: WorkspaceTagTableRowData[]
                                 tags={tags}
                                 hasDependentTags={hasDependentTags}
                                 selectionEnabled={false}
-                                selectedKeys={[]}
+                                selectedKeys={new Set()}
                                 onRowSelectionChange={jest.fn()}
                             />
                         </ScreenWrapperStatusContext.Provider>

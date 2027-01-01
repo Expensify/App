@@ -23,8 +23,8 @@ type AddExistingExpenseTableProps = Pick<
     'onEndReached' | 'onEndReachedThreshold' | 'ListFooterComponent' | 'shouldFooterRenderAsLastRow'
 > & {
     data: UnreportedExpenseTableRowData[];
-    selectedKeys: string[];
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    selectedKeys: ReadonlySet<string>;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
 };
 
 function AddExistingExpenseTable({

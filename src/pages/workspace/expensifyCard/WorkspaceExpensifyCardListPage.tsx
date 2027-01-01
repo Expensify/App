@@ -54,6 +54,7 @@ import {
     shouldConfirmExpensifyCardLimitTypeChange,
 } from '@libs/CardUtils';
 import {getExpensifyCardFeedDescription} from '@libs/ExpensifyCardFeedSelectorUtils';
+import intersectSets from '@libs/intersectSets';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
@@ -162,14 +163,13 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
     }, [cardsList]);
 
     const isCardListEmpty = allCards.length === 0;
-    const [selectedCardKeys, setSelectedCardKeys] = useState<string[]>([]);
+    const [selectedCardKeys, setSelectedCardKeys] = useState<ReadonlySet<string>>(() => new Set());
     const selectableCardKeySet = new Set(allCards.map((card) => String(card.cardID)));
-    const validatedSelectedCardKeys = selectedCardKeys.filter((key) => selectableCardKeySet.has(key));
-    const selectedCardIDs = validatedSelectedCardKeys.map((key) => Number(key));
-    const isSelectionModeActive = selectedCardKeys.length > 0 || isMobileSelectionModeEnabled;
+    const validatedSelectedCardKeys = intersectSets(selectedCardKeys, selectableCardKeySet);
+    const isSelectionModeActive = selectedCardKeys.size > 0 || isMobileSelectionModeEnabled;
 
     const clearTableSelection = () => {
-        setSelectedCardKeys((prevSelectedCardKeys) => (prevSelectedCardKeys.length > 0 ? [] : prevSelectedCardKeys));
+        setSelectedCardKeys((prevSelectedCardKeys) => (prevSelectedCardKeys.size > 0 ? new Set() : prevSelectedCardKeys));
     };
 
     useCleanupSelectedOptions(clearTableSelection);
@@ -335,12 +335,12 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         onPress={() => {}}
                         customText={translate('workspace.common.selected', {
-                            count: selectedCardIDs.length,
+                            count: validatedSelectedCardKeys.size,
                         })}
                         options={bulkExportOptions}
                         isSplitButton={false}
                         shouldAlwaysShowDropdownMenu
-                        isDisabled={!selectedCardIDs.length}
+                        isDisabled={!validatedSelectedCardKeys.size}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE_EXPENSIFY_CARD.BULK_ACTIONS_DROPDOWN}
                         wrapperStyle={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.flexShrink1]}
                     />
@@ -389,7 +389,7 @@ function WorkspaceExpensifyCardListPage({route, cardsList, fundID}: WorkspaceExp
         return true;
     };
     const selectionModeHeader = isMobileSelectionModeEnabled && shouldUseNarrowLayout;
-    const shouldShowHeaderButtons = (shouldUseNarrowLayout && isMobileSelectionModeEnabled) || selectedCardIDs.length > 0 || canWriteExpensifyCard || !isCardListEmpty;
+    const shouldShowHeaderButtons = (shouldUseNarrowLayout && isMobileSelectionModeEnabled) || validatedSelectedCardKeys.size > 0 || canWriteExpensifyCard || !isCardListEmpty;
 
     useAndroidBackButtonHandler(handleBackButtonPress);
 

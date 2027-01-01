@@ -52,13 +52,13 @@ function ExpenseRulesPage() {
     const icons = useMemoizedLazyExpensifyIcons(['Pencil', 'Plus', 'Trashcan']);
     const [expenseRules = getEmptyArray<ExpenseRule>()] = useOnyx(ONYXKEYS.NVP_EXPENSE_RULES);
 
-    const [selectedRules, setSelectedRules] = useState<string[]>([]);
+    const [selectedRules, setSelectedRules] = useState<ReadonlySet<string>>(() => new Set());
     const {showConfirmModal} = useConfirmModal();
 
     useEffect(() => {
         // Clear selection when rule is changed as hash is outdated
         // eslint-disable-next-line react-hooks/set-state-in-effect
-        setSelectedRules([]);
+        setSelectedRules(new Set());
     }, [expenseRules]);
 
     // The confirmation modal is global, so its promise resolves in a closure holding the rules from the render that opened it.
@@ -108,12 +108,12 @@ function ExpenseRulesPage() {
             deleteExpenseRules(expenseRules, rulesToDelete, getKeyForRule);
         }
         turnOffMobileSelectionMode();
-        setSelectedRules([]);
+        setSelectedRules(new Set());
     };
 
     const askForConfirmationToDelete = () => {
-        const isSingleRule = selectedRules.length === 1;
-        const rulesToDelete = selectedRules;
+        const isSingleRule = selectedRules.size === 1;
+        const rulesToDelete = Array.from(selectedRules);
         const expenseRulesWhenShown = expenseRules;
 
         showConfirmModal({
@@ -154,20 +154,20 @@ function ExpenseRulesPage() {
         .filter((rule) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
     const headerDropdownOptions: Array<DropdownOption<DeepValueOf<typeof CONST.EXPENSE_RULES.BULK_ACTION_TYPES>>> = [
-        ...(selectedRules.length === 1
+        ...(selectedRules.size === 1
             ? [
                   {
                       icon: icons.Pencil,
                       text: translate('expenseRulesPage.editRule.title'),
                       value: CONST.EXPENSE_RULES.BULK_ACTION_TYPES.EDIT,
                       sentryLabel: CONST.SENTRY_LABEL.SETTINGS_RULES.BULK_ACTIONS_MENU_EDIT,
-                      onSelected: () => navigateToEditRulePage(selectedRules.at(0)),
+                      onSelected: () => navigateToEditRulePage(selectedRules.values().next().value),
                   },
               ]
             : []),
         {
             icon: icons.Trashcan,
-            text: translate(selectedRules.length === 1 ? 'expenseRulesPage.deleteRule.deleteSingle' : 'expenseRulesPage.deleteRule.deleteMultiple'),
+            text: translate(selectedRules.size === 1 ? 'expenseRulesPage.deleteRule.deleteSingle' : 'expenseRulesPage.deleteRule.deleteMultiple'),
             value: CONST.EXPENSE_RULES.BULK_ACTION_TYPES.DELETE,
             sentryLabel: CONST.SENTRY_LABEL.SETTINGS_RULES.BULK_ACTIONS_MENU_DELETE,
             shouldSkipFocusRestore: true,
@@ -182,8 +182,8 @@ function ExpenseRulesPage() {
             sentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.BULK_ACTIONS}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             size={CONST.BUTTON_SIZE.MEDIUM}
-            customText={translate('workspace.common.selected', {count: selectedRules.length})}
-            isDisabled={!selectedRules.length}
+            customText={translate('workspace.common.selected', {count: selectedRules.size})}
+            isDisabled={!selectedRules.size}
             isSplitButton={false}
             onPress={() => null}
             options={headerDropdownOptions}
@@ -221,7 +221,7 @@ function ExpenseRulesPage() {
             <HeaderCentralPane
                 onBackButtonPress={() => {
                     if (isMobileSelectionModeEnabled) {
-                        setSelectedRules([]);
+                        setSelectedRules(new Set());
                         turnOffMobileSelectionMode();
                         return;
                     }

@@ -19,9 +19,9 @@ import WorkspaceRequireFieldsTableRow from './WorkspaceRequireFieldsTableRow';
 type WorkspaceRequireFieldsTableProps = {
     rulesData: RequireFieldsTableItem[];
     selectionEnabled: boolean;
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
     emptyState: TableEmptyStateProps;
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
     headerComponent?: React.ReactElement;
 
     /** The actions the selected rules support, offered in the floating bar the wide layout shows while rows are selected. */

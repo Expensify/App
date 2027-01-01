@@ -73,7 +73,8 @@ function WorkspaceTaxesPage({
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
-    const [selectedTaxesIDs, setSelectedTaxesIDs] = useState<string[]>([]);
+    const [selectedTaxKeys, setSelectedTaxesIDs] = useState<ReadonlySet<string>>(() => new Set());
+    const selectedTaxesIDs = Array.from(selectedTaxKeys);
     const {showConfirmModal} = useConfirmModal();
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
     const {canWrite: canWriteTaxes, showReadOnlyModal, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAXES);
@@ -105,7 +106,7 @@ function WorkspaceTaxesPage({
     }, []);
 
     const clearTableSelection = () => {
-        setSelectedTaxesIDs((prevSelectedTaxesIDs) => (prevSelectedTaxesIDs.length > 0 ? [] : prevSelectedTaxesIDs));
+        setSelectedTaxesIDs((prevSelectedTaxesIDs) => (prevSelectedTaxesIDs.size > 0 ? new Set() : prevSelectedTaxesIDs));
     };
 
     useCleanupSelectedOptions(clearTableSelection);
@@ -116,7 +117,7 @@ function WorkspaceTaxesPage({
         }
 
         setSelectedTaxesIDs((prevSelectedTaxesIDs) => {
-            const newSelectedTaxesIDs = [];
+            const newSelectedTaxesIDs = new Set<string>();
 
             for (const taxID of prevSelectedTaxesIDs) {
                 if (
@@ -124,7 +125,7 @@ function WorkspaceTaxesPage({
                     policy?.taxRates?.taxes?.[taxID].pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE &&
                     canDisableOrDeleteTaxRateUtil(policy, taxID)
                 ) {
-                    newSelectedTaxesIDs.push(taxID);
+                    newSelectedTaxesIDs.add(taxID);
                 }
             }
 
@@ -210,7 +211,7 @@ function WorkspaceTaxesPage({
         }
         deletePolicyTaxes(policy, selectedTaxesIDs, localeCompare, getReviewWorkspaceSettingsTaskCompletion());
 
-        setSelectedTaxesIDs([]);
+        setSelectedTaxesIDs(new Set());
     };
 
     const toggleTaxes = (isEnabled: boolean) => {
@@ -218,7 +219,7 @@ function WorkspaceTaxesPage({
             return;
         }
         setPolicyTaxesEnabled(policy, selectedTaxesIDs, isEnabled);
-        setSelectedTaxesIDs([]);
+        setSelectedTaxesIDs(new Set());
     };
 
     const isMultiple = selectedTaxesIDs.length > 1;
@@ -397,7 +398,7 @@ function WorkspaceTaxesPage({
                     <WorkspaceTaxesTable
                         taxes={taxRows}
                         selectionEnabled={canWriteTaxes}
-                        selectedKeys={selectedTaxesIDs}
+                        selectedKeys={selectedTaxKeys}
                         shouldShowTaxCodeColumn={shouldShowTaxCodeColumn}
                         onRowSelectionChange={setSelectedTaxesIDs}
                         headerComponent={hasVisibleTaxes ? headerContent : undefined}

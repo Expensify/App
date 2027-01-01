@@ -6,6 +6,7 @@ import type {AgentRowData, AgentsTableColumnKey} from '@components/Tables/Agents
 import {clearAgentDeleteError, clearAgentError, clearAgentUpdateError, deleteAgent} from '@libs/actions/Agent';
 import {getRuleBotEnforcedPolicy} from '@libs/AgentRulesUtils';
 import {getAgentErrors, getAgentRecordAccountIDState} from '@libs/AgentUtils';
+import filterSet from '@libs/filterSet';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -56,7 +57,7 @@ function useAgentsTable(shouldIncludeAgent?: (agent: Agent) => boolean) {
     const switchToDelegator = useSwitchToDelegator();
     const {showConfirmModal} = useConfirmModal();
     const showRuleBotGuardModal = useRuleBotGuardModal();
-    const [selectedAgents, setSelectedAgents] = useState<string[]>([]);
+    const [selectedAgents, setSelectedAgents] = useState<ReadonlySet<string>>(() => new Set());
     const policiesByAccountID = groupByPolicyAccountIDPoliciesSelector(allPolicies);
     const mappedRealAccountIDs = new Set(Object.values(agentAccountIDMapping ?? {}));
 
@@ -153,12 +154,12 @@ function useAgentsTable(shouldIncludeAgent?: (agent: Agent) => boolean) {
     }, [agentKeys, prevAgentKeys]);
 
     const agentsByAccountID = new Map(agents.map((agent) => [agent.keyForList, agent]));
-    const selectedAgentKeys = selectedAgents.filter((accountIDString) => {
+    const selectedAgentKeys = filterSet(selectedAgents, (accountIDString) => {
         const agent = agentsByAccountID.get(accountIDString);
         return !!agent && agent.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !agent.isSelectionDisabled;
     });
 
-    const clearSelectedAgents = () => setSelectedAgents((prevSelectedAgents) => (prevSelectedAgents.length > 0 ? [] : prevSelectedAgents));
+    const clearSelectedAgents = () => setSelectedAgents((prevSelectedAgents) => (prevSelectedAgents.size > 0 ? new Set() : prevSelectedAgents));
     useCleanupSelectedOptions(clearSelectedAgents);
     useSearchBackPress({
         onClearSelection: clearSelectedAgents,
@@ -175,14 +176,14 @@ function useAgentsTable(shouldIncludeAgent?: (agent: Agent) => boolean) {
     };
 
     const askForConfirmationToDelete = async () => {
-        const ruleBotEnforcedPolicy = selectedAgentKeys.map((accountIDString) => getRuleBotEnforcedPolicy(Number(accountIDString), allPolicies)).find(Boolean);
+        const ruleBotEnforcedPolicy = Array.from(selectedAgentKeys, (accountIDString) => getRuleBotEnforcedPolicy(Number(accountIDString), allPolicies)).find(Boolean);
         if (ruleBotEnforcedPolicy) {
             showRuleBotGuardModal('deleteAgent', ruleBotEnforcedPolicy.id);
             return;
         }
         const result = await showConfirmModal({
-            title: translate('agentsPage.deleteAgentsTitle', {count: selectedAgentKeys.length}),
-            prompt: translate('agentsPage.deleteAgentsMessage', {count: selectedAgentKeys.length}),
+            title: translate('agentsPage.deleteAgentsTitle', {count: selectedAgentKeys.size}),
+            prompt: translate('agentsPage.deleteAgentsMessage', {count: selectedAgentKeys.size}),
             confirmText: translate('common.delete'),
             cancelText: translate('common.cancel'),
             buttonVariant: CONST.BUTTON_VARIANT.DANGER,

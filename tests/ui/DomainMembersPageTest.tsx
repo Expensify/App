@@ -177,7 +177,7 @@ describe('DomainMembersPage', () => {
         renderPage();
         await waitForBatchedUpdatesWithAct();
         act(() => {
-            getTableProps().setSelectedMembers?.([String(MEMBER_ACCOUNT_ID)]);
+            getTableProps().setSelectedMembers?.(new Set([String(MEMBER_ACCOUNT_ID)]));
         });
 
         // And the member moved to another group while the close account flow was still open
@@ -202,7 +202,7 @@ describe('DomainMembersPage', () => {
         expect(closeUserAccount).toHaveBeenCalledWith(DOMAIN_ACCOUNT_ID, DOMAIN_NAME, MEMBER_LOGIN, MEMBER_ACCOUNT_ID, expect.objectContaining({key: OTHER_SECURITY_GROUP_KEY}), false);
 
         // And the selection is cleared
-        expect(getTableProps().selectedMembers).toEqual([]);
+        expect(getTableProps().selectedMembers).toEqual(new Set());
     });
 
     it('submits an approval once and ignores a conflicting denial in the same tick', async () => {
@@ -439,8 +439,8 @@ describe('DomainMembersPage', () => {
         });
         renderPage();
         await waitForBatchedUpdatesWithAct();
-        act(() => getTableProps().setSelectedMembers?.(selectedKeys));
-        expect(getTableProps().selectedMembers).toEqual(selectedKeys);
+        act(() => getTableProps().setSelectedMembers?.(new Set(selectedKeys)));
+        expect(getTableProps().selectedMembers).toEqual(new Set(selectedKeys));
 
         // When the request is approved, denied or expired in another session
         await act(async () => {
@@ -449,7 +449,7 @@ describe('DomainMembersPage', () => {
         });
 
         // Then counts and bulk actions use only selections that still exist
-        expect(getTableProps().selectedMembers).toEqual(expectedKeys);
+        expect(getTableProps().selectedMembers).toEqual(new Set(expectedKeys));
         const closeAccountOption = getTableProps().bulkActionOptions?.find((option) => option.value === CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT);
         expect(!!closeAccountOption).toBe(hasMemberActions);
     });
@@ -460,7 +460,7 @@ describe('DomainMembersPage', () => {
         await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
         renderPage();
         await waitForBatchedUpdatesWithAct();
-        act(() => getTableProps().setSelectedMembers?.([String(MEMBER_ACCOUNT_ID), `merge-request-${MERGE_REQUEST.requestID}`]));
+        act(() => getTableProps().setSelectedMembers?.(new Set([String(MEMBER_ACCOUNT_ID), `merge-request-${MERGE_REQUEST.requestID}`])));
 
         // When the request is denied
         const deny = getTableProps().mergeRequests?.[0]?.deny;
@@ -471,7 +471,7 @@ describe('DomainMembersPage', () => {
 
         // Then the request drops out of the selection, leaving only the member so its bulk actions stay available
         expect(denyDomainAccountMergeRequest).toHaveBeenCalledTimes(1);
-        expect(getTableProps().selectedMembers).toEqual([String(MEMBER_ACCOUNT_ID)]);
+        expect(getTableProps().selectedMembers).toEqual(new Set([String(MEMBER_ACCOUNT_ID)]));
         const closeAccountOption = getTableProps().bulkActionOptions?.find((option) => option.value === CONST.DOMAIN.MEMBERS.BULK_ACTION_TYPES.CLOSE_ACCOUNT);
         expect(!!closeAccountOption).toBe(true);
     });

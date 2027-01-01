@@ -20,6 +20,7 @@ import {deleteExpensifyCardRule} from '@libs/actions/Card';
 import {openPolicyCategoriesPage} from '@libs/actions/Policy/Category';
 import {openPolicyExpensifyCardsPage} from '@libs/actions/Policy/Policy';
 import {deleteRule} from '@libs/actions/Policy/Rules';
+import filterSet from '@libs/filterSet';
 import {deleteFlagForReviewRule, getFlagForReviewTableData} from '@libs/FlagForReviewRulesUtils';
 import {getExpenseDefaultsTableData, isMerchantTypeRuleKey} from '@libs/MerchantTypeRulesUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -42,7 +43,7 @@ type TableSelectionTab = Exclude<RulesTab, typeof RULES_TAB.GENERAL | typeof RUL
 type UseRulesTableBulkActionsParams = {
     policyID: string;
     activeTab: RulesTab;
-    selectedRuleKeysByTab: Partial<Record<TableSelectionTab, string[]>>;
+    selectedRuleKeysByTab: Partial<Record<TableSelectionTab, ReadonlySet<string>>>;
     canWriteRules: boolean;
     clearTableSelection: () => void;
 };
@@ -190,12 +191,13 @@ function useRulesTableBulkActions({policyID, activeTab, selectedRuleKeysByTab, c
     };
 
     const getFilteredSelectedKeys = (tab: TableSelectionTab) => {
-        if (!canWriteRules) {
-            return [];
+        const selectedKeys = selectedRuleKeysByTab[tab];
+        if (!canWriteRules || !selectedKeys) {
+            return new Set<string>();
         }
 
         const validKeys = validKeysByTab[tab];
-        return (selectedRuleKeysByTab[tab] ?? []).filter((key) => validKeys.has(key));
+        return filterSet(selectedKeys, (key) => validKeys.has(key));
     };
 
     const filteredSelectedSpendRuleKeys = getFilteredSelectedKeys(RULES_TAB.CARD_RESTRICTIONS);
@@ -203,7 +205,7 @@ function useRulesTableBulkActions({policyID, activeTab, selectedRuleKeysByTab, c
     const filteredSelectedRequireFieldsRuleKeys = getFilteredSelectedKeys(RULES_TAB.REQUIRE_FIELDS);
     const filteredSelectedFlagForReviewRuleKeys = getFilteredSelectedKeys(RULES_TAB.FLAG_FOR_REVIEW);
 
-    const selectedRuleKeys = isTableSelectionTab(activeTab) ? getFilteredSelectedKeys(activeTab) : [];
+    const selectedRuleKeys = isTableSelectionTab(activeTab) ? getFilteredSelectedKeys(activeTab) : new Set<string>();
 
     const deleteSelectedForActiveTab = () => {
         if (!isTableSelectionTab(activeTab)) {

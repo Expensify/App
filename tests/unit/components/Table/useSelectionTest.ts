@@ -18,11 +18,11 @@ function createItems(): TestItem[] {
     ];
 }
 
-const SELECTABLE_KEYS = ['1', '2', '3'];
+const SELECTABLE_KEYS = new Set(['1', '2', '3']);
 
 type RenderSelectionProps = {
     data: TestItem[];
-    selectedKeys: string[];
+    selectedKeys: ReadonlySet<string>;
 };
 
 function renderSelection(initialProps: RenderSelectionProps, onRowSelectionChange = jest.fn()) {
@@ -55,7 +55,7 @@ describe('useSelection middleware', () => {
     describe('selected flag on the rows', () => {
         it('marks the rows whose keys are selected', () => {
             // Given a table with two of its rows selected
-            const {result} = renderSelection({data: createItems(), selectedKeys: ['1', '3']});
+            const {result} = renderSelection({data: createItems(), selectedKeys: new Set(['1', '3'])});
 
             // When the data goes through the selection middleware
             const rows = result.current.middleware(createItems());
@@ -68,11 +68,11 @@ describe('useSelection middleware', () => {
             // Given a table whose rows were already built for a selection of one row. Cloning every row on each change made
             // selecting slow for tables with a very large number of rows.
             const data = createItems();
-            const {result, rerender} = renderSelection({data, selectedKeys: ['1']});
+            const {result, rerender} = renderSelection({data, selectedKeys: new Set(['1'])});
             const firstRows = result.current.middleware(data);
 
             // When a second row is selected and the data array is the same one
-            rerender({data, selectedKeys: ['1', '2']});
+            rerender({data, selectedKeys: new Set(['1', '2'])});
             const nextRows = result.current.middleware(data);
 
             // Then the newly selected row is a new object, while every other row keeps the object it already had
@@ -91,7 +91,7 @@ describe('useSelection middleware', () => {
             const allSelectedRows = result.current.middleware(data);
 
             // When one of them is deselected
-            rerender({data, selectedKeys: ['1', '3']});
+            rerender({data, selectedKeys: new Set(['1', '3'])});
             const rows = result.current.middleware(data);
 
             // Then that row is no longer flagged and the rows that kept their state are untouched
@@ -108,7 +108,7 @@ describe('useSelection middleware', () => {
             result.current.middleware(data);
 
             // When the selection is cleared
-            rerender({data, selectedKeys: []});
+            rerender({data, selectedKeys: new Set()});
 
             // Then no row is flagged as selected
             expect(getSelectedKeys(result.current.middleware(data))).toEqual([]);
@@ -117,11 +117,11 @@ describe('useSelection middleware', () => {
         it('ignores selected keys that are not in the data', () => {
             // Given a selection that holds a key from rows that are no longer shown, as happens after the table is filtered
             const data = createItems();
-            const {result, rerender} = renderSelection({data, selectedKeys: []});
+            const {result, rerender} = renderSelection({data, selectedKeys: new Set()});
             result.current.middleware(data);
 
             // When that key is added to the selection of the same data
-            rerender({data, selectedKeys: ['missing', '2']});
+            rerender({data, selectedKeys: new Set(['missing', '2'])});
 
             // Then only the row that exists is flagged and nothing breaks for the other key
             expect(getSelectedKeys(result.current.middleware(data))).toEqual(['2']);
@@ -129,12 +129,12 @@ describe('useSelection middleware', () => {
 
         it('builds the rows again when the data is a new array', () => {
             // Given rows built for one data array
-            const {result, rerender} = renderSelection({data: createItems(), selectedKeys: ['1']});
+            const {result, rerender} = renderSelection({data: createItems(), selectedKeys: new Set(['1'])});
             const firstRows = result.current.middleware(createItems());
 
             // When the table gets a new array, which is how changed data reaches it
             const nextData = createItems();
-            rerender({data: nextData, selectedKeys: ['1']});
+            rerender({data: nextData, selectedKeys: new Set(['1'])});
             const nextRows = result.current.middleware(nextData);
 
             // Then the earlier row objects aren't reused, since they were built from the previous items
@@ -149,11 +149,11 @@ describe('useSelection middleware', () => {
                 {keyForList: 'same', name: 'Second'},
                 {keyForList: 'other', name: 'Other'},
             ];
-            const {result, rerender} = renderSelection({data, selectedKeys: []});
+            const {result, rerender} = renderSelection({data, selectedKeys: new Set()});
             result.current.middleware(data);
 
             // When that key is selected for the same data
-            rerender({data, selectedKeys: ['same']});
+            rerender({data, selectedKeys: new Set(['same'])});
 
             // Then both rows are flagged, as they would be when every row is built from scratch
             expect(getSelectedKeys(result.current.middleware(data))).toEqual(['same', 'same']);
@@ -163,7 +163,7 @@ describe('useSelection middleware', () => {
     describe('handleSelectAll', () => {
         it('selects every row that can be selected when nothing is selected', () => {
             // Given a table with no selection and rows that can't be selected
-            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: []});
+            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: new Set()});
 
             // When select all is pressed
             result.current.methods.handleSelectAll();
@@ -172,15 +172,31 @@ describe('useSelection middleware', () => {
             expect(onRowSelectionChange).toHaveBeenCalledWith(SELECTABLE_KEYS);
         });
 
+        it('counts shared row keys once so the header can recognize a full selection', () => {
+            // Given a table with two selectable rows whose shared key selects both at once.
+            const data: TestItem[] = [
+                {keyForList: 'same', name: 'First'},
+                {keyForList: 'same', name: 'Second'},
+            ];
+            const {result, onRowSelectionChange} = renderSelection({data, selectedKeys: new Set()});
+
+            // When the header selects all rows.
+            result.current.methods.handleSelectAll();
+
+            // Then the selected set and the selectable count use the same key count.
+            expect(result.current.selectableCount).toBe(1);
+            expect(onRowSelectionChange).toHaveBeenCalledWith(new Set(['same']));
+        });
+
         it('clears the selection when only some rows are selected', () => {
             // Given a partial selection
-            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: ['1']});
+            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: new Set(['1'])});
 
             // When select all is pressed
             result.current.methods.handleSelectAll();
 
             // Then the selection is emptied rather than extended
-            expect(onRowSelectionChange).toHaveBeenCalledWith([]);
+            expect(onRowSelectionChange).toHaveBeenCalledWith(new Set());
         });
 
         it('clears the selection when every selectable row is selected', () => {
@@ -191,36 +207,40 @@ describe('useSelection middleware', () => {
             result.current.methods.handleSelectAll();
 
             // Then the selection is emptied
-            expect(onRowSelectionChange).toHaveBeenCalledWith([]);
+            expect(onRowSelectionChange).toHaveBeenCalledWith(new Set());
         });
     });
 
     describe('handleSingleRowSelection', () => {
         it('adds a row that is not selected yet', () => {
             // Given a selection of one row
-            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: ['1']});
+            const selectedKeys = new Set(['1']);
+            const onRowSelectionChange = jest.fn<void, [ReadonlySet<string>]>();
+            const {result} = renderSelection({data: createItems(), selectedKeys}, onRowSelectionChange);
 
             // When another row is toggled
             result.current.methods.handleSingleRowSelection('2');
 
-            // Then it is added after the existing ones
-            expect(onRowSelectionChange).toHaveBeenCalledWith(['1', '2']);
+            // Then it is added after the existing keys, leaving the owner's current selection unchanged.
+            expect(Array.from(onRowSelectionChange.mock.calls[0][0])).toEqual(['1', '2']);
+            expect(selectedKeys).toEqual(new Set(['1']));
         });
 
         it('removes a row that is already selected and keeps the others in order', () => {
             // Given three selected rows
-            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: SELECTABLE_KEYS});
+            const onRowSelectionChange = jest.fn<void, [ReadonlySet<string>]>();
+            const {result} = renderSelection({data: createItems(), selectedKeys: SELECTABLE_KEYS}, onRowSelectionChange);
 
             // When the middle one is toggled
             result.current.methods.handleSingleRowSelection('2');
 
             // Then only that row is removed
-            expect(onRowSelectionChange).toHaveBeenCalledWith(['1', '3']);
+            expect(Array.from(onRowSelectionChange.mock.calls[0][0])).toEqual(['1', '3']);
         });
 
         it('ignores a row that is disabled', () => {
             // Given a table that has a disabled row
-            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: []});
+            const {result, onRowSelectionChange} = renderSelection({data: createItems(), selectedKeys: new Set()});
 
             // When the disabled row is toggled
             result.current.methods.handleSingleRowSelection('4');
@@ -235,7 +255,7 @@ describe('useSelection middleware', () => {
                 {keyForList: 'same', name: 'First', disabled: true},
                 {keyForList: 'same', name: 'Second'},
             ];
-            const {result, onRowSelectionChange} = renderSelection({data, selectedKeys: []});
+            const {result, onRowSelectionChange} = renderSelection({data, selectedKeys: new Set()});
 
             // When that key is toggled
             result.current.methods.handleSingleRowSelection('same');
@@ -249,13 +269,13 @@ describe('useSelection middleware', () => {
         it('clears through the latest callback from the owner, and only then', () => {
             // Given a table whose owner hands it a new selection callback after it mounted
             const data = createItems();
-            const callbackAtMount = jest.fn<void, [string[]]>();
-            const latestCallback = jest.fn<void, [string[]]>();
+            const callbackAtMount = jest.fn<void, [ReadonlySet<string>]>();
+            const latestCallback = jest.fn<void, [ReadonlySet<string>]>();
             const {rerender, unmount} = renderHook(
-                ({onRowSelectionChange}: {onRowSelectionChange: (keys: string[]) => void}) =>
+                ({onRowSelectionChange}: {onRowSelectionChange: (keys: ReadonlySet<string>) => void}) =>
                     useSelection<TestItem>({
                         data,
-                        selectedKeys: ['1'],
+                        selectedKeys: new Set(['1']),
                         currentFilters: {},
                         activeSearchString: '',
                         onRowSelectionChange,
@@ -273,7 +293,7 @@ describe('useSelection middleware', () => {
 
             // Then the selection is cleared once, through the callback the owner passed last
             expect(latestCallback).toHaveBeenCalledTimes(1);
-            expect(latestCallback).toHaveBeenCalledWith([]);
+            expect(latestCallback).toHaveBeenCalledWith(new Set());
             expect(callbackAtMount).not.toHaveBeenCalled();
         });
     });

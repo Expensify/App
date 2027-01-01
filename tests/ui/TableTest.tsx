@@ -801,7 +801,7 @@ describe('Table', () => {
                 shouldSkipFocusRestoreOnSelect: true,
             });
             expect(turnOnMobileSelectionMode).toHaveBeenCalledTimes(1);
-            expect(onRowSelectionChange).toHaveBeenCalledWith(['2']);
+            expect(onRowSelectionChange).toHaveBeenCalledWith(new Set(['2']));
         });
 
         it('leaves selection untouched when the menu is dismissed', async () => {
@@ -1403,7 +1403,7 @@ describe('Table', () => {
                     keyExtractor={props.keyExtractor}
                     title="Members"
                     selectionEnabled
-                    selectedKeys={[]}
+                    selectedKeys={new Set()}
                     onRowSelectionChange={jest.fn()}
                 >
                     <Table.ListHeader>
@@ -1643,7 +1643,7 @@ describe('Table', () => {
                     isItemInSearch={props.isItemInSearch}
                     title="Members"
                     selectionEnabled
-                    selectedKeys={[]}
+                    selectedKeys={new Set()}
                     onRowSelectionChange={jest.fn()}
                 >
                     <Table.ListHeader>
@@ -3399,7 +3399,7 @@ describe('Table', () => {
                 <DisplaySettingsProviders>
                     <WorkspaceTaxesTable
                         taxes={taxes}
-                        selectedKeys={[]}
+                        selectedKeys={new Set()}
                         selectionEnabled={false}
                         shouldShowTaxCodeColumn={shouldShowTaxCodeColumn}
                         onRowSelectionChange={jest.fn()}
@@ -4143,7 +4143,7 @@ describe('Table', () => {
         );
 
         function ControlledSelectableTable({data = mockData, initialSelected = [], showSearch = false}: {data?: TestItem[]; initialSelected?: string[]; showSearch?: boolean}) {
-            const [selectedKeys, setSelectedKeys] = React.useState<string[]>(initialSelected);
+            const [selectedKeys, setSelectedKeys] = React.useState<ReadonlySet<string>>(() => new Set(initialSelected));
             const props = createDefaultProps();
             return (
                 <View>
@@ -4285,7 +4285,7 @@ describe('Table', () => {
                         keyExtractor={props.keyExtractor}
                         compareItems={props.compareItems}
                         selectionEnabled
-                        selectedKeys={[]}
+                        selectedKeys={new Set()}
                         isItemInSearch={props.isItemInSearch}
                         onRowSelectionChange={onRowSelectionChange}
                     >

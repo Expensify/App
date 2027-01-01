@@ -39,8 +39,8 @@ type PersonalExpenseRuleRowData = TableData & {
 type PersonalExpenseRulesTableProps = {
     headerComponent?: React.ReactElement;
     personalExpenseRules: PersonalExpenseRuleRowData[];
-    selectedKeys: string[];
-    onRowSelectionChange: (selectedRowKeys: string[]) => void;
+    selectedKeys: ReadonlySet<string>;
+    onRowSelectionChange: (selectedRowKeys: ReadonlySet<string>) => void;
 
     /** The actions the selected rules support, offered in the floating bar the wide layout shows while rows are selected. */
     bulkActionOptions?: Array<DropdownOption<DeepValueOf<typeof CONST.EXPENSE_RULES.BULK_ACTION_TYPES>>>;
