@@ -10,16 +10,16 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import MORE_MENU from '@libs/Navigation/MoreMenu/MORE_MENU';
 
-import type IconAsset from '@src/types/utils/IconAsset';
-
 import React from 'react';
 
 // The icon is drawn from its props, so the tests read the colors the row asks for
 jest.mock('@components/Navigation/MoreMenu/MoreMenuItemIcon', () => jest.fn(() => null));
 
 const TITLE = 'Insights';
-// eslint-disable-next-line react/function-component-definition -- A stand-in icon, since the icon component is mocked
-const ICON: IconAsset = () => null;
+
+function TestIcon() {
+    return null;
+}
 
 type RowState = {
     isFocused?: boolean;
@@ -41,7 +41,7 @@ function renderIcon(isActive: boolean, state: RowState) {
         inRow(
             <MoreMenuRowIcon
                 itemID={MORE_MENU.ITEM.WORKSPACES}
-                src={ICON}
+                src={TestIcon}
                 isActive={isActive}
                 indicatorColor="#ff0000"
             />,
