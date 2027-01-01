@@ -1232,6 +1232,7 @@ const translations: TranslationDeepObject<typeof en> = {
             }),
             reportSubmitted: 'Note de frais soumise',
             reportApproved: 'Note de frais approuvée',
+            reportRejected: 'Note de frais rejetée',
             reportPaid: 'Note de frais payée',
             reportExported: 'Note de frais exportée',
             allDone: 'Tout est fait !',
