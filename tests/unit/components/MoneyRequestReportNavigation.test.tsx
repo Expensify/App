@@ -292,6 +292,46 @@ describe('MoneyRequestReportNavigation', () => {
         expect(mockCounterProps).toEqual({current: 80, total: 100});
     });
 
+    it('opens the report that followed the open one when an earlier report leaves with it', () => {
+        // Given report 3 of five is open in a live search
+        mockShouldUseLiveData = true;
+        mockSortedReportIDs = reportIDs(1, 5);
+        const {rerender} = renderNavigation('3');
+
+        // When one update removes report 1 and the open report, as a bulk approval from another client does, and the user presses Next
+        mockSortedReportIDs = ['2', '4', '5'];
+        rerender(
+            <MoneyRequestReportNavigation
+                reportID="3"
+                shouldDisplayNarrowVersion={false}
+            />,
+        );
+        pressNext();
+
+        // Then report 4 opens, because the report that followed the open one is still in the list and the old index now points past it
+        expect(mockOpenReportInPlace).toHaveBeenCalledWith('4');
+    });
+
+    it('opens the report after the one before the open one when the report that followed it leaves too', () => {
+        // Given report 3 of six is open in a live search
+        mockShouldUseLiveData = true;
+        mockSortedReportIDs = reportIDs(1, 6);
+        const {rerender} = renderNavigation('3');
+
+        // When one update removes report 1, the open report and report 4, and the user presses Next
+        mockSortedReportIDs = ['2', '5', '6'];
+        rerender(
+            <MoneyRequestReportNavigation
+                reportID="3"
+                shouldDisplayNarrowVersion={false}
+            />,
+        );
+        pressNext();
+
+        // Then report 5 opens, because it now follows report 2, the report before the open one
+        expect(mockOpenReportInPlace).toHaveBeenCalledWith('5');
+    });
+
     it('asks for a failed page only once per press', () => {
         // Given the last loaded report of a to-do search that has more pages
         mockSortedReportIDs = reportIDs(1, 50);

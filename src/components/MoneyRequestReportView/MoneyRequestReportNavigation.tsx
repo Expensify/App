@@ -42,6 +42,7 @@ type LastSeenReport = {
     index: number;
     isLastResult: boolean;
     previousReportID: string | undefined;
+    nextReportID: string | undefined;
     total: number;
 };
 
@@ -61,6 +62,15 @@ const selectExpenseReportSearchHash = (lastSearchQuery: OnyxEntry<LastSearchPara
 const isNavigableReportID = (reportID: string | undefined): reportID is string => !!reportID && reportID !== CONST.REPORT.UNREPORTED_REPORT_ID;
 
 const isSameReportList = (a: Array<string | undefined>, b: Array<string | undefined>): boolean => a.length === b.length && a.every((reportID, index) => reportID === b.at(index));
+
+const getNextIndexAfterLeftReport = (reports: string[], {index, previousReportID, nextReportID}: LastSeenReport): number => {
+    const cachedNextIndex = nextReportID ? reports.indexOf(nextReportID) : -1;
+    if (cachedNextIndex !== -1) {
+        return cachedNextIndex;
+    }
+    const cachedPreviousIndex = previousReportID ? reports.indexOf(previousReportID) : -1;
+    return cachedPreviousIndex !== -1 ? cachedPreviousIndex + 1 : index;
+};
 
 // Rendered only while no Search list publishes its report IDs, so the subscriptions useSearchSections needs stay unmounted the rest of the time.
 function MoneyRequestReportNavigationFallback({answeredOffset, onReportsChange}: MoneyRequestReportNavigationFallbackProps) {
@@ -104,27 +114,36 @@ function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: Mo
     const hasListCaughtUp = rowCount > nextPageState.loadedOffset || (listAnsweredOffset === nextPageState.answeredOffset && nextPageState.answeredOffset === nextPageState.loadedOffset);
 
     const liveIndex = reportID ? reports.indexOf(reportID) : -1;
-    const [lastSeenReport, setLastSeenReport] = useState<LastSeenReport>({reportID, index: -1, isLastResult: false, previousReportID: undefined, total: 0});
+    const [lastSeenReport, setLastSeenReport] = useState<LastSeenReport>({reportID, index: -1, isLastResult: false, previousReportID: undefined, nextReportID: undefined, total: 0});
     // A first page refetch reports more pages one render before its shorter list is published, so a report seen as the last
     // result stays the last one until another report follows it.
     const wasSeenAsLastResult = lastSeenReport.reportID === reportID && lastSeenReport.index === liveIndex && lastSeenReport.isLastResult;
     const isLastLiveResult = liveIndex === reports.length - 1 && (wasSeenAsLastResult || (!nextPageState.canLoadNextPage && hasListCaughtUp));
     const livePreviousReportID = liveIndex > 0 ? reports.at(liveIndex - 1) : undefined;
+    const liveNextReportID = liveIndex !== -1 ? reports.at(liveIndex + 1) : undefined;
     if (
         liveIndex !== -1 &&
         (lastSeenReport.reportID !== reportID ||
             lastSeenReport.index !== liveIndex ||
             lastSeenReport.isLastResult !== isLastLiveResult ||
             lastSeenReport.previousReportID !== livePreviousReportID ||
+            lastSeenReport.nextReportID !== liveNextReportID ||
             lastSeenReport.total !== reports.length)
     ) {
-        setLastSeenReport({reportID, index: liveIndex, isLastResult: isLastLiveResult, previousReportID: livePreviousReportID, total: reports.length});
+        setLastSeenReport({
+            reportID,
+            index: liveIndex,
+            isLastResult: isLastLiveResult,
+            previousReportID: livePreviousReportID,
+            nextReportID: liveNextReportID,
+            total: reports.length,
+        });
     }
 
     const hasLeftResults = liveIndex === -1 && lastSeenReport.reportID === reportID && lastSeenReport.index !== -1;
     const currentIndex = hasLeftResults ? lastSeenReport.index : liveIndex;
     const total = hasLeftResults ? Math.max(reports.length + 1, lastSeenReport.total) : reports.length;
-    const nextReportID = hasLeftResults ? reports.at(currentIndex) : reports.at(currentIndex + 1);
+    const nextReportID = hasLeftResults ? reports.at(getNextIndexAfterLeftReport(reports, lastSeenReport)) : liveNextReportID;
     const previousReportID = hasLeftResults ? lastSeenReport.previousReportID : livePreviousReportID;
 
     // A refresh after Pay, Submit or Approve can bring back fewer pages than were loaded. The report that was the last result
