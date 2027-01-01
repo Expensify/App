@@ -2574,9 +2574,8 @@ function resolveReportTransactions(iouReportID: string | undefined, transactions
 /**
  * Checks if a report contains only Non-Reimbursable transactions
  */
-function hasOnlyNonReimbursableTransactions(iouReportID: string | undefined, transactionsParam?: Transaction[]): boolean {
-    const transactions = resolveReportTransactions(iouReportID, transactionsParam);
-    if (!transactions || transactions.length === 0) {
+function hasOnlyNonReimbursableTransactions(transactions: Transaction[]): boolean {
+    if (transactions.length === 0) {
         return false;
     }
 
@@ -2589,7 +2588,7 @@ function hasOnlyNonReimbursableTransactions(iouReportID: string | undefined, tra
  */
 function isCardOnlyReport(report: OnyxEntry<Report>, transactionsParam?: Transaction[]): boolean {
     if (transactionsParam && transactionsParam.length > 0) {
-        return hasOnlyNonReimbursableTransactions(report?.reportID, transactionsParam);
+        return hasOnlyNonReimbursableTransactions(transactionsParam);
     }
 
     return getReimbursableTotal(report) === 0 && (report?.nonReimbursableTotal ?? 0) !== 0;
@@ -2885,7 +2884,7 @@ function canAddTransaction(
     if (
         isInstantSubmitEnabled(policy) &&
         isSubmitAndClose(policy) &&
-        (hasOnlyNonReimbursableTransactions(moneyRequestReport?.reportID) ||
+        (hasOnlyNonReimbursableTransactions(getReportTransactions(moneyRequestReport?.reportID)) ||
             (!isMovingTransaction && !isOpenExpenseReport(moneyRequestReport) && getReimbursementChoice(policy) === CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO))
     ) {
         return false;
@@ -3282,7 +3281,7 @@ function canIOUBePaid(
     const canShowMarkedAsPaidForZeroReimbursableSpend =
         onlyShowPayElsewhere &&
         (nonReimbursableSpend !== 0 || hasSettledZeroReimbursableSpend(spendBreakdown, iouReport, transactions)) &&
-        !(policy?.preventPayoutNonReimbursableReports && hasOnlyNonReimbursableTransactions(iouReport?.reportID, transactions));
+        !(policy?.preventPayoutNonReimbursableReports && hasOnlyNonReimbursableTransactions(transactions));
 
     if (isIOU && canPay && !iouSettled && reimbursableSpend > 0) {
         return true;
@@ -3401,7 +3400,7 @@ function getBadgeFromIOUReport({
         (isInvoiceReport(iouReport) || canPayElsewhereActor) &&
         canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, true, isChatReportArchived, invoiceReceiverPolicy);
     if (canBePaidElsewhere) {
-        return isPayOptional(iouReport) ? undefined : CONST.REPORT.ACTION_BADGE.PAY;
+        return isPayOptional(iouReport, reportTransactions) ? undefined : CONST.REPORT.ACTION_BADGE.PAY;
     }
     if (canApproveIOU(iouReport, policy, reportMetadata, currentUserAccountID, reportTransactions)) {
         return CONST.REPORT.ACTION_BADGE.APPROVE;
@@ -5545,11 +5544,11 @@ function hasUnsettledExpenseValue(expenses: Transaction[], report: OnyxInputOrEn
  * Whether an expense report has nothing to reimburse and every expense on it has a settled value, e.g. its reimbursable expenses cancel out.
  * Such a report can only be marked as paid. Fails closed while the report total is not loaded or is pending, or while any expense value is unsettled.
  */
-function hasSettledZeroReimbursableSpend(spendBreakdown: SpendBreakdown, report: OnyxInputOrEntry<Report>, transactionsParam?: Transaction[]): boolean {
+function hasSettledZeroReimbursableSpend(spendBreakdown: SpendBreakdown, report: OnyxInputOrEntry<Report>, transactions: Transaction[]): boolean {
     if (!isExpenseReport(report) || spendBreakdown.reimbursableSpend !== 0 || !isReportTotalLoadedAndSettled(report)) {
         return false;
     }
-    const expenses = getRemainingReportExpenses(report, transactionsParam);
+    const expenses = getRemainingReportExpenses(report, transactions);
     return expenses.length > 0 && !hasUnsettledExpenseValue(expenses, report);
 }
 
@@ -5569,12 +5568,11 @@ function hasOnlyNonReimbursableTotal(report: OnyxInputOrEntry<Report>): boolean 
  * Whether paying the report is optional because nothing is owed on it: every expense is non-reimbursable, or its reimbursable spend is settled at $0.
  * These reports can still be marked as paid from the report, but aren't surfaced as something to pay (LHN badge, Search row action, Pay to-do).
  */
-function isPayOptional(report: OnyxInputOrEntry<Report>, transactionsParam?: Transaction[]): boolean {
-    const transactions = getRemainingReportExpenses(report, transactionsParam);
-    if (transactions.length === 0) {
+function isPayOptional(report: OnyxInputOrEntry<Report>, transactions: Transaction[]): boolean {
+    if (getRemainingReportExpenses(report, transactions).length === 0) {
         return hasOnlyNonReimbursableTotal(report);
     }
-    return hasOnlyNonReimbursableTransactions(report?.reportID, transactionsParam) || hasSettledZeroReimbursableSpend(getMoneyRequestSpendBreakdown(report), report, transactionsParam);
+    return hasOnlyNonReimbursableTransactions(transactions) || hasSettledZeroReimbursableSpend(getMoneyRequestSpendBreakdown(report), report, transactions);
 }
 
 /**

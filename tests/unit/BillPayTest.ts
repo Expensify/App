@@ -141,6 +141,7 @@ function getTransactionThreadActions(report: Report) {
         parentReportOwnerLogin: email,
         parentReportManagerLogin: undefined,
         parentReportActions: {[iouAction.reportActionID]: iouAction},
+        parentReportTransactions: [],
         reportTransaction: createTransaction(report),
         reportAction: iouAction,
         originalTransaction: undefined,

@@ -3585,7 +3585,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         if (!hasGroupEntrySelected && selectedTransactionsKeys.length < 3 && searchResults?.search?.type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT && searchResults?.data) {
             const {transactions: searchedTransactions, reports, policies: transactionPolicies} = getTransactionsAndReportsFromSearch(searchResults, selectedTransactionsKeys);
 
-            if (isMergeActionForSelectedTransactions(searchedTransactions, reports, transactionPolicies, rules, personalDetails, accountID)) {
+            // Read each report's expenses from Onyx: a filtered search (e.g. reimbursable:no) leaves expenses out of the snapshot
+            const reportTransactionsByReportID = new Map(
+                reports.map((report) => [report.reportID, Object.values(allReportsTransactionsAndViolations?.[report.reportID]?.transactions ?? {})]),
+            );
+            if (isMergeActionForSelectedTransactions(searchedTransactions, reports, transactionPolicies, rules, personalDetails, reportTransactionsByReportID, accountID)) {
                 const transactionID = searchedTransactions.at(0)?.transactionID;
                 if (transactionID) {
                     options.push({
@@ -3715,6 +3719,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     }, [
         selectedTransactionsKeys,
         areStrictPolicyRulesEnabled,
+        allReportsTransactionsAndViolations,
         showOfflineModal,
         showDownloadErrorModal,
         cardList,

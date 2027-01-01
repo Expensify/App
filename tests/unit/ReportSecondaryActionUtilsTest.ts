@@ -5438,6 +5438,7 @@ describe('getSecondaryAction', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
+            parentReportTransactions: [],
             reportTransaction: createMock<Transaction>({}),
             reportAction: undefined,
             originalTransaction: createMock<Transaction>({}),
@@ -7055,6 +7056,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions,
+            parentReportTransactions: [],
             reportTransaction: createMock<Transaction>({transactionID: originalMessageR14932.IOUTransactionID}),
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -7098,6 +7100,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 parentReportOwnerLogin: undefined,
                 parentReportManagerLogin: undefined,
                 parentReportActions: undefined,
+                parentReportTransactions: [],
                 reportTransaction: createMock<Transaction>({}),
                 reportAction: undefined,
                 originalTransaction: createMock<Transaction>({}),
@@ -7133,6 +7136,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -7166,6 +7170,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: EMPLOYEE_EMAIL,
             parentReportManagerLogin: MANAGER_EMAIL,
             parentReportActions,
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -7229,6 +7234,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: EMPLOYEE_EMAIL,
             parentReportManagerLogin: MANAGER_EMAIL,
             parentReportActions: {[iouAction.reportActionID]: iouAction},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: iouAction,
             originalTransaction: createMock<Transaction>({}),
@@ -7263,6 +7269,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: undefined,
             originalTransaction: createMock<Transaction>({}),
@@ -7283,6 +7290,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: undefined,
             originalTransaction: createMock<Transaction>({}),
@@ -7315,6 +7323,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
+            parentReportTransactions: [],
             reportTransaction: createMock<Transaction>({}),
             reportAction: undefined,
             originalTransaction: createMock<Transaction>({}),
@@ -7379,6 +7388,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: undefined,
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: undefined,
             originalTransaction,
@@ -7465,6 +7475,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 [submittedAction.reportActionID]: submittedAction,
                 [forwardedAction.reportActionID]: forwardedAction,
             },
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: iouAction,
             originalTransaction,
@@ -7573,6 +7584,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -7639,6 +7651,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: survivingSplit,
             reportAction: actionR14932,
             originalTransaction,
@@ -7690,6 +7703,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -7742,6 +7756,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -7798,6 +7813,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -7832,6 +7848,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -7867,6 +7884,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 parentReportOwnerLogin: undefined,
                 parentReportManagerLogin: undefined,
                 parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+                parentReportTransactions: [],
                 reportTransaction: createMock<Transaction>({}),
                 reportAction: actionR14932,
                 originalTransaction: createMock<Transaction>({}),
@@ -7940,6 +7958,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -7975,6 +7994,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -8011,6 +8031,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -8052,6 +8073,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             parentReportOwnerLogin: undefined,
             parentReportManagerLogin: undefined,
             parentReportActions: {[actionR14932.reportActionID]: actionR14932},
+            parentReportTransactions: [],
             reportTransaction: transaction,
             reportAction: actionR14932,
             originalTransaction: createMock<Transaction>({}),
@@ -8147,6 +8169,70 @@ describe('getSecondaryTransactionThreadActions', () => {
             hasOnlyNonReimbursableTransactionsSpy.mockRestore();
         });
 
+        describe('on a Submit & Close workspace with instant submit', () => {
+            const submitAndClosePolicy = createMock<Policy>({
+                ...adminPolicy,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            });
+            const openReport = createMock<Report>({
+                ...submittedReport,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+
+            const nonReimbursableExpense = createMock<Transaction>({...submittedTransaction, transactionID: 'NON_REIMBURSABLE_ID', reimbursable: false});
+            const reimbursableExpense = createMock<Transaction>({...submittedTransaction, transactionID: 'REIMBURSABLE_ID', reimbursable: true});
+
+            // The rule reads the report's expenses from Onyx
+            const storeReportExpenses = async (transactions: Transaction[]) => {
+                await Promise.all(transactions.map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
+                await waitForBatchedUpdates();
+            };
+
+            afterEach(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${nonReimbursableExpense.transactionID}`, null);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${reimbursableExpense.transactionID}`, null);
+                await waitForBatchedUpdates();
+            });
+
+            const checkSplit = () =>
+                isSplitAction({
+                    report: openReport,
+                    reportTransactions: [nonReimbursableExpense],
+                    originalTransaction: createMock<Transaction>({}),
+                    currentUserLogin: EMPLOYEE_EMAIL,
+                    currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                    rules: {},
+                    reportOwnerLogin: EMPLOYEE_EMAIL,
+                    reportManagerLogin: MANAGER_EMAIL,
+                    policy: submitAndClosePolicy,
+                });
+
+            it('hides the split when every expense on the report is non-reimbursable', async () => {
+                // Given a report whose only expense is non-reimbursable
+                await storeReportExpenses([nonReimbursableExpense]);
+
+                // When the split is checked for that expense
+                const result = checkSplit();
+
+                // Then it is hidden
+                expect(result).toBe(false);
+            });
+
+            it('allows the split of a non-reimbursable expense when the report also has a reimbursable one', async () => {
+                // Given a report with a non-reimbursable and a reimbursable expense
+                await storeReportExpenses([nonReimbursableExpense, reimbursableExpense]);
+
+                // When the split is checked for the non-reimbursable expense
+                const result = checkSplit();
+
+                // Then it is allowed, because the rule looks at the whole report
+                expect(result).toBe(true);
+            });
+        });
+
         describe('reportActions threading', () => {
             // A submitter who is not an admin can split only while the report awaits its first approver, which the forward check decides
             const memberPolicy = createMock<Policy>({
@@ -8202,6 +8288,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                         parentReportOwnerLogin: EMPLOYEE_EMAIL,
                         parentReportManagerLogin: undefined,
                         parentReportActions: Object.fromEntries(parentReportActions.map((action) => [action.reportActionID, action])),
+                        parentReportTransactions: [],
                         reportTransaction: submittedTransaction,
                         reportAction: undefined,
                         originalTransaction: createMock<Transaction>({}),
@@ -8343,6 +8430,128 @@ describe('getSecondaryTransactionThreadActions', () => {
             expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(true);
         });
 
+        describe('on a Submit & Close workspace with instant submit', () => {
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            const policy = createMock<Policy>({
+                role: CONST.POLICY.ROLE.ADMIN,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            });
+
+            const getActionsFor = (reimbursable: boolean) =>
+                getSecondaryReportActions({
+                    currentUserLogin: EMPLOYEE_EMAIL,
+                    currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                    submitterLogin: '',
+                    managerLogin: undefined,
+                    report,
+                    chatReport: undefined,
+                    reportTransactions: [createMock<Transaction>({transactionID: 'TRANSACTION_ID', reportID: REPORT_ID, amount: 100, currency: 'USD', reimbursable})],
+                    originalTransaction: createMock<Transaction>({}),
+                    violations: {},
+                    bankAccountList: {},
+                    policy,
+                    rules: undefined,
+                    policyApprovalRules: undefined,
+                    cardList: undefined,
+                });
+
+            // The report is otherwise eligible, so only the non-reimbursable rule decides
+            let isMoneyRequestReportEligibleForMergeSpy: jest.SpyInstance;
+            beforeEach(() => {
+                isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+            });
+            afterEach(() => {
+                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+            });
+
+            it("hides Merge when the report's only expense is non-reimbursable", () => {
+                // Given a report whose only expense is non-reimbursable
+                // When the secondary actions are resolved
+                const result = getActionsFor(false);
+
+                // Then Merge is hidden
+                expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(false);
+            });
+
+            it("shows Merge when the report's only expense is reimbursable", () => {
+                // Given a report whose only expense is reimbursable
+                // When the secondary actions are resolved
+                const result = getActionsFor(true);
+
+                // Then Merge is shown
+                expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.MERGE)).toBe(true);
+            });
+        });
+
+        describe('from the transaction thread on a Submit & Close workspace with instant submit', () => {
+            const report = createMock<Report>({
+                reportID: REPORT_ID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            });
+            const policy = createMock<Policy>({
+                role: CONST.POLICY.ROLE.ADMIN,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                autoReporting: true,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+            });
+            const nonReimbursableExpense = createMock<Transaction>({transactionID: 'NON_REIMBURSABLE_ID', reportID: REPORT_ID, amount: 100, currency: 'USD', reimbursable: false});
+            const reimbursableExpense = createMock<Transaction>({transactionID: 'REIMBURSABLE_ID', reportID: REPORT_ID, amount: 200, currency: 'USD', reimbursable: true});
+
+            const getThreadActions = (parentReportTransactions: Transaction[]) =>
+                getSecondaryTransactionThreadActions({
+                    currentUserLogin: EMPLOYEE_EMAIL,
+                    currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                    parentReport: report,
+                    parentReportOwnerLogin: EMPLOYEE_EMAIL,
+                    parentReportManagerLogin: undefined,
+                    parentReportActions: undefined,
+                    parentReportTransactions,
+                    reportTransaction: nonReimbursableExpense,
+                    reportAction: undefined,
+                    originalTransaction: createMock<Transaction>({}),
+                    policy,
+                    isChatReportArchived: false,
+                    rules: {},
+                    cardList: undefined,
+                });
+
+            // The report is otherwise eligible, so only the non-reimbursable rule decides
+            let isMoneyRequestReportEligibleForMergeSpy: jest.SpyInstance;
+            beforeEach(() => {
+                isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+            });
+            afterEach(() => {
+                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+            });
+
+            it('hides Merge when every expense on the parent report is non-reimbursable', () => {
+                // Given a non-reimbursable expense that is the only one on its report
+                // When its thread actions are built
+                const result = getThreadActions([nonReimbursableExpense]);
+
+                // Then Merge is hidden
+                expect(result).not.toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.MERGE);
+            });
+
+            it('shows Merge for a non-reimbursable expense when the parent report also has a reimbursable one', () => {
+                // Given the same expense on a report that also has a reimbursable expense
+                // When its thread actions are built
+                const result = getThreadActions([nonReimbursableExpense, reimbursableExpense]);
+
+                // Then Merge is shown, because the rule looks at the whole report
+                expect(result).toContain(CONST.REPORT.TRANSACTION_SECONDARY_ACTIONS.MERGE);
+            });
+        });
+
         it('does not loop over the expenses for the non-reimbursable check outside Submit & Close workspaces', () => {
             // Given a report on a workspace without Submit & Close, where the check for reports with only non-reimbursable expenses never applies.
             // The expense has an error, so the split check returns before its own non-reimbursable check and only the merge check is measured.
@@ -8394,13 +8603,59 @@ describe('getSecondaryTransactionThreadActions', () => {
             const hasOnlyNonReimbursableTransactionsSpy = jest.spyOn(ReportUtils, 'hasOnlyNonReimbursableTransactions');
 
             // When the merge action is checked for the selection
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             // Then the merge is allowed without reading the report's expenses, because that check only matters on Submit & Close workspaces with instant submit
             expect(result).toBe(true);
             expect(hasOnlyNonReimbursableTransactionsSpy).not.toHaveBeenCalled();
             hasOnlyNonReimbursableTransactionsSpy.mockRestore();
             isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+        });
+
+        describe('on a Submit & Close workspace with instant submit', () => {
+            const nonReimbursableTransaction = createMock<Transaction>({transactionID: '1', reportID: '1', amount: 100, reimbursable: false});
+            const reimbursableTransaction = createMock<Transaction>({transactionID: '2', reportID: '1', amount: 200, reimbursable: true});
+            const reports = [createMock<Report>({reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'})];
+            const policies = createMock<Policy[]>([
+                {
+                    id: 'policy1',
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                    autoReporting: true,
+                    autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.INSTANT,
+                },
+            ]);
+
+            // The report is otherwise eligible, so only the non-reimbursable rule decides
+            let isMoneyRequestReportEligibleForMergeSpy: jest.SpyInstance;
+            beforeEach(() => {
+                isMoneyRequestReportEligibleForMergeSpy = jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
+            });
+            afterEach(() => {
+                isMoneyRequestReportEligibleForMergeSpy.mockRestore();
+            });
+
+            it('hides Merge when every expense of the report in the map is non-reimbursable', () => {
+                // Given a selected non-reimbursable expense, which is the report's only expense in the map
+                const transactionsByReportID = new Map([['1', [nonReimbursableTransaction]]]);
+
+                // When the merge action is checked
+                const result = isMergeActionForSelectedTransactions([nonReimbursableTransaction], reports, policies, undefined, undefined, transactionsByReportID);
+
+                // Then it is hidden
+                expect(result).toBe(false);
+            });
+
+            it('reads the whole report from the map, not just the selection', () => {
+                // Given the same selection, while the map also holds an unselected reimbursable expense of the report
+                const transactionsByReportID = new Map([['1', [nonReimbursableTransaction, reimbursableTransaction]]]);
+
+                // When the merge action is checked
+                const result = isMergeActionForSelectedTransactions([nonReimbursableTransaction], reports, policies, undefined, undefined, transactionsByReportID);
+
+                // Then it is allowed, because the report has something reimbursable
+                expect(result).toBe(true);
+            });
         });
 
         it('should return false when there are more than 2 transactions', () => {
@@ -8412,7 +8667,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const reports = [createMock<Report>({reportID: '1', type: CONST.REPORT.TYPE.EXPENSE})];
             const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN}]);
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             expect(result).toBe(false);
         });
@@ -8426,7 +8681,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             ];
             const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN}]);
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             expect(result).toBe(false);
         });
@@ -8440,7 +8695,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 {id: 'policy3', role: CONST.POLICY.ROLE.ADMIN},
             ]);
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             expect(result).toBe(false);
         });
@@ -8452,7 +8707,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(false);
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             expect(result).toBe(false);
             expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), false, undefined, undefined, undefined);
@@ -8465,7 +8720,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             expect(result).toBe(true);
             expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), true, undefined, undefined, undefined);
@@ -8491,7 +8746,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             expect(result).toBe(true);
         });
@@ -8516,7 +8771,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             expect(result).toBe(false);
         });
@@ -8526,7 +8781,7 @@ describe('getSecondaryTransactionThreadActions', () => {
             const reports = [createMock<Report>({reportID: '1', type: CONST.REPORT.TYPE.EXPENSE, policyID: 'nonexistent'})];
             const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN}]);
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             // Should return true because when policy is not found, function doesn't prevent merging
             // (since we have 1 transaction, it will return true after the policy check)
@@ -8540,7 +8795,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(true);
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             expect(result).toBe(true);
             expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), true, undefined, undefined, undefined);
@@ -8553,7 +8808,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             jest.spyOn(ReportUtils, 'isMoneyRequestReportEligibleForMerge').mockReturnValue(false);
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             expect(result).toBe(false);
             expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledWith(reports.at(0), false, undefined, undefined, undefined);
@@ -8574,7 +8829,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 .mockReturnValueOnce(true) // First report eligible
                 .mockReturnValueOnce(false); // Second report not eligible
 
-            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+            const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
             expect(result).toBe(false);
             expect(ReportUtils.isMoneyRequestReportEligibleForMerge).toHaveBeenCalledTimes(2);
@@ -8602,7 +8857,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 const reports: Report[] = [];
                 const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN}]);
 
-                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined);
+                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map());
 
                 expect(result).toBe(true);
             });
@@ -8625,7 +8880,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 ]);
                 const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN}]);
 
-                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, EMPLOYEE_ACCOUNT_ID);
+                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map(), EMPLOYEE_ACCOUNT_ID);
 
                 expect(result).toBe(true);
             });
@@ -8648,7 +8903,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 ]);
                 const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN}]);
 
-                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, EMPLOYEE_ACCOUNT_ID);
+                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map(), EMPLOYEE_ACCOUNT_ID);
 
                 expect(result).toBe(false);
             });
@@ -8668,7 +8923,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 const reports = createMock<Report[]>([{reportID: 'report2', ownerAccountID: EMPLOYEE_ACCOUNT_ID, type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}]);
                 const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN}]);
 
-                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, EMPLOYEE_ACCOUNT_ID);
+                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map(), EMPLOYEE_ACCOUNT_ID);
 
                 expect(result).toBe(true);
             });
@@ -8688,7 +8943,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 const reports = createMock<Report[]>([{reportID: 'report1', ownerAccountID: EMPLOYEE_ACCOUNT_ID, type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}]);
                 const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN}]);
 
-                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, EMPLOYEE_ACCOUNT_ID);
+                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map(), EMPLOYEE_ACCOUNT_ID);
 
                 expect(result).toBe(true);
             });
@@ -8708,7 +8963,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 const reports = createMock<Report[]>([{reportID: 'report2', ownerAccountID: EMPLOYEE_ACCOUNT_ID, type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}]);
                 const policies = createMock<Policy[]>([{id: 'policy1'}]);
 
-                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, MANAGER_ACCOUNT_ID);
+                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map(), MANAGER_ACCOUNT_ID);
 
                 expect(result).toBe(false);
             });
@@ -8728,7 +8983,7 @@ describe('getSecondaryTransactionThreadActions', () => {
                 const reports = createMock<Report[]>([{reportID: 'report1', ownerAccountID: EMPLOYEE_ACCOUNT_ID, type: CONST.REPORT.TYPE.EXPENSE, policyID: 'policy1'}]);
                 const policies = createMock<Policy[]>([{id: 'policy1', role: CONST.POLICY.ROLE.ADMIN}]);
 
-                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, MANAGER_ACCOUNT_ID);
+                const result = isMergeActionForSelectedTransactions(transactions, reports, policies, undefined, undefined, new Map(), MANAGER_ACCOUNT_ID);
 
                 expect(result).toBe(false);
             });
