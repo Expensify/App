@@ -95,6 +95,7 @@ function KYCWall({
     const {translate} = useLocalize();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {isBetaEnabled} = usePermissions();
+    const isMismatchedReimbursementCurrencyBetaEnabled = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY);
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const currentUserDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
@@ -160,7 +161,8 @@ function KYCWall({
 
     const selectPaymentMethod = useCallback(
         async (paymentMethod?: string, policy?: Policy, personalBankAccountOnSuccessFallbackRoute?: Route) => {
-            const canLinkExistingBusinessBankAccount = getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true).length > 0;
+            const canLinkExistingBusinessBankAccount =
+                getEligibleExistingBusinessBankAccounts(bankAccountList, policy?.outputCurrency, true, undefined, isMismatchedReimbursementCurrencyBetaEnabled).length > 0;
 
             if (paymentMethod) {
                 onSelectPaymentMethod(paymentMethod);
@@ -383,6 +385,7 @@ function KYCWall({
             iouReportActions,
             delegateAccountID,
             rules,
+            isMismatchedReimbursementCurrencyBetaEnabled,
         ],
     );
 
@@ -416,7 +419,7 @@ function KYCWall({
 
             const isExpenseReport = isExpenseReportReportUtils(iouReport);
             const paymentCardList = fundList ?? {};
-            const hasOpenConnectedBusinessBankAccount = getOpenConnectedToPolicyBusinessBankAccounts(bankAccountList, policy).length > 0;
+            const hasOpenConnectedBusinessBankAccount = getOpenConnectedToPolicyBusinessBankAccounts(bankAccountList, policy, isMismatchedReimbursementCurrencyBetaEnabled).length > 0;
             const hasValidPaymentMethod = hasExpensifyPaymentMethod(paymentCardList, bankAccountList, shouldIncludeDebitCard);
             const isFromWalletPage = source === CONST.KYC_WALL_SOURCE.ENABLE_WALLET || source === CONST.KYC_WALL_SOURCE.TRANSFER_BALANCE;
 
@@ -497,6 +500,7 @@ function KYCWall({
             fundList,
             getAnchorPosition,
             iouReport,
+            isMismatchedReimbursementCurrencyBetaEnabled,
             onSuccessfulKYC,
             selectPaymentMethod,
             shouldIncludeDebitCard,

@@ -153,6 +153,8 @@ type PaymentMethodListProps = {
 
     filterType?: ValueOf<typeof CONST.BANK_ACCOUNT.TYPE>;
     filterCurrency?: string;
+
+    /** Whether the mismatched reimbursement currency beta is enabled, which lets some accounts in another currency pass the currency filter */
     shouldIncludeMismatchedCurrencyBankAccounts?: boolean;
     excludeStates?: Array<ValueOf<typeof CONST.BANK_ACCOUNT.STATE>>;
 

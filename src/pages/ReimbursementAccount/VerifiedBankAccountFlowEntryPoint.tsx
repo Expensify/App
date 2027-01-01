@@ -15,6 +15,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useResetBankAccountModal from '@hooks/useResetBankAccountModal';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -83,6 +84,8 @@ type VerifiedBankAccountFlowEntryPointProps = {
 
 const bankInfoStepKeys = INPUT_IDS.BANK_INFO_STEP;
 
+const policyOutputCurrencySelector = (policy: OnyxEntry<OnyxTypes.Policy>) => policy?.outputCurrency;
+
 function VerifiedBankAccountFlowEntryPoint({
     policyName = '',
     policyID = '',
@@ -98,6 +101,7 @@ function VerifiedBankAccountFlowEntryPoint({
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Bank', 'Connect', 'Lightbulb', 'Lock', 'RotateLeft']);
 
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
@@ -114,16 +118,17 @@ function VerifiedBankAccountFlowEntryPoint({
 
     const personalBankAccounts = bankAccountList ? Object.keys(bankAccountList).filter((key) => bankAccountList[key].accountType === CONST.PAYMENT_METHODS.PERSONAL_BANK_ACCOUNT) : [];
 
-    const currency = reimbursementAccount?.achData?.currency;
     // The "Change bank account" option is only offered when opening a partially setup account from the Workflows > Payments section
     const isComingFromWorkflowsPayments = !!policyID && backTo === ROUTES.WORKSPACE_WORKFLOWS.getRoute(policyID);
     const shouldShowChangeBankAccount = shouldShowContinueSetupButton === true && isComingFromWorkflowsPayments;
-    const handleChangeBankAccount = useChangeBankAccount(policyID, currency, reimbursementAccount?.achData?.bankAccountID);
+    const [policyCurrency] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {selector: policyOutputCurrencySelector});
+    const bankAccountCurrency = isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY) ? policyCurrency : reimbursementAccount?.achData?.currency;
+    const handleChangeBankAccount = useChangeBankAccount(policyID, bankAccountCurrency, reimbursementAccount?.achData?.bankAccountID);
 
     const removeExistingBankAccountDetails = () => {
         // In a "change bank account" flow, start a completely fresh setup so the new account's steps aren't prefilled.
-        if (isChangingBankAccount && currency) {
-            prepareNewBankAccountSetup(currency, reimbursementAccount);
+        if (isChangingBankAccount && bankAccountCurrency) {
+            prepareNewBankAccountSetup(bankAccountCurrency, reimbursementAccount);
             return;
         }
         const bankAccountData: Partial<ReimbursementAccountForm> = {
