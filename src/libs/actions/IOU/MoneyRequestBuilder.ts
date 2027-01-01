@@ -1360,6 +1360,16 @@ function maybeUpdateReportNameForFormulaTitle(
     return {...iouReport, reportName: updatedReportName};
 }
 
+function getMoneyRequestReportFallback(
+    allReports: OnyxCollection<OnyxTypes.Report>,
+    moneyRequestReportID: string,
+    moneyRequestReport: OnyxEntry<OnyxTypes.Report>,
+): OnyxEntry<OnyxTypes.Report> {
+    // Native lazy loading can reach the planners before the IOU subscription delivers its first collection.
+    // Once initialized, the collection must remain authoritative, including missing or deleted reports.
+    return allReports === undefined && moneyRequestReport?.reportID === moneyRequestReportID ? moneyRequestReport : undefined;
+}
+
 function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInformationParams): MoneyRequestInformation & {
     transactionOnyxValue: OnyxTypes.Transaction;
 
@@ -1512,9 +1522,7 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
 
     // STEP 2: Get the Expense/IOU report. If the existingIOUReport or moneyRequestReportID has been provided, we want to add the transaction to this specific report.
     // If no such reportID has been provided, let's use the chatReport.iouReportID property. In case that is not present, build a new optimistic Expense/IOU report.
-    // Native lazy loading can reach this builder before the IOU subscription delivers its first collection.
-    // Once initialized, the collection must remain authoritative, including missing or deleted reports.
-    const fallbackMoneyRequestReport = allReports === undefined && moneyRequestReport?.reportID === moneyRequestReportID ? moneyRequestReport : undefined;
+    const fallbackMoneyRequestReport = getMoneyRequestReportFallback(allReports, moneyRequestReportID, moneyRequestReport);
     let iouReport: OnyxInputValue<OnyxTypes.Report> = null;
     if (existingIOUReport) {
         iouReport = existingIOUReport;
@@ -2097,6 +2105,7 @@ export {
     buildOnyxDataForMoneyRequest,
     calculateDiffAmount,
     getMoneyRequestInformation,
+    getMoneyRequestReportFallback,
     getReceiptError,
     getReportPreviewReportAction,
     getTransactionWithPreservedLocalReceiptSource,

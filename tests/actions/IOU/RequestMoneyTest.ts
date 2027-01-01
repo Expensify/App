@@ -2852,6 +2852,10 @@ describe('actions/IOU', () => {
                 if (action === CONST.IOU.ACTION.SUBMIT) {
                     // And a failed tracked-expense conversion restores the existing report instead of deleting it
                     expect(plan.write.command).toBe(WRITE_COMMANDS.ADD_TRACKED_EXPENSE_TO_POLICY);
+                    if (plan.write.command !== WRITE_COMMANDS.ADD_TRACKED_EXPENSE_TO_POLICY) {
+                        throw new Error('Expected a tracked-expense conversion to the policy');
+                    }
+                    expect(plan.write.parameters.moneyRequestReportID).toBe(report.reportID);
                     expect(plan.write.onyxData.optimisticData).toEqual(expect.arrayContaining([expect.objectContaining({key: `${ONYXKEYS.COLLECTION.REPORT}${chat.reportID}`})]));
                     const reportFailureUpdates = plan.write.onyxData.failureData?.filter((update) => update.key === `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`);
                     expect(reportFailureUpdates).toContainEqual(expect.objectContaining({onyxMethod: Onyx.METHOD.MERGE, value: report}));
@@ -2860,6 +2864,56 @@ describe('actions/IOU', () => {
             } finally {
                 reportsSpy.mockRestore();
             }
+        });
+
+        it('submits a tracked expense from the self DM to the existing friend DM', async () => {
+            // Given a tracked expense in the self DM and an existing conversation with its selected recipient
+            const selfDM: Report = {
+                reportID: 'submit-self-dm',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                participants: {[RORY_ACCOUNT_ID]: RORY_PARTICIPANT},
+            };
+            const friendDM: Report = {
+                reportID: 'submit-friend-dm',
+                type: CONST.REPORT.TYPE.CHAT,
+                participants: {[RORY_ACCOUNT_ID]: RORY_PARTICIPANT, [CARLOS_ACCOUNT_ID]: CARLOS_PARTICIPANT},
+            };
+            const transaction: Transaction = {...createRandomTransaction(1), transactionID: 'submit-tracked-expense', reportID: selfDM.reportID};
+            const linkedAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                reportActionID: 'submit-tracked-action',
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2024-10-30',
+                childReportID: 'submit-tracked-thread',
+                originalMessage: {IOUTransactionID: transaction.transactionID, type: CONST.IOU.REPORT_ACTION_TYPE.TRACK},
+            };
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${selfDM.reportID}`, selfDM);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${friendDM.reportID}`, friendDM);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            await waitForBatchedUpdates();
+
+            // When submitting from the source chat rather than an explicitly selected destination report
+            const plan = planRequestMoney({
+                ...buildRequestMoneyInformation({linkedTrackedExpenseReportAction: linkedAction, linkedTrackedExpenseReportID: selfDM.reportID}),
+                report: selfDM,
+                action: CONST.IOU.ACTION.SUBMIT,
+                existingTransaction: transaction,
+                existingTransactionDraft: transaction,
+            });
+
+            // Then the conversion uses the existing friend DM, not the source self DM or a new conversation
+            if (plan?.write.command !== WRITE_COMMANDS.CONVERT_TRACKED_EXPENSE_TO_REQUEST) {
+                throw new Error('Expected a tracked-expense conversion to a friend');
+            }
+            expect(plan.write.parameters.chatReportID).toBe(friendDM.reportID);
+            expect(plan.iouReport.chatReportID).toBe(friendDM.reportID);
+            expect(plan.write.parameters.moneyRequestReportID).toBe(plan.iouReport.reportID);
+            expect(plan.write.onyxData.optimisticData).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, value: expect.objectContaining({reportID: plan.iouReport.reportID})}),
+                ]),
+            );
         });
 
         it('writes nothing while planning, and writes the expense at the planned transaction ID once the plan is committed', async () => {

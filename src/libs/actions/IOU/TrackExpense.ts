@@ -136,6 +136,7 @@ import {getAllReports, getAllTransactions, getAllTransactionViolations} from './
 import {
     buildMinimalTransactionForFormula,
     getMoneyRequestInformation,
+    getMoneyRequestReportFallback,
     getReceiptError,
     getReportPreviewReportAction,
     getTransactionWithPreservedLocalReceiptSource,
@@ -1120,8 +1121,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
 
     if (shouldUseMoneyReport) {
         const allReports = getAllReports();
-        // Preserve an explicit destination during native subscription startup, but never override an initialized collection.
-        const fallbackMoneyRequestReport = allReports === undefined && moneyRequestReport?.reportID === moneyRequestReportID ? moneyRequestReport : undefined;
+        const fallbackMoneyRequestReport = getMoneyRequestReportFallback(allReports, moneyRequestReportID, moneyRequestReport);
         if (existingIOUReport) {
             iouReport = existingIOUReport;
         } else if (moneyRequestReportID) {
@@ -2345,6 +2345,7 @@ function convertBulkTrackedExpensesToIOU({
             participantParams,
             transactionParams,
             moneyRequestReportID: iouReportID,
+            moneyRequestReport: iouReport,
             existingTransactionID: transactionID,
             existingTransaction: transaction,
             isASAPSubmitBetaEnabled,
