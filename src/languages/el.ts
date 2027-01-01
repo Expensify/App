@@ -8775,6 +8775,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                 subtitle:
                     '<label-text>Δώστε στα μέλη ακριβώς το επίπεδο πρόσβασης που χρειάζονται με τους νέους ρόλους <strong>μόνο έγκρισης</strong> και <strong>επισκέπτη</strong>.</label-text>',
             },
+            collectOnlyBankAccount: (bankAccountLabel: string) => `${bankAccountLabel} (μόνο είσπραξη)`,
         },
         card: {
             getStartedIssuing: 'Ξεκινήστε εκδίδοντας την πρώτη σας εικονική ή φυσική κάρτα.',
