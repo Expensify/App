@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import SelectionScreen from '@components/SelectionScreen';
 
@@ -61,6 +61,11 @@ function renderPage(cardProgramAccounts?: Record<string, string>) {
     render(<DigitsCardProgramAccountSelectorPage {...createMock<DigitsCardProgramAccountSelectorPageProps>({route: {params: {policyID: POLICY_ID, feed: FEED_WITH_DOMAIN_ID}}})} />);
 }
 
+function saveSelection() {
+    expect(updateDigitsCardProgramAccount).not.toHaveBeenCalled();
+    act(() => jest.mocked(SelectionScreen).mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
+}
+
 describe('DigitsCardProgramAccountSelectorPage', () => {
     const mockedSelectionScreen = jest.mocked(SelectionScreen);
 
@@ -88,10 +93,11 @@ describe('DigitsCardProgramAccountSelectorPage', () => {
         // When the admin picks the bank account
         const bankRow = mockedSelectionScreen.mock.lastCall?.[0].data?.find((item) => item.keyForList === BANK_ACCOUNT.id);
         if (bankRow) {
-            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(bankRow);
+            act(() => mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(bankRow));
         }
 
         // Then that account is saved for the feed
+        saveSelection();
         expect(updateDigitsCardProgramAccount).toHaveBeenCalledWith(POLICY_ID, FEED, BANK_ACCOUNT.id, undefined);
     });
 
@@ -102,10 +108,11 @@ describe('DigitsCardProgramAccountSelectorPage', () => {
         // When the admin picks the default account
         const defaultRow = mockedSelectionScreen.mock.lastCall?.[0].data?.find((item) => item.keyForList === CARD_ACCOUNT.id);
         if (defaultRow) {
-            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(defaultRow);
+            act(() => mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(defaultRow));
         }
 
         // Then the feed's own account is cleared rather than saved, so the feed follows the company card account if it changes later
+        saveSelection();
         expect(updateDigitsCardProgramAccount).toHaveBeenCalledWith(POLICY_ID, FEED, '', BANK_ACCOUNT.id);
     });
 
@@ -116,10 +123,11 @@ describe('DigitsCardProgramAccountSelectorPage', () => {
         // When the admin picks the default account
         const defaultRow = mockedSelectionScreen.mock.lastCall?.[0].data?.find((item) => item.keyForList === CARD_ACCOUNT.id);
         if (defaultRow) {
-            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(defaultRow);
+            act(() => mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(defaultRow));
         }
 
         // Then the feed's own account is still cleared, so the feed doesn't stay on that account when the company card account changes again
+        saveSelection();
         expect(updateDigitsCardProgramAccount).toHaveBeenCalledWith(POLICY_ID, FEED, '', CARD_ACCOUNT.id);
     });
 
@@ -130,7 +138,7 @@ describe('DigitsCardProgramAccountSelectorPage', () => {
         // When the admin picks that same account again
         const bankRow = mockedSelectionScreen.mock.lastCall?.[0].data?.find((item) => item.keyForList === BANK_ACCOUNT.id);
         if (bankRow) {
-            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(bankRow);
+            act(() => mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(bankRow));
         }
 
         // Then no update is sent, because nothing changed

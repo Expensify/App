@@ -503,8 +503,8 @@ describe('Android Unified Push Provisioning', () => {
         const walletProvisioningToken = 'a'.repeat(64);
         const androidPayloadWithToken = {...androidPayload, walletProvisioningToken};
 
-        it('asks the verified call for a token and redeems it with the first call identifiers', async () => {
-            // Given a UK/EU card with UPP on and a verified first call that returns a token
+        it('asks the verified call for a token and redeems it with the selected device identifiers', async () => {
+            // Given a UK/EU card with UPP enabled and a verified call that returns an approval token.
             mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...androidPayloadWithToken}));
             const handlerPromise = new Promise<NonNullable<Parameters<typeof addCardToGoogleWallet>[1]>>((resolve) => {
                 mockGoogle.mockImplementationOnce((_cardData, handler) => {
@@ -516,10 +516,10 @@ describe('Android Unified Push Provisioning', () => {
             const handler = await handlerPromise;
             mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...credentials}));
 
-            // When Google asks for the Google OPC
+            // When Google requests the Google OPC for a selected watch.
             const result = await handler(credentialsRequest);
 
-            // Then the second call uses the phone IDs bound to the token, even when Google supplies watch IDs.
+            // Then App sends the watch identifiers with the approval token so Google gets credentials for the selected device.
             expect(mockRequest.mock.calls.at(0)?.[1]).toEqual(
                 expect.objectContaining({requestWalletProvisioningToken: true, signedChallenge: JSON.stringify(authentication.signedChallenge)}),
             );
@@ -528,13 +528,36 @@ describe('Android Unified Push Provisioning', () => {
                 platform: 'android',
                 appVersion: pkg.version,
                 cardID: 123,
-                deviceID: 'device',
-                walletAccountID: 'wallet',
+                deviceID: credentialsRequest.stableHardwareId,
+                walletAccountID: credentialsRequest.walletId,
                 serverSessionID: credentialsRequest.serverSessionId,
                 tokenRequestorID: '1234567890',
                 walletProvisioningToken,
             });
             expect(result).toEqual(credentials);
+        });
+
+        it.each([
+            ['hardware ID', {stableHardwareId: null}],
+            ['wallet ID', {walletId: ''}],
+        ])('stops UK/EU provisioning when Google omits only the %s', async (_missingID, overrides) => {
+            // Given a UK/EU card with UPP enabled and an approval token from the verified call.
+            mockRequest.mockResolvedValueOnce(createMock<APIResponse>({jsonCode: 200, ...androidPayloadWithToken}));
+            const handlerPromise = new Promise<NonNullable<Parameters<typeof addCardToGoogleWallet>[1]>>((resolve) => {
+                mockGoogle.mockImplementationOnce((_cardData, handler) => {
+                    resolve(handler);
+                    return new Promise(() => {});
+                });
+            });
+            addAndroid(card, 'Jane', 'Card', {authentication, isUnifiedPushProvisioningEnabled: true});
+            const handler = await handlerPromise;
+
+            // When Google supplies only one target device identifier.
+            const pending = handler({...credentialsRequest, ...overrides});
+
+            // Then App stops so the request does not mix phone and watch identifiers.
+            await expect(pending).rejects.toThrow('Google Wallet returned incomplete device IDs');
+            expect(mockRequest).toHaveBeenCalledTimes(1);
         });
 
         it('stays on the legacy flow when the verified call returns no token', async () => {

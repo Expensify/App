@@ -5,7 +5,7 @@ import {CurrentUserPersonalDetailsContext} from '@components/CurrentUserPersonal
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
-import {closeUserAccount, denyDomainAccountMergeRequest} from '@libs/actions/Domain';
+import {approveDomainAccountMergeRequest, closeUserAccount, denyDomainAccountMergeRequest} from '@libs/actions/Domain';
 import Growl from '@libs/Growl';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {DomainSplitNavigatorParamList} from '@libs/Navigation/types';
@@ -69,9 +69,10 @@ jest.mock('@libs/actions/Domain', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/actions/Domain'),
     closeUserAccount: jest.fn(),
     denyDomainAccountMergeRequest: jest.fn(() => Promise.resolve()),
+    approveDomainAccountMergeRequest: jest.fn(() => Promise.resolve()),
 }));
 
-jest.mock('@libs/Growl', () => ({__esModule: true, default: {error: jest.fn()}}));
+jest.mock('@libs/Growl', () => ({__esModule: true, default: {error: jest.fn(), success: jest.fn()}}));
 
 jest.mock('@hooks/useConfirmModal', () => ({__esModule: true, default: () => ({showConfirmModal: jest.fn()})}));
 jest.mock('@hooks/useCloseDomainAccountModal', () => ({__esModule: true, default: () => ({showCloseAccountModal: mockShowCloseAccountModal})}));
@@ -202,6 +203,91 @@ describe('DomainMembersPage', () => {
 
         // And the selection is cleared
         expect(getTableProps().selectedMembers).toEqual([]);
+    });
+
+    it('submits an approval once and ignores a conflicting denial in the same tick', async () => {
+        // Given a reviewable request on the page, rendering it must never approve it on its own
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        expect(approveDomainAccountMergeRequest).not.toHaveBeenCalled();
+        const row = getTableProps().mergeRequests?.[0];
+
+        // When both controls are pressed before Onyx can mark the request pending
+        await act(async () => {
+            row?.approve?.();
+            row?.deny?.();
+            row?.approve?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then only the first press is submitted and queue insertion alone shows no growl
+        expect(approveDomainAccountMergeRequest).toHaveBeenCalledTimes(1);
+        expect(approveDomainAccountMergeRequest).toHaveBeenCalledWith(DOMAIN_ACCOUNT_ID, MERGE_REQUEST.requestID);
+        expect(denyDomainAccountMergeRequest).not.toHaveBeenCalled();
+        expect(Growl.success).not.toHaveBeenCalled();
+    });
+
+    it('shows the success growl once the approval is confirmed and removes its row', async () => {
+        // Given an approval submitted from this page, its growl must wait for server confirmation
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            getTableProps().mergeRequests?.[0]?.approve?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+        expect(Growl.success).not.toHaveBeenCalled();
+
+        // When the backend confirms the approval: successData marks it confirmed and drops the review entry
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {
+                accountMergeRequest: {[MERGE_REQUEST.requestID]: null},
+                accountMergeRequestApproveSuccess: {[MERGE_REQUEST.requestID]: true},
+            });
+            await Onyx.merge(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: null});
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the success growl is shown once at confirmation time, no denial growl fires, and the row is gone
+        expect(Growl.success).toHaveBeenCalledTimes(1);
+        expect(Growl.success).toHaveBeenCalledWith({bodyText: 'Account merge approved.', position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+        expect(Growl.error).not.toHaveBeenCalled();
+        expect(getTableProps().mergeRequests).toEqual([]);
+    });
+
+    it('keeps the row with a retryable error and shows no growl when the approval fails', async () => {
+        // Given an approval submitted from this page that the backend has not confirmed
+        await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.MERGE_DOMAIN_ACCOUNTS]);
+        await Onyx.set(MERGE_REQUESTS_KEY, {[MERGE_REQUEST.requestID]: MERGE_REQUEST});
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            getTableProps().mergeRequests?.[0]?.approve?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // When the backend rejects the approval: failureData clears the pending action, sets an error, and leaves the review entry in place
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${DOMAIN_ACCOUNT_ID}`, {accountMergeRequest: {[MERGE_REQUEST.requestID]: {pendingAction: null}}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${DOMAIN_ACCOUNT_ID}`, {
+                accountMergeRequestErrors: {[MERGE_REQUEST.requestID]: {errors: {[DENIAL_ERROR_TIMESTAMP]: 'domain.admins.approveRequestError'}}},
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then no success growl is fabricated, the row stays with its retryable error, and pressing approve again resubmits
+        expect(Growl.success).not.toHaveBeenCalled();
+        const failedRow = getTableProps().mergeRequests?.[0];
+        expect(failedRow?.disabled).toBe(false);
+        expect(failedRow?.errors).not.toEqual({});
+        await act(async () => {
+            failedRow?.approve?.();
+            await waitForBatchedUpdatesWithAct();
+        });
+        expect(approveDomainAccountMergeRequest).toHaveBeenCalledTimes(2);
     });
 
     it('submits an explicit denial once and suppresses duplicate presses', async () => {
