@@ -1,14 +1,21 @@
+import useOnyxState from '@hooks/useOnyxState';
 import useReconciledBillTodoSnapshot from '@hooks/useReconciledBillTodoSnapshot';
 import useStableObjectReference from '@hooks/useStableObjectReference';
 import useTodoSearchResults from '@hooks/useTodoSearchResults';
 
+import {getInvoiceReceiverPolicyID} from '@libs/ReportUtils';
+import {isReportEntry} from '@libs/SearchKeyUtils';
 import {getFooterSelectionFromQuery} from '@libs/SearchQueryUtils';
 import {getTransactionsByReportID, getViolationsFromSearchData, isTodoSearch} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Policy, SearchResults} from '@src/types/onyx';
 import type {SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
+import type {OnyxStateView} from 'react-native-onyx';
+
+import {shallowEqual} from 'fast-equals';
 import React, {useState} from 'react';
 // This provider is the source of the snapshot data that `@hooks/useOnyx` later routes consumers onto,
 // so going through that wrapper here would be self-referential. The wrapper also short-circuits its own
@@ -25,6 +32,46 @@ import {EMPTY_TRANSACTIONS_BY_REPORT_ID, SearchResultsActionsContext, SearchResu
 type SearchResultsProviderProps = {
     children: React.ReactNode;
 };
+
+type LiveInvoiceReceiverPolicies = Record<`${typeof ONYXKEYS.COLLECTION.POLICY}${string}`, Policy>;
+
+const LIVE_INVOICE_RECEIVER_POLICY_OPTIONS = {
+    shouldUseLiveData: true,
+    selectorEquality: shallowEqual,
+};
+
+function getMissingInvoiceReceiverPolicyIDs(data: SearchResults['data'] | undefined): readonly string[] {
+    if (!data) {
+        return CONST.EMPTY_ARRAY;
+    }
+    const missingPolicyIDs = new Set<string>();
+    for (const key of Object.keys(data)) {
+        if (!isReportEntry(key)) {
+            continue;
+        }
+        const policyID = getInvoiceReceiverPolicyID(data[key]);
+        if (policyID && !data[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]) {
+            missingPolicyIDs.add(policyID);
+        }
+    }
+    return missingPolicyIDs.size > 0 ? Array.from(missingPolicyIDs) : CONST.EMPTY_ARRAY;
+}
+
+function selectLiveInvoiceReceiverPolicies(state: OnyxStateView, missingPolicyIDs: readonly string[]): LiveInvoiceReceiverPolicies | undefined {
+    if (missingPolicyIDs.length === 0) {
+        return undefined;
+    }
+    let policies: LiveInvoiceReceiverPolicies | undefined;
+    for (const policyID of missingPolicyIDs) {
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policyID}` as const;
+        const policy = state[policyKey];
+        if (policy) {
+            policies ??= {};
+            policies[policyKey] = policy;
+        }
+    }
+    return policies;
+}
 
 // Default search info when building from live data
 // Used for to-do searches where we build SearchResults from live Onyx data instead of API snapshots
@@ -58,6 +105,11 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     const isDefaultBillTodoQuery =
         currentSearchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_PAY && currentRecentSearchHash === suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]?.recentSearchHash;
     const reconciledSnapshotResults = useReconciledBillTodoSnapshot(shouldUseLiveData ? undefined : currentSearchKey, snapshotSearchResults, footerTotal, isDefaultBillTodoQuery);
+    const missingInvoiceReceiverPolicyIDs = shouldUseLiveData ? CONST.EMPTY_ARRAY : getMissingInvoiceReceiverPolicyIDs(reconciledSnapshotResults?.data);
+
+    // Paying an invoice as a business updates the shared invoice room in the snapshot, but Onyx
+    // only merges keys that already exist in the snapshot so the receiver policy can be absent.
+    const liveInvoiceReceiverPolicies = useOnyxState((state) => selectLiveInvoiceReceiverPolicies(state, missingInvoiceReceiverPolicyIDs), LIVE_INVOICE_RECEIVER_POLICY_OPTIONS);
 
     // If viewing a to-do search, use live Onyx data for the active category, otherwise return the snapshot data.
     // We do this so the results stay fresh as the user acts on reports, instead of showing a stale server snapshot.
@@ -78,6 +130,14 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
         currentSearchResults = {
             search: {...searchInfo, isLoading: false, hasResults},
             data: liveData,
+        };
+    } else if (reconciledSnapshotResults && liveInvoiceReceiverPolicies) {
+        currentSearchResults = {
+            ...reconciledSnapshotResults,
+            data: {
+                ...reconciledSnapshotResults.data,
+                ...liveInvoiceReceiverPolicies,
+            },
         };
     } else {
         currentSearchResults = reconciledSnapshotResults;
