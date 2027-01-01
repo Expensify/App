@@ -194,6 +194,45 @@ describe('BillUtils', () => {
             expect(isStandaloneReceivedInvoice({report: invoice, currentUserAccountID: 10, chatReport: businessRoom, invoiceReceiverPolicy: memberPolicy})).toBe(false);
             expect(isStandaloneReceivedInvoice({report: invoice, currentUserAccountID: 10, chatReport: businessRoom, invoiceReceiverPolicy: adminPolicy})).toBe(true);
         });
+
+        it('falls back to Onyx receiver and link state when a shared report channel update sets isBillPayReport to false', () => {
+            // Given an invoice pushed by SendInvoice with the false isBillPayReport flag from the sender
+            const individualRoom: Report = {
+                reportID: '320',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.INDIVIDUAL, accountID: 10},
+            };
+            const businessRoom: Report = {
+                reportID: '321',
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+                invoiceReceiver: {type: CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS, policyID: adminPolicy.id},
+            };
+            const pushedInvoice: Report = {
+                reportID: '322',
+                type: CONST.REPORT.TYPE.INVOICE,
+                ownerAccountID: 20,
+                managerID: 10,
+                isBillPayReport: false,
+                isHiddenForBillReceiver: false,
+            };
+
+            // When the receiver, sender, or linked bill state is evaluated
+            // Then the individual receiver and receiver policy admin match while the sender and linked invoice stay excluded
+            expect(isStandaloneReceivedInvoice({report: pushedInvoice, currentUserAccountID: 10, chatReport: individualRoom})).toBe(true);
+            expect(isStandaloneReceivedInvoice({report: pushedInvoice, currentUserAccountID: 20, chatReport: individualRoom})).toBe(false);
+            expect(isStandaloneReceivedInvoice({report: pushedInvoice, currentUserAccountID: 10, chatReport: individualRoom, invoiceReportNameValuePairs: {billID: '999'}})).toBe(false);
+            expect(isStandaloneReceivedInvoice({report: pushedInvoice, currentUserAccountID: 10, chatReport: businessRoom, invoiceReceiverPolicy: adminPolicy})).toBe(true);
+            expect(
+                isStandaloneReceivedInvoice({
+                    report: pushedInvoice,
+                    currentUserAccountID: 10,
+                    chatReport: businessRoom,
+                    invoiceReceiverPolicy: {...adminPolicy, role: CONST.POLICY.ROLE.USER},
+                }),
+            ).toBe(false);
+        });
     });
 
     describe('hasPayableLinkedInvoice', () => {

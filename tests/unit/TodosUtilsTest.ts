@@ -996,6 +996,7 @@ describe('TodosUtils', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 ownerAccountID: OTHER_USER_ACCOUNT_ID,
                 managerID: CURRENT_USER_ACCOUNT_ID,
+                isBillPayReport: false,
                 total: -1200,
             });
             const businessStandaloneInvoice = createMockReport('invoice_business', {
