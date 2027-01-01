@@ -28,8 +28,6 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getCurrentAddress, getStreetLines} from '@libs/PersonalDetailsUtils';
 import {doesContainReservedWord, getAgeRequirementError, getCountryZipRegexDetails, isRequiredFulfilled, isValidDisplayName, isValidPhoneNumberForAddress} from '@libs/ValidationUtils';
 
-import formSpacingStyles from '@styles/formSpacingStyles';
-
 import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -237,7 +235,6 @@ function PrivatePersonalDetailsPage() {
                     validate={validate}
                     onSubmit={onSubmit}
                     submitButtonText={translate('common.save')}
-                    submitButtonStyles={formSpacingStyles.submitButton}
                 >
                     <FormSection>
                         <FormSection.Title>{translate('privatePersonalDetails.basicDetails')}</FormSection.Title>

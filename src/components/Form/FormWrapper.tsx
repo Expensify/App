@@ -12,6 +12,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import Accessibility from '@libs/Accessibility';
 import getPlatform from '@libs/getPlatform';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
+
 import CONST from '@src/CONST';
 import type {ErrorFields} from '@src/types/onyx/OnyxCommon';
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
@@ -213,7 +215,7 @@ function FormWrapper({
             onFixTheErrorsLinkPressed={onFixTheErrorsLinkPressed}
             containerStyles={[
                 styles.mh0,
-                styles.mt5,
+                formSpacingStyles.submitButton,
                 submitFlexEnabled && styles.flex1,
                 submitButtonStylesWithBottomSafeAreaPadding,
                 shouldSubmitButtonStickToBottom && [styles.stickToBottom, style],

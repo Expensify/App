@@ -18,8 +18,6 @@ import {getCountryZipRegexDetails, isRequiredFulfilled} from '@libs/ValidationUt
 
 import type {CustomSubPageProps} from '@pages/MissingPersonalDetails/types';
 
-import formSpacingStyles from '@styles/formSpacingStyles';
-
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/PersonalDetailsForm';
@@ -147,7 +145,7 @@ function AddressStep({isEditing, onNext, personalDetailsValues}: CustomSubPagePr
             onSubmit={handleSubmit}
             validate={validate}
             style={styles.flexGrow1}
-            submitButtonStyles={[styles.ph5, styles.mb0, formSpacingStyles.submitButton]}
+            submitButtonStyles={[styles.ph5, styles.mb0]}
             enabledWhenOffline
         >
             <View style={styles.ph5}>
