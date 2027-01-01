@@ -11899,7 +11899,6 @@ const FRAUD_PROTECTION_ATTRIBUTE = {
         // Used when the code isn't for one of the backend's VALIDATE_CODE_REASONS. CONTACT_METHOD is for the code sent to a new contact
         // method to prove it's the user's, while add_contact_method is for the code that lets the account add one.
         CONTACT_METHOD: 'contact_method',
-        MERGE_ACCOUNT: 'merge_account',
         OTHER: 'other',
     },
     LOGIN_TYPE: {
