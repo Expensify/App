@@ -140,6 +140,7 @@ function SearchTransactionsChangeReport() {
                 .find((ownerID) => typeof ownerID === 'number');
         }
     }
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the owner's details can lack an accountID until they load, and createNewReport requires one
     const targetOwnerPersonalDetails = getPersonalDetailsForAccountID(targetOwnerAccountID, personalDetails) as PersonalDetails;
     // Kept separate from `targetOwnerAccountID`, which stops at the first owner it finds. Counting needs them all.
     // Only distinct resolved owners count. An owner we cannot resolve must not stand in for a second submitter: for an

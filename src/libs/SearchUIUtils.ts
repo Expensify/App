@@ -96,6 +96,7 @@ import type {
     SearchHandledByGroup,
     SearchMonthGroup,
     SearchQuarterGroup,
+    SearchReport,
     SearchResultDataType,
     SearchTagGroup,
     SearchTask,
@@ -105,6 +106,7 @@ import type {
     SearchWithdrawalIDGroup,
     SearchYearGroup,
 } from '@src/types/onyx/SearchResults';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type IconAsset from '@src/types/utils/IconAsset';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
@@ -182,6 +184,7 @@ import {
     getIOUActionForReportID,
     getIOUReportIDFromReportActionPreview,
     getOriginalMessage,
+    isActionOfType,
     isCreatedAction,
     isDeletedAction,
     isExportedToIntegrationAction,
@@ -249,7 +252,7 @@ import {
     isCustomColumn,
     isReportFieldColumn,
 } from './SearchColumnsUtils';
-import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, EXPENSE_REPORT_TODO_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -308,6 +311,7 @@ import {
 } from './TransactionUtils';
 import getFormattedPostedDate from './TransactionUtils/getFormattedPostedDate';
 import shouldShowTransactionPostedYear from './TransactionUtils/shouldShowTransactionPostedYear';
+import {canApproveAnyBooking, getTripApproverAccountID} from './TravelApprovalUtils';
 import {isInvalidMerchantValue} from './ValidationUtils';
 
 type ColumnSortMapping<T> = Partial<Record<SearchSortBy, Extract<keyof T, string> | null>>;
@@ -400,6 +404,7 @@ const transactionColumnNamesToSortingProperty: TransactionSorting = {
     [CONST.SEARCH.TABLE_COLUMNS.PAID]: 'paid' as const,
     [CONST.SEARCH.TABLE_COLUMNS.POSTED]: 'posted' as const,
     [CONST.SEARCH.TABLE_COLUMNS.EXPORTED]: 'exported' as const,
+    [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: 'exportFailed' as const,
     [CONST.SEARCH.TABLE_COLUMNS.TAG]: 'tag' as const,
     [CONST.SEARCH.TABLE_COLUMNS.MERCHANT]: 'formattedMerchant' as const,
     [CONST.SEARCH.TABLE_COLUMNS.VENDOR]: null,
@@ -449,6 +454,7 @@ const expenseReportColumnNamesToSortingProperty: ExpenseReportSorting = {
     [CONST.SEARCH.TABLE_COLUMNS.PAID]: 'paid' as const,
     [CONST.SEARCH.TABLE_COLUMNS.PAID_BY]: 'formattedPaidBy' as const,
     [CONST.SEARCH.TABLE_COLUMNS.EXPORTED]: 'exported' as const,
+    [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: 'exportFailed' as const,
     [CONST.SEARCH.TABLE_COLUMNS.STATUS]: 'formattedStatus' as const,
     [CONST.SEARCH.TABLE_COLUMNS.PAID_STATUS]: 'formattedPaidStatus' as const,
     [CONST.SEARCH.TABLE_COLUMNS.TITLE]: 'reportName' as const,
@@ -617,6 +623,10 @@ function getSectionBadgeText(sectionTranslationPath: TranslationPaths, reportCou
         return formatBadgeText(
             (reportCounts[CONST.SEARCH.SEARCH_KEYS.SUBMIT] ?? 0) + (reportCounts[CONST.SEARCH.SEARCH_KEYS.APPROVE] ?? 0) + (reportCounts[CONST.SEARCH.SEARCH_KEYS.PAY] ?? 0),
         );
+    }
+
+    if (sectionTranslationPath === 'workspace.common.bills' && (CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE in reportCounts || CONST.SEARCH.SEARCH_KEYS.BILLS_PAY in reportCounts)) {
+        return formatBadgeText((reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE] ?? 0) + (reportCounts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY] ?? 0));
     }
 
     if (sectionTranslationPath === 'search.tabs.accounting' && CONST.SEARCH.SEARCH_KEYS.EXPORT in reportCounts) {
@@ -903,13 +913,13 @@ function getSuggestedSearchesVisibility(
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>,
     shouldShowRejectedSuggestion = false,
     shouldShowHeldSuggestion = false,
-    billSearchVisibility: {hasBills?: boolean; hasBillAwaitingApproval?: boolean} = {},
+    billSearchVisibility: {hasBills?: boolean; hasBillReports?: boolean; hasBillAwaitingApproval?: boolean; hasStandaloneInvoice?: boolean} = {},
 ): {visibility: Record<ValueOf<typeof CONST.SEARCH.SEARCH_KEYS>, boolean>; hasEligibleGroupPolicies: boolean; shouldShowExpensifyCard: boolean} {
-    const {hasBills = false, hasBillAwaitingApproval = false} = billSearchVisibility;
+    const {hasBills = false, hasBillAwaitingApproval = false, hasStandaloneInvoice = false, hasBillReports = hasBills && !hasStandaloneInvoice} = billSearchVisibility;
     let shouldShowSubmitSuggestion = false;
     let shouldShowPaySuggestion = false;
     let shouldShowBillsApproveSuggestion = hasBillAwaitingApproval;
-    let shouldShowBillsPaySuggestion = false;
+    let shouldShowBillsPaySuggestion = hasStandaloneInvoice;
     let shouldShowApproveSuggestion = hasReportAwaitingApproval;
     let shouldShowExportSuggestion = false;
     let shouldShowStatementsSuggestion = false;
@@ -956,7 +966,7 @@ function getSuggestedSearchesVisibility(
 
         const isEligibleForSubmitSuggestion = isGroupPolicyEligible;
         const isEligibleForPaySuggestion = isPaidPolicy && isPayer;
-        const isEligibleForBillsPaySuggestion = hasBills && isPaidPolicy && isPaymentEnabled && isBillPayer(policy, currentUserEmail ?? '');
+        const isEligibleForBillsPaySuggestion = hasBills && hasBillReports && isPaidPolicy && isPaymentEnabled && isBillPayer(policy, currentUserEmail ?? '');
         // A sync error does not stop the user exporting by hand, and the server still lists those reports
         const isEligibleForExportSuggestion = isExporter && !!getValidConnectedIntegration(policy);
         const isEligibleForStatementsSuggestion = isPaidPolicy && (hasCardFeed || !!defaultExpensifyCard);
@@ -981,7 +991,7 @@ function getSuggestedSearchesVisibility(
         shouldShowSubmitSuggestion ||= isEligibleForSubmitSuggestion;
         shouldShowPaySuggestion ||= isEligibleForPaySuggestion;
         shouldShowBillsPaySuggestion ||= isEligibleForBillsPaySuggestion;
-        if (!shouldShowApproveSuggestion || (hasBills && !shouldShowBillsApproveSuggestion)) {
+        if (!shouldShowApproveSuggestion || (hasBills && hasBillReports && !shouldShowBillsApproveSuggestion)) {
             const isPolicyApproveEligible = isPolicyEligibleForApproveSuggestion(policy, currentUserEmail);
             shouldShowBillsApproveSuggestion ||= isPolicyApproveEligible;
             shouldShowApproveSuggestion ||= isPolicyApproveEligible;
@@ -1013,8 +1023,8 @@ function getSuggestedSearchesVisibility(
             [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.REPORTS]: true,
             [CONST.SEARCH.SEARCH_KEYS.BILLS]: hasBills,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && shouldShowBillsApproveSuggestion,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && shouldShowBillsPaySuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: hasBills && hasBillReports && shouldShowBillsApproveSuggestion,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: hasBills && ((hasBillReports && shouldShowBillsPaySuggestion) || hasStandaloneInvoice),
             [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS]: isSubmitter && isApprover,
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: shouldShowSubmitSuggestion,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: shouldShowPaySuggestion,
@@ -2231,6 +2241,7 @@ function getTransactionsSections({
                 paid,
                 posted,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
+                exportFailed: getExportFailedDate(data, transactionItem.reportID),
                 exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated,
@@ -2364,6 +2375,20 @@ function getPolicyFromKey(data: OnyxTypes.SearchResults['data'], report: OnyxTyp
  */
 function getReportNameValuePairsFromKey(data: OnyxTypes.SearchResults['data'], report: OnyxTypes.Report) {
     return data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`] ?? undefined;
+}
+
+/**
+ * Returns the UTC time of the current failed export of the report in the database format, or an empty string.
+ */
+function getExportFailedDate(data: OnyxTypes.SearchResults['data'], reportID: string | undefined): string {
+    if (!reportID) {
+        return '';
+    }
+    const exportFailedTime = Number(data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]?.exportFailedTime);
+    if (!exportFailedTime) {
+        return '';
+    }
+    return DateUtils.getDBTime(exportFailedTime / CONST.MICROSECONDS_PER_MS);
 }
 
 /**
@@ -2689,7 +2714,12 @@ function getRowCapabilities(allActions: SearchTransactionAction[]): RowCapabilit
  *
  * Do not use directly, use only via `getSections()` facade.
  */
-function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumber: LocaleContextProps['formatPhoneNumber'], translate: LocalizedTranslate): [TripListItemType[], number] {
+function getTripSections(
+    data: OnyxTypes.SearchResults['data'],
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    translate: LocalizedTranslate,
+    currentAccountID: number,
+): [TripListItemType[], number] {
     const trips = Object.keys(data)
         .filter(isReportEntry)
         .map((key) => data[key])
@@ -2697,8 +2727,11 @@ function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumbe
         .map((trip) => {
             // Trip rooms have no owner, so the traveler comes from travelerAccountID
             const traveler = data.personalDetailsList?.[trip.travelerAccountID ?? CONST.DEFAULT_NUMBER_ID] ?? emptyPersonalDetails;
+            const tripData = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]?.tripData;
             // Opening the room overwrites the snapshot's report total with the room's own 0, so read the fare the backend computes it from
-            const totalFare = data[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${trip.reportID}`]?.tripData?.payload?.tripPaymentInfo?.totalFare;
+            const totalFare = tripData?.payload?.tripPaymentInfo?.totalFare;
+            const approverAccountID = getTripApproverAccountID(tripData, currentAccountID);
+            const approver = approverAccountID ? data.personalDetailsList?.[approverAccountID] : undefined;
 
             return {
                 ...trip,
@@ -2707,6 +2740,9 @@ function getTripSections(data: OnyxTypes.SearchResults['data'], formatPhoneNumbe
                 tripName: StringUtils.lineBreaksToSpaces(Parser.htmlToText(trip.reportName ?? '')),
                 traveler,
                 formattedTraveler: temporaryGetDisplayNameOrDefault({passedPersonalDetails: traveler, translate, formatPhoneNumber}),
+                approver,
+                formattedApprover: approver ? temporaryGetDisplayNameOrDefault({passedPersonalDetails: approver, translate, formatPhoneNumber}) : '',
+                action: canApproveAnyBooking(tripData, currentAccountID) ? CONST.SEARCH.ACTION_TYPES.REVIEW : CONST.SEARCH.ACTION_TYPES.VIEW,
                 keyForList: trip.reportID,
             };
         });
@@ -3182,6 +3218,39 @@ function getApprovedDate(reportItem: OnyxTypes.Report, actions: OnyxTypes.Report
 }
 
 /**
+ * Returns the report's approval changes, each listed once in the order it first happened. The server's list is only as
+ * recent as the last search, so changes found in newer approver actions are added to it.
+ */
+function getApprovalChange(snapshotApprovalChange: SearchReport['approvalChange'], actions: OnyxTypes.ReportAction[]): SearchReport['approvalChange'] {
+    const newApprovalChanges: Array<{created: string; value: ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE>}> = [];
+    for (const action of actions) {
+        if (!isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) && !isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE)) {
+            continue;
+        }
+        const {automaticAction, isReassignment, isFinalApprover} = getOriginalMessage(action) ?? {};
+        // Paying a report can take control of it automatically, which isn't a change someone made to the approver.
+        // A change that failed stays in the report with its error until it's dismissed, but the approver didn't change.
+        if (automaticAction || !isEmptyObject(action.errors)) {
+            continue;
+        }
+        let value: ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE> = CONST.SEARCH.APPROVAL_CHANGE.ADD;
+        if (isReassignment) {
+            value = CONST.SEARCH.APPROVAL_CHANGE.REASSIGN;
+        } else if (isFinalApprover) {
+            value = CONST.SEARCH.APPROVAL_CHANGE.BYPASS;
+        }
+        if (!snapshotApprovalChange?.includes(value)) {
+            newApprovalChanges.push({created: action.created, value});
+        }
+    }
+    if (newApprovalChanges.length === 0) {
+        return snapshotApprovalChange;
+    }
+    newApprovalChanges.sort((a, b) => new Date(a.created).getTime() - new Date(b.created).getTime());
+    return [...new Set([...(snapshotApprovalChange ?? []), ...newApprovalChanges.map(({value}) => value)])];
+}
+
+/**
  * Returns the report's submitted date or the latest SUBMITTED action's created time, whichever is newer — an
  * offline retract + resubmit leaves a stale `submitted` on the report. The OPEN check comes before trusting
  * `reportItem.submitted` because the backend can stamp `submitted` on never-submitted reports.
@@ -3321,7 +3390,7 @@ function getReportSections({
 
                 const formattedStatus = getReportStatusTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
                 const formattedPaidStatus = getReportStatusTooltipTranslation({stateNum: reportItem.stateNum, statusNum: reportItem.statusNum, translate});
-                const {approvalChange} = data[key];
+                const approvalChange = getApprovalChange(data[key].approvalChange, actions);
                 const formattedApprovalChange = approvalChange?.map((change) => translate(`search.filters.approvalChange.${change}`)).join(', ') ?? '';
                 const policy = getPolicyFromKey(data, reportItem);
 
@@ -3359,6 +3428,7 @@ function getReportSections({
                     from: fromDetails,
                     to: (toDetails ?? emptyPersonalDetails) as OnyxTypes.PersonalDetails,
                     exported: lastExportedActionByReportID.get(reportItem.reportID)?.created ?? '',
+                    exportFailed: getExportFailedDate(data, reportItem.reportID),
                     submitted: getSubmittedDate(reportItem, actions),
                     approved: getApprovedDate(reportItem, actions),
                     exportedTo: getExportedToSortValue(exportedToNamesByReportID, reportItem.reportID),
@@ -3374,6 +3444,7 @@ function getReportSections({
                     formattedTo,
                     formattedStatus,
                     formattedPaidStatus,
+                    ...(approvalChange ? {approvalChange} : {}),
                     formattedApprovalChange,
                     transactions,
                     shouldShowStatusAsPending,
@@ -3461,6 +3532,7 @@ function getReportSections({
                 approved: report ? getApprovedDate(report, actions) : undefined,
                 paid: report ? getPaidDate(report, lastReimbursedActionByReportID.get(report.reportID), actions) : undefined,
                 exported: transactionItem.reportID ? (lastExportedActionByReportID.get(transactionItem.reportID)?.created ?? '') : '',
+                exportFailed: getExportFailedDate(data, transactionItem.reportID),
                 exportedTo: getExportedToSortValue(exportedToNamesByReportID, transactionItem.reportID),
                 shouldShowMerchant,
                 shouldShowYear: shouldShowYearCreated || shouldShowYearCreatedReport,
@@ -4530,7 +4602,7 @@ function getSections({
         return [...getTaskSections(data, formatPhoneNumber, translate, conciergeReportID, reportNameValuePairs, reportAttributes, queryJSON, accountIDToName), false];
     }
     if (type === CONST.SEARCH.DATA_TYPES.TRIP && shouldReturnTripRooms) {
-        return [...getTripSections(data, formatPhoneNumber, translate), false];
+        return [...getTripSections(data, formatPhoneNumber, translate, currentAccountID), false];
     }
 
     if (isReportSearchType(type)) {
@@ -5458,6 +5530,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.filters.posted';
         case CONST.SEARCH.TABLE_COLUMNS.EXPORTED:
             return 'search.filters.exported';
+        case CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED:
+            return 'search.filters.exportFailed';
         case CONST.SEARCH.TABLE_COLUMNS.MERCHANT:
             return 'common.merchant';
         case CONST.SEARCH.TABLE_COLUMNS.VENDOR:
@@ -5611,6 +5685,8 @@ function getSearchColumnTranslationKey(column: SearchSortBy, type?: SearchDataTy
             return 'search.trip.tripName';
         case CONST.SEARCH.TABLE_COLUMNS.TRAVELER:
             return 'search.trip.traveler';
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVER:
+            return 'common.approver';
         default:
             // This should never happen, but TypeScript requires a default case
             return 'common.expenses' as TranslationPaths;
@@ -5860,9 +5936,14 @@ function getGroupTotalsByBreakdown(group: Partial<SearchGroupBase>): Partial<Rec
     };
 }
 
+/**
+ * Whether a search reads live Onyx to-do data instead of its server snapshot.
+ * Only expense report to-do searches replace their snapshot; bill to-do searches reconcile their server snapshot
+ * against live report state in SearchResultsProvider so standalone received invoices remain listed.
+ */
 function isTodoSearch(recentSearchHash: number, suggestedSearches: Partial<Record<string, SearchTypeMenuItem>>) {
     const matchedSearchKey = Object.values(suggestedSearches).find((search) => search?.recentSearchHash === recentSearchHash)?.key;
-    return !!matchedSearchKey && TODO_SEARCH_KEYS.has(matchedSearchKey);
+    return !!matchedSearchKey && EXPENSE_REPORT_TODO_SEARCH_KEYS.has(matchedSearchKey);
 }
 
 const SPEND_INSIGHT_KEYS = [
@@ -5891,7 +5972,9 @@ type TypeMenuSectionsParams = {
     shouldShowRejectedSuggestion?: boolean;
     shouldShowHeldSuggestion?: boolean;
     hasBills?: boolean;
+    hasBillReports?: boolean;
     hasBillAwaitingApproval?: boolean;
+    hasStandaloneInvoice?: boolean;
     policyCategories?: OnyxCollection<OnyxTypes.PolicyCategories>;
     session: OnyxEntry<OnyxTypes.Session>;
 };
@@ -5912,7 +5995,9 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         shouldShowRejectedSuggestion = false,
         shouldShowHeldSuggestion = false,
         hasBills = false,
+        hasBillReports,
         hasBillAwaitingApproval = false,
+        hasStandaloneInvoice = false,
         policyCategories,
         session,
     } = params;
@@ -5932,7 +6017,7 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
         policyCategories,
         shouldShowRejectedSuggestion,
         shouldShowHeldSuggestion,
-        {hasBills, hasBillAwaitingApproval},
+        {hasBills, hasBillReports, hasBillAwaitingApproval, hasStandaloneInvoice},
     );
     const suggestedSearches = getSuggestedSearches(currentUserAccountID, defaultCardFeed?.id, shouldShowExpensifyCard);
     const hasAnyPolicyWithWorkflowsEnabled = Object.values(policies ?? {}).some((policy) => policy?.areWorkflowsEnabled);
@@ -6019,12 +6104,26 @@ function createTypeMenuSections(params: TypeMenuSectionsParams): SearchTypeMenuS
 
         // Needs approval shows only when the user is in an approval workflow or has a bill awaiting their approval
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]) {
-            billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]);
+            billMenuItems.push({
+                ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE],
+                emptyState: {
+                    title: 'search.searchResults.emptyBillsApproveResults.title',
+                    subtitle: 'search.searchResults.emptyBillsApproveResults.subtitle',
+                    shouldMatchFilterValues: true,
+                },
+            });
         }
 
         // Ready to pay uses bill payer eligibility, which includes policy admins and payments admins when payments are turned on
         if (suggestedSearchesVisibility[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]) {
-            billMenuItems.push(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]);
+            billMenuItems.push({
+                ...suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY],
+                emptyState: {
+                    title: 'search.searchResults.emptyBillsPayResults.title',
+                    subtitle: 'search.searchResults.emptyPayResults.subtitle',
+                    shouldMatchFilterValues: true,
+                },
+            });
         }
         typeMenuSections.push({
             translationPath: 'workspace.common.bills',
@@ -8260,6 +8359,7 @@ function getColumnsToShow({
               [CONST.SEARCH.TABLE_COLUMNS.STATUS]: true,
               [CONST.SEARCH.TABLE_COLUMNS.POSTED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.EXPORTED]: false,
+              [CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.SUBMITTED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.APPROVED]: false,
               [CONST.SEARCH.TABLE_COLUMNS.MERCHANT]: false,

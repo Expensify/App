@@ -60,9 +60,9 @@ function TurnstileWidget({onSuccess, onLoadFailure}: TurnstileWidgetProps) {
                     sitekey: CONST.CLOUDFLARE_CHALLENGE.TURNSTILE.SITEKEY,
                     callback: onSuccess,
                     // The widget shows its own error state and retry option, so these only record what happened
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- Cloudflare uses these names
+                    // eslint-disable-next-line hosted/naming-convention -- Cloudflare uses these names
                     'error-callback': (errorCode: string) => Log.hmmm('Turnstile widget failed', {errorCode}),
-                    // eslint-disable-next-line @typescript-eslint/naming-convention -- Cloudflare uses these names
+                    // eslint-disable-next-line hosted/naming-convention -- Cloudflare uses these names
                     'expired-callback': () => Log.hmmm('Turnstile widget token expired'),
                 });
                 removeWidget = () => turnstile.remove(widgetID);
