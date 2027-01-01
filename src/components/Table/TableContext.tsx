@@ -175,7 +175,6 @@ const defaultTableContextValue: TableContextValue<TableData, string> = {
         toggleColumnSorting: () => {},
         getActiveSorting: () => ({...defaultTableContextValue.activeSorting}),
         updateFilter: () => {},
-        getActiveFilters: () => ({...defaultActiveFilters}),
         updateSearchString: () => {},
         getActiveSearchString: () => defaultTableContextValue.activeSearchString,
         handleSelectAll: () => {},
@@ -231,6 +230,7 @@ function useTableContext<DataType extends TableData, ColumnKey extends string = 
         throw new Error('useTableContext must be used within a Table provider');
     }
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Shared TableContext has one fixed base value type, so useTableContext restores each table's DataType and ColumnKey types
     return context as unknown as TableContextValue<DataType, ColumnKey>;
 }
 

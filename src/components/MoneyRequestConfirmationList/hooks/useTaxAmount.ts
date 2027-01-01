@@ -75,7 +75,8 @@ function useTaxAmount({
     const {areRulesLoading} = useRulesPrefetch(policy?.id, arePolicyRulesEnabled(policy, policyCategories));
 
     // Update the tax code when the default changes (for example, because the transaction currency changed)
-    const workspaceDefaultTaxCode = getDefaultTaxCode(policy, transaction) ?? (isMovingTransactionFromTrackExpense ? (getDefaultTaxCode(policyForMovingExpenses, transaction) ?? '') : '');
+    const workspaceDefaultTaxCode =
+        getDefaultTaxCode(policy, transaction) ?? (isMovingTransactionFromTrackExpense && !isDistanceRequest ? (getDefaultTaxCode(policyForMovingExpenses, transaction) ?? '') : '');
     const previousWorkspaceDefaultTaxCode = getDefaultTaxCode(policy, transaction, previousTransactionCurrency);
     const hasCurrencyChanged = transaction?.currency !== previousTransactionCurrency;
     // The distance rate's default category is written by CategoryDefaultsSetter after this runs, so the rule is
@@ -127,11 +128,12 @@ function useTaxAmount({
         // eslint-disable-next-line react-hooks/set-state-in-effect -- whether a rule has ever applied is history, so it cannot be derived from the current render
         setHasCategoryRuleApplied(true);
     }, [categoryTaxCode, hasCategoryRuleApplied]);
-    // A moved track expense keeps the tax it arrived with rather than taking the destination workspace's default,
+    // A moved non-distance track expense keeps the tax it arrived with rather than taking the destination workspace's default,
     // which is a rate nobody chose for it. A category rule is a rate the destination's admin chose, so it still
     // applies. Dropping that category puts the arrived rate back, since the rule's rate belonged to the category
     // the expense has just left.
-    const isKeepingArrivedTax = isMovingTransactionFromTrackExpense && !categoryTaxCode;
+    // Distance tax follows the selected mileage rate instead of preserving a user selection.
+    const isKeepingArrivedTax = isMovingTransactionFromTrackExpense && !isDistanceRequest && !categoryTaxCode;
     const shouldRestoreArrivedTax = isKeepingArrivedTax && hasCategoryRuleApplied;
     const shouldHoldBackDefault = isKeepingArrivedTax && !hasCategoryRuleApplied;
     const defaultTaxCode = categoryTaxCode ?? (shouldRestoreArrivedTax ? (arrivedTax?.taxCode ?? '') : workspaceDefaultTaxCode);
@@ -142,7 +144,8 @@ function useTaxAmount({
     // hook has since moved on from counts, so a rate the user picked that happens to match is still left alone.
     const [appliedDefaultTaxCode, setAppliedDefaultTaxCode] = useState<string>();
     const isCarryingSupersededDefault = !!appliedDefaultTaxCode && transaction?.taxCode === appliedDefaultTaxCode && defaultTaxCode !== appliedDefaultTaxCode;
-    const shouldKeepCurrentTaxSelection = hasTaxRateWithMatchingValue(policy, transaction) && transaction?.taxCode !== previousDefaultTaxCode && !isCarryingSupersededDefault;
+    const shouldKeepCurrentTaxSelection =
+        !isDistanceRequest && hasTaxRateWithMatchingValue(policy, transaction) && transaction?.taxCode !== previousDefaultTaxCode && !isCarryingSupersededDefault;
 
     useEffect(() => {
         if (areRulesLoading || shouldHoldBackDefault || !defaultTaxCode || defaultTaxCode === appliedDefaultTaxCode) {
@@ -161,10 +164,11 @@ function useTaxAmount({
     const taxableDistance = commuterExclusionData ? DistanceRequestUtils.convertToDistanceInMeters(commuterExclusionData.reimbursableDistance, commuterExclusionData.distanceUnit) : distance;
     // Calculate and set tax amount in transaction draft
     const taxableAmount = isDistanceRequest ? DistanceRequestUtils.getTaxableAmount(policy, customUnitRateID, taxableDistance) : Math.abs(transaction?.amount ?? 0);
-    // First we'll try to get the tax value from the chosen policy and if not found, we'll try to get it from the policy for moving expenses (only if the transaction is moving from track expense)
+    // Distance tax is derived from the destination rate, even before its tax code has been written to the draft.
+    const taxCodeForPercentage = isDistanceRequest ? defaultTaxCode : (transaction?.taxCode ?? defaultTaxCode);
     const taxPercentage =
-        getTaxValue(policy, transaction, transaction?.taxCode ?? defaultTaxCode) ??
-        (isMovingTransactionFromTrackExpense ? getTaxValue(policyForMovingExpenses, transaction, transaction?.taxCode ?? defaultTaxCode) : '');
+        getTaxValue(policy, transaction, taxCodeForPercentage) ??
+        (isMovingTransactionFromTrackExpense && !isDistanceRequest ? getTaxValue(policyForMovingExpenses, transaction, taxCodeForPercentage) : '');
     const taxDecimals = getCurrencyDecimals(transaction?.currency ?? CONST.CURRENCY.USD);
     // A moved track expense keeps the tax amount it arrived with, since it keeps the rate that amount was charged at.
     // A category rule on the destination workspace replaces that rate, so the amount has to be charged again.

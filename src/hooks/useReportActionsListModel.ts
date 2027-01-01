@@ -1,5 +1,5 @@
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {canUserPerformWriteAction, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
+import {canUserPerformWriteAction, getReportLastVisibleActionCreated, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
@@ -11,18 +11,20 @@ import {getStableReportSelector} from '@src/selectors/Report';
 import {reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
 
 import {useRoute} from '@react-navigation/native';
+import {useState} from 'react';
 
 import useConciergeAskState from './useConciergeAskState';
 import {useIsAppLoadPending} from './useInFlightRequests';
 import useInitial from './useInitial';
 import useIsFinancialReportOrExpenseThread from './useIsFinancialReportOrExpenseThread';
+import useIsReportEmpty from './useIsReportEmpty';
 import useLoadReportActions from './useLoadReportActions';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
 import useOnyx from './useOnyx';
 import useParentReportAction from './useParentReportAction';
+import usePrevious from './usePrevious';
 import useReportActionsPagination from './useReportActionsPagination';
 import useReportActionsVisibility from './useReportActionsVisibility';
-import {useDerivedIsEmptyReport} from './useReportAttributes';
 import useReportIsArchived from './useReportIsArchived';
 
 /**
@@ -52,10 +54,18 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         transactionThreadReportID,
         transactionThreadReport,
         parentReportActionForTransactionThread,
-        treatAsNoPaginationAnchor,
-        setTreatAsNoPaginationAnchor,
+        isUnreadAnchorReleased,
+        releaseUnreadAnchor,
         reportPreviewAction,
     } = useReportActionsPagination(reportID, reportActionIDFromRoute);
+
+    // A jump to the newest messages starts before its OpenReport is queued, so remember it until that load ends or can't run.
+    const [isLoadingNewestPage, setIsLoadingNewestPage] = useState(false);
+    const wasReportLoadPending = usePrevious(isReportLoadPending);
+    const hasReportLoadEnded = wasReportLoadPending && !isReportLoadPending;
+    if (isLoadingNewestPage && (isOffline || hasReportLoadEnded)) {
+        setIsLoadingNewestPage(false);
+    }
 
     const parentReportAction = useParentReportAction(report);
     const shouldWaitForUnreadAnchor = !useIsFinancialReportOrExpenseThread(reportID);
@@ -81,11 +91,12 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const isReportTransactionThread = isReportTransactionThreadUtil(report);
 
     const isReportArchived = useReportIsArchived(reportID);
-    const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
+    const derivedIsEmptyReport = useIsReportEmpty(reportID);
     const canPerformWriteAction = !!canUserPerformWriteAction(report, isReportArchived);
 
     const isAppLoadPending = useIsAppLoadPending();
 
+    const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}`);
     const [reportPaginationState] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`);
 
     const {loadOlderChats, loadNewerChats, currentReportOldestActionID} = useLoadReportActions({
@@ -111,6 +122,18 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const isMissingReportActions = sortedVisibleReportActions.length === 0;
     const isSingleExpenseReport = reportPreviewAction?.childMoneyRequestCount === 1;
 
+    // Opening a link drops the marker of the cached newest page, so compare its newest message with the report's last one instead.
+    // That message has to be on a page, because one that was just sent or received can sit on top of a gap.
+    const hasCachedNewestPage = () => {
+        const newestAction = sortedVisibleReportActions.at(0);
+        return (
+            !!newestAction &&
+            newestAction.created === getReportLastVisibleActionCreated(report, transactionThreadReport) &&
+            !!reportActionPages?.some((page) => page.includes(newestAction.reportActionID))
+        );
+    };
+    const isWaitingForNewestPage = isLoadingNewestPage && !reportActionIDFromRoute && hasNewerActions && !hasCachedNewestPage();
+
     // Readiness signals for the skeleton decision (some also read by the guard's effect hooks). Off the
     // context so their churn (loading, app-load, navigation) never re-renders the list.
     const readinessSignals = {
@@ -122,6 +145,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         isReportTransactionThread,
         shouldWaitForUnreadAnchor,
         isReportLoadPending,
+        isWaitingForNewestPage,
         isLoadingOlderReportActions,
         hasLoadingOlderReportActionsError,
         hasOnceLoadedReportActions,
@@ -151,9 +175,9 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         hasNewerActions,
         sortedAllReportActions,
         oldestUnreadReportAction,
+        hasJumpedToNewestActions: isUnreadAnchorReleased,
         transactionThreadReport,
         parentReportActionForTransactionThread,
-        treatAsNoPaginationAnchor,
         parentReportAction,
         sortedReportActions,
         sortedVisibleReportActions,
@@ -166,7 +190,10 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // The command handles on `ReportActionsListActionsContext`. Referentially stable, so actions-only
     // consumers don't re-render when the state slice churns.
     const actions = {
-        setTreatAsNoPaginationAnchor,
+        jumpToNewestActions: () => {
+            releaseUnreadAnchor();
+            setIsLoadingNewestPage(true);
+        },
         handleShowPreviousMessages,
         loadOlderChats,
         loadNewerChats,

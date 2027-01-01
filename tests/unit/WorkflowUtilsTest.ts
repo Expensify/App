@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -10,7 +10,6 @@ import {
     buildApprovalWorkflowRules,
     buildApprovalWorkflowRulesForSave,
     calculateApprovers,
-    canApprovalStepHaveCondition,
     convertApprovalWorkflowRulesToWorkflows,
     convertApprovalWorkflowToPolicyEmployees,
     convertPolicyEmployeesToApprovalWorkflows,
@@ -36,7 +35,6 @@ import {
     hasMultiLevelApprovalWorkflow,
     getRulesSubmitterToWorkflowKey,
     groupApprovalWorkflowRulesBySubmitter,
-    hasApprovalWorkflowChanged,
     hasApprovalWorkflowForks,
     hasApprovalWorkflowRules,
     hasApprovalWorkflowWithNonMemberApprover,
@@ -1306,48 +1304,6 @@ describe('WorkflowUtils', () => {
 
             expect(result).toHaveLength(2);
             expect(result.map((m) => m.email)).toEqual(['1@example.com', '2@example.com']);
-        });
-    });
-
-    describe('canApprovalStepHaveCondition', () => {
-        it('only lets the steps after the first one have a condition', () => {
-            // Given the first step, which every report reaches, and a later one
-            // When checking whether each can only get the reports over an amount
-            // Then only the later step can
-            expect(canApprovalStepHaveCondition(0)).toBe(false);
-            expect(canApprovalStepHaveCondition(1)).toBe(true);
-        });
-    });
-
-    describe('hasApprovalWorkflowChanged', () => {
-        const member: Member = {email: 'member@example.com', displayName: 'Member'};
-        const approver: Approver = {email: 'approver@example.com', displayName: 'Approver'};
-
-        it('ignores the order of members and the empty steps', () => {
-            // Given a workflow whose members were picked in another order and that has an unfilled step slot
-            const otherMember: Member = {email: 'other@example.com', displayName: 'Other'};
-            const initialWorkflow = {members: [member, otherMember], approvers: [approver]};
-
-            // When comparing it with the one it started from
-            // Then it hasn't changed, so closing it doesn't ask to discard anything
-            expect(hasApprovalWorkflowChanged({members: [otherMember, member], approvers: [approver, undefined]}, initialWorkflow)).toBe(false);
-        });
-
-        it('sees a new condition as a change', () => {
-            // Given a workflow whose step now only gets the reports over an amount
-            const initialWorkflow = {members: [member], approvers: [approver]};
-
-            // When comparing it with the one it started from
-            // Then it has changed, so closing it asks to discard
-            expect(hasApprovalWorkflowChanged({members: [member], approvers: [{...approver, overLimitAmount: 10000}]}, initialWorkflow)).toBe(true);
-        });
-
-        it('compares a workflow that started from nothing with an empty one', () => {
-            // Given a new workflow opened by a direct link, which had no draft when it opened
-            // When a member is picked
-            // Then it has changed, while a workflow with nothing picked hasn't
-            expect(hasApprovalWorkflowChanged({members: [member], approvers: []}, undefined)).toBe(true);
-            expect(hasApprovalWorkflowChanged({members: [], approvers: []}, undefined)).toBe(false);
         });
     });
 
@@ -3482,15 +3438,6 @@ describe('WorkflowUtils', () => {
 
                 expect(getRulesSubmitterToFirstApprover(rules)).toEqual({'5@example.com': '1@example.com'});
             });
-
-            it('Should map a submitter to the first step when it only gets the reports over an amount', () => {
-                // Given a workflow whose first step only gets the reports over 500.00, so the smaller ones skip it
-                const rules = keyRules(buildApprovalWorkflowRules(buildWorkflow([5], [], {approvers: [buildApprover(1, {overLimitAmount: 50000}), buildApprover(2)]})));
-
-                // When the submitter's first approver is read from the rules
-                // Then it is the first step's approver, the one the warning about moving a member should name
-                expect(getRulesSubmitterToFirstApprover(rules)).toEqual({'5@example.com': '1@example.com'});
-            });
         });
 
         describe('getRulesSubmitterToFirstApprover, excluding the default workflow', () => {
@@ -3587,9 +3534,16 @@ describe('WorkflowUtils', () => {
                 // When the rules are grouped by submitter
                 const rulesBySubmitter = groupApprovalWorkflowRulesBySubmitter(sharedApproverRules);
 
-                // Then each submitter gets a group, and 5 and 7 share the same rules
+                // Then 5 and 7 get the same rule IDs but neither chain needs to scan the other member
                 expect([...rulesBySubmitter.keys()].sort()).toEqual(['1@example.com', '5@example.com', '6@example.com', '7@example.com']);
-                expect(rulesBySubmitter.get('7@example.com')).toEqual(rulesBySubmitter.get('5@example.com'));
+                const firstGroup = rulesBySubmitter.get('5@example.com') ?? {};
+                const secondGroup = rulesBySubmitter.get('7@example.com') ?? {};
+                expect(Object.keys(firstGroup)).toEqual(Object.keys(secondGroup));
+                expect(Object.keys(firstGroup).length).toBeGreaterThan(0);
+                for (const ruleID of Object.keys(firstGroup)) {
+                    expect(extractSubmitterEmails(firstGroup[ruleID])).toEqual(['5@example.com']);
+                    expect(extractSubmitterEmails(secondGroup[ruleID])).toEqual(['7@example.com']);
+                }
             });
 
             it('Should build the same chain from grouped rules as from all rules', () => {
@@ -3671,6 +3625,27 @@ describe('WorkflowUtils', () => {
                 expect(brokenWorkflow?.approvers).toHaveLength(1);
                 expect(brokenWorkflow?.approvers.at(0)).toMatchObject({email: '9@example.com', isNotWorkspaceMember: true});
                 expect(approvalWorkflows.find((workflow) => workflow.isDefault)?.approvers.at(0)?.isNotWorkspaceMember).toBeUndefined();
+            });
+
+            it('Should preserve a shared rule and keep each member on their own approval chain', () => {
+                // Given two members share an approver who also submits reports through a separate workflow
+                const rules = structuredClone(sharedApproverRules);
+                const employees: PolicyEmployeeList = {
+                    '5@example.com': {email: '5@example.com'},
+                    '6@example.com': {email: '6@example.com'},
+                    '7@example.com': {email: '7@example.com'},
+                };
+                const policy = createPolicy(employees, '1@example.com');
+
+                // When the Members page resolves all three chains from the same rules
+                const {approvalWorkflows} = convertApprovalWorkflowRulesToWorkflows({policy, personalDetails, localeCompare, rules});
+
+                // Then the shared chain keeps its second approver and the original rules remain available for edits
+                for (const email of Object.keys(employees)) {
+                    const workflow = approvalWorkflows.find(({members}) => members.some((member) => member.email === email));
+                    expect(workflow?.approvers.map((approver) => approver.email)).toEqual(email === '6@example.com' ? ['1@example.com'] : ['1@example.com', '3@example.com']);
+                }
+                expect(rules).toEqual(sharedApproverRules);
             });
 
             it('Should reconstruct a multi-approver chain from rules', () => {

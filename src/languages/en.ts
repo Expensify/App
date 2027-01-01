@@ -52,6 +52,8 @@ const translations = {
         paymentFailed: 'We couldn’t pay this bill. Please try again.',
         createBill: 'Create bill',
         vendorEmail: 'Vendor email',
+        attachPDF: 'Attach PDF',
+        replacePDF: 'Replace PDF',
         createFailed: 'We couldn’t create this bill. Please try again.',
     },
     bulkActionBar: {
@@ -211,6 +213,7 @@ const translations = {
         wallet: 'Wallet',
         preferences: 'Preferences',
         view: 'View',
+        viewReports: 'View reports',
         review: (amount?: string) => `Review${amount ? ` ${amount}` : ''}`,
         not: 'Not',
         signIn: 'Sign in',
@@ -652,6 +655,7 @@ const translations = {
         copyToClipboard: 'Copy to clipboard',
         thisIsTakingLongerThanExpected: 'This is taking longer than expected...',
         domains: 'Domains',
+        actionRequired: 'Action required',
         duplicate: 'Duplicate',
         duplicated: 'Duplicated',
         duplicateExpense: 'Duplicate expense',
@@ -1136,6 +1140,7 @@ const translations = {
         asCopilot: 'as copilot for',
         assistedBy: (agentName: string) => `assisted by ${agentName}`,
         humanSupportAgent: 'a human support agent',
+        viaExpensifySupport: 'via Expensify Support',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `created this report to hold all expenses from <a href="${reportUrl}">${reportName}</a> that couldn't be submitted on your chosen frequency`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -2247,6 +2252,15 @@ const translations = {
             allTransactionsPendingMarkAsDoneDescription: "You can't mark this report as done because all transactions are pending. They may take a few days to post.",
             allExpensesOnHoldDescription: "You can't submit this report because all expenses are on hold. Remove the hold to submit.",
             allExpensesOnHoldMarkAsDoneDescription: "You can't mark this report as done because all expenses are on hold. Remove the hold to continue.",
+            pendingStatementCardExpensesDescription: 'Wait for pending card transactions to post, then submit the report again.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Wait for pending card transactions to post, then mark the report as done.',
+            pendingStatementCardExpensesAskAdminDescription: 'Ask a workspace admin to fix the card connection so pending transactions can update before you resubmit.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Ask a workspace admin to fix the card connection so pending transactions can update before you mark the report as done.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Fix the card connection in <a href="${companyCardsRoute}">Company cards</a> so pending transactions can update before you resubmit.`,
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Fix the card connection in <a href="${companyCardsRoute}">Company cards</a> so pending transactions can update before you mark the report as done.`,
             heldCorporateCardExpensesDescription: "You can't submit this report because its held company card expenses can't be moved off this card statement. Remove the hold to submit.",
             heldCorporateCardExpensesMarkAsDoneDescription:
                 "You can't mark this report as done because its held company card expenses can't be moved off this card statement. Remove the hold to continue.",
@@ -3803,6 +3817,9 @@ const translations = {
             plaidBrokenReconnect: 'Fix your Plaid connection for a more accurate Expensify Card limit',
             plaidConnectForLimit: 'Connect to Plaid for a more accurate Expensify Card limit',
             connect: 'Connect',
+            debitBlocked: 'Your bank blocked test transactions to this account',
+            insufficientFunds: 'Test transactions failed due to insufficient funds',
+            validationFailedFallback: 'Your bank blocked test transactions to this account. <concierge-link>Contact Concierge</concierge-link>',
         },
         linkPlaid: {
             title: 'Connect to Plaid',
@@ -3812,6 +3829,16 @@ const translations = {
             failureDescription: '<muted-text>Please try again or <concierge-link>reach out to Concierge</concierge-link>.</muted-text>',
             wrongAccountHeading: 'Wrong bank account',
             wrongAccountDescription: 'Please select the matching bank account in Plaid.',
+        },
+        fixBankAccount: {
+            title: 'Fix bank account',
+            debitBlockedBody:
+                "Your bank blocked the test transactions to this account.<br/><br/>Please have them whitelist Expensify's ACH IDs:<bullet-list><bullet-item aria-label='1 2 7 0 2 3 9 4 5 0'>1270239450</bullet-item><bullet-item aria-label='2 2 7 0 2 3 9 4 5 0'>2270239450</bullet-item><bullet-item aria-label='4 2 7 0 2 3 9 4 5 0'>4270239450</bullet-item></bullet-list>Then, resend the test transactions below.",
+            insufficientFundsBody: 'Test transactions failed due to insufficient funds. Once funds are available, use the button below.',
+            resendButton: 'Resend transactions',
+            successTitle: 'Transactions sent!',
+            successBody: 'Check your bank account in the next 1-2 business days.',
+            successButton: 'Got it',
         },
         assignedCards: 'Cards',
         assignedCardsDescription: 'Transactions from assigned cards sync automatically.',
@@ -4090,7 +4117,7 @@ const translations = {
             lastSaturdayOfMonth: 'Last Saturday',
             lastSundayOfMonth: 'Last Sunday',
             ordinals: {
-                /* eslint-disable @typescript-eslint/naming-convention */
+                /* eslint-disable hosted/naming-convention */
                 '1': 'First',
                 '2': 'Second',
                 '3': 'Third',
@@ -4101,7 +4128,7 @@ const translations = {
                 '8': 'Eighth',
                 '9': 'Ninth',
                 '10': 'Tenth',
-                /* eslint-enable @typescript-eslint/naming-convention */
+                /* eslint-enable hosted/naming-convention */
             },
         },
         approverInMultipleWorkflows: 'This member already belongs to another approval workflow. Any updates here will reflect there too.',
@@ -4126,7 +4153,14 @@ const translations = {
         subtitle: 'When reimbursing in a different currency, conversion fees may apply. Select who will pay the fees below. This only applies to cross-border conversions.',
         companyPays: 'Company pays',
         employeePays: 'Employee pays',
+        employeePaysDisabledDescription: 'The workspace must pay conversion fees while the bank account uses a different currency.',
         errorMessage: "Currency conversion fee preference couldn't be changed. Please try again or contact support.",
+    },
+    workflowsCreateApprovalsPage: {
+        title: 'Confirm',
+        header: 'Add more approvers or confirm',
+        additionalApprover: 'Additional approver',
+        submitButton: 'Add workflow',
     },
     workflowsEditApprovalsPage: {
         chooseWorkflow: 'Choose workflow',
@@ -4138,6 +4172,7 @@ const translations = {
         memberJoinWorkflowDescription: ({member}: {member: string}) => `${member} will join this workflow.`,
         memberNewWorkflowDescription: ({member}: {member: string}) => `${member} will move to this new workflow.`,
         memberChangeDescription: ({member}: {member: string}) => `Changing the first approver moves only ${member} to a different workflow.`,
+        title: 'Edit approval workflow',
         deleteTitle: 'Delete approval workflow',
         deletePrompt: 'Are you sure you want to delete this approval workflow? All members will subsequently follow the default workflow.',
         hiddenRoutesTitle: 'Some reports will be routed differently',
@@ -4166,30 +4201,9 @@ const translations = {
         overSetAmount: 'Only for reports over a set amount',
         reportTotal: 'Report total',
         approvesOverAmount: ({approverName, amount}: {approverName: string; amount: string}) => `${approverName} only approves reports over ${amount}.`,
-        enterAmountError: 'Enter an amount greater than zero.',
-        addCondition: 'Add condition',
-        editCondition: 'Edit condition',
-        whenShouldStepApprove: 'When should this step approve?',
-        stepApprovesOverAmount: ({amount}: {amount: string}) => `This step only approves reports over ${amount}.`,
-    },
-    workflowsApprovalPanel: {
-        newWorkflow: 'New workflow',
-        editWorkflow: 'Edit workflow',
-        whoIsThisFor: 'Who is this for?',
-        workflowAppliesTo: 'Workflow applies to',
-        searchMembers: 'Search members',
-        simple: 'Simple',
-        advanced: 'Advanced',
-        step: ({stepNumber}: {stepNumber: number}) => `Step ${stepNumber}`,
-        addApprover: 'Add approver',
-        addStep: 'Add step',
-        deleteStep: 'Delete step',
-        removeApprover: ({approverName}: {approverName: string}) => `Remove ${approverName}`,
-        ifReportIsOver: ({amount}: {amount: string}) => `If report is over <strong>${amount}</strong>`,
-        saveWorkflow: 'Save workflow',
-        removeAdvancedSettingsTitle: 'Remove Advanced settings?',
-        removeAdvancedSettingsPrompt: "Saving in Simple removes this workflow's conditions. Steps that only applied to reports over a set amount will apply to every report.",
-        saveAndRemove: 'Save and remove',
+        removeApprover: 'Remove approver',
+        next: 'Next',
+        enterAmountError: 'Please enter a valid amount',
     },
     workflowsApprovalForkPage: {
         title: 'Approval fork',
@@ -5926,6 +5940,15 @@ const translations = {
         bookADemo: 'Book a demo',
         toLearnMore: ' to learn more.',
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `approved ${bookingTitle}` : `approved a booking`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `rejected ${bookingTitle}` : `rejected a booking`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} was approved` : `A booking was approved`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} was rejected` : `A booking was rejected`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} was approved automatically` : `A booking was approved automatically`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} was canceled because it wasn't approved in time` : `A booking was canceled because it wasn't approved in time`,
+            },
             status: {
                 outstanding: 'Outstanding',
                 approved: 'Approved',
@@ -6708,9 +6731,6 @@ const translations = {
                 createEntities: 'Auto-create entities',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatically create employees' vendor records in ${integrationName} if they don't exist already, and auto-create customers when exporting invoices.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Create ${integrationName} vendors`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Any time a report is paid using Expensify ACH, the corresponding bill payment will be created in the ${integrationName} account below.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} bill payment account`,
@@ -7166,6 +7186,7 @@ const translations = {
                 inviteEmployeesWithApproversDescription:
                     'Import NetSuite employee records and invite employees to this workspace. NetSuite sets their approvers, so your approval workflows are managed in NetSuite.',
                 autoCreateEntities: 'Auto-create employees/vendors',
+                autoCreateEntitiesDescription: "Automatically create employees' vendor records in NetSuite if they don't exist already.",
                 enableCategories: 'Enable newly imported categories',
                 customFormID: 'Custom form ID',
                 customFormIDDescription:
@@ -7845,6 +7866,19 @@ const translations = {
                 label: 'Expensify Card settlement account',
                 description: "Choose your settlement account and we'll create the payment in Campfire.",
             },
+            settlementStream: {
+                sync: (currency: string) => `Sync ${currency} Expensify Card settlements`,
+                description: (currency: string) => `We'll create each ${currency} settlement in Campfire as a journal entry between the two accounts below.`,
+                selectAccountsFirst: 'Select both accounts to turn this on.',
+                bankAccount: {
+                    label: (currency: string) => `${currency} settlement account`,
+                    description: (currency: string) => `Choose the ${currency} bank account your Expensify Card settlements are paid from.`,
+                },
+                cardAccount: {
+                    label: (currency: string) => `${currency} Expensify Card account`,
+                    description: (currency: string) => `Choose the ${currency} account that tracks your Expensify Card balance in Campfire.`,
+                },
+            },
             syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
             travelBillingSettlementAccount: {
                 label: 'Consolidated Travel Billing settlement account',
@@ -8246,6 +8280,8 @@ const translations = {
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Out-of-pocket expenses will export when paid',
                 },
             },
+            autoCreateVendor: 'Auto-create vendors',
+            autoCreateVendorDescription: "Automatically create employees' vendor records in Zoho Books if they don't exist already.",
             syncReimbursedReports: 'Sync reimbursed reports',
             syncReimbursedReportsDescription: 'When a report is paid via ACH, a bill payment will be generated in this account.',
             billPaymentAccount: {
@@ -8634,9 +8670,29 @@ const translations = {
             currentBalance: 'Current balance',
             currentBalanceDescription: 'Current balance is the sum of all posted Expensify Card transactions that have occurred since the last settlement date.',
             balanceWillBeSettledOn: (settlementDate: string) => `Balance will be settled on ${settlementDate}`,
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} will be settled on ${settlementDate}`,
             settleBalance: 'Settle balance',
-            settleBalanceConfirmationTitle: 'Settle balance?',
             settleBalanceConfirmationPrompt: 'This will settle your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.',
+            settleBalanceDescription: 'Choose how you want to settle your Expensify Card balance.',
+            settleCurrentBalance: 'Settle current balance',
+            settlePartialBalance: 'Settle partial balance',
+            settlePartialBalanceAmount: 'Amount',
+            settlePartialBalanceAmountHint: 'Partial amount will be rounded up to the nearest amount that matches a whole number of settled transactions.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Partial amount must be greater than ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Partial amount cannot exceed current balance',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Enter an amount up to ${maximum}`,
+            settleBalanceNothingToSettle: 'There are no posted transactions to settle yet.',
+            settlePartialBalanceExplanation:
+                'This will settle a portion of your current balance in the next business day. Once successful, the amount will be added back to your remaining limit.',
+            settlePartialBalanceConfirmTitle: 'Confirm amount',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) => `Your entered amount of ${requestedAmount} was rounded up to match a whole number of settled transactions.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Your partial settlement amount will be <strong>${roundedAmount}</strong>.`,
+            settleBalanceError: 'We couldn’t queue the settlement. Please try again.',
+            settleBalanceFailedSettlementError: 'You can’t settle a partial balance while a previous settlement has failed.',
+            settleBalanceAlreadyQueuedError: 'A settlement is already queued for this workspace.',
+            settlementFrequencyPartialWarningTitle: 'Settle current balance?',
+            settlementFrequencyPartialWarningPrompt:
+                'Changing your settlement frequency will settle your current balance in full in the next business day. Any queued partial settlements will be disregarded.',
             cardLimit: 'Card limit',
             remaining: 'Remaining',
             remainingLimit: 'Remaining limit',
@@ -9373,6 +9429,32 @@ const translations = {
                 title: 'Some features require a Control plan',
                 description: ({workspaceName, features}: {workspaceName: string; features: string}) =>
                     `${workspaceName} uses ${features}, which require a Control plan.\n\nTo bring these features to your other workspaces, upgrade them to continue.\n\nThe Control plan starts at $9 per active member per month.`,
+                controlOnlySettings: {
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
+                    customRoles: 'custom member roles',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
+                    advancedApproval: 'advanced approval workflows',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
+                    autoApproval: 'auto-approval limits',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
+                    autoPay: 'auto-reimbursement limits',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". General ledger and payroll codes set on categories.
+                    categoryCodes: 'category GL and payroll codes',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". Spend limits and required fields set on categories.
+                    categoryLimits: 'category limits and requirements',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". General ledger codes set on tags; "tag" is not a verb here.
+                    tagGLCodes: 'tag GL codes',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
+                    multiLevelTags: 'multi-level tags',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". "renamed" is an adjective here.
+                    customTaxCodes: 'renamed tax codes',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan".
+                    reportFields: 'report fields',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". Report names that members cannot change.
+                    lockedReportTitles: 'locked report titles',
+                    // @context Noun phrase listed mid-sentence in "Workspace uses X and Y, which require a Control plan". "Control" is the plan name.
+                    controlConnection: 'Control-only accounting connections',
+                },
             },
             progress: {
                 copyInProgressTitle: 'Copy in progress...',
@@ -10004,6 +10086,8 @@ const translations = {
             defaultAccount: 'Default account',
             autoSync: 'Auto-sync',
             autoSyncDescription: 'Sync NetSuite and Expensify automatically, every day. Export finalized report in realtime',
+            createVendors: (integrationName: string) => `Create ${integrationName} vendors`,
+            createVendorsDescription: (integrationName: string) => `Allow workspace admins to create new ${integrationName} vendors from Expensify. We'll sync them across right away.`,
             reimbursedReports: 'Sync reimbursed reports',
             cardReconciliation: 'Card reconciliation',
             reconciliationAccount: 'Reconciliation account',
@@ -10318,6 +10402,10 @@ const translations = {
             areYouSureDelete: () => ({
                 one: 'Are you sure you want to delete this rate?',
                 other: 'Are you sure you want to delete these rates?',
+            }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Deleting this rate will turn off auto-update for government rates. Are you sure?',
+                other: 'Deleting these rates will turn off auto-update for government rates. Are you sure?',
             }),
             amountPerUnit: (unit: string) => `Amount per ${unit}`,
             startDate: 'Start date',
@@ -11591,6 +11679,7 @@ const translations = {
                 disclaimer: 'AI agents can make mistakes.',
                 createRule: 'Create rule',
                 saveAnyway: 'Save anyway',
+                applyToExistingUnsubmittedExpenses: 'Apply to existing unsubmitted expenses',
                 checkingRule: 'Checking your rule...',
                 standardRuleExplanation: 'A standard rule can do this without an agent, and you can review it before you save it.',
                 useStandardRule: 'Use standard rule',
@@ -11605,6 +11694,7 @@ const translations = {
                 findSuggestion: 'Find a rule',
                 emptySuggestionsTitle: 'No suggestions available',
                 emptySuggestionsSubtitle: 'Try writing your own rule.',
+                noMatchingSuggestions: `<muted-text-label>We couldn't find a matching rule. <a>Create your own</a>.</muted-text-label>`,
                 gotIt: 'Got it',
             },
         },
@@ -11668,7 +11758,7 @@ const translations = {
         restrictedDescription: 'People in your workspace can find this room',
         privateDescription: 'People invited to this room can find it',
         publicDescription: 'Anyone can find this room',
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         public_announceDescription: 'Anyone can find this room',
         createRoom: 'Create room',
         roomAlreadyExistsError: 'A room with this name already exists',
@@ -11688,7 +11778,7 @@ const translations = {
             restricted: 'Workspace', // the translation for "restricted" visibility is actually workspace. This is so we can display restricted visibility rooms as "workspace" without having to change what's stored.
             private: 'Private',
             public: 'Public',
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             public_announce: 'Public Announce',
         },
     },
@@ -12529,6 +12619,7 @@ const translations = {
             monthEndClose: 'Month end close',
             exceptions: 'Exceptions',
             missingReceipt: 'Missing receipt',
+            missingCoding: 'Missing coding',
             audit: 'Audit',
             outOfPolicy: 'Out of policy',
             export: 'Awaiting export',
@@ -12596,6 +12687,13 @@ const translations = {
                 title: 'No expenses to pay',
                 subtitle: 'Congrats! You crossed the finish line.',
             },
+            emptyBillsApproveResults: {
+                title: 'No bills to approve',
+                subtitle: 'Zero bills. Maximum chill. Well done!',
+            },
+            emptyBillsPayResults: {
+                title: 'No bills to pay',
+            },
             emptyExportResults: {
                 title: 'No expenses to export',
                 subtitle: 'Time to take it easy, nice work.',
@@ -12614,6 +12712,10 @@ const translations = {
             emptyMissingReceiptResults: {
                 title: 'No missing receipts',
                 subtitle: 'Every draft and outstanding card expense has a receipt.',
+            },
+            emptyMissingCodingResults: {
+                title: 'No missing coding',
+                subtitle: 'Every unreported, draft and outstanding expense has a category.',
             },
             emptyOutOfPolicyResults: {
                 title: 'No out of policy expenses',
@@ -12856,6 +12958,13 @@ const translations = {
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Other',
             },
+            approvalChange: {
+                label: 'Approval change',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Bypass',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Add',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Reassign',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'None',
+            },
             withdrawalType: {
                 [CONST.SEARCH.WITHDRAWAL_TYPE.EXPENSIFY_CARD]: 'Expensify Card',
                 [CONST.SEARCH.WITHDRAWAL_TYPE.REIMBURSEMENT]: 'Reimbursement',
@@ -12979,6 +13088,7 @@ const translations = {
             description: 'Select the report to keep. All expenses will be moved into it and the other reports will be deleted.',
             exportedWarning: 'One or more selected reports have already been exported to an accounting integration. Merging them may cause duplicate data if they are exported again.',
             reportFieldsMismatch: '<strong>These reports have different report field values.</strong> To merge them, make the report fields match on each report first.',
+            tooManyReports: `You can merge up to ${CONST.REPORT.MAX_REPORTS_TO_MERGE} reports at a time. Please select fewer reports.`,
             listPage: {
                 noEligibleReportsFound: 'No eligible reports found',
                 noEligibleReportsFoundSubtitle: "You don't have any reports that can be merged.",
@@ -14486,6 +14596,7 @@ const translations = {
             completeHrSetup: 'Complete HR setup',
             theresAProblemWithAnHRConnection: "There's a problem with an HR connection",
             theresAProblemWithYourAgent: "There's a problem with your agent(s)",
+            aBankAccountFailedValidation: 'A bank account has failed validation',
             theresAProblemWithAGmailConnection: "There's a problem with a Gmail connection",
         },
     },
@@ -14747,7 +14858,6 @@ const translations = {
             one: "Expenses on 1 report couldn't be deleted.",
             other: `Expenses on ${count} reports couldn't be deleted.`,
         }),
-        viewFailedReports: 'View reports',
         viewUnreportedExpenses: 'View unreported expenses',
         failedTitle: 'Something went wrong',
         failedBody: 'This action could not be started. Please try again later.',
@@ -14852,6 +14962,8 @@ const translations = {
             title: 'Admins',
             findAdmin: 'Find admin',
             primaryContact: 'Primary contact',
+            primaryContactDescription: ({domainName, billPayAddress}: {domainName: string; billPayAddress: string}) =>
+                `The primary contact is the main point of contact for ${domainName} and will receive bills sent to this domain's bill pay address ${billPayAddress}`,
             addPrimaryContact: 'Add primary contact',
             setPrimaryContactError: 'Unable to set primary contact. Please try again later.',
             consolidatedDomainBilling: 'Consolidated domain billing',
@@ -14891,6 +15003,7 @@ const translations = {
         members: {
             title: 'Members',
             accountMergeRequestDenied: 'Account merge denied.',
+            accountMergeRequestApproved: 'Account merge approved.',
             findMember: 'Find member',
             addMember: 'Add member',
             emptyMembers: {

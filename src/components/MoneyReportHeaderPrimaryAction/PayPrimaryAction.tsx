@@ -18,6 +18,7 @@ import usePayChatReportActions from '@hooks/usePayChatReportActions';
 import usePayViaABA from '@hooks/usePayViaABA';
 import usePayWithWiseQuote from '@hooks/usePayWithWiseQuote';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
@@ -31,6 +32,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getTotalAmountForIOUReportPreviewButton} from '@libs/MoneyRequestReportUtils';
 import {getIsOffline} from '@libs/NetworkState';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {selectPartiallySetupBankAccount} from '@libs/PaymentUtils';
 import {canIOUBePaid as canIOUBePaidAction, hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils, hasUpdatedTotal, isInvoiceReport as isInvoiceReportUtil} from '@libs/ReportUtils';
 
 import {payInvoice} from '@userActions/IOU/PayMoneyRequest';
@@ -65,8 +67,9 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const lastWorkspaceNumber = useLastWorkspaceNumber();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
 
-    const {moneyRequestReport, chatReport, transaction} = useTransactionThreadData(reportID, chatReportID);
+    const {moneyRequestReport, chatReport} = useTransactionThreadData(reportID, chatReportID);
 
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
@@ -96,25 +99,14 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
         bankAccountList,
         currentUserLogin ?? '',
         accountID,
-        transaction ? [transaction] : undefined,
+        transactions,
         false,
         isChatReportArchived,
         invoiceReceiverPolicy,
     );
     const onlyShowPayElsewhere =
         !canIOUBePaid &&
-        canIOUBePaidAction(
-            moneyRequestReport,
-            chatReport,
-            policy,
-            bankAccountList,
-            currentUserLogin ?? '',
-            accountID,
-            transaction ? [transaction] : undefined,
-            true,
-            isChatReportArchived,
-            invoiceReceiverPolicy,
-        );
+        canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, transactions, true, isChatReportArchived, invoiceReceiverPolicy);
     const shouldShowPayButton = canIOUBePaid || onlyShowPayElsewhere;
     const canAllowSettlement = hasUpdatedTotal(moneyRequestReport, policy);
     const totalAmount = getTotalAmountForIOUReportPreviewButton(moneyRequestReport, policy, CONST.REPORT.PRIMARY_ACTIONS.PAY, nonPendingDeleteTransactions, convertToDisplayString);
@@ -151,6 +143,11 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
             showDelegateNoAccessModal();
             return;
         }
+
+        if (type === CONST.IOU.PAYMENT_TYPE.VBBA && selectPartiallySetupBankAccount({accountData: methodID ? bankAccountList?.[methodID]?.accountData : undefined, methodID, policy})) {
+            return;
+        }
+
         if (isAnyTransactionOnHold) {
             openHoldMenu({
                 requestType: CONST.IOU.REPORT_ACTION_TYPE.PAY,
@@ -241,6 +238,7 @@ function SettlementPayPrimaryAction({reportID, chatReportID, isDisabled}: PayPri
             conciergeChat,
             rules,
             isChatIOUReportArchived: isChatReportArchived,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
     };
 

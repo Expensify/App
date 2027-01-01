@@ -20,7 +20,7 @@ type SidePanelReportProps = Pick<ExtraContentProps, 'navigation'> & {
 function SidePanelReport({navigation, reportID, reportActionID}: SidePanelReportProps) {
     // A failed optimistic question removes its reply. Never leave this synthetic route anchored to that missing action.
     const [hasAnchor] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {selector: (actions) => !!reportActionID && !!actions?.[reportActionID]});
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const route = {name: SCREENS.REPORT, params: {reportID, reportActionID: hasAnchor ? reportActionID : undefined}, key: `Report-SidePanel-${reportID}`} as const;
 
     return (
@@ -28,6 +28,7 @@ function SidePanelReport({navigation, reportID, reportActionID}: SidePanelReport
             <NavigationRouteContext.Provider value={route}>
                 <ReportScreen
                     route={route}
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- SidePanelReport mounts ReportScreen from navigator ExtraContent, whose builder navigation prop differs from ReportsSplitNavigator's screen navigation type
                     navigation={navigation as unknown as PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>}
                 />
             </NavigationRouteContext.Provider>

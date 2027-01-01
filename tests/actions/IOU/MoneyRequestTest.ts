@@ -236,6 +236,24 @@ describe('MoneyRequest', () => {
             expect(TrackExpense.planRequestMoney).toHaveBeenCalledWith(expect.objectContaining({conciergeChat}));
         });
 
+        it('gives every receipt of one multi-scan the same flag scope, and the next multi-scan its own', () => {
+            // Given two receipts scanned together
+            const files = [
+                {...fakeReceiptFile, transactionID: '111'},
+                {...fakeReceiptFile, transactionID: '222'},
+            ];
+
+            // When their expenses are created, then the same is done again
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, files, iouType: CONST.IOU.TYPE.SUBMIT});
+            createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, files, iouType: CONST.IOU.TYPE.SUBMIT});
+
+            // Then the two expenses of a scan share a scope, so the second one isn't highlighted because of the first, and nothing carries over to the next scan
+            const [firstScope, secondScope, nextScanScope] = jest.mocked(TrackExpense.planRequestMoney).mock.calls.map(([params]) => params.newTransactionFlagScope);
+            expect(firstScope).toBeInstanceOf(Map);
+            expect(secondScope).toBe(firstScope);
+            expect(nextScanScope).not.toBe(firstScope);
+        });
+
         it('plans the expense with the given current user details', () => {
             // Given current user details with a display name and avatar
             const currentUserPersonalDetails = {accountID: currentUserAccountID, login: CURRENT_USER_EMAIL, displayName: 'Current User', avatar: 'https://example.com/current-user.png'};
@@ -448,6 +466,27 @@ describe('MoneyRequest', () => {
             createTransaction({getCurrencyDecimals: getCurrencyDecimalsLocal, ...baseParams, iouType: CONST.IOU.TYPE.TRACK});
 
             expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(expect.objectContaining({existingTransaction: fakeTransaction}));
+        });
+
+        it('plans the tracked expense with the draft at the optimistic transaction ID', () => {
+            // Given transaction drafts that include one at the optimistic transaction ID
+            const optimisticTransactionDraft = {...fakeTransaction, transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+            const otherDraft = {...fakeTransaction, transactionID: 'other-draft'};
+
+            // When a tracked expense is created
+            createTransaction({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                iouType: CONST.IOU.TYPE.TRACK,
+                allTransactionDrafts: {
+                    [otherDraft.transactionID]: otherDraft,
+                    [CONST.IOU.OPTIMISTIC_TRANSACTION_ID]: optimisticTransactionDraft,
+                },
+                delegateAccountID: undefined,
+            });
+
+            // Then it is planned with that draft, which the expense is built from when its own transaction is missing
+            expect(TrackExpense.planTrackExpense).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft: optimisticTransactionDraft}));
         });
 
         it('should compute draftTransactionIDs from allTransactionDrafts', () => {
@@ -1239,7 +1278,7 @@ describe('MoneyRequest', () => {
                         enabled: true,
                         name: 'Distance',
                         rates: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '4542B77F7C3F8': {
                                 currency: 'ETB',
                                 customUnitRateID: '4542B77F7C3F8',
@@ -1354,6 +1393,28 @@ describe('MoneyRequest', () => {
 
             // Then the distance request is planned with that draft
             expect(Split.planDistanceRequest).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft}));
+        });
+
+        it('tracks the distance expense with the given draft transaction when skipping confirmation', () => {
+            // Given a draft transaction for a tracked distance expense that skips confirmation
+            const existingTransactionDraft = {...fakeTransaction, transactionID: CONST.IOU.OPTIMISTIC_TRANSACTION_ID};
+
+            // When the distance step submits it
+            handleMoneyRequestStepDistanceNavigation({
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                ...baseParams,
+                existingTransactionDraft,
+                shouldSkipConfirmation: true,
+                manualDistance: 20,
+                iouType: CONST.IOU.TYPE.TRACK,
+                draftTransactionIDs: [baseParams.transactionID],
+                delegateAccountID: undefined,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                policyDraft: undefined,
+            });
+
+            // Then the expense is tracked with that draft, which it is built from when its own transaction is missing
+            expect(TrackExpense.trackExpense).toHaveBeenCalledWith(expect.objectContaining({existingTransactionDraft}));
         });
 
         it('plans the skip-confirm distance request with the given current user details', () => {

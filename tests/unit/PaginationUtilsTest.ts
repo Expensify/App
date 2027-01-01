@@ -1,7 +1,7 @@
 import CONST from '@src/CONST';
 import type {Pages} from '@src/types/onyx';
 
-import {getContinuousChain, mergeAndSortContinuousPages, mergePagesByIDOverlap, prunePagesToNewestWindow, selectNewestPageWithIndex} from '../../src/libs/PaginationUtils';
+import {getContinuousChain, mergeAndSortContinuousPages, mergePagesByIDOverlap, selectNewestPageWithIndex} from '../../src/libs/PaginationUtils';
 
 type Item = {
     id: string;
@@ -774,34 +774,6 @@ describe('PaginationUtils', () => {
                 lastIndex: 1,
             };
             expect(selectNewestPageWithIndex([olderWindow, newerWindow])).toBe(newerWindow);
-        });
-    });
-
-    describe('prunePagesToNewestWindow', () => {
-        it('returns pages unchanged when there is at most one page', () => {
-            const sortedItems = createItems(['1', '2', '3']);
-            expect(prunePagesToNewestWindow(sortedItems, [], getID)).toStrictEqual([]);
-            expect(prunePagesToNewestWindow(sortedItems, [['1', '2']], getID)).toStrictEqual([['1', '2']]);
-        });
-
-        it('collapses to the newest window by firstIndex when no start marker is present', () => {
-            const sortedItems = createItems(['5', '4', '3', '2', '1']);
-            const pages: Pages = [
-                ['2', '1'],
-                ['5', '4'],
-            ];
-            const result = prunePagesToNewestWindow(sortedItems, pages, getID);
-            expect(result).toStrictEqual([['5', '4']]);
-        });
-
-        it('keeps the page that includes the start marker (ids are expanded the same way as in getPagesWithIndexes)', () => {
-            const sortedItems = createItems(['3', '2', '1']);
-            const pages: Pages = [
-                ['3', '2'],
-                [CONST.PAGINATION_START_ID, '1'],
-            ];
-            const result = prunePagesToNewestWindow(sortedItems, pages, getID);
-            expect(result).toStrictEqual([[CONST.PAGINATION_START_ID, '3', '2', '1']]);
         });
     });
 });

@@ -102,6 +102,7 @@ const ROW_SENTRY_LABELS = CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.MORE_MENU;
 
 /** The rows in the order the card draws them, keyed by the More menu entry each one opens. */
 const ROW_KEYS = {
+    [ROW_SENTRY_LABELS.BILLS]: MORE_MENU.ITEM.BILLS,
     [ROW_SENTRY_LABELS.INVOICES]: MORE_MENU.ITEM.INVOICES,
     [ROW_SENTRY_LABELS.ACCOUNTING]: MORE_MENU.ITEM.ACCOUNTING,
     [ROW_SENTRY_LABELS.SAVED]: MORE_MENU.ITEM.SAVED,
@@ -207,6 +208,8 @@ describe('MoreMenuPopover', () => {
         ).toEqual([MORE_MENU.ITEM.ACCOUNTING]);
         expect(getMenuItem(MORE_MENU.ITEM.ACCOUNTING).badgeText).toBe('3');
         expect(getMenuItem(MORE_MENU.ITEM.ACCOUNTING).isBadgeSuccess).toBe(true);
+        // And screen readers hear the todo count, since the row's own label replaces the one that would include the badge
+        expect(getMenuItem(MORE_MENU.ITEM.ACCOUNTING).accessibilityLabel).toBe(`${getMenuItem(MORE_MENU.ITEM.ACCOUNTING).title}, 3`);
         // And only Accounting has a bold title, so the highlighted row reads as the selected one as in the bar
         expect(
             getMenuItems()

@@ -7,7 +7,7 @@ import type {Card, CardList, ExpensifyCardSettings, WorkspaceCardsList} from '@s
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {
     defaultExpensifyCardSelector,
     filterCardsHiddenFromSearch,

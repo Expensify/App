@@ -50,6 +50,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         isReportTransactionThread,
         shouldWaitForUnreadAnchor,
         isReportLoadPending,
+        isWaitingForNewestPage,
         hasOnceLoadedReportActions,
         isLoadingInitialReportActions,
         isLoadingApp,
@@ -98,7 +99,11 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
     // actions that arrives right after the initial load shifts the list and breaks the anchor to the linked action.
     const shouldShowSkeletonForLinkedMessageLoad = !!reportActionIDFromRoute && !isOffline && !hasOnceLoadedReportActions && isReportLoadPending;
 
-    const shouldShowInitialSkeleton = shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad;
+    // After a jump to the newest messages, the newest page the cache has can be the old one the user just left.
+    // Wait for the real one instead of showing the end of that page as if it were the end of the chat.
+    const shouldShowSkeletonForNewestPageLoad = isWaitingForNewestPage && !isOffline;
+
+    const shouldShowInitialSkeleton = shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad || shouldShowSkeletonForNewestPageLoad;
 
     // Until the report's actions are loaded, its visibility isn't computed, so an empty list may not mean the report has no visible actions.
     const isWaitingForVisibleReportActions = isMissingReportActions && !hasVisibleReportActionsData;
