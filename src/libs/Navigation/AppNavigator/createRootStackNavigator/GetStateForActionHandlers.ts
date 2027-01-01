@@ -577,7 +577,12 @@ function withPreMountedDestination(
     const routes = [...builtTabState.routes];
     if (mountedNestedState && mountedRoutes.every((route): route is NonNullable<typeof route> => !!route) && 'key' in targetTabRoute && typeof targetTabRoute.key === 'string') {
         // Route snapshots added by addPushParamsRouterExtension are rebuilt from the routes, the same as a rehydrated stack gets them.
-        const history = mountedNestedState.history ? {history: mountedRoutes.map((route) => ({...route}))} : {};
+        const history = mountedNestedState.history
+            ? {
+                  history: mountedRoutes.map((route) => ({...route})),
+                  ...('pushParamsHistoryPosition' in mountedNestedState ? {pushParamsHistoryPosition: mountedRoutes.length - 1} : {}),
+              }
+            : {};
         routes[builtTabState.index] = {...targetTabRoute, key: targetTabRoute.key, state: {...mountedNestedState, routes: mountedRoutes, index: mountedRoutes.length - 1, ...history}};
     } else {
         routes[builtTabState.index] = {...targetTabRoute, state: {...builtNestedState, routes: nestedRoutes, index: nestedRoutes.length - 1}};

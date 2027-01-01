@@ -480,6 +480,7 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
                     {key: 'Report-wide-pre-mount-8', name: SCREENS.REPORT, params: {reportID: 'B', reportActionID: 'old-action'}},
                     {key: 'report-a-key', name: SCREENS.REPORT, params: {reportID: 'A'}},
                 ],
+                pushParamsHistoryPosition: 0,
             });
         }
         const action: ReplaceFullscreenUnderRHPActionType = {...makeReportsAction('B'), payload: {...makeReportsAction('B').payload, preMountedRouteKey: 'Report-wide-pre-mount-8'}};
@@ -490,6 +491,7 @@ describe('handleReplaceFullscreenUnderRHP — focused Reports stack preservation
         // Then the history matches the revealed routes one to one, like a rehydrated stack, so back cannot land on the dropped report A
         const resultHistory: unknown[] = getReportsSplitState(result)?.history ?? [];
         expect(resultHistory).toEqual([expect.objectContaining({key: 'inbox-key'}), expect.objectContaining({key: 'Report-wide-pre-mount-8', params: {reportID: 'B'}})]);
+        expect(getReportsSplitState(result)).toEqual(expect.objectContaining({pushParamsHistoryPosition: 1}));
     });
 
     it.each([CONST.PLATFORM.WEB, CONST.PLATFORM.IOS])('reveals the pre-mount with the key and params it was mounted with on %s', (platform) => {

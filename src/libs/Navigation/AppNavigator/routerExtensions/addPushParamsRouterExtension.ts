@@ -120,15 +120,9 @@ function addPushParamsRouterExtension<RouterOptions extends PlatformStackRouterO
 ) {
     return (options: RouterOptions): Router<PlatformStackNavigationState<ParamListBase>, PushParamsRouterAction> => {
         const router = originalRouter(options);
-        // lastIndex is ambiguous for duplicates (A→B→A), so we track cursor explicitly. Per-router so tests stay isolated.
-        let pushParamsHistoryPosition = -1;
-
-        // Without seeding, the first reflexive RESET before any PUSH_PARAMS hits inRange=false and is classified as 'forward', cancelling pending Esc-triggered restores.
+        // Seed against the rebuilt history so a reflexive RESET does not cancel pending focus restores.
         const seedCursor = (state: ReturnType<typeof enhanceStateWithHistory>) => {
-            if (pushParamsHistoryPosition < 0 && state?.history?.length) {
-                pushParamsHistoryPosition = state.history.length - 1;
-            }
-            return state;
+            return {...state, pushParamsHistoryPosition: (state.history?.length ?? 0) - 1};
         };
 
         const getInitialState = (configOptions: RouterConfigOptions) => {
@@ -149,6 +143,10 @@ function addPushParamsRouterExtension<RouterOptions extends PlatformStackRouterO
             action: CommonActions.Action | StackActionType | PushParamsRouterAction,
             configOptions: RouterConfigOptions,
         ) => {
+            // Android's canGoBack evaluates this router without committing its result. Keep the cursor
+            // on the returned state so a discarded evaluation cannot consume a history snapshot.
+            let pushParamsHistoryPosition = state.pushParamsHistoryPosition ?? (state.history?.length ?? 0) - 1;
+
             if (isPushParamsAction(action)) {
                 const setParamsAction = CommonActions.setParams(action.payload.params);
                 const stateWithUpdatedParams = router.getStateForAction(state, setParamsAction, configOptions);
@@ -174,11 +172,10 @@ function addPushParamsRouterExtension<RouterOptions extends PlatformStackRouterO
                         pushParamsHistoryPosition >= 0 && pushParamsHistoryPosition < existingHistory.length - 1 ? existingHistory.slice(0, pushParamsHistoryPosition + 1) : existingHistory;
                     // No FIFO cap — useLinking decides push/replace by history.length delta; a fixed cap forces replaceState past the bound.
                     const newHistory = [...baseHistory, focusedRoute];
-                    pushParamsHistoryPosition = newHistory.length - 1;
-                    return {...stateWithUpdatedParams, history: newHistory};
+                    return {...stateWithUpdatedParams, history: newHistory, pushParamsHistoryPosition: newHistory.length - 1};
                 }
 
-                return stateWithUpdatedParams;
+                return {...stateWithUpdatedParams, pushParamsHistoryPosition};
             }
 
             // No browser history on native — intercept GO_BACK/POP to revert params to the prior snapshot (what the browser does via popstate on web).
@@ -221,12 +218,11 @@ function addPushParamsRouterExtension<RouterOptions extends PlatformStackRouterO
                                 // Pop only when cursor was at the end; mid-cursor preserves so browser-forward can still reach skipped entries.
                                 const cursorAtEnd = currentIdx === history.length - 1;
                                 const newHistory = cursorAtEnd ? history.slice(0, -1) : history;
-                                pushParamsHistoryPosition = prevIdx;
-
                                 return {
                                     ...state,
                                     routes,
                                     history: newHistory,
+                                    pushParamsHistoryPosition: prevIdx,
                                 };
                             }
                         }
@@ -240,10 +236,10 @@ function addPushParamsRouterExtension<RouterOptions extends PlatformStackRouterO
                 }
                 const preservedHistory = preserveHistoryForRoutes(state.history, newState.routes);
                 // Sync cursor to the focused entry of the filtered history — same invariant as the fall-through path.
-                pushParamsHistoryPosition = preservedHistory.length > 0 ? preservedHistory.length - 1 : -1;
                 return {
                     ...newState,
                     history: preservedHistory,
+                    pushParamsHistoryPosition: preservedHistory.length - 1,
                 };
             }
 
@@ -257,6 +253,7 @@ function addPushParamsRouterExtension<RouterOptions extends PlatformStackRouterO
                 return {
                     ...newState,
                     history: [...state.history],
+                    pushParamsHistoryPosition,
                 };
             }
 
@@ -281,8 +278,7 @@ function addPushParamsRouterExtension<RouterOptions extends PlatformStackRouterO
                         // Replace cursor entry to preserve history.length — useLinking interprets a shrink as goBack(delta), so a SET_PARAMS-then-layout-change-RESET would otherwise send the browser back N entries.
                         const preservedHistory = preserveHistoryForRoutes(history, rehydratedState.routes);
                         if (preservedHistory.length === 0) {
-                            pushParamsHistoryPosition = 0;
-                            return {...rehydratedState, history: [newFocused]};
+                            return {...rehydratedState, history: [newFocused], pushParamsHistoryPosition: 0};
                         }
                         // preserveHistoryForRoutes returns the same references, so indexOf remaps the cursor.
                         const cursorEntry = pushParamsHistoryPosition >= 0 && pushParamsHistoryPosition < history.length ? history.at(pushParamsHistoryPosition) : null;
@@ -290,8 +286,7 @@ function addPushParamsRouterExtension<RouterOptions extends PlatformStackRouterO
                         const cursorIdx = remappedCursor >= 0 ? remappedCursor : preservedHistory.length - 1;
                         const updatedHistory = [...preservedHistory];
                         updatedHistory[cursorIdx] = newFocused;
-                        pushParamsHistoryPosition = cursorIdx;
-                        return {...rehydratedState, history: updatedHistory};
+                        return {...rehydratedState, history: updatedHistory, pushParamsHistoryPosition: cursorIdx};
                     }
                     // 'noop' — pending restore and cursor left intact.
                 }
@@ -309,12 +304,12 @@ function addPushParamsRouterExtension<RouterOptions extends PlatformStackRouterO
                     return {
                         ...rehydratedState,
                         history: preservedHistory,
+                        pushParamsHistoryPosition,
                     };
                 }
             }
 
             // Sync cursor to the new focused entry — otherwise a prior mid-cursor position leaks into the rebuilt history and truncates valid entries on the next PUSH_PARAMS.
-            pushParamsHistoryPosition = rehydratedState.history?.length ? rehydratedState.history.length - 1 : -1;
             return rehydratedState;
         };
 

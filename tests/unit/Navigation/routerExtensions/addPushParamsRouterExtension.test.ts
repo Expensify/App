@@ -6,9 +6,9 @@ import {isRecord} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 
-import type {NavigationRoute, ParamListBase, PartialState, Router, RouterConfigOptions, StackNavigationState} from '@react-navigation/native';
+import type {NavigationRoute, ParamListBase, PartialState, Router, RouterConfigOptions} from '@react-navigation/native';
 
-import {CommonActions} from '@react-navigation/native';
+import {CommonActions, StackRouter} from '@react-navigation/native';
 
 import createMock from '../../../utils/createMock';
 
@@ -19,7 +19,7 @@ jest.mock('@libs/NavigationFocusReturn', () => ({
 }));
 
 type RouterState = PlatformStackNavigationState<ParamListBase>;
-type TestState = Omit<StackNavigationState<ParamListBase>, 'history'> & {history?: CustomHistoryEntry[]};
+type TestState = Omit<RouterState, 'history'> & {history?: CustomHistoryEntry[]};
 type TestRoute = NavigationRoute<ParamListBase, string>;
 
 const CONFIG_OPTIONS: RouterConfigOptions = {
@@ -192,6 +192,120 @@ function createMockRouterFactory(actionHandler?: (state: TestState, action: Push
 }
 
 describe('addPushParamsRouterExtension', () => {
+    it('Android canGoBack checks do not skip Spend tab history before the committed Back action', () => {
+        // Given repeated Reports snapshots around Expenses, as in the reported Spend tab sequence.
+        const enhancedRouter = addPushParamsRouterExtension(createMockRouterFactory())(createMock<PlatformStackRouterOptions>({}));
+        const initial = makeRoute('Search', 'search-1', {q: 'Reports'});
+        let state = makeState([initial], {history: [{...initial}]});
+        for (const q of ['Reports', 'Expenses', 'Reports']) {
+            state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q}}});
+        }
+
+        for (const expectedTab of ['Expenses', 'Reports', 'Reports']) {
+            // When Android checks canGoBack before dispatching goBack, the candidate state is discarded.
+            const checkedState = enhancedRouter.getStateForAction(state, CommonActions.goBack(), CONFIG_OPTIONS);
+            const committedState = getTestStateForAction(enhancedRouter, state, CommonActions.goBack());
+
+            // Then both evaluations restore the same preceding snapshot, without leaving Spend early.
+            expect(committedState).toEqual(checkedState);
+            expect(getStringParam(committedState.routes.at(0), 'q')).toBe(expectedTab);
+            state = committedState;
+        }
+        expect(enhancedRouter.getStateForAction(state, CommonActions.goBack(), CONFIG_OPTIONS)).toBeNull();
+    });
+
+    it('discarded Back evaluations preserve duplicate snapshots and forward history after RESET and SET_PARAMS', () => {
+        // Given duplicate Reports snapshots and a browser RESET back to Expenses in the middle of history.
+        const enhancedRouter = addPushParamsRouterExtension(createMockRouterFactory())(createMock<PlatformStackRouterOptions>({}));
+        const initial = makeRoute('Search', 'search-1', {q: 'Reports'});
+        let state = makeState([initial], {history: [{...initial}]});
+        for (const q of ['Reports', 'Expenses', 'Reports']) {
+            state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q}}});
+        }
+        state = getTestStateForAction(enhancedRouter, state, CommonActions.reset(makeState([makeRoute('Search', 'search-1', {q: 'Expenses'})])));
+        state = getTestStateForAction(enhancedRouter, state, CommonActions.setParams({q: 'Expenses edited'}));
+        const preservedHistory = state.history;
+
+        for (let index = 0; index < 2; index += 1) {
+            // When multiple canGoBack checks are discarded before each actual Back.
+            enhancedRouter.getStateForAction(state, CommonActions.goBack(), CONFIG_OPTIONS);
+            enhancedRouter.getStateForAction(state, CommonActions.goBack(), CONFIG_OPTIONS);
+            state = getTestStateForAction(enhancedRouter, state, CommonActions.goBack());
+
+            // Then each duplicate remains reachable in order, and browser-forward entries stay intact.
+            expect(getStringParam(state.routes.at(0), 'q')).toBe('Reports');
+            expect(state.history).toEqual(preservedHistory);
+        }
+        expect(enhancedRouter.getStateForAction(state, CommonActions.goBack(), CONFIG_OPTIONS)).toBeNull();
+        state = getTestStateForAction(enhancedRouter, state, CommonActions.reset(makeState([makeRoute('Search', 'search-1', {q: 'Expenses'})])));
+        expect(getStringParam(state.routes.at(0), 'q')).toBe('Expenses');
+        expect(state.history).toEqual(preservedHistory);
+        state = getTestStateForAction(enhancedRouter, state, CommonActions.goBack());
+        expect(getStringParam(state.routes.at(0), 'q')).toBe('Reports');
+    });
+
+    it('a discarded Back evaluation does not truncate the next PUSH_PARAMS branch', () => {
+        // Given a browser RESET to the middle of three distinct snapshots.
+        const enhancedRouter = addPushParamsRouterExtension(createMockRouterFactory())(createMock<PlatformStackRouterOptions>({}));
+        const initial = makeRoute('Search', 'search-1', {q: 'A'});
+        let state = makeState([initial], {history: [{...initial}]});
+        for (const q of ['B', 'C']) {
+            state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q}}});
+        }
+        state = getTestStateForAction(enhancedRouter, state, CommonActions.reset(makeState([makeRoute('Search', 'search-1', {q: 'B'})])));
+
+        // When canGoBack is checked without committing, then a new search is pushed instead.
+        enhancedRouter.getStateForAction(state, CommonActions.goBack(), CONFIG_OPTIONS);
+        state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q: 'D'}}});
+
+        // Then only the forward entry C is replaced; the committed B snapshot is retained.
+        expect(state.history?.map((entry) => getStringParam(entry, 'q'))).toEqual(['A', 'B', 'D']);
+    });
+
+    it.each([CONST.NAVIGATION.ACTION_TYPE.GO_BACK, CONST.NAVIGATION.ACTION_TYPE.POP])('keeps %s evaluations independent with the real StackRouter', (type) => {
+        // Given the real router, which can reconstruct states without carrying custom fields through every action.
+        const enhancedRouter = addPushParamsRouterExtension(StackRouter)({initialRouteName: 'ScreenA'});
+        const initial = enhancedRouter.getInitialState(CONFIG_OPTIONS);
+        let state = getTestStateForAction(enhancedRouter, {...initial, history: []}, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q: 'A'}}});
+        for (const q of ['B', 'C']) {
+            state = getTestStateForAction(enhancedRouter, state, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q}}});
+        }
+        Object.freeze(state);
+        Object.freeze(state.history);
+        const action = type === CONST.NAVIGATION.ACTION_TYPE.POP ? {type, payload: {count: 1}} : CommonActions.goBack();
+
+        // When the same state is evaluated repeatedly, even with an unrelated initial-state request in between.
+        const firstCandidate = enhancedRouter.getStateForAction(state, action, CONFIG_OPTIONS);
+        enhancedRouter.getInitialState(CONFIG_OPTIONS);
+        const secondCandidate = getTestStateForAction(enhancedRouter, state, action);
+
+        // Then the committed input remains on C, and both candidates restore B with its own cursor.
+        expect(secondCandidate).toEqual(firstCandidate);
+        expect(getStringParam(secondCandidate.routes.at(0), 'q')).toBe('B');
+        expect(getStringParam(state.routes.at(0), 'q')).toBe('C');
+        expect(state.pushParamsHistoryPosition).toBe(2);
+        expect(secondCandidate.pushParamsHistoryPosition).toBe(1);
+    });
+
+    it('rehydration seeds the cursor against rebuilt history instead of retaining an obsolete position', () => {
+        // Given a realized state whose cursor points at the start of history rather than the focused route.
+        const enhancedRouter = addPushParamsRouterExtension(StackRouter)({initialRouteName: 'ScreenA'});
+        const routeA = makeRoute('ScreenA', 'a-1', {q: 'A'});
+        const routeB = makeRoute('ScreenB', 'b-1', {q: 'B'});
+        const state = makeState([routeA, routeB], {history: [routeA, routeB], pushParamsHistoryPosition: 0});
+
+        // When rehydration rebuilds history from routes, the old position must not truncate that history on the next push.
+        const rehydratedState = enhancedRouter.getRehydratedState(state, CONFIG_OPTIONS);
+        if (!isTestState(rehydratedState)) {
+            throw new Error('Expected a rehydrated navigation state');
+        }
+        const nextState = getTestStateForAction(enhancedRouter, rehydratedState, {type: CONST.NAVIGATION.ACTION_TYPE.PUSH_PARAMS, payload: {params: {q: 'C'}}});
+
+        // Then both rebuilt route snapshots remain before the newly pushed one.
+        expect(nextState.history?.map((entry) => getStringParam(entry, 'q'))).toEqual(['A', 'B', 'C']);
+        expect(rehydratedState.pushParamsHistoryPosition).toBe(1);
+    });
+
     it('PUSH_PARAMS action sets params on focused route AND appends a snapshot to history', () => {
         const factory = createMockRouterFactory();
         const enhancedRouter = addPushParamsRouterExtension(factory)(createMock<PlatformStackRouterOptions>({}));
