@@ -1728,6 +1728,7 @@ const CONST = {
         HYBRID_WEB: 'hybridWeb',
         MILEAGE_UI: 'mileageUI',
         TIERED_DISTANCE_RATES: 'tieredDistanceRates',
+        INLINE_SETTINGS_FIELDS: 'inlineSettingsFields',
         MERGE_DOMAIN_ACCOUNTS: 'mergeDomainAccounts',
         RECEIPT_SYNC: 'receiptSync',
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',

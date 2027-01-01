@@ -1,5 +1,5 @@
 type UseInlineEditDiscardPromptParams = {
-    /** Whether leaving the input now would save something, which leaving the expense would lose */
+    /** Whether leaving the input now would save something, which leaving the screen would lose */
     hasUnsavedEdit: boolean;
 
     /** Puts the saved value back in the input once the user discards the edit */
