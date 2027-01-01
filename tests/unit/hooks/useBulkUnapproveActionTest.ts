@@ -127,7 +127,9 @@ describe('useBulkUnapproveAction', () => {
     });
 
     it('unapproves several selected reports in one request', async () => {
-        // Given two selected reports, when the user unapproves them
+        // Given two selected reports
+
+        // When the user unapproves them
         await unapproveReports({report1: CONST.REPORT.TYPE.EXPENSE, report2: CONST.REPORT.TYPE.EXPENSE});
 
         // Then one request carries both reports
@@ -138,7 +140,9 @@ describe('useBulkUnapproveAction', () => {
     });
 
     it('unapproves a single selected report with its own request', async () => {
-        // Given one selected report, when the user unapproves it
+        // Given one selected report
+
+        // When the user unapproves it
         await unapproveReports({report1: CONST.REPORT.TYPE.EXPENSE});
 
         // Then it changes right away, without the status modal of a bulk action
@@ -147,8 +151,10 @@ describe('useBulkUnapproveAction', () => {
     });
 
     it('unapproves each selected report with its own request while offline', async () => {
-        // Given two selected reports and no connection, when the user unapproves them
+        // Given two selected reports and no connection
         mockIsOffline = true;
+
+        // When the user unapproves them
         await unapproveReports({report1: CONST.REPORT.TYPE.EXPENSE, report2: CONST.REPORT.TYPE.EXPENSE});
 
         // Then each one changes right away, because the status modal can't finish until the user is back online
@@ -157,7 +163,9 @@ describe('useBulkUnapproveAction', () => {
     });
 
     it('unapproves each selected report with its own request when a bill is selected', async () => {
-        // Given a selected report and a selected bill, when the user unapproves them
+        // Given a selected report and a selected bill
+
+        // When the user unapproves them
         await unapproveReports({report1: CONST.REPORT.TYPE.EXPENSE, bill1: CONST.REPORT.TYPE.BILL});
 
         // Then nothing is queued in bulk, because the backend would skip the bill
@@ -166,8 +174,10 @@ describe('useBulkUnapproveAction', () => {
     });
 
     it('unapproves each selected report with its own request when a copilot unapproves them', async () => {
-        // Given two selected reports, when a copilot unapproves them
+        // Given two selected reports
         mockDelegateAccountID = 77;
+
+        // When a copilot unapproves them
         await unapproveReports({report1: CONST.REPORT.TYPE.EXPENSE, report2: CONST.REPORT.TYPE.EXPENSE});
 
         // Then nothing is queued in bulk, because each report's history has to say that the copilot unapproved it
@@ -177,7 +187,9 @@ describe('useBulkUnapproveAction', () => {
     });
 
     it('sends the search instead of the loaded reports under Select all', async () => {
-        // Given two loaded reports under Select all, when the user unapproves them
+        // Given two loaded reports under Select all
+
+        // When the user unapproves them
         await unapproveReports({report1: CONST.REPORT.TYPE.EXPENSE, report2: CONST.REPORT.TYPE.EXPENSE}, true);
 
         // Then the backend gets the search, because more reports can match than are loaded
