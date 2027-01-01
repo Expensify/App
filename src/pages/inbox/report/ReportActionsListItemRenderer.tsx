@@ -113,6 +113,7 @@ function ReportActionsListItemRenderer({
         person: reportAction.person,
         isOptimisticAction: reportAction.isOptimisticAction,
         delegateAccountID: reportAction.delegateAccountID,
+        supportAccountID: reportAction.supportAccountID,
         previousMessage: reportAction.previousMessage,
         isAttachmentWithText: reportAction.isAttachmentWithText,
         isOriginalReportDeleted: reportAction.isOriginalReportDeleted,

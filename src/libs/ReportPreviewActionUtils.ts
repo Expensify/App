@@ -13,7 +13,6 @@ import {
     canAdminPayReport,
     canSubmitOwnReportOnPolicy,
     getIntegrationAccountingMethod,
-    isSubmittingToSelf,
     getValidConnectedIntegration,
     hasDynamicExternalWorkflow,
     hasIntegrationAutoSync,
@@ -56,7 +55,6 @@ function canSubmit(
     currentUserAccountID: number,
     currentUserEmail: string,
     ownerLogin: string | undefined,
-    rules: OnyxCollection<Rule>,
     violations?: OnyxCollection<TransactionViolation[]>,
     policy?: Policy,
     transactions?: Transaction[],
@@ -67,12 +65,16 @@ function canSubmit(
         return false;
     }
 
-    const isExpense = isExpenseReport(report);
-    const isSubmitter = isCurrentUserSubmitter(report);
-    const isOpen = isOpenReport(report);
+    // The preview offers Submit only to the owner of an open expense report. The owner keeps it even when the workspace
+    // prevents self-approval, so SubmitActionButton can show it disabled like the report header does. Most previews are
+    // of other people's reports or of reports already submitted, so this returns before the checks below, which run once
+    // per expense.
+    if (!isExpenseReport(report) || !isCurrentUserSubmitter(report) || !isOpenReport(report)) {
+        return false;
+    }
 
     // A role that cannot create expenses cannot submit its own report.
-    if (isSubmitter && !canSubmitOwnReportOnPolicy(policy, currentUserEmail)) {
+    if (!canSubmitOwnReportOnPolicy(policy, currentUserEmail)) {
         return false;
     }
 
@@ -90,15 +92,7 @@ function canSubmit(
         return false;
     }
 
-    // Mirrors the header's isSubmitAction gate: prevented self-approval hides Submit from everyone EXCEPT the submitter,
-    // who still gets the action so SubmitActionButton can mount and render it disabled. Dropping the !isSubmitter
-    // qualifier here would hide the preview's Submit entirely while the header shows a disabled one for the same report.
-    // Only resolve approval rules when the cheap policy and submitter checks require it.
-    if (policy?.preventSelfApproval && !isSubmitter && isSubmittingToSelf(policy, report, ownerLogin, rules)) {
-        return false;
-    }
-
-    return isExpense && isSubmitter && isOpen && !isAnyReceiptBeingScanned && !!transactions && transactions.length > 0;
+    return !isAnyReceiptBeingScanned && !!transactions && transactions.length > 0;
 }
 
 function canApprove(report: Report, currentUserAccountID: number, reportMetadata: OnyxEntry<ReportMetadata>, policy: Policy | undefined, transactions: Transaction[]) {
@@ -316,7 +310,7 @@ function getReportPreviewAction({
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.VIEW;
     }
 
-    if (canSubmit(report, currentUserAccountID, currentUserLogin, ownerLogin, rules, violationsData, policy, transactions)) {
+    if (canSubmit(report, currentUserAccountID, currentUserLogin, ownerLogin, violationsData, policy, transactions)) {
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.SUBMIT;
     }
     if (canApprove(report, currentUserAccountID, reportMetadata, policy, transactions)) {

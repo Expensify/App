@@ -15,5 +15,5 @@ function setTableColumnWidths(columnResizingID: string, storedTableColumnWidths:
     Onyx.merge(ONYXKEYS.TABLE_COLUMN_WIDTHS, {[columnResizingID]: storedTableColumnWidths});
 }
 
-// eslint-disable-next-line import/prefer-default-export -- additional actions may be added here
+// eslint-disable-next-line hosted/prefer-default-export -- additional actions may be added here
 export {setTableColumnWidths};

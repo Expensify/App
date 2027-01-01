@@ -206,7 +206,7 @@ describe('ReportActionItemThread', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${CONCIERGE_REPORT_ID}`, conciergeChat);
         });
 
-        it('passes the stored guided setup flag, so a new thread carries guided setup data only while the flow is not finished', async () => {
+        it('passes the guided setup flag, so a new thread carries guided setup data only while the flow is not finished', async () => {
             // Given a user whose onboarding NVP says the guided setup flow is not finished and the tour was viewed
             await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {hasCompletedGuidedSetupFlow: false, selfTourViewed: true});
             renderThread(buildReportAction(`${FIRST_COMMENTER_ACCOUNT_ID}`));
@@ -216,7 +216,7 @@ describe('ReportActionItemThread', () => {
             fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON));
             await waitForBatchedUpdatesWithAct();
 
-            // Then the thread is opened with the tour state and the stored flag read from the NVP
+            // Then the thread is opened with the tour state and the guided setup flag read from the NVP
             expect(mockNavigateToAndOpenChildReport).toHaveBeenCalledTimes(1);
             const args = mockNavigateToAndOpenChildReport.mock.calls.at(0) ?? [];
             expect(args.at(6)).toBe(true);
@@ -224,8 +224,8 @@ describe('ReportActionItemThread', () => {
             expect(args.at(8)).toBe(false);
         });
 
-        it('passes no flag when the NVP has none, so openReport keeps its own fallback instead of treating the flow as finished', async () => {
-            // Given an onboarding NVP without the guided setup flag, which the selectors would read as a finished flow
+        it('passes a completed guided setup when the NVP has no flag, so no duplicate onboarding tasks are sent', async () => {
+            // Given an onboarding NVP without the guided setup flag
             await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {selfTourViewed: false});
             renderThread(buildReportAction(`${FIRST_COMMENTER_ACCOUNT_ID}`));
             await waitForBatchedUpdatesWithAct();
@@ -234,11 +234,11 @@ describe('ReportActionItemThread', () => {
             fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON));
             await waitForBatchedUpdatesWithAct();
 
-            // Then the flag is passed as missing, not as `true`, so guided setup is not skipped for a user who never finished it
+            // Then the missing flag is passed as `true`, the same as every other caller, so guided setup is skipped
             expect(mockNavigateToAndOpenChildReport).toHaveBeenCalledTimes(1);
             const args = mockNavigateToAndOpenChildReport.mock.calls.at(0) ?? [];
             expect(args.at(6)).toBe(false);
-            expect(args.at(8)).toBeUndefined();
+            expect(args.at(8)).toBe(true);
         });
     });
 });

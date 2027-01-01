@@ -1,7 +1,7 @@
 type AppleIDSignInOnSuccessEvent = {
     detail: {
         authorization: {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             id_token: string;
         };
     };
