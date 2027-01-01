@@ -66,7 +66,7 @@ type ReportActionContextMenu = {
     hideContextMenu: HideContextMenu;
     showDeleteModal: (reportID: string, reportAction: OnyxEntry<ReportAction>, shouldSetModalVisibility?: boolean, onConfirm?: OnConfirm, onCancel?: OnCancel) => void;
     hideDeleteModal: () => void;
-    handleHoldEducationalModal: (performHold: () => void, moneyRequestChatReport: OnyxEntry<Report>) => void;
+    handleHoldEducationalModal: (performHold: () => void, moneyRequestChatReport: OnyxEntry<Report>) => Promise<() => void>;
     isActiveReportAction: (accountID: string | number) => boolean;
     instanceIDRef: RefObject<string>;
     runAndResetOnPopoverHide: () => void;
@@ -205,12 +205,11 @@ function clearActiveReportAction() {
     return contextMenuRef.current.clearActiveReportAction();
 }
 
-function handleHoldEducationalModal(performHold: () => void, moneyRequestChatReport: OnyxEntry<Report>) {
+function handleHoldEducationalModal(performHold: () => void, moneyRequestChatReport: OnyxEntry<Report>): Promise<() => void> {
     if (!contextMenuRef.current) {
-        performHold();
-        return;
+        return Promise.resolve(performHold);
     }
-    contextMenuRef.current.handleHoldEducationalModal(performHold, moneyRequestChatReport);
+    return contextMenuRef.current.handleHoldEducationalModal(performHold, moneyRequestChatReport);
 }
 
 export {

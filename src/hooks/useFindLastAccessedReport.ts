@@ -3,8 +3,12 @@ import {findLastAccessedReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {ReportNameValuePairs} from '@src/types/onyx';
+
+import type {OnyxCollection} from 'react-native-onyx';
 
 import useConciergePageReportID from './useConciergePageReportID';
+import useGuideAccountIDs from './useGuideAccountIDs';
 import useIsAnonymousUser from './useIsAnonymousUser';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
@@ -16,15 +20,19 @@ type UseFindLastAccessedReportOptions = {
     enabled?: boolean;
 };
 
+// Returns nothing for any input, so the pairs output never changes and pairs writes don't re-render the caller
+const skipReportNameValuePairsSelector = (): OnyxCollection<ReportNameValuePairs> => undefined;
+
 // Resolves the last accessed report for navigation fallbacks from a view-scoped subscription.
 function useFindLastAccessedReport({openOnAdminRoom, enabled = true}: UseFindLastAccessedReportOptions = {}) {
     const {isBetaEnabled} = usePermissions();
     const ignoreDomainRooms = !isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS);
     const shouldPreferAdminRoom = openOnAdminRoom ?? shouldOpenOnAdminRoom();
-    const [guideAccountIDs] = useOnyx(ONYXKEYS.DERIVED.GUIDE_ACCOUNT_IDS);
+    const guideAccountIDs = useGuideAccountIDs();
     const isAnonymousUser = useIsAnonymousUser();
     const excludedConciergeReportID = useConciergePageReportID();
-    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+    // A disabled lookup never reads the pairs, so it skips them instead of re-rendering on every report's pairs write
+    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: enabled ? undefined : skipReportNameValuePairsSelector});
     const [lastAccessedReportID] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
         selector: (reports) => {
             if (!enabled) {

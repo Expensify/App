@@ -21,7 +21,8 @@ class CustomVersionFilePlugin {
                 .mkdir(path.dirname(versionPath), {recursive: true})
                 .then(() => fs.promises.readFile(versionPath, 'utf8'))
                 .then((existingVersion) => {
-                    const {version} = JSON.parse(existingVersion) as {version: string};
+                    const existing: unknown = JSON.parse(existingVersion);
+                    const version = typeof existing === 'object' && existing !== null && 'version' in existing ? existing.version : undefined;
 
                     if (version !== APP_VERSION) {
                         fs.promises.writeFile(versionPath, JSON.stringify({version: APP_VERSION}), 'utf8');

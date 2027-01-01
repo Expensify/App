@@ -3,6 +3,7 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 
 import useOnyx from '@hooks/useOnyx';
 
+import DebugUtils from '@libs/DebugUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -33,7 +34,7 @@ type ConstantSelectorProps = {
     name: string;
 
     /** inputID used by the Form component */
-    // eslint-disable-next-line react/no-unused-prop-types
+    // eslint-disable-next-line hosted/no-unused-prop-types
     inputID: string;
 
     /** Type of debug form - required to access constant field options for a specific form */
@@ -48,7 +49,7 @@ type ConstantSelectorProps = {
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 function ConstantSelector({formType, policyID, errorText = '', name, value, onInputChange, ref}: ConstantSelectorProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
-    const fieldValue = (useRoute().params as Record<string, string> | undefined)?.[name];
+    const fieldValue = DebugUtils.getFieldValueFromRouteParams(useRoute().params, name);
 
     useEffect(() => {
         // If no constant is selected from the URL, exit the effect early to avoid further processing.

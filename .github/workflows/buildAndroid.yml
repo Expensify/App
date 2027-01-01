@@ -63,7 +63,7 @@ jobs:
       PROGUARD_MAPPING_FILENAME: mapping.txt
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           submodules: true
           ref: ${{ inputs.ref }}
@@ -97,7 +97,7 @@ jobs:
 
       - name: Setup Node
         id: setup-node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
         with:
           IS_HYBRID_BUILD: 'true'
 
@@ -118,22 +118,21 @@ jobs:
 
       - name: Get Java version
         id: get-java-version
-        uses: ./.github/actions/composite/getJavaVersion
+        uses: $/.github/actions/composite/getJavaVersion
 
       - name: Setup Java
-        # v5
-        uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654
+        uses: actions/setup-java@v5.2.0
         with:
           distribution: oracle
           java-version: ${{ steps.get-java-version.outputs.version }}
 
-      # v6.1.0
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@50e97c2cd7a37755bbfafc9c5b7cafaece252f6e
+        uses: gradle/actions/setup-gradle@v6.1.0
 
       - name: Block compromised Java certificates
-        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@b70c378d6cfae84f6844379eef3568cb33ea9680
+        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@6295842df566f3d481275f3eb9af129437679216
         with:
+          remove-compromised-roots: 'true'
           restrict-gradle: 'true'
 
       - name: Setup 1Password CLI and certificates
@@ -152,8 +151,7 @@ jobs:
 
       - name: Load Android upload keystore credentials from 1Password
         id: load-credentials
-        # v4.0.0
-        uses: 1password/load-secrets-action@92467eb28f72e8255933372f1e0707c567ce2259
+        uses: 1password/load-secrets-action@v4.0.0
         with:
           export-env: false
         env:
@@ -167,8 +165,7 @@ jobs:
         run: echo "VERSION_CODE=$(grep -oP 'android:versionCode="\K[0-9]+' Mobile-Expensify/Android/AndroidManifest.xml)" >> "$GITHUB_OUTPUT"
 
       - name: Configure AWS Credentials
-        # v6
-        uses: aws-actions/configure-aws-credentials@8df5847569e6427dd6c4fb1cf565c83acfa8afa7
+        uses: aws-actions/configure-aws-credentials@v6.0.0
         with:
           role-to-assume: arn:aws:iam::949552126497:role/app-rock-cache-gh-actions
           role-session-name: gh-${{ github.run_id }}-${{ github.run_attempt }}
@@ -209,8 +206,7 @@ jobs:
 
       - name: Upload Gradle profile report
         if: always()
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: ${{ inputs.artifact-prefix }}gradle-profile-report
           path: Mobile-Expensify/Android/build/reports/profile/
@@ -261,23 +257,20 @@ jobs:
 
       - name: Find and upload AAB artifact
         if: steps.collectArtifacts.outputs.HAS_AAB == 'true'
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: ${{ inputs.artifact-prefix }}androidBuild-artifact
           path: /tmp/android-artifacts/*.aab
 
       - name: Upload Android sourcemap artifact
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: ${{ inputs.artifact-prefix }}android-sourcemap-artifact
           path: /tmp/android-artifacts/index.android.bundle.map
           if-no-files-found: warn
 
       - name: Upload proguard mapping artifact
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: ${{ inputs.artifact-prefix }}android-proguard-mapping
           path: /tmp/android-artifacts/mapping.txt
@@ -314,8 +307,7 @@ jobs:
 
       - name: Upload Android APK build artifact
         if: steps.collectArtifacts.outputs.HAS_AAB == 'true'
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: ${{ inputs.artifact-prefix }}android-apk-artifact
           path: Expensify.apk

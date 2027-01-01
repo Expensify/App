@@ -1,6 +1,7 @@
 import {addMiddleware} from '@libs/Request';
 
 import {
+    DiscardAnswersFromLeftServer,
     DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
@@ -22,6 +23,7 @@ import {
     ReconcileConciergeProcessingStatus,
     ReplaceOptimisticAgentAccountID,
     ReplaceOptimisticMemberAccountID,
+    RestartConciergeTurnWindow,
     SaveResponseInOnyx,
     SentryServerTiming,
     StampInsightsResponse,
@@ -50,13 +52,25 @@ function registerMiddlewares() {
     // ReceiptTelemetry - Logs the sent and server result steps of the receipt trail. Right after Logging so each replayed attempt is logged too.
     addMiddleware(ReceiptTelemetry);
 
+    // DiscardAnswersFromLeftServer - Drops answers to requests sent to a server whose database is separate from the active server's.
+    // Must run before Reauthentication, which would otherwise handle the old server's jsonCode 407 against the new server's state.
+    addMiddleware(DiscardAnswersFromLeftServer);
+
     // Duplicates API calls (tagged with mockRequest=true) when the server sends load-test parameters via the X-Load-Test response header.
     addMiddleware(LoadTest);
 
     // FailureTracking - Observes request outcomes and feeds them to FailureTracker for sustained failure detection.
     addMiddleware(FailureTracking);
 
+    // SentryServerTiming - Tracks server round-trip time for configured command groups via Sentry spans.
+    // Must run before Reauthentication so each attempt is timed on its own, without the time spent getting a new authToken.
+    addMiddleware(SentryServerTiming);
+
+    // RestartConciergeTurnWindow - Must run before Reauthentication so a message that is sent again restarts the window too.
+    addMiddleware(RestartConciergeTurnWindow);
+
     // Reauthentication - Handles jsonCode 407 which indicates an expired authToken. We need to reauthenticate and get a new authToken with our stored credentials.
+    // Queued writes and requests with side effects are then sent again through the middlewares up to this one. The ones below run once, on the final response.
     addMiddleware(Reauthentication);
 
     // Handles the case when the copilot has been deleted. The response contains jsonCode 408 and a message indicating account deletion
@@ -81,9 +95,6 @@ function registerMiddlewares() {
     addMiddleware(ReplaceOptimisticMemberAccountID);
 
     addMiddleware(Pagination);
-
-    // SentryServerTiming - Tracks server round-trip time for configured command groups via Sentry spans.
-    addMiddleware(SentryServerTiming);
 
     // RecordFullReconnectTime - Records the full-reconnect time into an OpenApp/full-ReconnectApp response. Must run before SaveResponseInOnyx applies the response.
     addMiddleware(RecordFullReconnectTime);

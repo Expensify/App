@@ -7,10 +7,12 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 
 import useDebouncedState from '@hooks/useDebouncedState';
+import useInitialSelection from '@hooks/useInitialSelection';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import searchOptions from '@libs/searchOptions';
+import moveInitialSelectionToTop from '@libs/SelectionListOrderUtils';
 import StringUtils from '@libs/StringUtils';
 import toggleArrayItem from '@libs/toggleArrayItem';
 
@@ -60,26 +62,32 @@ type InlineSelectionListAdapterMultipleProps = {
 
 type InlineSelectionListAdapterProps = InlineSelectionListAdapterBaseProps & (InlineSelectionListAdapterSingleProps | InlineSelectionListAdapterMultipleProps);
 
+function getSelectedKeys({canSelectMultiple, value}: InlineSelectionListAdapterProps): string[] {
+    if (canSelectMultiple) {
+        return Array.isArray(value) ? value : [];
+    }
+    return value ? [value] : [];
+}
+
 /** A choice list shown as the page itself, for a choice field that is alone on its page */
 function InlineSelectionListAdapter(props: InlineSelectionListAdapterProps) {
     const {items, errorText = '', isSearchable = false, searchInputLabel, forwardedFSClass, ref} = props;
     const styles = useThemeStyles();
     const [searchValue, debouncedSearchValue, setSearchValue] = useDebouncedState('');
 
-    let selectedKeys: string[] = [];
-    if (props.canSelectMultiple) {
-        selectedKeys = Array.isArray(props.value) ? props.value : [];
-    } else if (props.value) {
-        selectedKeys = [props.value];
-    }
+    const selectedKeys = getSelectedKeys(props);
+    // Refresh the pinned answer when returning to this step so taps don't move rows while the user is choosing.
+    const initialSelectedKeys = useInitialSelection(selectedKeys, {resetOnFocus: true});
+    const selectedKeySet = new Set(selectedKeys);
     const options = items.map((item) => ({
         value: item.value,
         keyForList: item.value,
         text: item.label,
-        isSelected: selectedKeys.includes(item.value),
+        isSelected: selectedKeySet.has(item.value),
         searchValue: StringUtils.sanitizeString(item.label),
     }));
-    const data: ListItem[] = isSearchable ? searchOptions(debouncedSearchValue, options) : options;
+    // Dynamic forms show search before the standard list limit, so the keyboard can hide the answer even with 11 options.
+    const data: ListItem[] = isSearchable ? searchOptions(debouncedSearchValue, moveInitialSelectionToTop(options, initialSelectedKeys, 0)) : options;
 
     const selectItem = (item: ListItem) => {
         const key = item.keyForList;

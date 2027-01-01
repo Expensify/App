@@ -10,6 +10,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {shouldAcceptDrop} from '@libs/DragAndDropUtils';
 
 import htmlDivElementRef from '@src/types/utils/htmlDivElementRef';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef} from 'react';
 import type {StyleProp, View, ViewStyle} from 'react-native';
@@ -19,7 +20,7 @@ import {View as RNView} from 'react-native';
 
 type ReceiptScanDropTargetProps = {
     /** Ref to the element the drag events are bound to */
-    targetRef: React.RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    targetRef: React.RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     dropWrapperStyle?: StyleProp<ViewStyle>;
 

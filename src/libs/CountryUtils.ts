@@ -1,10 +1,16 @@
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 import CONST from '@src/CONST';
 import type {Country} from '@src/CONST';
 import {US_STATES} from '@src/CONST/STATES_BY_COUNTRY';
 import type {PersonalDetailsForm} from '@src/types/form';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
+import type {Option} from './searchOptions';
+
 import {getObjectKeys} from './ObjectUtils';
+import StringUtils from './StringUtils';
 
 type AddressType = PersonalDetailsForm | Address | undefined;
 
@@ -43,4 +49,18 @@ function resolveStateCode(stateValue: string, stateOptions: Record<string, strin
     return match ? match[0] : stateValue;
 }
 
-export {normalizeCountryCode, getCountryCode, resolveStateCode};
+/** Preserves the caller's code order so each selector can apply its own pinning or locale sort afterward. */
+function getCountryOptions(countryCodes: readonly string[], selectedCountry: string | null | undefined, translate: LocalizedTranslate): Option[] {
+    return countryCodes.map((countryISO) => {
+        const countryName = isCountryCode(countryISO) ? translate(`allCountries.${countryISO}`) : countryISO;
+        return {
+            value: countryISO,
+            keyForList: countryISO,
+            text: countryName,
+            isSelected: selectedCountry === countryISO,
+            searchValue: StringUtils.sanitizeString(`${countryISO}${countryName}`),
+        };
+    });
+}
+
+export {normalizeCountryCode, getCountryCode, getCountryOptions, resolveStateCode};

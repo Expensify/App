@@ -1,7 +1,7 @@
 import {act, render, renderHook} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -19,7 +19,6 @@ import {
     createFilteredOptionList,
     createOption,
     createOptionFromReport,
-    doesReportMatchSearchTerms,
     filterAndOrderOptions,
     filterReports,
     filterSelfDMChat,
@@ -46,6 +45,7 @@ import {
     recentReportComparator,
 } from '@libs/OptionsListUtils';
 import {getCurrentUserSearchTerms, getPersonalDetailSearchTerms} from '@libs/OptionsListUtils/searchMatchUtils';
+import {doesReportMatchPreparedTerms, prepareSearchTerms} from '@libs/OptionsListUtils/searchTextCache';
 import {canCreateTaskInReport, canUserPerformWriteAction, isCanceledTaskReport} from '@libs/ReportUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';
@@ -8318,7 +8318,7 @@ describe('OptionsListUtils', () => {
         });
     });
 
-    describe('doesReportMatchSearchTerms()', () => {
+    describe('doesReportMatchPreparedTerms()', () => {
         const report: SearchOption<Report> = {
             reportID: 'email',
             keyForList: 'email',
@@ -8330,7 +8330,7 @@ describe('OptionsListUtils', () => {
         it('matches an email query against an email address', () => {
             // Given a report with a matching email address
             // When the query is an email search
-            const doesMatch = doesReportMatchSearchTerms(report, ['person@'], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(report, prepareSearchTerms(['person@']), translateLocal);
 
             // Then the report matches
             expect(doesMatch).toBe(true);
@@ -8346,7 +8346,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the query uses the same accented name in uppercase
-            const doesMatch = doesReportMatchSearchTerms(groupReport, ['JOSÉ'], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(groupReport, prepareSearchTerms(['JOSÉ']), translateLocal);
 
             // Then the group report matches
             expect(doesMatch).toBe(true);
@@ -8368,7 +8368,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the query uses that participant name
-            const doesMatch = doesReportMatchSearchTerms(groupReport, [displayName], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(groupReport, prepareSearchTerms([displayName]), translateLocal);
 
             // Then the group report matches
             expect(doesMatch).toBe(true);
@@ -8383,7 +8383,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the query is the localized word the current user uses to refer to themselves
-            const doesMatch = doesReportMatchSearchTerms(selfDMReport, [searchTerm], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(selfDMReport, prepareSearchTerms([searchTerm]), translateLocal);
 
             // Then the self DM matches, so it shows up in pickers like New chat
             expect(doesMatch).toBe(true);
@@ -9041,7 +9041,7 @@ describe('OptionsListUtils', () => {
                 accountID: 2,
                 login: 'tonystark@expensify.com',
             };
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // formatPhoneNumber replaces spaces with non-breaking spaces, so normalize before comparing.
             expect(result.text?.replaceAll(String.fromCharCode(0xa0), ' ')).toBe('Iron Man');
@@ -9056,7 +9056,7 @@ describe('OptionsListUtils', () => {
                 login: 'tonystark@expensify.com',
                 displayName: 'Override Name',
             };
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // participant.displayName takes precedence and is returned as-is.
             expect(result.text).toBe('Override Name');
@@ -9071,7 +9071,7 @@ describe('OptionsListUtils', () => {
                 text: 'John Smith',
             };
 
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             expect(result.text).toBe('John Smith');
             expect(result.login).toBe('+12025550123@expensify.sms');
@@ -9083,7 +9083,7 @@ describe('OptionsListUtils', () => {
                 login: '+12025550124@expensify.sms',
             };
 
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // The display name should be derived from the login (formatted phone), not be empty.
             expect(result.text).toBeTruthy();
@@ -9099,7 +9099,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the participant option is built
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // Then it points at the canonical account so the existing chat with them can be found
             expect(result.accountID).toBe(2);
@@ -9124,7 +9124,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the participant option is built
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // Then it points at the canonical account so the existing chat with them can be found
             expect(result.accountID).toBe(canonicalAccountID);
@@ -9137,7 +9137,7 @@ describe('OptionsListUtils', () => {
         it('uses participant.login when no accountID is provided', () => {
             const participant: Participant = {login: 'guest@example.com'};
 
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             expect(result.login).toBe('guest@example.com');
             expect(result.keyForList).toBe('guest@example.com');
@@ -9158,7 +9158,7 @@ describe('OptionsListUtils', () => {
             };
 
             const participant: Participant = {accountID: 42};
-            const result = getParticipantsOption(participant, personalDetails, translateLocal);
+            const result = getParticipantsOption(participant, personalDetails, translateLocal, formatPhoneNumber);
 
             expect(result.firstName).toBe('Agent');
             expect(result.lastName).toBe('Smith');
@@ -13562,6 +13562,8 @@ describe('OptionsListUtils', () => {
     });
     describe('getValidOptions() with recentAttendees', () => {
         const recentAttendees = Array.from({length: 8}, (_, index) => ({
+            reportID: '',
+            keyForList: `john${index}@example.com`,
             login: `john${index}@example.com`,
             text: `John ${index}`,
             accountID: 1000 + index,

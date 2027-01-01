@@ -1,5 +1,5 @@
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {canUserPerformWriteAction, isReportTransactionThread as isReportTransactionThreadUtil, shouldReportAlignToTop} from '@libs/ReportUtils';
+import {canUserPerformWriteAction, isReportTransactionThread as isReportTransactionThreadUtil} from '@libs/ReportUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
@@ -13,17 +13,17 @@ import {reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaDa
 import {useRoute} from '@react-navigation/native';
 
 import useConciergeAskState from './useConciergeAskState';
-import useConciergePageReportID from './useConciergePageReportID';
 import {useIsAppLoadPending} from './useInFlightRequests';
 import useInitial from './useInitial';
+import useIsReportEmpty from './useIsReportEmpty';
 import useLoadReportActions from './useLoadReportActions';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
 import useOnyx from './useOnyx';
 import useParentReportAction from './useParentReportAction';
 import useReportActionsPagination from './useReportActionsPagination';
 import useReportActionsVisibility from './useReportActionsVisibility';
-import {useDerivedIsEmptyReport} from './useReportAttributes';
 import useReportIsArchived from './useReportIsArchived';
+import useShouldAlignReportToTop from './useShouldAlignReportToTop';
 
 /**
  * Single read/derive pipeline for the report-actions list: the subscriptions and derivations the skeleton
@@ -58,6 +58,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     } = useReportActionsPagination(reportID, reportActionIDFromRoute);
 
     const parentReportAction = useParentReportAction(report);
+    const shouldWaitForUnreadAnchor = !useShouldAlignReportToTop(reportID);
 
     const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {
         selector: reportActionsListLoadingStateSelector,
@@ -78,11 +79,9 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         hasUnreadMessageFromOthers: hasUnreadConciergeMessageFromOthers,
     } = useConciergeAskState(reportID);
     const isReportTransactionThread = isReportTransactionThreadUtil(report);
-    const conciergePageReportID = useConciergePageReportID();
-    const shouldBeAlignedToTop = shouldReportAlignToTop(report, parentReportAction, conciergePageReportID);
 
     const isReportArchived = useReportIsArchived(reportID);
-    const derivedIsEmptyReport = useDerivedIsEmptyReport(reportID);
+    const derivedIsEmptyReport = useIsReportEmpty(reportID);
     const canPerformWriteAction = !!canUserPerformWriteAction(report, isReportArchived);
 
     const isAppLoadPending = useIsAppLoadPending();
@@ -121,7 +120,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         transactionThreadReport,
         isReportArchived,
         isReportTransactionThread,
-        shouldBeAlignedToTop,
+        shouldWaitForUnreadAnchor,
         isReportLoadPending,
         isLoadingOlderReportActions,
         hasLoadingOlderReportActionsError,

@@ -1,0 +1,94 @@
+diff --git a/node_modules/react-native-image-picker/Package.swift b/node_modules/react-native-image-picker/Package.swift
+new file mode 100644
+index 0000000..a2086af
+--- /dev/null
++++ b/node_modules/react-native-image-picker/Package.swift
+@@ -0,0 +1,51 @@
++// swift-tools-version: 6.0
++
++import PackageDescription
++
++// Swift Package Manager manifest for apps that React Native 0.88+ builds with SwiftPM
++// (`npx react-native spm`). React Native links this package through
++// `<app>/ios/build/generated/autolinking/libs/RNImagePicker`, so the relative paths below point at
++// the app's prebuilt React Native and codegen packages. CocoaPods builds use the podspec.
++
++let package = Package(
++  name: "RNImagePicker",
++  platforms: [.iOS("15.1")],
++  products: [
++    .library(name: "RNImagePicker", targets: ["RNImagePicker"]),
++  ],
++  dependencies: [
++    .package(name: "ReactNative", path: "../../../../xcframeworks"),
++    .package(name: "React-GeneratedCode", path: "../../../ios"),
++  ],
++  targets: [
++    .target(
++      name: "RNImagePicker",
++      dependencies: [
++        .product(name: "ReactHeaders", package: "ReactNative"),
++        .product(name: "ReactNativeHeaders", package: "ReactNative"),
++        .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),
++        .product(name: "ReactAppHeaders", package: "React-GeneratedCode"),
++      ],
++      path: "ios",
++      exclude: ["RNImagePicker.xcodeproj"],
++      publicHeadersPath: ".",
++      cSettings: [.define("RCT_NEW_ARCH_ENABLED", to: "1")],
++      cxxSettings: [
++        .define("RCT_NEW_ARCH_ENABLED", to: "1"),
++        // React Native's prebuilt C++ is compiled with the same NDEBUG state.
++        .define("DEBUG", .when(configuration: .debug)),
++        .define("NDEBUG", .when(configuration: .release)),
++      ],
++      linkerSettings: [
++        .linkedFramework("UIKit"),
++        .linkedFramework("Photos"),
++        .linkedFramework("PhotosUI"),
++        .linkedFramework("AVFoundation"),
++        .linkedFramework("CoreMedia"),
++        .linkedFramework("MobileCoreServices"),
++        .linkedFramework("UniformTypeIdentifiers"),
++      ]
++    ),
++  ],
++  cxxLanguageStandard: .cxx20
++)
+diff --git a/node_modules/react-native-image-picker/ios/ImagePickerManager.h b/node_modules/react-native-image-picker/ios/ImagePickerManager.h
+index 80ff07d..b58fb63 100644
+--- a/node_modules/react-native-image-picker/ios/ImagePickerManager.h
++++ b/node_modules/react-native-image-picker/ios/ImagePickerManager.h
+@@ -28,7 +28,11 @@ RCT_ENUM_CONVERTER(
+ 
+ #ifdef RCT_NEW_ARCH_ENABLED
+ 
++#if __has_include("RNImagePickerSpec.h")
+ #import "RNImagePickerSpec.h"
++#else
++#import <RNImagePickerSpec/RNImagePickerSpec.h>
++#endif
+ @interface ImagePickerManager : NSObject <NativeImagePickerSpec>
+ @end
+ 
+diff --git a/node_modules/react-native-image-picker/package.json b/node_modules/react-native-image-picker/package.json
+index d9aef72..9ecf934 100644
+--- a/node_modules/react-native-image-picker/package.json
++++ b/node_modules/react-native-image-picker/package.json
+@@ -9,6 +9,7 @@
+     "/android",
+     "!/android/build",
+     "/ios",
++    "/Package.swift",
+     "/*.podspec",
+     "/src",
+     "/lib"
+@@ -60,5 +61,8 @@
+     "android": {
+       "javaPackageName": "com.imagepicker"
+     }
++  },
++  "swiftpmConfig": {
++    "name": "RNImagePicker"
+   }
+ }

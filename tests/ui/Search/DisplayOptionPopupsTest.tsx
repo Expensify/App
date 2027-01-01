@@ -4,12 +4,16 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import CurrencyPopup from '@components/Search/FilterDropdowns/CurrencyPopup';
+import DisplayPopup from '@components/Search/FilterDropdowns/DisplayPopup';
 import GroupByPopup from '@components/Search/FilterDropdowns/GroupByPopup';
 import TextInputPopup from '@components/Search/FilterDropdowns/TextInputPopup';
 import ThemeProvider from '@components/ThemeProvider';
 
 import {MouseProvider} from '@hooks/useMouseContext';
 
+import Navigation from '@libs/Navigation/Navigation';
+import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
+import type * as SearchQueryUtils from '@libs/SearchQueryUtils';
 import type * as SearchUIUtils from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
@@ -29,12 +33,27 @@ jest.mock('@hooks/useCurrencyList', () => ({
     useCurrencyListActions: () => ({getCurrencySymbol: () => ''}),
 }));
 
+jest.mock('@components/Search/SearchContext', () => ({
+    useSearchQueryContext: () => ({
+        currentDefaultSearchQueryJSON: jest.requireActual<typeof SearchQueryUtils>('@libs/SearchQueryUtils').buildSearchQueryJSON('type:expense'),
+    }),
+    useSearchResultsContext: () => ({shouldUseLiveData: false}),
+    useSearchQueryActions: () => ({getSearchKeyForQuery: jest.fn()}),
+    useSearchSelectionActions: () => ({clearSelectedTransactions: jest.fn()}),
+}));
+
+jest.mock('@libs/actions/Modal', () => ({close: (callback: () => void) => callback()}));
+
 // The currency options come from the currency list, so they're fixed here to keep the rows known
 jest.mock('@libs/SearchUIUtils', () => ({
     ...jest.requireActual<typeof SearchUIUtils>('@libs/SearchUIUtils'),
     getCurrencyOptions: () => [
         {text: 'EUR', value: 'EUR'},
         {text: 'USD', value: 'USD'},
+    ],
+    getSortByOptions: () => [
+        {text: 'Date', value: 'date'},
+        {text: 'Amount', value: 'amount'},
     ],
 }));
 
@@ -81,6 +100,61 @@ describe('Display option popups', () => {
 
     afterEach(() => {
         cleanup();
+        jest.restoreAllMocks();
+    });
+
+    describe('DisplayPopup sorting', () => {
+        async function openSortOrderWithPendingColumn() {
+            await Onyx.set(ONYXKEYS.SESSION, {authToken: 'test-auth-token'});
+            const queryJSON = buildSearchQueryJSON('type:expense sortBy:date sortOrder:desc');
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+            const closeOverlay = jest.fn();
+            await renderWithProviders(
+                <DisplayPopup
+                    queryJSON={queryJSON}
+                    searchResults={undefined}
+                    closeOverlay={closeOverlay}
+                    onSort={jest.fn()}
+                />,
+            );
+            fireEvent.press(screen.getByText(translateLocal('search.display.sortBy')), {});
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Amount'));
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText(translateLocal('search.display.sortOrder')), {});
+            await waitForBatchedUpdatesWithAct();
+            return {queryJSON, closeOverlay};
+        }
+
+        it('applies the pending column together with the new sort order', async () => {
+            // Given a different column selected in Sort by without applying it yet
+            const setParams = jest.spyOn(Navigation, 'setParams').mockImplementation(() => {});
+            const {queryJSON, closeOverlay} = await openSortOrderWithPendingColumn();
+
+            // When Apply closes the sorting flow from Sort order
+            await pressRowAndApply(translateLocal('search.filters.sortOrder.asc'));
+
+            // Then neither the pending column nor the new order is lost
+            expect(setParams).toHaveBeenCalledWith({
+                q: buildSearchQueryString({...queryJSON, sortBy: CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT, sortOrder: CONST.SEARCH.SORT_ORDER.ASC}),
+                rawQuery: undefined,
+            });
+            expect(closeOverlay).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps the pending column selected when going Back from Sort order', async () => {
+            // Given a pending column whose picker unmounts while Sort order is open
+            await openSortOrderWithPendingColumn();
+
+            // When returning without applying a sort order
+            fireEvent.press(screen.getByLabelText(translateLocal('common.back')));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then Sort by still shows the pending selection rather than the applied column
+            expect(screen.getByRole('option', {name: 'Amount', selected: true})).toBeOnTheScreen();
+        });
     });
 
     describe('GroupByPopup', () => {

@@ -225,12 +225,13 @@ function getSendMoneyParams({
             },
         },
     };
+    const optimisticChatReportActionsValue: OnyxTypes.ReportActions = {
+        [reportPreviewAction.reportActionID]: reportPreviewAction,
+    };
     const optimisticChatReportActionsData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`,
-        value: {
-            [reportPreviewAction.reportActionID]: reportPreviewAction,
-        },
+        value: optimisticChatReportActionsValue,
     };
     const optimisticTransactionThreadReportActionsData: OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> | undefined = optimisticCreatedActionForTransactionThread
         ? {
@@ -422,12 +423,8 @@ function getSendMoneyParams({
             },
         );
 
-        const optimisticChatReportActionsValue = optimisticChatReportActionsData.value as Record<string, OnyxTypes.ReportAction>;
-
-        if (optimisticChatReportActionsValue) {
-            // Add an optimistic created action to the optimistic chat reportActions data
-            optimisticChatReportActionsValue[optimisticCreatedActionForChat.reportActionID] = optimisticCreatedActionForChat;
-        }
+        // Add an optimistic created action to the optimistic chat reportActions data
+        optimisticChatReportActionsValue[optimisticCreatedActionForChat.reportActionID] = optimisticCreatedActionForChat;
     } else {
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,

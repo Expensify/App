@@ -6,7 +6,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
 
-import {guidedSetupAndTourStatusWithStoredFlagSelector} from '@selectors/Onboarding';
+import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {getStableReportSelector} from '@selectors/Report';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
@@ -19,7 +19,7 @@ function useCreateConciergeMessageThread() {
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(conciergeReportID)}`, {selector: getStableReportSelector});
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [onboardingStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusWithStoredFlagSelector});
+    const [onboardingStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const [participantsPersonalDetails] = usePersonalDetailsByIDs([currentUserAccountID, CONST.ACCOUNT_ID.CONCIERGE]);
@@ -31,7 +31,7 @@ function useCreateConciergeMessageThread() {
             currentUserAccountID,
             introSelected,
             isSelfTourViewed: onboardingStatus?.isSelfTourViewed,
-            hasCompletedGuidedSetupFlow: onboardingStatus?.storedHasCompletedGuidedSetupFlow,
+            hasCompletedGuidedSetupFlow: onboardingStatus?.hasCompletedGuidedSetupFlow,
             participantsPersonalDetails,
             delegateAccountID,
         });

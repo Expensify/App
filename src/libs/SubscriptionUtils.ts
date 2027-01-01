@@ -18,7 +18,7 @@ import {addMonths, differenceInSeconds, fromUnixTime, isAfter, isBefore} from 'd
 import {fromZonedTime} from 'date-fns-tz';
 
 import {convertToShortDisplayString} from './CurrencyUtils';
-import {getOwnedPaidPolicies, isPolicyOwner} from './PolicyUtils';
+import {getOwnedPaidPolicies, isArchivedOrPendingDeletePolicy, isPolicyOwner} from './PolicyUtils';
 
 const PAYMENT_STATUS = {
     POLICY_OWNER_WITH_AMOUNT_OWED: 'policy_owner_with_amount_owed',
@@ -119,13 +119,11 @@ function hasCardExpiringSoon(fundList: OnyxEntry<FundList>, billingStatus: OnyxE
 
     const cardYear = card?.accountData?.cardYear;
     const cardMonth = card?.accountData?.cardMonth;
-    const currentYear = new Date().getFullYear();
-    const currentMonth = new Date().getMonth();
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
 
-    const isExpiringThisMonth = cardYear === currentYear && cardMonth === currentMonth;
-    const isExpiringNextMonth = cardYear === (currentMonth === 12 ? currentYear + 1 : currentYear) && cardMonth === (currentMonth === 12 ? 1 : currentMonth + 1);
-
-    return isExpiringThisMonth || isExpiringNextMonth;
+    return cardYear === currentYear && cardMonth === currentMonth;
 }
 
 /**
@@ -653,7 +651,7 @@ function shouldShowTrialEndedUI(
     isFromInternalDomain: boolean | undefined,
     privateSubscriptionType: SubscriptionType | undefined,
 ): boolean {
-    if (!getOwnedPaidPolicies(policies, currentUserAccountID)?.length) {
+    if (!getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isArchivedOrPendingDeletePolicy(policy))) {
         return false;
     }
     if (isGrandfatheredFree || isFromInternalDomain) {

@@ -67,6 +67,9 @@ type DismissedProductTraining = {
      */
     [CONST.CHANGE_POLICY_TRAINING_MODAL]: DismissedProductTrainingElement;
 
+    /** The first Merge Reports suggestion has been shown for this account. */
+    [CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL]: DismissedProductTrainingElement;
+
     /**
      * When user dismisses the agents rules promo banner, we store the timestamp here.
      */

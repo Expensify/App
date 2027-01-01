@@ -6,14 +6,16 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import RenderHTML from '@components/RenderHTML';
-import SearchBar from '@components/SearchBar';
+import FilterSearchInput from '@components/SearchBar/FilterSearchInput';
 import Text from '@components/Text';
 import TextLink from '@components/TextLink';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
+import useChatWithAgent from '@hooks/useChatWithAgent';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedAccessibilityAnnouncement from '@hooks/useDebouncedAccessibilityAnnouncement';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -64,7 +66,7 @@ function WorkflowNoResultsView({message, shouldShow, searchValue}: {message: str
     }
 
     return (
-        <View style={[styles.pt3, styles.pb5]}>
+        <View style={[styles.pt6, styles.pb5]}>
             <Text
                 style={[styles.textNormal, styles.colorMuted]}
                 aria-hidden
@@ -175,14 +177,15 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Info', 'Plus']);
     const policy = usePolicy(policyID);
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     const {showConfirmModal} = useConfirmModal();
     const {isBetaEnabledOrUnknown} = usePermissions();
 
     const isSmartLimitEnabled = policy?.areApprovalsLockedByExpensifyCard ?? false;
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const accountManagerReportID = account?.accountManagerReportID;
+    const accountManagerAccountID = policy?.accountManagerAccountID;
+    const chatWithAccountManager = useChatWithAgent();
     const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
     const {accountID: currentUserAccountID, email: currentUserEmail = ''} = useCurrentUserPersonalDetails();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
@@ -209,7 +212,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
         });
     };
 
-    const approvalWorkflowSource = getApprovalWorkflowSource(policy, policyID);
+    const approvalWorkflowSource = getApprovalWorkflowSource(policy, policyID, hasApprovalWorkflowRules);
     const isWorkflowFromIntegration = !!approvalWorkflowSource;
     const workflowSourceName = approvalWorkflowSource?.providerName ?? '';
     const workflowSourceSettingsRoute = approvalWorkflowSource?.settingsRoute;
@@ -289,7 +292,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
         return tokenizedSearch([workflow], searchInput, () => searchableTexts).length > 0;
     };
 
-    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy);
+    const shouldBlockApprovalWorkflowEditing = isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules);
     const sortedApprovalWorkflows = canWriteApprovals && !shouldBlockApprovalWorkflowEditing ? sortApprovalWorkflowsByErrors(filteredApprovalWorkflows) : filteredApprovalWorkflows;
 
     const dismissWorkflowErrors = (workflow: ApprovalWorkflow) => {
@@ -446,16 +449,22 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
                         <View style={[styles.border, shouldUseNarrowLayout ? styles.p3 : styles.p4, styles.mt6, styles.mbn3, styles.flexRow, styles.alignItemsCenter]}>
                             <Icon
                                 src={expensifyIcons.Info}
-                                fill={theme.textSupporting}
+                                fill={theme.icon}
                                 additionalStyles={styles.popoverMenuIcon}
                             />
                             <View style={[styles.flex1, styles.ml3]}>
                                 <RenderHTML
                                     html={
-                                        accountManagerReportID
+                                        accountManagerAccountID
                                             ? translate('workflowsPage.customApprovalWorkflowEnabled')
                                             : translate('workflowsPage.customApprovalWorkflowEnabledConciergeOnly')
                                     }
+                                    onAccountManagerLinkPress={() => {
+                                        if (!accountManagerAccountID) {
+                                            return;
+                                        }
+                                        chatWithAccountManager(accountManagerAccountID);
+                                    }}
                                 />
                             </View>
                         </View>
@@ -463,12 +472,16 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
                     {!shouldHideApprovalWorkflows && (
                         <>
                             {filteredApprovalWorkflows.length > CONST.SEARCH_BAR_THRESHOLD && (
-                                <SearchBar
-                                    label={translate('workflowsPage.findWorkflow')}
-                                    inputValue={workflowSearchInput}
-                                    onChangeText={setWorkflowSearchInput}
-                                    style={[styles.mt6, {marginHorizontal: 0}]}
-                                />
+                                // The custom workflow notice has a negative bottom margin, so the search input needs a larger top margin to keep the same gap above it.
+                                <View style={[styles.flexRow, isDEWEnabled ? styles.mt9 : styles.mt6, styles.mbn3]}>
+                                    <FilterSearchInput
+                                        label={translate('workflowsPage.findWorkflow')}
+                                        value={workflowSearchInput}
+                                        onChangeText={setWorkflowSearchInput}
+                                        shouldUseNarrowSize={shouldUseNarrowLayout}
+                                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.SEARCH_INPUT}
+                                    />
+                                </View>
                             )}
                             <WorkflowNoResultsView
                                 message={translate('common.noResultsFoundMatching', workflowSearchInput)}

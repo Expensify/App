@@ -9,8 +9,8 @@ import {decodeURIComponentSafely} from '@libs/Url';
 
 import CONST from '@src/CONST';
 import type {FileObject, ImagePickerResponse} from '@src/types/utils/Attachment';
+import type {WebDragEvent} from '@src/types/utils/PlatformTypes';
 
-import type {ReactNativeBlobUtilReadStream} from 'react-native-blob-util';
 import type {ValueOf} from 'type-fest';
 
 import {Str} from 'expensify-common';
@@ -99,6 +99,19 @@ function showCameraPermissionsAlert(translate: LocalizedTranslate) {
         ],
         {cancelable: false},
     );
+}
+
+/**
+ * Returns the ID that keys the download state of a chat attachment in Onyx, so every place that can download the same
+ * attachment shows the same spinner. The URL names the action the file was uploaded to, and one action can hold several
+ * attachments, so the file name is part of the ID.
+ */
+function getAttachmentDownloadID(url: string | undefined): string | undefined {
+    const [, actionID, fileName] = url?.match(CONST.REGEX.ATTACHMENT.ATTACHMENT_DOWNLOAD_ID) ?? [];
+    if (!actionID || !fileName) {
+        return undefined;
+    }
+    return `${actionID}_${fileName}`;
 }
 
 /**
@@ -490,7 +503,7 @@ function validateImageForCorruption(file: FileObject): Promise<{width: number; h
                 if (size.height <= 0 || size.width <= 0) {
                     return reject(new Error('Error reading file: The file is corrupted'));
                 }
-                resolve();
+                resolve(size);
             })
             .catch(() => {
                 return reject(new Error('Error reading file: The file is corrupted'));
@@ -502,101 +515,25 @@ function validateImageForCorruption(file: FileObject): Promise<{width: number; h
 const MAGIC_BYTES_NEEDED = 16;
 
 /**
- * Reads the first `MAGIC_BYTES_NEEDED` bytes of the file at `path` as base64.
- *
- * On iOS the header is sliced into a tiny temp file and that file is read. `readFile` has no length
- * limit, so reading the source directly would pull the whole file into memory as base64, which for a
- * 25-75 MB ProRAW DNG is a 100 MB string per picked photo. `readStream` is avoided on iOS because it
- * crashed there (commit fd00aef11d4, "fix: crash on ios"). Read errors reject so callers can surface them.
+ * Reads the first `MAGIC_BYTES_NEEDED` bytes of a file as a lowercase hex string. `fs.read` reads only that range on
+ * both platforms, unlike a read stream, which keeps reading the whole file after the header arrives.
+ * Resolves to an empty string for an empty file or no URI, and rejects when the read fails.
  */
-function readFileHeaderBase64IOS(path: string): Promise<string> {
-    const headerPath = `${ReactNativeBlobUtil.fs.dirs.CacheDir}/file-header-${Date.now()}-${Math.random().toString(36).slice(2)}.bin`;
-    return ReactNativeBlobUtil.fs
-        .slice(path, headerPath, 0, MAGIC_BYTES_NEEDED)
-        .then(() => ReactNativeBlobUtil.fs.readFile(headerPath, 'base64'))
-        .then((data: unknown) => (typeof data === 'string' ? data : ''))
-        .finally(() => ReactNativeBlobUtil.fs.unlink(headerPath).catch(() => {}));
-}
-
-/**
- * Android counterpart of `readFileHeaderBase64IOS`, streaming the file and stopping at the first chunk.
- * Read errors reject, as on iOS, instead of being mistaken for "no signature found", so callers can decide what to do.
- */
-function readFileHeaderBase64Android(path: string): Promise<string> {
-    return new Promise<string>((resolve, reject) => {
-        let base64Data = '';
-        let isDone = false;
-
-        const finish = (data: string) => {
-            if (isDone) {
-                return;
-            }
-            isDone = true;
-            resolve(data);
-        };
-
-        const fail = (error: unknown) => {
-            if (isDone) {
-                return;
-            }
-            isDone = true;
-            reject(error instanceof Error ? error : new Error(String(error)));
-        };
-
-        ReactNativeBlobUtil.fs
-            .readStream(path, 'base64', 64, 0)
-            .then((stream: ReactNativeBlobUtilReadStream) => {
-                stream.onData((chunk: string | number[]) => {
-                    if (isDone) {
-                        return;
-                    }
-
-                    try {
-                        base64Data += Array.isArray(chunk) ? chunk.map((code) => String.fromCharCode(code)).join('') : chunk;
-
-                        const decodedByteCount = Math.floor((base64Data.length * 3) / 4);
-                        if (decodedByteCount >= MAGIC_BYTES_NEEDED) {
-                            finish(base64Data);
-                        }
-                    } catch (e) {
-                        fail(e);
-                    }
-                });
-
-                stream.onError(fail);
-                stream.onEnd(() => finish(base64Data));
-
-                stream.open();
-            })
-            .catch(fail);
-    });
-}
-
-/**
- * Reads the first `MAGIC_BYTES_NEEDED` bytes of a file as a lowercase hex string, so a caller checking several
- * formats reads the file once and matches each signature with `matchesFileSignature`.
- *
- * Resolves to an empty string when there is nothing to read (empty file or no URI). A failed read rejects on both platforms.
- */
-function readFileHeaderHex(fileUri: string): Promise<string> {
+async function readFileHeaderHex(fileUri: string): Promise<string> {
     if (!fileUri) {
-        return Promise.resolve('');
+        return '';
     }
 
-    const cleanUri = fileURIToPath(fileUri);
-    const headerPromise = Platform.OS === 'ios' ? readFileHeaderBase64IOS(cleanUri) : readFileHeaderBase64Android(cleanUri);
+    const base64Data = await ReactNativeBlobUtil.fs.read(fileURIToPath(fileUri), {position: 0, length: MAGIC_BYTES_NEEDED, encoding: 'base64'});
+    if (!base64Data) {
+        return '';
+    }
 
-    return headerPromise.then((base64Data) => {
-        if (!base64Data) {
-            return '';
-        }
-
-        try {
-            return Array.from(atob(base64Data), (char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
-        } catch (e) {
-            return '';
-        }
-    });
+    try {
+        return Array.from(atob(base64Data), (char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+    } catch (e) {
+        return '';
+    }
 }
 
 /** Whether a file header read by `readFileHeaderHex` carries one of `formatSignatures` at byte `signatureOffset`. */
@@ -623,6 +560,11 @@ function getFileResolution(targetFile: FileObject | undefined): Promise<{width: 
     // If the file already has width and height, return them directly
     if ('width' in targetFile && 'height' in targetFile) {
         return Promise.resolve({width: targetFile.width ?? 0, height: targetFile.height ?? 0});
+    }
+
+    // PDFs, videos and other non-image files can't be decoded as an image, so don't try
+    if (!Str.isImage(targetFile.name ?? '') && !targetFile.type?.startsWith('image/')) {
+        return Promise.resolve(null);
     }
 
     // Otherwise, attempt to get the image resolution
@@ -869,7 +811,7 @@ const getFileValidationErrorText = (
             reason: '',
         };
     }
-    const maxSize = options.isValidatingReceipt ? CONST.API_ATTACHMENT_VALIDATIONS.RECEIPT_MAX_SIZE : CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
+    const maxSize = CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE;
 
     if (validationError.isValidatingMultipleFiles) {
         switch (validationError.error) {
@@ -954,9 +896,10 @@ const MAX_CANVAS_SIZE = 4096;
 const JPEG_QUALITY = 0.85;
 
 /**
- * Canvas fallback for converting HEIC to JPEG in web browsers
+ * Converts HEIC to JPEG with the browser's own decoder. Rejects in browsers that can't decode HEIC.
+ * By default the photo is made smaller, so it fits the canvas limit of older mobile browsers.
  */
-const canvasFallback = (blob: Blob, fileName: string): Promise<File> => {
+const canvasFallback = (blob: Blob, fileName: string, shouldReduceSize = true): Promise<File> => {
     if (typeof createImageBitmap === 'undefined') {
         return Promise.reject(new Error('Canvas fallback not supported in this browser'));
     }
@@ -964,21 +907,28 @@ const canvasFallback = (blob: Blob, fileName: string): Promise<File> => {
     return createImageBitmap(blob).then((imageBitmap) => {
         const canvas = document.createElement('canvas');
 
-        const scale = Math.min(1, MAX_CANVAS_SIZE / Math.max(imageBitmap.width, imageBitmap.height));
+        const scale = shouldReduceSize ? Math.min(1, MAX_CANVAS_SIZE / Math.max(imageBitmap.width, imageBitmap.height)) : 1;
 
         canvas.width = Math.floor(imageBitmap.width * scale);
         canvas.height = Math.floor(imageBitmap.height * scale);
 
         const ctx = canvas.getContext('2d');
         if (!ctx) {
+            // A full-size photo can take hundreds of MB, so don't keep it in memory while the caller tries another way to convert it
+            imageBitmap.close();
             throw new Error('Could not get canvas context');
         }
 
         ctx.drawImage(imageBitmap, 0, 0, canvas.width, canvas.height);
+        imageBitmap.close();
 
         return new Promise<File>((resolve, reject) => {
             canvas.toBlob(
                 (convertedBlob) => {
+                    // Free the canvas memory right away, as heic-to does, since a full-size photo can take hundreds of MB and mobile Safari limits the total canvas memory
+                    canvas.width = 0;
+                    canvas.height = 0;
+
                     if (!convertedBlob) {
                         reject(new Error('Canvas conversion failed - returned null blob'));
                         return;
@@ -989,7 +939,8 @@ const canvasFallback = (blob: Blob, fileName: string): Promise<File> => {
                     resolve(jpegFile);
                 },
                 CONST.IMAGE_FILE_FORMAT.JPEG,
-                JPEG_QUALITY,
+                // At full size, use the browser's default quality like heic-to does, so the JPEG matches what heic-to would produce
+                shouldReduceSize ? JPEG_QUALITY : undefined,
             );
         });
     });
@@ -1001,7 +952,7 @@ function getFileWithUri(file: File) {
     return newFile;
 }
 
-function getFilesFromClipboardEvent(event: DragEvent) {
+function getFilesFromClipboardEvent(event: WebDragEvent) {
     const files = event.dataTransfer?.files;
     if (!files || files?.length === 0) {
         return [];
@@ -1049,6 +1000,7 @@ export {
     isUnknownMimeType,
     appendExtensionFromMimeType,
     getFileName,
+    getAttachmentDownloadID,
     getDownloadFileName,
     getFileNameWithFallback,
     getFileType,

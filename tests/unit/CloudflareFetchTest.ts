@@ -4,13 +4,20 @@
  */
 import type * as ConfigModule from '@libs/CloudflareAccess/Config';
 import {isQAServerRequest} from '@libs/CloudflareAccess/Config';
-import fetchWithQAAuth, {CF_REAUTH_REQUIRED} from '@libs/CloudflareAccess/fetchWithQAAuth';
+import fetchWithQAAuth, {CF_REAUTH_REQUIRED} from '@libs/CloudflareAccess/fetchWithQAAuth.web';
 
-import {getCloudflareSession, refreshCloudflareSession} from '@userActions/CloudflareSession';
+import {refreshCloudflareSession} from '@userActions/CloudflareSession';
+import {readCloudflareSession} from '@userActions/CloudflareSessionStorage';
 
+jest.mock('@userActions/CloudflareSessionStorage', () => ({
+    __esModule: true,
+    readCloudflareSession: jest.fn(),
+}));
+
+// Mocked through the bare path the code under test imports. Jest resolves it to the `.native` file, so mocking
+// the `.web` path would leave it with the unmocked native module
 jest.mock('@userActions/CloudflareSession', () => ({
     __esModule: true,
-    getCloudflareSession: jest.fn(),
     refreshCloudflareSession: jest.fn(),
 }));
 
@@ -46,7 +53,7 @@ function mockFetchSequence(...responses: Array<ReturnType<typeof response>>) {
 beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(isQAServerRequest).mockImplementation((url: string) => url.startsWith(QA_API_ROOT));
-    jest.mocked(getCloudflareSession).mockReturnValue(SESSION_A);
+    jest.mocked(readCloudflareSession).mockReturnValue(SESSION_A);
     jest.mocked(refreshCloudflareSession).mockResolvedValue('refreshed');
 });
 
@@ -77,7 +84,7 @@ describe('fetchWithQAAuth', () => {
 
     it('on a 401: refreshes once with the used token and retries once with the rotated token', async () => {
         // Given the QA origin rejects the current token with a 401, and a refresh would rotate the session to a new token
-        jest.mocked(getCloudflareSession).mockReturnValueOnce(SESSION_A).mockReturnValue(SESSION_B);
+        jest.mocked(readCloudflareSession).mockReturnValueOnce(SESSION_A).mockReturnValue(SESSION_B);
         const {fetchMock, captured} = mockFetchSequence(response(401), response(200));
 
         // When the request is made, it recovers and resolves with the retried response
@@ -117,7 +124,7 @@ describe('fetchWithQAAuth', () => {
 
     it('on a second 401: rejects with the re-auth marker and leaves the shared session alone', async () => {
         // Given the retry with the freshly rotated token still gets a 401. Refreshing again clearly won't help
-        jest.mocked(getCloudflareSession).mockReturnValueOnce(SESSION_A).mockReturnValue(SESSION_B);
+        jest.mocked(readCloudflareSession).mockReturnValueOnce(SESSION_A).mockReturnValue(SESSION_B);
         const {fetchMock} = mockFetchSequence(response(401), response(401));
 
         // When the request is made, it rejects with the re-auth marker instead of looping refresh attempts

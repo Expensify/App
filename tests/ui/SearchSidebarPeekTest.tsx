@@ -3,7 +3,7 @@ import {act, render, renderHook} from '@testing-library/react-native';
 import type {PeekSurfaceContextValue} from '@components/Navigation/PeekSurfaceContext';
 import SearchSidebar from '@components/Navigation/SearchSidebar';
 import {useSearchSidebarCollapse} from '@components/Navigation/SearchSidebarCollapseStore';
-import type * as UseEndPeekOnFocusLeaveModule from '@components/Navigation/useEndPeekOnFocusLeave';
+import type * as UseEndPeekOnFocusLeaveModule from '@components/Navigation/useEndPeekOnFocusLeave/index.web';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -16,11 +16,11 @@ let mockPeekSurface: PeekSurfaceContextValue | undefined;
 // Reads the peek surface from the same context a saved search's menu does.
 jest.mock('@pages/Search/SearchTypeMenuWide', () => () => {
     // The factory is hoisted above the imports, so it loads what it needs itself.
-    /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
     const {useContext} = require('react');
     const PeekSurfaceContext = require('@components/Navigation/PeekSurfaceContext').default;
     mockPeekSurface = useContext(PeekSurfaceContext);
-    /* eslint-enable */
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
     return null;
 });
 jest.mock(
@@ -43,7 +43,7 @@ jest.mock('@components/Search/SearchContext', () => ({
     useSearchResultsActions: () => ({setLastSearchType: () => {}}),
 }));
 // Jest resolves the native variant, which does nothing, so the web one is loaded by its file name.
-jest.mock('@components/Navigation/useEndPeekOnFocusLeave', () => jest.requireActual<typeof UseEndPeekOnFocusLeaveModule>('@components/Navigation/useEndPeekOnFocusLeave/index.ts'));
+jest.mock('@components/Navigation/useEndPeekOnFocusLeave', () => jest.requireActual<typeof UseEndPeekOnFocusLeaveModule>('@components/Navigation/useEndPeekOnFocusLeave/index.web.ts'));
 let mockIsElementHovered = false;
 let mockHasKeyboardFocusInside = false;
 // Jest has no DOM, so the element the sidebar reads the pointer against counts as one as long as it can answer matches().

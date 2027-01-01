@@ -185,36 +185,8 @@ function getCodePointEnd(text: string, start: number): number {
     return Math.min(text.length, start + (codePoint && codePoint > 0xffff ? 2 : 1));
 }
 
-function findCodeBlockConstructAtOffset(text: string, offset: number): MarkdownConstruct | null {
-    for (let pos = 0; pos <= text.length - CODE_BLOCK_DELIMITER.length; pos++) {
-        if (!text.startsWith(CODE_BLOCK_DELIMITER, pos) || isEscaped(text, pos)) {
-            continue;
-        }
-
-        const closingDelimiterIndex = text.indexOf(CODE_BLOCK_DELIMITER, pos + CODE_BLOCK_DELIMITER.length);
-        if (closingDelimiterIndex === -1) {
-            return null;
-        }
-
-        const end = closingDelimiterIndex + CODE_BLOCK_DELIMITER.length;
-        if (offset >= pos && offset < end) {
-            return {
-                closingDelimiter: CODE_BLOCK_DELIMITER,
-                contentEnd: closingDelimiterIndex,
-                contentStart: pos + CODE_BLOCK_DELIMITER.length,
-                end,
-                start: pos,
-            };
-        }
-
-        pos = end - 1;
-    }
-
-    return null;
-}
-
-function getCompleteCodeBlockRanges(text: string): TextRange[] {
-    const ranges: TextRange[] = [];
+function getCodeBlockConstructs(text: string): MarkdownConstruct[] {
+    const constructs: MarkdownConstruct[] = [];
 
     for (let pos = 0; pos <= text.length - CODE_BLOCK_DELIMITER.length; pos++) {
         if (!text.startsWith(CODE_BLOCK_DELIMITER, pos) || isEscaped(text, pos)) {
@@ -223,18 +195,25 @@ function getCompleteCodeBlockRanges(text: string): TextRange[] {
 
         const closingDelimiterIndex = text.indexOf(CODE_BLOCK_DELIMITER, pos + CODE_BLOCK_DELIMITER.length);
         if (closingDelimiterIndex === -1) {
-            return ranges;
+            return constructs;
         }
 
         const end = closingDelimiterIndex + CODE_BLOCK_DELIMITER.length;
-        ranges.push({start: pos, end});
+        constructs.push({
+            closingDelimiter: CODE_BLOCK_DELIMITER,
+            contentEnd: closingDelimiterIndex,
+            contentStart: pos + CODE_BLOCK_DELIMITER.length,
+            end,
+            start: pos,
+        });
         pos = end - 1;
     }
 
-    return ranges;
+    return constructs;
 }
 
-function findInlineCodeConstructAtOffset(text: string, offset: number, ignoredRanges: TextRange[]): MarkdownConstruct | null {
+function getInlineCodeConstructs(text: string, ignoredRanges: TextRange[]): MarkdownConstruct[] {
+    const constructs: MarkdownConstruct[] = [];
     let lineStart = 0;
 
     while (lineStart <= text.length) {
@@ -252,17 +231,13 @@ function findInlineCodeConstructAtOffset(text: string, offset: number, ignoredRa
                 continue;
             }
 
-            const end = pos + INLINE_CODE_DELIMITER.length;
-            if (offset >= openingDelimiterIndex && offset < end) {
-                return {
-                    closingDelimiter: INLINE_CODE_DELIMITER,
-                    contentEnd: pos,
-                    contentStart: openingDelimiterIndex + INLINE_CODE_DELIMITER.length,
-                    end,
-                    start: openingDelimiterIndex,
-                };
-            }
-
+            constructs.push({
+                closingDelimiter: INLINE_CODE_DELIMITER,
+                contentEnd: pos,
+                contentStart: openingDelimiterIndex + INLINE_CODE_DELIMITER.length,
+                end: pos + INLINE_CODE_DELIMITER.length,
+                start: openingDelimiterIndex,
+            });
             openingDelimiterIndex = null;
         }
 
@@ -272,10 +247,12 @@ function findInlineCodeConstructAtOffset(text: string, offset: number, ignoredRa
         lineStart = nextNewline + 1;
     }
 
-    return null;
+    return constructs;
 }
 
-function findLinkConstructAtOffset(text: string, offset: number, ignoredRanges: TextRange[]): MarkdownConstruct | null {
+function getLinkConstructs(text: string, ignoredRanges: TextRange[]): MarkdownConstruct[] {
+    const constructs: MarkdownConstruct[] = [];
+
     for (let pos = 0; pos < text.length; pos++) {
         if (text[pos] !== '[' || isEscaped(text, pos) || isInAnyRange(pos, ignoredRanges)) {
             continue;
@@ -293,24 +270,22 @@ function findLinkConstructAtOffset(text: string, offset: number, ignoredRanges: 
 
         const start = pos > 0 && text[pos - 1] === '!' && !isEscaped(text, pos - 1) ? pos - 1 : pos;
         const end = closeParenIndex + 1;
-        if (offset >= start && offset < end) {
-            return {
-                closingDelimiter: '',
-                contentEnd: closeBracketIndex,
-                contentStart: pos + 1,
-                end,
-                start,
-                suffix: text.slice(closeBracketIndex, end),
-            };
-        }
-
+        constructs.push({
+            closingDelimiter: '',
+            contentEnd: closeBracketIndex,
+            contentStart: pos + 1,
+            end,
+            start,
+            suffix: text.slice(closeBracketIndex, end),
+        });
         pos = end - 1;
     }
 
-    return null;
+    return constructs;
 }
 
-function findDelimitedConstructAtOffset(text: string, offset: number, delimiter: string, ignoredRanges: TextRange[]): MarkdownConstruct | null {
+function getDelimitedConstructs(text: string, delimiter: string, ignoredRanges: TextRange[]): MarkdownConstruct[] {
+    const constructs: MarkdownConstruct[] = [];
     let openingDelimiterIndex: number | null = null;
 
     for (let pos = 0; pos <= text.length - delimiter.length; pos++) {
@@ -327,43 +302,83 @@ function findDelimitedConstructAtOffset(text: string, offset: number, delimiter:
             continue;
         }
 
-        const end = pos + delimiter.length;
-        if (offset >= openingDelimiterIndex && offset < end) {
-            return {
-                closingDelimiter: delimiter,
-                contentEnd: pos,
-                contentStart: openingDelimiterIndex + delimiter.length,
-                end,
-                start: openingDelimiterIndex,
-            };
-        }
-
+        constructs.push({
+            closingDelimiter: delimiter,
+            contentEnd: pos,
+            contentStart: openingDelimiterIndex + delimiter.length,
+            end: pos + delimiter.length,
+            start: openingDelimiterIndex,
+        });
         openingDelimiterIndex = null;
         pos += delimiter.length - 1;
+    }
+
+    return constructs;
+}
+
+/** Finds the construct that contains the offset, in a list sorted by start that has no overlaps. */
+function findConstructAtOffset(constructs: MarkdownConstruct[], offset: number): MarkdownConstruct | null {
+    let low = 0;
+    let high = constructs.length - 1;
+
+    while (low <= high) {
+        const middle = Math.floor((low + high) / 2);
+        const construct = constructs.at(middle);
+        if (!construct) {
+            return null;
+        }
+        if (offset < construct.start) {
+            high = middle - 1;
+        } else if (offset >= construct.end) {
+            low = middle + 1;
+        } else {
+            return construct;
+        }
     }
 
     return null;
 }
 
-function findCompleteMarkdownConstructAtOffset(text: string, offset: number): MarkdownConstruct | null {
-    const codeBlockConstruct = findCodeBlockConstructAtOffset(text, offset);
-    if (codeBlockConstruct) {
-        return codeBlockConstruct;
-    }
+type MarkdownConstructs = {
+    text: string;
+    safeSourceLength: number;
+    constructsByPriority: MarkdownConstruct[][];
+};
 
-    const completeCodeBlockRanges = getCompleteCodeBlockRanges(text);
-    const inlineCodeConstruct = findInlineCodeConstructAtOffset(text, offset, completeCodeBlockRanges);
-    if (inlineCodeConstruct) {
-        return inlineCodeConstruct;
+// The pacer asks about the same target text on every step, so its constructs are found once per target.
+let lastMarkdownConstructs: MarkdownConstructs | null = null;
+
+function getMarkdownConstructs(text: string): MarkdownConstructs {
+    if (lastMarkdownConstructs?.text === text) {
+        return lastMarkdownConstructs;
     }
 
     const codeRanges = getCodeRanges(text).ranges;
-    return (
-        findLinkConstructAtOffset(text, offset, codeRanges) ??
-        findDelimitedConstructAtOffset(text, offset, BOLD_DELIMITER, codeRanges) ??
-        findDelimitedConstructAtOffset(text, offset, ITALIC_DELIMITER, codeRanges) ??
-        findDelimitedConstructAtOffset(text, offset, STRIKETHROUGH_DELIMITER, codeRanges)
-    );
+    const codeBlockConstructs = getCodeBlockConstructs(text);
+    lastMarkdownConstructs = {
+        text,
+        safeSourceLength: getSafeMarkdownSourceLength(text),
+        constructsByPriority: [
+            codeBlockConstructs,
+            getInlineCodeConstructs(text, codeBlockConstructs),
+            getLinkConstructs(text, codeRanges),
+            getDelimitedConstructs(text, BOLD_DELIMITER, codeRanges),
+            getDelimitedConstructs(text, ITALIC_DELIMITER, codeRanges),
+            getDelimitedConstructs(text, STRIKETHROUGH_DELIMITER, codeRanges),
+        ],
+    };
+    return lastMarkdownConstructs;
+}
+
+function findCompleteMarkdownConstructAtOffset(text: string, offset: number): MarkdownConstruct | null {
+    for (const constructs of getMarkdownConstructs(text).constructsByPriority) {
+        const construct = findConstructAtOffset(constructs, offset);
+        if (construct) {
+            return construct;
+        }
+    }
+
+    return null;
 }
 
 function getNextVisibleSourceOffset(targetBodyMarkdown: string, currentSourceOffset: number): number {
@@ -646,7 +661,7 @@ function getNextVisibleConciergeDraftMarkdown(
     currentSourceOffset = currentBodyMarkdown.length,
     currentSourceMarkdown = currentBodyMarkdown,
 ): VisibleConciergeDraftMarkdown {
-    const safeSourceLength = getSafeMarkdownSourceLength(targetBodyMarkdown);
+    const safeSourceLength = targetBodyMarkdown ? getMarkdownConstructs(targetBodyMarkdown).safeSourceLength : 0;
     const normalizedCurrentSourceOffset = Math.min(currentSourceOffset, safeSourceLength);
 
     if (!targetBodyMarkdown || normalizedCurrentSourceOffset >= safeSourceLength) {

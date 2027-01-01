@@ -67,25 +67,25 @@ function StaticSearchTypeMenu({queryJSON}: {queryJSON: SearchQueryJSON}) {
     const expensesSearch = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.EXPENSES];
     const submitSearch = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.SUBMIT];
 
+    const getTab = (search: SearchTypeMenuItem, icon: TabSelectorBaseItem<SearchKey>['icon']): TabSelectorBaseItem<SearchKey> => ({
+        key: search.key,
+        icon,
+        title: translate(search.translationPath),
+        sentryLabel: getSearchTypeMenuTabSentryLabel(search.key),
+    });
+
+    // My reports and My expenses are shown only while they are the open search, as the static menu can't tell whether the user has them
+    const isMyReportsActive = currentSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS;
+    const isMyExpensesActive = currentSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES;
     const tabs: Array<TabSelectorBaseItem<SearchKey>> = [
-        {key: reportsSearch.key, icon: expensifyIcons.Document, title: translate(reportsSearch.translationPath), sentryLabel: getSearchTypeMenuTabSentryLabel(reportsSearch.key)},
-        {key: expensesSearch.key, icon: expensifyIcons.Receipt, title: translate(expensesSearch.translationPath), sentryLabel: getSearchTypeMenuTabSentryLabel(expensesSearch.key)},
+        getTab(reportsSearch, expensifyIcons.Document),
+        ...(isMyReportsActive ? [getTab(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_REPORTS], expensifyIcons.Document)] : []),
+        getTab(expensesSearch, expensifyIcons.Receipt),
+        ...(isMyExpensesActive ? [getTab(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES], expensifyIcons.User)] : []),
     ];
 
-    // Shown only while it is the open search, as the static menu can't tell whether the user has it
-    const isMyExpensesActive = currentSearchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES;
-    if (isMyExpensesActive) {
-        const myExpensesSearch = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES];
-        tabs.push({
-            key: myExpensesSearch.key,
-            icon: expensifyIcons.User,
-            title: translate(myExpensesSearch.translationPath),
-            sentryLabel: getSearchTypeMenuTabSentryLabel(myExpensesSearch.key),
-        });
-    }
-
     if (hasGroupPolicy) {
-        tabs.push({key: submitSearch.key, icon: expensifyIcons.Pencil, title: translate(submitSearch.translationPath), sentryLabel: getSearchTypeMenuTabSentryLabel(submitSearch.key)});
+        tabs.push(getTab(submitSearch, expensifyIcons.Pencil));
     }
 
     if (activeSavedSearch && currentSearchKey) {
@@ -98,7 +98,7 @@ function StaticSearchTypeMenu({queryJSON}: {queryJSON: SearchQueryJSON}) {
     }
 
     // The saved search with this query is not an active one, because the search resolves to the fixed item instead
-    const activeKey = activeSavedSearch || isMyExpensesActive ? currentSearchKey : getActiveKey(queryJSON.similarSearchHash, hasGroupPolicy, suggestedSearches);
+    const activeKey = activeSavedSearch || isMyExpensesActive || isMyReportsActive ? currentSearchKey : getActiveKey(queryJSON.similarSearchHash, hasGroupPolicy, suggestedSearches);
 
     return (
         <SearchTypeMenuNarrowContent

@@ -12,6 +12,11 @@ const CHART_TYPE = {
     POLAR: 'polar',
 } as const;
 
+const ORIENTATION = {
+    HORIZONTAL: 'horizontal',
+    VERTICAL: 'vertical',
+} as const;
+
 /**
  * Polar charts are circular but their design canvas is often taller than the
  * visible content, leaving dead space at the bottom. We clip the container
@@ -29,4 +34,16 @@ const LEFT_AXIS_LABEL_OFFSET_MAX = 2;
 /** Max `tickcount` honored on a `<victoryaxis>`, because victory-native generates and draws one tick per count and an unbounded value exhausts memory. */
 const AXIS_TICK_COUNT_MAX = 100;
 
-export {X_KEY, Y_KEY_PREFIX, LABEL_KEY, VALUE_KEY, COLOR_KEY, CHART_TYPE, POLAR_CONTAINER_HEIGHT_RATIO, LEFT_AXIS_LABEL_PADDING, LEFT_AXIS_LABEL_OFFSET_MAX, AXIS_TICK_COUNT_MAX};
+export {
+    X_KEY,
+    Y_KEY_PREFIX,
+    LABEL_KEY,
+    VALUE_KEY,
+    COLOR_KEY,
+    CHART_TYPE,
+    ORIENTATION,
+    POLAR_CONTAINER_HEIGHT_RATIO,
+    LEFT_AXIS_LABEL_PADDING,
+    LEFT_AXIS_LABEL_OFFSET_MAX,
+    AXIS_TICK_COUNT_MAX,
+};

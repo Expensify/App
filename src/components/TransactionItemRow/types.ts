@@ -36,6 +36,9 @@ type TransactionWithOptionalSearchFields = TransactionWithOptionalHighlight & {
     /** The date the report was exported */
     exported?: string;
 
+    /** The date of the current failed export of the report */
+    exportFailed?: string;
+
     /** formatted "to" value used for displaying and sorting on Reports page */
     formattedTo?: string;
 
@@ -71,6 +74,18 @@ type TransactionWithOptionalSearchFields = TransactionWithOptionalHighlight & {
 
     /** Whether the expense was ever rejected, provided on search transactions when the Rejected column is shown or sorted by */
     declined?: SearchTransaction['declined'];
+
+    /** Submit-time violation names, included when there is a has:submitted-violation filter */
+    submittedViolations?: SearchTransaction['submittedViolations'];
+
+    /** Approve-time violation names, included when there is a has:approved-violation filter */
+    approvedViolations?: SearchTransaction['approvedViolations'];
+
+    /** The feed name provided on search transactions */
+    feedName?: SearchTransaction['feedName'];
+
+    /** Feed label provided on search transactions */
+    feedLabel?: SearchTransaction['feedLabel'];
 };
 
 /**
@@ -159,6 +174,9 @@ type TransactionItemRowProps = CheckboxSentryLabelProps & {
     canEditCategory?: boolean;
     canEditAmount?: boolean;
     canEditTag?: boolean;
+
+    /** Set while the Spend table is in edit mode, so Merchant and Description draft their edits under this expense until the table saves */
+    draftTransactionID?: string;
 
     /** When true, RBR content renders immediately instead of via useDeferredValue. Use in FlashList contexts. */
     shouldSkipDeferRBR?: boolean;

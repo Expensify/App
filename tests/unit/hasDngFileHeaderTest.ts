@@ -1,7 +1,7 @@
-import type * as WebModule from '@libs/fileDownload/hasDngFileHeader/index.ts';
+import type * as WebModule from '@libs/fileDownload/hasDngFileHeader/index.web.ts';
 
 // Jest resolves the bare specifier to the native file, so the web variant is loaded by its explicit path.
-const {default: hasDngFileHeader} = jest.requireActual<typeof WebModule>('@libs/fileDownload/hasDngFileHeader/index.ts');
+const {default: hasDngFileHeader} = jest.requireActual<typeof WebModule>('@libs/fileDownload/hasDngFileHeader/index.web.ts');
 
 const LITTLE_ENDIAN_TIFF_HEADER = [0x49, 0x49, 0x2a, 0x00];
 const BIG_ENDIAN_TIFF_HEADER = [0x4d, 0x4d, 0x00, 0x2a];
