@@ -23,7 +23,7 @@ import type PlatformSpecificUpdater from './types';
 import pkg from '../../../package.json';
 
 type WindowWithDataLayer = Window & {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- `gtm.element` is the key Google's tag script writes
+    // eslint-disable-next-line hosted/naming-convention -- `gtm.element` is the key Google's tag script writes
     dataLayer?: Array<{'gtm.element'?: Element} | undefined>;
 };
 
