@@ -79,6 +79,42 @@ describe('LoginUtils', () => {
         });
     });
     describe('parsePhoneNumberForAddress', () => {
+        it.each([44, 48, 91, 380])('Should interpret the reported US number using its address instead of IP code %s', (countryCode) => {
+            // Given a US address and a location with a different calling code
+            // When the reported number is entered without a calling code
+            const parsedPhoneNumber = parsePhoneNumberForAddress('9833330123', CONST.COUNTRY.US, countryCode);
+
+            // Then validation and submission agree on the US number
+            expect(parsedPhoneNumber.possible).toBe(true);
+            expect(parsedPhoneNumber.number?.e164).toBe('+19833330123');
+        });
+        it('Should recognize legacy address country names', () => {
+            // Given an address saved before countries were stored as ISO codes
+            // When the number is parsed outside the US
+            const parsedPhoneNumber = parsePhoneNumberForAddress('9833330123', 'United States', 91);
+
+            // Then the stored country name still takes precedence over location
+            expect(parsedPhoneNumber.possible).toBe(true);
+            expect(parsedPhoneNumber.number?.e164).toBe('+19833330123');
+        });
+        it.each(['', 'Atlantis'])('Should fall back to location for an unusable address country "%s"', (country) => {
+            // Given an address without a recognized country
+            // When a local UK number is entered
+            const parsedPhoneNumber = parsePhoneNumberForAddress('2071234567', country, 44);
+
+            // Then location remains the fallback instead of rejecting the number
+            expect(parsedPhoneNumber.possible).toBe(true);
+            expect(parsedPhoneNumber.number?.e164).toBe('+442071234567');
+        });
+        it('Should preserve a national trunk prefix when interpreting a UK number', () => {
+            // Given a UK address and an Indian location
+            // When the number includes its national trunk prefix
+            const parsedPhoneNumber = parsePhoneNumberForAddress('020 7123 4567', CONST.COUNTRY.GB, 91);
+
+            // Then region-aware parsing removes the trunk prefix in E.164 format
+            expect(parsedPhoneNumber.possible).toBe(true);
+            expect(parsedPhoneNumber.number?.e164).toBe('+442071234567');
+        });
         it('Should read a number without a country code as one from the address country', () => {
             // Given a US address entered by someone whose location is Singapore
             const singaporeCountryCode = 65;

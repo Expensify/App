@@ -26,6 +26,7 @@ function useImportSpreadsheetConfirmModal() {
         // `translate` can't infer parameter types from a union of translation paths, so the assertion is
         // unavoidable. Both messages below need it, so it lives in one place rather than at each call.
         const translateKey = (key: ImportFinalModal['promptKey'], params?: ImportFinalModal['promptKeyParams'] | ImportFinalModal['pendingMessageKeyParams']) =>
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- TypeScript cannot correlate a union of spreadsheet translation keys with its matching parameter tuple in translate(key, params)
             translate(key, params as TranslationParameters<typeof key>[0]);
 
         const titleText = translate(importFinalModal.titleKey);

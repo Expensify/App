@@ -21,6 +21,7 @@ import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnec
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import INPUT_IDS from '@src/types/form/NetSuiteCustomFieldForm';
 import type {NetSuiteCustomList, NetSuiteCustomSegment} from '@src/types/onyx/Policy';
 
 import type {ValueOf} from 'type-fest';
@@ -144,17 +145,13 @@ function NetSuiteImportCustomFieldEdit({
 
     const renderSelection = !!customField && (
         <NetSuiteCustomFieldMappingPicker
-            onInputChange={(value) => {
-                updateRecord({
-                    [fieldName]: value,
-                });
-            }}
             value={fieldValue}
+            onSave={(value) => updateRecord({[fieldName]: value})}
         />
     );
 
     const renderMap: Record<string, React.JSX.Element> = {
-        mapping: renderSelection,
+        [INPUT_IDS.MAPPING]: renderSelection,
     };
 
     return (
