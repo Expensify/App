@@ -33,6 +33,7 @@ import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import ActivatePhysicalCardPersonalDetails from './ActivatePhysicalCardPersonalDetails';
+import ActivatePhysicalCardSuccess from './ActivatePhysicalCardSuccess/ActivatePhysicalCardSuccess';
 
 type ActivatePhysicalCardPageBaseProps = {
     cardID?: string;
@@ -57,6 +58,7 @@ function ActivatePhysicalCardPageBase({cardID = '', navigateBackTo, cardDetailsP
     const [canShowError, setCanShowError] = useState<boolean>(false);
     const [shouldShowPersonalDetails, setShouldShowPersonalDetails] = useState(false);
     const [hasEnteredWrongDigits, setHasEnteredWrongDigits] = useState(false);
+    const [hasSubmittedLastFourDigits, setHasSubmittedLastFourDigits] = useState(false);
 
     const inactiveCard = cardList?.[cardID];
 
@@ -66,18 +68,25 @@ function ActivatePhysicalCardPageBase({cardID = '', navigateBackTo, cardDetailsP
 
     const activateCardCodeInputRef = useRef<ValidateCodeInputHandle>(null);
 
+    const cardDetailsRoute = cardDetailsPath ?? createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(cardID), ROUTES.SETTINGS_WALLET);
+    const isCardOpen = inactiveCard?.state === CONST.EXPENSIFY_CARD.STATE.OPEN && !inactiveCard?.isLoading;
+
+    // The activation requests only mark the card as loading and never open it themselves, so a card that is open after the
+    // digits were submitted on this screen was activated by the server. A failed request leaves an error and no success screen.
+    const isActivated = hasSubmittedLastFourDigits && isCardOpen && !cardError;
+
     /**
-     * If state of the card is CONST.EXPENSIFY_CARD.STATE.OPEN, return to the card details screen.
+     * A card that was already active when this screen opened has nothing to celebrate, so return to the card details screen.
      */
     useEffect(() => {
-        if (inactiveCard?.state !== CONST.EXPENSIFY_CARD.STATE.OPEN || inactiveCard?.isLoading) {
+        if (!isCardOpen || hasSubmittedLastFourDigits) {
             return;
         }
 
         // Collapse the activate flow back onto the existing card route instead of pushing a new one, so the user is not left
         // with a duplicate card details screen and a stale route to back through.
-        Navigation.goBack(cardDetailsPath ?? createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(cardID), ROUTES.SETTINGS_WALLET), {compareParams: false});
-    }, [cardID, cardList, inactiveCard?.isLoading, inactiveCard?.state, cardDetailsPath]);
+        Navigation.goBack(cardDetailsRoute, {compareParams: false});
+    }, [isCardOpen, hasSubmittedLastFourDigits, cardDetailsRoute]);
 
     useEffect(() => {
         if (!inactiveCard?.cardID) {
@@ -113,6 +122,8 @@ function ActivatePhysicalCardPageBase({cardID = '', navigateBackTo, cardDetailsP
             return;
         }
 
+        setHasSubmittedLastFourDigits(true);
+
         if (shouldConfirmPersonalDetails) {
             clearCardListErrors(inactiveCard.cardID);
             setShouldShowPersonalDetails(true);
@@ -122,8 +133,22 @@ function ActivatePhysicalCardPageBase({cardID = '', navigateBackTo, cardDetailsP
         activatePhysicalExpensifyCard(lastFourDigits, inactiveCard?.cardID);
     };
 
+    const dismissActivationSuccess = () => {
+        // The Home activation task opens this flow on a card details route that sits on Home. Closing the whole pane
+        // returns to Home, where the task is gone now that the card is active.
+        if (cardDetailsPath === createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(cardID), ROUTES.HOME)) {
+            Navigation.dismissModal();
+            return;
+        }
+        Navigation.goBack(cardDetailsRoute, {compareParams: false});
+    };
+
     if (isEmptyObject(inactiveCard)) {
         return <NotFoundPage />;
+    }
+
+    if (isActivated) {
+        return <ActivatePhysicalCardSuccess onDismiss={dismissActivationSuccess} />;
     }
 
     // Wrong digits only come back once the details and magic code are sent, so the error is shown on this step
@@ -144,7 +169,7 @@ function ActivatePhysicalCardPageBase({cardID = '', navigateBackTo, cardDetailsP
     return (
         <IllustratedHeaderPageLayout
             title={translate('activateCardPage.activateCard')}
-            onBackButtonPress={() => Navigation.goBack(navigateBackTo ?? cardDetailsPath ?? createDynamicRoute(DYNAMIC_ROUTES.WALLET_DOMAIN_CARD.getRoute(cardID), ROUTES.SETTINGS_WALLET))}
+            onBackButtonPress={() => Navigation.goBack(navigateBackTo ?? cardDetailsRoute)}
             backgroundColor={theme.PAGE_THEMES[SCREENS.SETTINGS.PREFERENCES.ROOT].backgroundColor}
             illustration={LottieAnimations.Magician}
             scrollViewContainerStyles={[styles.mnh100]}
