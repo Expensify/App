@@ -62,6 +62,7 @@ function getOptionalIsCategoryLockedQuery(isCategoryLocked?: boolean): string {
  */
 function getUrlWithBackToParam<TUrl extends string>(url: TUrl, backTo?: string, shouldEncodeURIComponent = true): `${TUrl}` {
     const backToParam = backTo ? (`${url.includes('?') ? '&' : '?'}backTo=${shouldEncodeURIComponent ? encodeURIComponent(backTo) : backTo}` as const) : '';
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- deprecated helper appends backTo while preserving the TUrl return type across its 56 legacy call sites
     return `${url}${backToParam}` as `${TUrl}`;
 }
 
@@ -4562,6 +4563,10 @@ const ROUTES = {
     WORKSPACE_EXPENSIFY_CARD_SETTINGS_FREQUENCY: {
         route: 'workspaces/:policyID/expensify-card/settings/frequency',
         getRoute: (policyID: string) => `workspaces/${policyID}/expensify-card/settings/frequency` as const,
+    },
+    WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE: {
+        route: 'workspaces/:policyID/expensify-card/settle-balance',
+        getRoute: (policyID: string) => `workspaces/${policyID}/expensify-card/settle-balance` as const,
     },
     WORKSPACE_COMPANY_CARDS_SETTINGS: {
         route: 'workspaces/:policyID/company-cards/settings',

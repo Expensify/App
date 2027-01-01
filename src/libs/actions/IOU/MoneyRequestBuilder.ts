@@ -389,8 +389,8 @@ function buildMinimalTransactionForFormula(
     currency?: string,
     merchant?: string,
 ): Record<string, MinimalTransaction> {
-    // Cast is safe: Formula helpers (`getCreated`, `isPartialTransaction`, …) tolerate undefined fields.
     return {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- A split can lack a date or merchant, but report formulas still require a full transaction type.
         [transactionID]: {
             transactionID,
             reportID,
