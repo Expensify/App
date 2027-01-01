@@ -861,18 +861,10 @@ const translations = {
                 "We've frozen your card to prevent further charges. Please reach out to <concierge-link>Concierge</concierge-link> if you're concerned your card has been compromised.",
         },
         unconfirmed: {
-            retrying: 'Trying again…',
-            title: "We couldn't confirm it went through",
-            retrySubtitle: "The connection dropped before we heard back. Try again to make sure it's done.",
-            checkSubtitle: 'The connection dropped before we heard back, so it may already be done. Please check before trying again.',
-            decision: {
-                title: "We couldn't confirm your decision",
-                retrySubtitle: 'The connection dropped while we were sending it, so it may already be saved. Try again to check.',
-            },
-            cardOrder: {
-                title: "We couldn't confirm your card order",
-                checkSubtitle: 'The connection dropped before we heard back, so your card may already be on its way. Check your card in Wallet before ordering again.',
-            },
+            retrying: "Hang on... It's taking a bit longer than expected.",
+            title: "We couldn't confirm the request",
+            retrySubtitle: 'The connection dropped before we heard back. Try again to make sure it worked as expected.',
+            checkSubtitle: 'The connection dropped before we heard back. Please check to ensure it worked as expected.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Unsupported device',

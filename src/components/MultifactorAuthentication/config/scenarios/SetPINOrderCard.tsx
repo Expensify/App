@@ -72,10 +72,6 @@ export default {
     allowedAuthenticationMethods: [CONST.MULTIFACTOR_AUTHENTICATION.TYPE.BIOMETRICS_HSM, CONST.MULTIFACTOR_AUTHENTICATION.TYPE.PASSKEYS],
     action: setPersonalDetailsAndShipExpensifyCardsWithPIN,
     // Not idempotent: an order that runs twice leaves a duplicate chat message and false ship errors, so the user checks the card page instead.
-    unconfirmedCopy: {
-        title: 'multifactorAuthentication.unconfirmed.cardOrder.title',
-        checkSubtitle: 'multifactorAuthentication.unconfirmed.cardOrder.checkSubtitle',
-    },
 
     callback: async (isSuccessful, callbackInput, payload) => {
         // An unconfirmed order goes to the card page too, where the refreshed card shows whether it shipped.

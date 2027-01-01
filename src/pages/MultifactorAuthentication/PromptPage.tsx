@@ -7,15 +7,12 @@ import {MULTIFACTOR_AUTHENTICATION_PROMPT_UI} from '@components/MultifactorAuthe
 import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
 import MultifactorAuthenticationPromptContent from '@components/MultifactorAuthentication/PromptContent';
 import ScreenWrapper from '@components/ScreenWrapper';
-import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MultifactorAuthenticationModalNavigatorParamList} from '@libs/Navigation/types';
-
-import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -37,7 +34,8 @@ function MultifactorAuthenticationPromptPage({route}: MultifactorAuthenticationP
 
     const {illustration, title: defaultTitle, subtitle: defaultSubtitle} = MULTIFACTOR_AUTHENTICATION_PROMPT_UI[route.params.promptType];
 
-    // Authorizing swaps the confirm-prompt copy for a status line, in two cases:
+    // Re-sending a request whose answer was lost says it takes longer, whatever the copy was before.
+    // Otherwise, authorizing swaps the confirm-prompt copy for a status line, in two cases:
     // - a returning device that skipped the soft prompt entirely (never approved this session) shows
     //   the plain "let's authenticate you",
     // - a device that just finished registering (approved the soft prompt and created a credential)
@@ -46,7 +44,10 @@ function MultifactorAuthenticationPromptPage({route}: MultifactorAuthenticationP
     // copy, since it never left the confirm-prompt content and has no registration step behind it.
     let title: TranslationPaths = defaultTitle;
     let subtitle: TranslationPaths | undefined = defaultSubtitle;
-    if (isAuthorizing) {
+    if (isResending) {
+        title = 'multifactorAuthentication.unconfirmed.retrying';
+        subtitle = undefined;
+    } else if (isAuthorizing) {
         if (!softPromptApproved) {
             title = 'multifactorAuthentication.letsAuthenticateYou';
             subtitle = undefined;
@@ -67,15 +68,8 @@ function MultifactorAuthenticationPromptPage({route}: MultifactorAuthenticationP
             />
             <FixedFooter style={[styles.flexColumn, styles.gap3]}>
                 {isProcessingPrompt || isCancelConfirmed ? (
-                    <View style={styles.w100}>
-                        <View style={[styles.w100, styles.justifyContentCenter, {height: variables.componentSizeLarge}]}>
-                            <LoadingIndicator iconSize={28} />
-                        </View>
-                        {isResending && (
-                            <View style={[styles.pv4, styles.alignItemsCenter]}>
-                                <Text style={styles.textAlignCenter}>{translate('multifactorAuthentication.unconfirmed.retrying')}</Text>
-                            </View>
-                        )}
+                    <View style={[styles.w100, styles.justifyContentCenter, styles.h13]}>
+                        <LoadingIndicator iconSize={28} />
                     </View>
                 ) : (
                     <Button

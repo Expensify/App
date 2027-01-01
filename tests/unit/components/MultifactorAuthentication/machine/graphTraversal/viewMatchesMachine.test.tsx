@@ -1,4 +1,4 @@
-import {act, fireEvent, screen} from '@testing-library/react-native';
+import {act, fireEvent, screen, within} from '@testing-library/react-native';
 
 import type {MfaActorDoneEvent, MfaInternalEvent, MfaMachineEvent} from '@components/MultifactorAuthentication/machine/machineEvents';
 import mfaMachine from '@components/MultifactorAuthentication/machine/mfaMachine';
@@ -371,7 +371,16 @@ const testConfig = {
                 return;
             }
             // `resendTransition.test.ts` covers when the flag is set, so this only checks that the text follows it.
-            expect(screen.queryAllByText(translateLocal('multifactorAuthentication.unconfirmed.retrying'))).toHaveLength(snapshotToState(state).isResending ? 1 : 0);
+            const {isResending} = snapshotToState(state);
+            const promptContent = within(screen.getByTestId('MultifactorAuthenticationPromptContent'));
+            expect(promptContent.queryAllByText(translateLocal('multifactorAuthentication.unconfirmed.retrying'))).toHaveLength(isResending ? 1 : 0);
+            if (isResending) {
+                // The retry message replaces whichever title the prompt had before.
+                expect(screen.queryByText(translateLocal('multifactorAuthentication.letsAuthenticateYou'))).not.toBeOnTheScreen();
+                expect(screen.queryByText(translateLocal('multifactorAuthentication.nowLetsAuthenticateYou'))).not.toBeOnTheScreen();
+                expect(screen.queryByText(translateLocal('multifactorAuthentication.verifyYourself.biometrics'))).not.toBeOnTheScreen();
+                return;
+            }
             // The prompt copy bridges into authorization along the three arrival routes - see the
             // override logic in `PromptPage`.
             if (!state.context.softPromptApproved) {
@@ -382,7 +391,7 @@ const testConfig = {
                 expect(screen.getByText(translateLocal('multifactorAuthentication.verifyYourself.biometrics'))).toBeOnTheScreen();
             }
         },
-        // The test scenario is idempotent, so the screen offers trying again next to Close.
+        // The test scenario is idempotent, so the screen offers trying again next to Cancel.
         [`${MFA_STATE.OPEN}.${MFA_STATE.FLOW}.${MFA_STATE.PROMPT}.${MFA_STATE.AUTHORIZING}.${MFA_STATE.DECISION_UNCONFIRMED}`]: () => {
             expect(screen.getByTestId(TEST_ID.UNCONFIRMED_SCREEN)).toBeOnTheScreen();
             expect(screen.getByText(translateLocal('multifactorAuthentication.unconfirmed.title'))).toBeOnTheScreen();

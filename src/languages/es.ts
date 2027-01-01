@@ -758,19 +758,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Hemos congelado tu tarjeta para evitar más cargos. Contacta con <concierge-link>Concierge</concierge-link> si te preocupa que los datos de tu tarjeta hayan caído en manos de terceros.',
         },
         unconfirmed: {
-            retrying: 'Reintentando…',
-            title: 'No pudimos confirmar que se completó',
-            retrySubtitle: 'La conexión se cortó antes de recibir respuesta. Inténtalo de nuevo para asegurarte de que se completó.',
-            checkSubtitle: 'La conexión se cortó antes de recibir respuesta, así que es posible que ya se haya completado. Compruébalo antes de volver a intentarlo.',
-            decision: {
-                title: 'No pudimos confirmar tu decisión',
-                retrySubtitle: 'La conexión se cortó mientras la enviábamos, así que es posible que ya se haya guardado. Inténtalo de nuevo para comprobarlo.',
-            },
-            cardOrder: {
-                title: 'No pudimos confirmar el pedido de tu tarjeta',
-                checkSubtitle:
-                    'La conexión se cortó antes de recibir respuesta, así que es posible que tu tarjeta ya esté en camino. Comprueba tu tarjeta en la Billetera antes de volver a pedirla.',
-            },
+            retrying: 'Un momento... Está tardando un poco más de lo esperado.',
+            title: 'No pudimos confirmar la solicitud',
+            retrySubtitle: 'La conexión se cortó antes de recibir respuesta. Inténtalo de nuevo para asegurarte de que todo funcionó como esperabas.',
+            checkSubtitle: 'La conexión se cortó antes de recibir respuesta. Comprueba que todo haya funcionado como esperabas.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo no compatible',

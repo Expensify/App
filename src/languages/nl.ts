@@ -838,19 +838,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 'We hebben je kaart geblokkeerd om verdere afschrijvingen te voorkomen. Neem contact op met <concierge-link>Concierge</concierge-link> als je vermoedt dat je kaartgegevens in verkeerde handen zijn gevallen.',
         },
         unconfirmed: {
-            retrying: 'Opnieuw proberen…',
-            title: 'We konden niet bevestigen dat het is gelukt',
-            retrySubtitle: 'De verbinding werd verbroken voordat we een antwoord kregen. Probeer het opnieuw om zeker te weten dat het is gelukt.',
-            checkSubtitle: 'De verbinding werd verbroken voordat we een antwoord kregen, dus het is misschien al gelukt. Controleer dit voordat je het opnieuw probeert.',
-            decision: {
-                title: 'We konden je beslissing niet bevestigen',
-                retrySubtitle: 'De verbinding werd verbroken tijdens het verzenden, dus je beslissing is misschien al opgeslagen. Probeer het opnieuw om dit te controleren.',
-            },
-            cardOrder: {
-                title: 'We konden je kaartbestelling niet bevestigen',
-                checkSubtitle:
-                    'De verbinding werd verbroken voordat we een antwoord kregen, dus je kaart is misschien al onderweg. Controleer je kaart in Wallet voordat je opnieuw bestelt.',
-            },
+            retrying: 'Even geduld... Het duurt iets langer dan verwacht.',
+            title: 'We konden het verzoek niet bevestigen',
+            retrySubtitle: 'De verbinding werd verbroken voordat we een antwoord kregen. Probeer het opnieuw om zeker te weten dat alles naar verwachting is gelukt.',
+            checkSubtitle: 'De verbinding werd verbroken voordat we een antwoord kregen. Controleer of alles naar verwachting is gelukt.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Niet-ondersteund apparaat',

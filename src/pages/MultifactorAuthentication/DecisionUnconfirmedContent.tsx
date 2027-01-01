@@ -1,7 +1,6 @@
 import BlockingView from '@components/BlockingViews/BlockingView';
 import Button from '@components/Button';
 import {loadIllustration} from '@components/Icon/IllustrationLoader';
-import type {MultifactorAuthenticationScenarioConfig} from '@components/MultifactorAuthentication/config/types';
 import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
 import ScrollView from '@components/ScrollView';
 
@@ -18,20 +17,14 @@ import {View} from 'react-native';
 
 /**
  * Shown when the scenario action's answer was lost and re-sending it, where that is safe, didn't settle it. An idempotent
- * scenario offers "Try again" with a fresh challenge; any other only asks the user to check before trying again. Closing sends nothing.
+ * scenario offers "Try again" with a fresh challenge; any other only asks the user to check the result. Cancel only closes the flow and sends nothing.
  */
 function DecisionUnconfirmedContent() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {asset: icon} = useMemoizedLazyAsset(() => loadIllustration('MagnifyingGlassSpyMouthClosed'));
+    const {asset: icon} = useMemoizedLazyAsset(() => loadIllustration('LaptopWithSecondScreenQuestionMark'));
     const {requestCancel, retryWithNewChallenge, state} = useMultifactorAuthenticationInternal();
-    const {scenario, canRetryUnconfirmed} = state;
-
-    const copy: MultifactorAuthenticationScenarioConfig['unconfirmedCopy'] = scenario && 'unconfirmedCopy' in scenario ? scenario.unconfirmedCopy : undefined;
-    const title = copy?.title ?? 'multifactorAuthentication.unconfirmed.title';
-    const subtitle = canRetryUnconfirmed
-        ? (copy?.retrySubtitle ?? 'multifactorAuthentication.unconfirmed.retrySubtitle')
-        : (copy?.checkSubtitle ?? 'multifactorAuthentication.unconfirmed.checkSubtitle');
+    const {canRetryUnconfirmed} = state;
 
     return (
         <View
@@ -42,10 +35,11 @@ function DecisionUnconfirmedContent() {
                 <BlockingView
                     icon={icon}
                     contentFitImage="fill"
-                    iconWidth={variables.magnifyingGlassSpyMouthClosedWidth}
-                    iconHeight={variables.magnifyingGlassSpyMouthClosedHeight}
-                    title={translate(title)}
-                    subtitle={translate(subtitle)}
+                    iconWidth={variables.laptopWithSecondScreenQuestionMarkWidth}
+                    iconHeight={variables.laptopWithSecondScreenQuestionMarkHeight}
+                    title={translate('multifactorAuthentication.unconfirmed.title')}
+                    subtitle={translate(canRetryUnconfirmed ? 'multifactorAuthentication.unconfirmed.retrySubtitle' : 'multifactorAuthentication.unconfirmed.checkSubtitle')}
+                    subtitleStyle={styles.textSupporting}
                     containerStyle={styles.ph5}
                 />
             </ScrollView>
@@ -68,7 +62,7 @@ function DecisionUnconfirmedContent() {
                     testID={CONST.MULTIFACTOR_AUTHENTICATION.TEST_ID.UNCONFIRMED_CLOSE_BUTTON}
                     sentryLabel={CONST.SENTRY_LABEL.MULTIFACTOR_AUTHENTICATION.UNCONFIRMED_CLOSE}
                 >
-                    <Button.Text>{translate(canRetryUnconfirmed ? 'common.close' : 'common.buttonConfirm')}</Button.Text>
+                    <Button.Text>{translate(canRetryUnconfirmed ? 'common.cancel' : 'common.buttonConfirm')}</Button.Text>
                 </Button>
             </View>
         </View>

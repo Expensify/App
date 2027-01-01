@@ -838,18 +838,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Bloqueamos seu cartão para evitar novas cobranças. Entre em contato com o <concierge-link>Concierge</concierge-link> se você suspeitar que os dados do seu cartão foram comprometidos.',
         },
         unconfirmed: {
-            retrying: 'Tentando novamente…',
-            title: 'Não conseguimos confirmar que foi concluído',
-            retrySubtitle: 'A conexão caiu antes de recebermos uma resposta. Tente novamente para garantir que foi concluído.',
-            checkSubtitle: 'A conexão caiu antes de recebermos uma resposta, então pode ser que já tenha sido concluído. Verifique antes de tentar novamente.',
-            decision: {
-                title: 'Não conseguimos confirmar sua decisão',
-                retrySubtitle: 'A conexão caiu enquanto a enviávamos, então pode ser que ela já tenha sido salva. Tente novamente para verificar.',
-            },
-            cardOrder: {
-                title: 'Não conseguimos confirmar o pedido do seu cartão',
-                checkSubtitle: 'A conexão caiu antes de recebermos uma resposta, então seu cartão pode já estar a caminho. Verifique seu cartão na Carteira antes de pedir novamente.',
-            },
+            retrying: 'Aguarde... Está demorando um pouco mais do que o esperado.',
+            title: 'Não conseguimos confirmar a solicitação',
+            retrySubtitle: 'A conexão caiu antes de recebermos uma resposta. Tente novamente para garantir que tudo funcionou como esperado.',
+            checkSubtitle: 'A conexão caiu antes de recebermos uma resposta. Verifique se tudo funcionou como esperado.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo não compatível',

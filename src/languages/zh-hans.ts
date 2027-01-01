@@ -819,18 +819,10 @@ const translations: TranslationDeepObject<typeof en> = {
             weFrozeYourCard: '我们已冻结您的卡片，以防止进一步扣款。如果您担心卡片信息已泄露，请联系 <concierge-link>Concierge</concierge-link>。',
         },
         unconfirmed: {
-            retrying: '正在重试…',
-            title: '我们无法确认操作是否已完成',
-            retrySubtitle: '在收到回复之前连接已断开。请重试以确保操作已完成。',
-            checkSubtitle: '在收到回复之前连接已断开，因此操作可能已经完成。请先检查后再重试。',
-            decision: {
-                title: '我们无法确认您的决定',
-                retrySubtitle: '发送时连接已断开，因此您的决定可能已保存。请重试以进行确认。',
-            },
-            cardOrder: {
-                title: '我们无法确认您的卡片订单',
-                checkSubtitle: '在收到回复之前连接已断开，因此您的卡片可能已在寄送途中。请先在钱包中查看您的卡片，然后再重新订购。',
-            },
+            retrying: '请稍候… 所需时间比预期稍长。',
+            title: '我们无法确认该请求',
+            retrySubtitle: '在收到回复之前连接已断开。请重试以确保操作已按预期完成。',
+            checkSubtitle: '在收到回复之前连接已断开。请检查操作是否已按预期完成。',
         },
         unsupportedDevice: {
             unsupportedDevice: '不支持的设备',

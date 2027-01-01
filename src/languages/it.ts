@@ -839,19 +839,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Abbiamo bloccato la tua carta per evitare ulteriori addebiti. Contatta <concierge-link>Concierge</concierge-link> se temi che i dati della tua carta siano stati compromessi.',
         },
         unconfirmed: {
-            retrying: 'Nuovo tentativo…',
-            title: 'Non siamo riusciti a confermare che sia andato a buon fine',
-            retrySubtitle: 'La connessione si è interrotta prima di ricevere una risposta. Riprova per assicurarti che sia completato.',
-            checkSubtitle: 'La connessione si è interrotta prima di ricevere una risposta, quindi potrebbe essere già completato. Controlla prima di riprovare.',
-            decision: {
-                title: 'Non siamo riusciti a confermare la tua decisione',
-                retrySubtitle: "La connessione si è interrotta durante l'invio, quindi potrebbe essere già stata salvata. Riprova per verificarlo.",
-            },
-            cardOrder: {
-                title: "Non siamo riusciti a confermare l'ordine della tua carta",
-                checkSubtitle:
-                    'La connessione si è interrotta prima di ricevere una risposta, quindi la tua carta potrebbe essere già in viaggio. Controlla la tua carta nel Portafoglio prima di ordinarla di nuovo.',
-            },
+            retrying: "Un attimo... Ci sta volendo un po' più del previsto.",
+            title: 'Non siamo riusciti a confermare la richiesta',
+            retrySubtitle: 'La connessione si è interrotta prima di ricevere una risposta. Riprova per assicurarti che tutto abbia funzionato come previsto.',
+            checkSubtitle: 'La connessione si è interrotta prima di ricevere una risposta. Controlla che tutto abbia funzionato come previsto.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo non supportato',

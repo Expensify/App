@@ -842,20 +842,10 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Wir haben Ihre Karte gesperrt, um weitere Belastungen zu verhindern. Bitte wenden Sie sich an <concierge-link>Concierge</concierge-link>, wenn Sie befürchten, dass Ihre Kartendaten in falsche Hände geraten sind.',
         },
         unconfirmed: {
-            retrying: 'Neuer Versuch…',
-            title: 'Wir konnten nicht bestätigen, dass es geklappt hat',
-            retrySubtitle: 'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben. Versuche es erneut, um sicherzugehen, dass es erledigt ist.',
-            checkSubtitle:
-                'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben, daher ist es möglicherweise bereits erledigt. Bitte prüfe das, bevor du es erneut versuchst.',
-            decision: {
-                title: 'Wir konnten deine Entscheidung nicht bestätigen',
-                retrySubtitle: 'Die Verbindung wurde beim Senden unterbrochen, daher ist sie möglicherweise bereits gespeichert. Versuche es erneut, um das zu prüfen.',
-            },
-            cardOrder: {
-                title: 'Wir konnten deine Kartenbestellung nicht bestätigen',
-                checkSubtitle:
-                    'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben, daher ist deine Karte möglicherweise bereits unterwegs. Prüfe deine Karte in der Brieftasche, bevor du erneut bestellst.',
-            },
+            retrying: 'Einen Moment … Es dauert etwas länger als erwartet.',
+            title: 'Wir konnten die Anfrage nicht bestätigen',
+            retrySubtitle: 'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben. Versuche es erneut, um sicherzugehen, dass alles wie erwartet geklappt hat.',
+            checkSubtitle: 'Die Verbindung wurde unterbrochen, bevor wir eine Antwort erhalten haben. Bitte prüfe, ob alles wie erwartet geklappt hat.',
         },
         unsupportedDevice: {
             unsupportedDevice: 'Nicht unterstütztes Gerät',
