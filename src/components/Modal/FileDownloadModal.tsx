@@ -34,6 +34,9 @@ type FileDownloadModalProps = {
     /** Message shown under the header (generating / ready / error copy) */
     message: string;
 
+    /** More content shown under the message, for anything specific to the file being downloaded */
+    children?: React.ReactNode;
+
     /** Downloads the generated file; called on auto-download and on the download button press */
     onDownload: () => void;
 
@@ -67,6 +70,7 @@ function FileDownloadModal({
     title,
     status,
     message,
+    children,
     onDownload,
     shouldCloseOnDownload = false,
     shouldUseSuccessButton = false,
@@ -128,6 +132,7 @@ function FileDownloadModal({
                                 </HeaderTitle>
                             </View>
                             <Text style={[styles.mt5, styles.textAlignLeft]}>{message}</Text>
+                            {!!children && <View style={[styles.mt2, styles.gap2]}>{children}</View>}
                         </View>
 
                         {status === CONST.FILE_DOWNLOAD_STATUS.GENERATING && (

@@ -49,6 +49,7 @@ import type {
     SearchAdvancedFiltersKey,
 } from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
+import type {PolicyConnectionsFields} from '@src/types/onyx/Policy';
 import type {SearchDataTypes, SearchResultDataType, SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
 import type {Locale as DateFnsLocale} from 'date-fns';
@@ -97,10 +98,10 @@ import {getCleanedTagName, getValidConnectedIntegration} from './PolicyUtils';
 import {getReportName} from './ReportNameUtils';
 import {parseAmountFilterValue, supportsAmountFilterCurrency} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
-import {TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {EXPENSE_REPORT_TODO_SEARCH_KEYS, haveSameFromFilter, haveSamePositiveFilterValues, SEARCH_KEY_STRICT_FILTER_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
-import {getExcludedViolationsSegment, getSearchBoxReportReferences, isKeywordReadAsReportID, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
+import {getExcludedViolationsSegment, isKeywordReadAsReportID, isReportFilterReplacedByText, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
 import {getTravelPlatformDisplayName, getTravelTypeDisplayName, isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import {hashText} from './UserUtils';
@@ -124,6 +125,8 @@ type NavigationRouteLike = {
  * from a tab navigator with no Search state at all, which returns no resolution so the walk keeps going.
  */
 type TabNavigatorSearchResolution = {params: SearchRootParams | undefined};
+
+type PolicyNameAndID = Pick<OnyxTypes.Policy, 'id' | 'name'>;
 
 // This map contains chars that match each operator
 const operatorToCharMap = {
@@ -220,6 +223,7 @@ const VALID_IS_TYPES = new Set<string>(Object.values(CONST.SEARCH.IS_VALUES));
 const VALID_WITHDRAWAL_TYPES = new Set<string>(Object.values(CONST.SEARCH.WITHDRAWAL_TYPE));
 const VALID_WITHDRAWAL_STATUSES = new Set<string>(Object.values(CONST.SEARCH.SETTLEMENT_STATUS));
 const VALID_PAID_STATUSES = new Set<string>(Object.values(CONST.SEARCH.PAID_STATUS));
+const VALID_APPROVAL_CHANGES = new Set<string>(Object.values(CONST.SEARCH.APPROVAL_CHANGE));
 const VALID_FOOTER_COUNTS = new Set<string>(Object.values(CONST.SEARCH.FOOTER_COUNT));
 const VALID_FOOTER_TOTALS = new Set<string>(Object.values(CONST.SEARCH.FOOTER_TOTAL));
 const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
@@ -234,6 +238,7 @@ const WORKFLOW_FILTER_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
 ]);
@@ -979,11 +984,10 @@ function getPositiveHasFilterValues(queryJSON: SearchQueryJSON | undefined): Has
 }
 
 /**
- * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action
- * must refetch it: grouping by approver or violation, an `approver:`, `anyApproval:`, `submitted:`, `approved:`, `declinedUnresolved:` or `exportFailed:` filter,
- * or a `submitted-violation` or `approved-violation` filter. Violation groups count the violations saved when a report is
- * submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too, because
- * submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
+ * Whether the query's results depend on report state that only report actions reveal, so adding a workflow action must refetch it: grouping by
+ * approver or violation, a filter in WORKFLOW_FILTER_KEYS, or a `submitted-violation` or `approved-violation` filter. Violation groups count the
+ * violations saved when a report is submitted or approved, so those actions change them even with no `has:` filter. Negated filters count too,
+ * because submitting or approving a report moves its expenses out of a `-has:submitted-violation` or `-has:approved-violation` search.
  */
 function shouldRefetchSearchOnReportActionChange(queryJSON: SearchQueryJSON): boolean {
     return (
@@ -1026,7 +1030,7 @@ function getEffectiveSortBy(queryJSON: SearchQueryJSON | undefined): SearchSortB
  * Resolves a typed workspace name to its ID. Names are not unique, so an ambiguous one is left alone rather than
  * guessing which workspace was meant.
  */
-function resolvePolicyIDFromName(value: string, policies: OnyxCollection<OnyxTypes.Policy>) {
+function resolvePolicyIDFromName(value: string, policies: OnyxCollection<PolicyNameAndID>) {
     if (policies?.[`${ONYXKEYS.COLLECTION.POLICY}${value}`]) {
         return value;
     }
@@ -1958,7 +1962,8 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                     filterKey === FILTER_KEYS.COLUMNS ||
                     filterKey === FILTER_KEYS.STATUS ||
                     filterKey === FILTER_KEYS.WITHDRAWAL_STATUS ||
-                    filterKey === FILTER_KEYS.PAID_STATUS) &&
+                    filterKey === FILTER_KEYS.PAID_STATUS ||
+                    filterKey === FILTER_KEYS.APPROVAL_CHANGE) &&
                 Array.isArray(filterValue) &&
                 filterValue.length > 0
             ) {
@@ -2022,7 +2027,7 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
     return filtersString.filter(Boolean).join(' ').trim();
 }
 
-function isPolicyCollection(key: OnyxCollectionKey, data: unknown): data is OnyxCollection<OnyxTypes.Policy> {
+function isPolicyCollection(key: OnyxCollectionKey, data: unknown): data is OnyxCollection<PolicyNameAndID> {
     if (key !== ONYXKEYS.COLLECTION.POLICY) {
         return false;
     }
@@ -2081,12 +2086,8 @@ function getAllPolicyValuesMap<T extends OnyxCollectionKey>(
     }, {});
 }
 
-/**
- * Returns a set of connected integration names for the given policies.
- * @param policies - Collection of policies to get connected integrations.
- * @param policyIDs - Policy IDs to filter by. When provided, only integrations from these policies are included.
- */
-function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<OnyxTypes.Policy> | undefined, policyID: Filter | undefined): Set<string> {
+/** Returns the connected integration names of the workspaces that match the optional filter. */
+function getConnectedIntegrationNamesForPolicies(policies: OnyxCollection<PolicyNameAndID & PolicyConnectionsFields> | undefined, policyID: Filter | undefined): Set<string> {
     if (!policies) {
         return new Set();
     }
@@ -2371,12 +2372,10 @@ function buildFilterFormValuesFromQuery(
             );
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS) {
-            const paidStatusValues = filterValues.filter((paidStatus): paidStatus is ValueOf<typeof CONST.SEARCH.PAID_STATUS> => VALID_PAID_STATUSES.has(paidStatus));
-            if (isNegated) {
-                filtersForm[FILTER_KEYS.PAID_STATUS_NOT] = paidStatusValues;
-            } else {
-                filtersForm[FILTER_KEYS.PAID_STATUS] = paidStatusValues;
-            }
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((status): status is ValueOf<typeof CONST.SEARCH.PAID_STATUS> => VALID_PAID_STATUSES.has(status));
+        }
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE) {
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((change): change is ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE> => VALID_APPROVAL_CHANGES.has(change));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID) {
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((card) => cardList?.[card]);
@@ -3259,12 +3258,15 @@ function traverseAndUpdatedQuery(
     return standardQuery;
 }
 
+/** Parses text from the search box as it is submitted, since the parser decides which of its words become a report filter */
+function buildSearchBoxTextQueryJSON(text: string, searchType: SearchQueryJSON['type']) {
+    return buildSearchQueryJSON(`${CONST.SEARCH.SYNTAX_ROOT_KEYS.TYPE}:${searchType} ${escapeKeyword(text)}`);
+}
+
 function getKeywordQueryWithCurrentSearchContext(queryString: SearchQueryString, currentQueryJSON: Readonly<SearchQueryJSON>): SearchQueryString {
-    // The search box shows the report references it turned into a report filter, so the typed text replaces them too
-    const ownedKeys = new Set<string>([
-        CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD,
-        ...(getSearchBoxReportReferences(currentQueryJSON).length ? [CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID] : []),
-    ]);
+    const {KEYWORD, REPORT_ID} = CONST.SEARCH.SYNTAX_FILTER_KEYS;
+    const isReportFilterReplaced = isReportFilterReplacedByText(buildSearchBoxTextQueryJSON(queryString, currentQueryJSON.type), currentQueryJSON);
+    const ownedKeys = new Set<string>([KEYWORD, ...(isReportFilterReplaced ? [REPORT_ID] : [])]);
     const currentFiltersWithoutKeywords = currentQueryJSON.flatFilters.filter((filter) => !ownedKeys.has(filter.key));
     const currentQueryString = buildSearchQueryString({...currentQueryJSON, flatFilters: currentFiltersWithoutKeywords});
     return `${currentQueryString} ${escapeKeyword(queryString)}`;
@@ -3808,16 +3810,6 @@ function doesQueryMatchDefaultFilterKeysAndType(queryJSON: SearchQueryJSON | und
     return [...defaultQueryFilterKeys].every((value) => queryFilterKeys.has(value)) && queryJSON.type === defaultQueryJSON.type;
 }
 
-/** Whether both queries filter by exactly the same people in From, ignoring order. A query without a From filter matches none. */
-function haveSameFromFilter(queryJSON: SearchQueryJSON | undefined, otherQueryJSON: SearchQueryJSON | undefined) {
-    const from = getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
-    const otherFrom = getFilterFromQuery(otherQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
-    if (!from.value?.length || from.isNegated || otherFrom.isNegated || from.value.length !== otherFrom.value?.length) {
-        return false;
-    }
-    return from.value.every((value) => otherFrom.value?.includes(value));
-}
-
 function getActionFilters(searchQueryJSON: SearchQueryJSON) {
     return searchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION).flatMap((filter) => filter.filters);
 }
@@ -3830,13 +3822,12 @@ function getActionFilters(searchQueryJSON: SearchQueryJSON) {
  * Every other search keeps the stricter default-filter-keys check.
  */
 function doesQueryMatchSearchContext(queryJSON: SearchQueryJSON | undefined, defaultQueryJSON: SearchQueryJSON | undefined, searchKey?: SearchKey) {
-    // The From filter is what makes these searches the user's own, so another person in it is a different search.
-    if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES || searchKey === CONST.SEARCH.SEARCH_KEYS.MY_REPORTS) {
-        return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON) && haveSameFromFilter(queryJSON, defaultQueryJSON);
-    }
-
-    if (!searchKey || !TODO_SEARCH_KEYS.has(searchKey)) {
-        return doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON);
+    if (!searchKey || !EXPENSE_REPORT_TODO_SEARCH_KEYS.has(searchKey)) {
+        const strictFilterKeys = searchKey ? SEARCH_KEY_STRICT_FILTER_KEYS[searchKey] : undefined;
+        return (
+            doesQueryMatchDefaultFilterKeysAndType(queryJSON, defaultQueryJSON) &&
+            (!strictFilterKeys || strictFilterKeys.every((filterKey) => haveSamePositiveFilterValues(queryJSON, defaultQueryJSON, filterKey)))
+        );
     }
 
     if (!queryJSON || !defaultQueryJSON || queryJSON.type !== defaultQueryJSON.type) {
@@ -3898,6 +3889,7 @@ function getAllMatchingReportQuery(queryJSON: SearchQueryJSON, excludedTransacti
 }
 
 export {
+    buildSearchBoxTextQueryJSON,
     canEditShownSearchTable,
     getValidGroupBy,
     getAllMatchingReportQuery,

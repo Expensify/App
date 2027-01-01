@@ -2,7 +2,7 @@ import {renderHook} from '@testing-library/react-native';
 
 import useSearchKeyParam from '@components/Search/hooks/useSearchKeyParam';
 
-import {FLAT_NAV_ONLY_SEARCH_KEYS, savedSearchIDToSearchKey, TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import {EXPENSE_REPORT_TODO_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, savedSearchIDToSearchKey} from '@libs/SearchKeyUtils';
 import {buildQueryStringFromFilterFormValues, buildQueryStringWithResetFilters, buildSearchQueryJSON} from '@libs/SearchQueryUtils';
 import {getSuggestedSearches, omitSuggestedSearches} from '@libs/SearchUIUtils';
 
@@ -32,6 +32,7 @@ type FocusedScreen = {name: string; params: {searchKey?: string}};
 let mockFocusedScreen: FocusedScreen | undefined;
 let mockAccountID = 1;
 let mockCanSendInvoice = true;
+let mockHasBills = true;
 const mockUseOnyx = jest.fn<[unknown], [key: string]>();
 
 // Mirrors `CommonActions.setParams`, which merges into the focused route's params, so that a param the hook
@@ -69,6 +70,11 @@ jest.mock('@hooks/useCanSendInvoice', () => ({
     default: () => mockCanSendInvoice,
 }));
 
+jest.mock('@hooks/useBillSearchVisibility', () => ({
+    __esModule: true,
+    default: () => ({hasBills: mockHasBills, hasBillReports: mockHasBills, hasBillAwaitingApproval: false, hasStandaloneInvoice: false}),
+}));
+
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
     default: () => ({accountID: mockAccountID}),
@@ -100,10 +106,11 @@ function mockSearchFilter(query: string) {
  */
 function renderSearchKeyParam(
     query: string,
-    {searchKey, isFlatNavBetaEnabled = true, canSendInvoice = true}: {searchKey?: string; isFlatNavBetaEnabled?: boolean; canSendInvoice?: boolean} = {},
+    {searchKey, isFlatNavBetaEnabled = true, canSendInvoice = true, hasBills = true}: {searchKey?: string; isFlatNavBetaEnabled?: boolean; canSendInvoice?: boolean; hasBills?: boolean} = {},
 ) {
     mockSearchScreenFocused({searchKey});
     mockCanSendInvoice = canSendInvoice;
+    mockHasBills = hasBills;
     // Without the beta the provider hands the hook the suggested searches without the flatNav only ones
     const getAvailableSuggestedSearches = () => (isFlatNavBetaEnabled ? getSuggestedSearches() : omitSuggestedSearches(getSuggestedSearches(), FLAT_NAV_ONLY_SEARCH_KEYS));
     return renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), getAvailableSuggestedSearches()), {initialProps: query});
@@ -113,6 +120,8 @@ describe('useSearchKeyParam', () => {
     beforeEach(() => {
         mockFocusedScreen = undefined;
         mockAccountID = 1;
+        mockCanSendInvoice = true;
+        mockHasBills = true;
         mockUseOnyx.mockReset();
         // `mockClear`, not `mockReset`: the latter would strip the merge implementation.
         mockSetParams.mockClear();
@@ -374,7 +383,7 @@ describe('useSearchKeyParam', () => {
     describe('searchKey route param', () => {
         const savedSearches = {[SAVED_SEARCH_ID]: {query: `type:${CONST.SEARCH.DATA_TYPES.EXPENSE} merchant:Amazon`, name: 'My search'}};
 
-        it.each([...TODO_SEARCH_KEYS])('keeps %s and its Reset defaults when other default filters are cleared', (searchKey) => {
+        it.each([...EXPENSE_REPORT_TODO_SEARCH_KEYS])('keeps %s and its Reset defaults when other default filters are cleared', (searchKey) => {
             // Given an explicitly selected to-do tab with its original default query
             const defaultQuery = getSuggestedSearches()[searchKey].searchQuery;
             const {result, rerender} = renderSearchKeyParam(defaultQuery, {searchKey});
@@ -428,6 +437,39 @@ describe('useSearchKeyParam', () => {
             expect(getRouteSearchKey()).toBe(searchKey);
             expect(result.current.currentDefaultSearchQueryJSON?.hash).toBe(buildSearchQueryJSON(defaultQuery)?.hash);
             expect(mockSetParams).not.toHaveBeenCalled();
+        });
+
+        it('drops Bills keys and stays keyless when the user cannot see the Bills section', () => {
+            // Given a user without the newDotBillPay beta or without bills who opens a type:bill link carrying a Bills search key
+            // When the search is opened
+            const {result} = renderSearchKeyParam(`type:${CONST.SEARCH.DATA_TYPES.BILL}`, {searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS, hasBills: false});
+
+            // Then the key is dropped so More is not highlighted with no active entry and column widths are not stored under a hidden section
+            expect(result.current.currentSearchKey).toBeUndefined();
+            expect(getRouteSearchKey()).toBeUndefined();
+        });
+
+        it.each([
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:999'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:999'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay'],
+        ])('falls back from %s to Bills when to: or payer: changes to %s', (searchKey, editedQuery) => {
+            // Given a bill to-do tab whose to: or payer: filter matches the current user (123)
+            const suggestedSearches = getSuggestedSearches(123);
+            const defaultQuery = suggestedSearches[searchKey].searchQuery;
+            mockSearchScreenFocused({searchKey});
+            const {result, rerender} = renderHook((currentQuery: string) => useSearchKeyParam(buildSearchQueryJSON(currentQuery), suggestedSearches), {
+                initialProps: defaultQuery,
+            });
+            expect(result.current.currentSearchKey).toBe(searchKey);
+            mockSetParams.mockClear();
+
+            // When the query updates to another approver or payer, or clears that filter
+            rerender(editedQuery);
+
+            // Then the hook does not keep the bill to-do tab selected or re-match it by similarSearchHash, falling back to Bills
+            expect(result.current.currentSearchKey).toBe(CONST.SEARCH.SEARCH_KEYS.BILLS);
         });
 
         it.each(['type:expense-report', 'type:expense-report -action:approve', 'type:expense-report action:pay', 'type:expense action:approve'])(
