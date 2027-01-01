@@ -9,6 +9,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -55,6 +56,8 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
     const isReportArchived = useReportIsArchived(report.reportID);
     const ancestors = useAncestors(report);
     const showDeleteModal = useReportDetailsDeleteModal(report.reportID, caseID, parentReportAction);
+    // Names of the rooms the parent report's last messages mention, which deleting the task writes back as its optimistic last message
+    const reportIDToName = useReportIDToNameMapForRecentMessages([parentReport?.reportID], currentUserAccountID);
 
     const deleteTransaction = async () => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
@@ -75,6 +78,7 @@ function ReportDetailsTaskDeleteActionContent({report, parentReport, parentRepor
                 ancestors,
                 shouldNavigateBack: !taskDeleteBackTo,
                 lastAccessedReportID: findLastAccessedReport(false, guideAccountIDs, isAnonymousUser, false, report.reportID, reportNameValuePairs)?.reportID,
+                reportIDToName,
             },
         );
     };

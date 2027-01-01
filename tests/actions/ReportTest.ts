@@ -28,6 +28,7 @@ import * as SearchNavigation from '@libs/Navigation/helpers/isSearchTopmostFullS
 import Navigation from '@libs/Navigation/Navigation';
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
+import Parser from '@libs/Parser';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
 import * as ReportActionsUtils from '@libs/ReportActionsUtils';
 import {getCombinedReportActions, getOriginalMessage, getReportActionMessage, isActionOfType, isDeletedAction} from '@libs/ReportActionsUtils';
@@ -3104,7 +3105,7 @@ describe('actions/Report', () => {
         await waitForBatchedUpdates();
 
         // Then the last message restored on failure is resolved with that user's whisper visibility instead of the session fallback
-        expect(getLastVisibleMessageFailureDataSpy).toHaveBeenCalledWith(REPORT_ID, undefined, CURRENT_USER_ACCOUNT_ID);
+        expect(getLastVisibleMessageFailureDataSpy).toHaveBeenCalledWith(REPORT_ID, undefined, CURRENT_USER_ACCOUNT_ID, undefined);
         getLastVisibleMessageFailureDataSpy.mockRestore();
     });
 
@@ -11235,6 +11236,141 @@ describe('actions/Report', () => {
         ['skips guided setup data when the caller says the flow is finished, even though the stored NVP says it is not', true, false, false],
         ['sends guided setup data when the caller passes no flag, even though the stored NVP says the flow is finished', undefined, true, true],
     ];
+
+    describe('room mentions in optimistic data', () => {
+        const TEST_USER_ACCOUNT_ID = 1;
+        const TEST_USER_LOGIN = 'test@domain.com';
+        const REPORT_ID = '66386';
+        const ROOM_REPORT_ID = '66387';
+        const MENTION_HTML = `see <mention-report reportID="${ROOM_REPORT_ID}"></mention-report>`;
+        const ROOM_REPORT: OnyxTypes.Report = {...createRandomReport(Number(ROOM_REPORT_ID), CONST.REPORT.CHAT_TYPE.POLICY_ROOM), reportID: ROOM_REPORT_ID, reportName: '#announce'};
+        const REPORT: OnyxTypes.Report = {
+            ...createRandomReport(Number(REPORT_ID), undefined),
+            reportID: REPORT_ID,
+            participants: {[TEST_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+        };
+        const MENTION_COMMENT: OnyxTypes.ReportAction = {
+            ...TestHelper.buildTestReportComment('2026-12-01 10:00:00.000', TEST_USER_ACCOUNT_ID, '663861'),
+            reportID: REPORT_ID,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: MENTION_HTML, text: 'see #announce'}],
+        };
+        let htmlToTextSpy: jest.SpiedFunction<typeof Parser.htmlToText>;
+
+        beforeEach(() => {
+            htmlToTextSpy = jest.spyOn(Parser, 'htmlToText');
+        });
+
+        // Restored here so a failed expectation doesn't leave the spy on Parser for later tests
+        afterEach(() => {
+            htmlToTextSpy.mockRestore();
+        });
+
+        it('names the rooms the previous comment mentions in the optimistic last message when the newest comment is deleted', async () => {
+            // Given a report whose newest comment follows a comment that mentions a room kept out of Onyx, so only the names the caller passes can name it
+            const newestComment: OnyxTypes.ReportAction = {
+                ...TestHelper.buildTestReportComment('2026-12-01 11:00:00.000', TEST_USER_ACCOUNT_ID, '663862'),
+                reportID: REPORT_ID,
+            };
+            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, REPORT);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[MENTION_COMMENT.reportActionID]: MENTION_COMMENT, [newestComment.reportActionID]: newestComment});
+            await waitForBatchedUpdates();
+            htmlToTextSpy.mockClear();
+
+            // When the newest comment is deleted with the room names its caller read
+            Report.deleteReportComment({
+                report: REPORT,
+                reportAction: newestComment,
+                originalReportActions: undefined,
+                reportActions: undefined,
+                ancestors: [],
+                isReportArchived: false,
+                isOriginalReportArchived: false,
+                currentEmail: TEST_USER_LOGIN,
+                isOffline: false,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                reportIDToName: {[ROOM_REPORT_ID]: ROOM_REPORT.reportName ?? ''},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the optimistic last message names the room from the names passed in, instead of showing #Hidden
+            expect(htmlToTextSpy).toHaveBeenCalledWith(MENTION_HTML, expect.objectContaining({reportIDToName: {[ROOM_REPORT_ID]: '#announce'}}));
+            const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`);
+            expect(report?.lastMessageText).toBe('see #announce');
+        });
+
+        it('names the rooms the current last message mentions in the preview restored when a new comment fails', async () => {
+            // Given a report whose last message mentions a room kept out of Onyx
+            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, REPORT);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[MENTION_COMMENT.reportActionID]: MENTION_COMMENT});
+            await waitForBatchedUpdates();
+            htmlToTextSpy.mockClear();
+
+            // When a new comment is sent with the room names its composer read
+            Report.addComment({
+                report: REPORT,
+                notifyReportID: REPORT_ID,
+                ancestors: [],
+                text: 'hello',
+                timezoneParam: CONST.DEFAULT_TIME_ZONE,
+                currentUserAccountID: TEST_USER_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                conciergeReportID: undefined,
+                reportIDToName: {[ROOM_REPORT_ID]: ROOM_REPORT.reportName ?? ''},
+            });
+            await waitForBatchedUpdates();
+
+            // Then the preview its failure data restores names the room from the names passed in, instead of showing #Hidden
+            expect(htmlToTextSpy).toHaveBeenCalledWith(MENTION_HTML, expect.objectContaining({reportIDToName: {[ROOM_REPORT_ID]: '#announce'}}));
+        });
+
+        it('names the rooms the previous comment mentions in the optimistic last message when the newest comment is hidden by a flag', async () => {
+            // Given a report whose newest comment follows a comment that mentions a room kept out of Onyx
+            const newestComment: OnyxTypes.ReportAction = {
+                ...TestHelper.buildTestReportComment('2026-12-01 11:00:00.000', TEST_USER_ACCOUNT_ID + 1, '663862'),
+                reportID: REPORT_ID,
+            };
+            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, REPORT);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[MENTION_COMMENT.reportActionID]: MENTION_COMMENT, [newestComment.reportActionID]: newestComment});
+            await waitForBatchedUpdates();
+            htmlToTextSpy.mockClear();
+
+            // When the newest comment is flagged as harassment, which hides it, with the room names the flag page read
+            Report.flagComment(newestComment, CONST.MODERATION.FLAG_SEVERITY_HARASSMENT, REPORT, false, TEST_USER_ACCOUNT_ID, {[ROOM_REPORT_ID]: ROOM_REPORT.reportName ?? ''});
+            await waitForBatchedUpdates();
+
+            // Then the optimistic last message falls back to the previous comment and names its room, instead of showing #Hidden
+            expect(htmlToTextSpy).toHaveBeenCalledWith(MENTION_HTML, expect.objectContaining({reportIDToName: {[ROOM_REPORT_ID]: '#announce'}}));
+        });
+
+        it('names the rooms the comment before a mention whisper mentions in the optimistic last message when the whisper is resolved', async () => {
+            // Given a report whose comment mentioning a room kept out of Onyx is followed by an unresolved mention whisper
+            const whisperAction = createMock<OnyxTypes.ReportAction>({
+                reportActionID: '663863',
+                reportID: REPORT_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER,
+                created: '2026-12-01 10:00:01.000',
+                message: [{html: 'Heads up, someone is not a member of this room', text: 'Heads up, someone is not a member of this room', type: 'COMMENT'}],
+                originalMessage: {inviteeAccountIDs: [2], inviteeEmails: ['someone@example.com'], whisperedTo: [TEST_USER_ACCOUNT_ID]},
+            });
+            await TestHelper.signInWithTestUser(TEST_USER_ACCOUNT_ID, TEST_USER_LOGIN);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, REPORT);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[MENTION_COMMENT.reportActionID]: MENTION_COMMENT, [whisperAction.reportActionID]: whisperAction});
+            await waitForBatchedUpdates();
+            htmlToTextSpy.mockClear();
+
+            // When the whisper is resolved with the room names its row read
+            Report.resolveActionableMentionWhisper(REPORT, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.NOTHING, false, TEST_USER_ACCOUNT_ID, undefined, {
+                [ROOM_REPORT_ID]: ROOM_REPORT.reportName ?? '',
+            });
+            await waitForBatchedUpdates();
+
+            // Then the optimistic last message moves back to the comment and names its room, instead of showing #Hidden
+            expect(htmlToTextSpy).toHaveBeenCalledWith(MENTION_HTML, expect.objectContaining({reportIDToName: {[ROOM_REPORT_ID]: '#announce'}}));
+        });
+    });
 
     describe('navigateToAndOpenChildReport', () => {
         const TEST_USER_ACCOUNT_ID = 1;

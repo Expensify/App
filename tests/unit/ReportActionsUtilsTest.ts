@@ -1715,6 +1715,49 @@ describe('ReportActionsUtils', () => {
             // Then the whisper is invisible and the older comment supplies the message
             expect(result.lastMessageText).toBe('Older comment');
         });
+
+        describe('room mentions', () => {
+            const ROOM_REPORT_ID = '90302';
+            const mentionComment: ReportAction = {
+                ...comment,
+                reportActionID: 'visibleMessageRoomMention',
+                message: [{type: 'COMMENT', html: `see <mention-report reportID="${ROOM_REPORT_ID}"></mention-report>`, text: 'see'}],
+            };
+            it('names the rooms the last visible message mentions from the names it is given', () => {
+                // Given a last visible comment that mentions a room kept out of Onyx, so only the names the caller passes can name it
+                // When the last visible message is resolved with those names
+                const result = ReportActionsUtils.getLastVisibleMessage(REPORT_ID, true, {}, mentionComment, undefined, WHISPER_TARGET_ACCOUNT_ID + 1, {[ROOM_REPORT_ID]: '#announce'});
+
+                // Then the message names the room instead of showing #Hidden
+                expect(result.lastMessageText).toBe('see #announce');
+            });
+        });
+    });
+
+    describe('getUpdateRoomDescriptionFragment', () => {
+        it('does not convert the message HTML, whose room mentions would need names', () => {
+            // Given a room description changelog whose message mentions a room by reportID
+            const messageHtml = 'updated the description to <mention-report reportID="90303"></mention-report>';
+            const action = createMock<ReportAction>({
+                actionName: CONST.REPORT.ACTIONS.TYPE.ROOM_CHANGE_LOG.UPDATE_ROOM_DESCRIPTION,
+                originalMessage: {description: '<mention-report reportID="90303"></mention-report>', lastModified: ''},
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: messageHtml, text: ''}],
+            });
+            const htmlToTextSpy = jest.spyOn(Parser, 'htmlToText');
+
+            try {
+                // When the chat builds the fragment it renders
+                const fragment = ReportActionsUtils.getUpdateRoomDescriptionFragment(translateLocal, action);
+
+                // Then the message HTML is never converted to text, because TextCommentFragment derives its text from the fragment HTML,
+                // so no "Missing report name" alert is sent for the mention once Parser drops its global fallback
+                expect(fragment.text).toBe('');
+                expect(htmlToTextSpy).not.toHaveBeenCalledWith(messageHtml, expect.anything());
+            } finally {
+                // Restored even when an expectation fails, so the spy doesn't stay on Parser for later tests
+                htmlToTextSpy.mockRestore();
+            }
+        });
     });
 
     describe('getExportIntegrationActionFragments', () => {

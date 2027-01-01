@@ -6,6 +6,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
+import {useReportIDToNameMapForRecentMessages} from '@hooks/useReportIDToNameMap';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
 import {isPolicyAdmin, isPolicyMember, isPolicyOwner} from '@libs/PolicyUtils';
@@ -51,6 +52,9 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
     const [actionOwnerReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${actionOwnerReportStable?.reportID}`);
     const [targetAccountDetails] = usePersonalDetailsByIDs(getOriginalMessage(action)?.inviteeAccountIDs);
 
+    // Names of the rooms the report's last messages mention, which resolving the whisper writes back as its optimistic last message
+    const reportIDToName = useReportIDToNameMapForRecentMessages([actionOwnerReportStable?.reportID], currentUserAccountID);
+
     const isReportInPolicy = !!policyID && policyID !== CONST.POLICY.ID_FAKE && personalPolicyID !== policyID;
     const hasMentionedPolicyMembers = getOriginalMessage(action)?.inviteeEmails?.every((login) => isPolicyMember(policy, login));
     const canInviteToChat = !isSupportTicket(actionOwnerReportStable) || canInviteMembersToReport(actionOwnerReport, policy, isOriginalReportArchived, currentUserAccountID);
@@ -77,6 +81,7 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
                                 isOriginalReportArchived,
                                 currentUserAccountID,
                                 parentReport,
+                                reportIDToName,
                             )
                         }
                     >
@@ -94,6 +99,7 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
                                 isOriginalReportArchived,
                                 currentUserAccountID,
                                 parentReport,
+                                reportIDToName,
                             )
                         }
                     >
@@ -110,6 +116,7 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
                             isOriginalReportArchived,
                             currentUserAccountID,
                             parentReport,
+                            reportIDToName,
                         )
                     }
                 >

@@ -2154,8 +2154,14 @@ function getLastVisibleMessage(
  * The report's last message fields as they were before an optimistic comment, to put back when the comment fails to post.
  * A report without a visible message gets empty ones.
  */
-function getLastVisibleMessageFailureData(reportID: string | undefined, lastVisibleAction: OnyxEntry<ReportAction>, currentUserAccountID: number | undefined): Partial<Report> {
-    const {lastMessageText = ''} = getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID);
+function getLastVisibleMessageFailureData(
+    reportID: string | undefined,
+    lastVisibleAction: OnyxEntry<ReportAction>,
+    currentUserAccountID: number | undefined,
+    // Names of the rooms the last message mentions, so the restored preview doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
+): Partial<Report> {
+    const {lastMessageText = ''} = getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID, reportIDToName);
     if (!lastMessageText) {
         return {lastMessageText: '', lastVisibleActionCreated: ''};
     }
@@ -3394,11 +3400,12 @@ function getMemberChangeMessageFragment(
     };
 }
 
-function getUpdateRoomDescriptionFragment(translate: LocalizedTranslate, reportAction: ReportAction, accountIDToName?: Record<string, string>): Message {
+function getUpdateRoomDescriptionFragment(translate: LocalizedTranslate, reportAction: ReportAction): Message {
     const html = getUpdateRoomDescriptionMessage(translate, reportAction);
     return {
         html: `<muted-text>${html}</muted-text>`,
-        text: getReportActionMessage(reportAction) ? getReportActionText(reportAction, undefined, accountIDToName) : '',
+        // TextCommentFragment derives its text from the HTML, so converting the message here would only look up its room mentions for nothing
+        text: '',
         type: CONST.REPORT.MESSAGE.TYPE.COMMENT,
     };
 }

@@ -476,6 +476,9 @@ type AddCommentParams = {
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
     openInSidePanel?: (reportID: string) => void;
+
+    /** Names of the rooms the report's current last visible message mentions, so the preview restored on failure doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 type AddActionsParams = {
@@ -497,6 +500,9 @@ type AddActionsParams = {
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
     openInSidePanel?: (reportID: string) => void;
+
+    /** Names of the rooms the report's current last visible message mentions, so the preview restored on failure doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 type AddAttachmentWithCommentParams = {
@@ -516,6 +522,9 @@ type AddAttachmentWithCommentParams = {
 
     /** Opens the Concierge thread in the side panel instead of navigating the main pane to it */
     openInSidePanel?: (reportID: string) => void;
+
+    /** Names of the rooms the report's current last visible message mentions, so the preview restored on failure doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 type MergeReportsProps = {
@@ -1074,6 +1083,7 @@ function addActions({
     conciergeReportID,
     conciergeThreadReportID,
     openInSidePanel,
+    reportIDToName,
 }: AddActionsParams) {
     if (!report?.reportID) {
         return;
@@ -1319,7 +1329,7 @@ function addActions({
         },
     ];
 
-    const failureReport = ReportActionsUtils.getLastVisibleMessageFailureData(reportID, lastVisibleAction, currentUserAccountID);
+    const failureReport = ReportActionsUtils.getLastVisibleMessageFailureData(reportID, lastVisibleAction, currentUserAccountID, reportIDToName);
 
     const failureReportActions: Record<string, OptimisticAddCommentReportAction | ReportAction | null> = {};
 
@@ -1511,6 +1521,7 @@ function addAttachmentWithComment({
     conciergeReportID,
     conciergeThreadReportID,
     openInSidePanel,
+    reportIDToName,
 }: AddAttachmentWithCommentParams) {
     if (!report?.reportID) {
         return;
@@ -1540,6 +1551,7 @@ function addAttachmentWithComment({
             conciergeReportID,
             conciergeThreadReportID,
             openInSidePanel,
+            reportIDToName,
         });
         handlePlaySound();
         return;
@@ -1557,6 +1569,7 @@ function addAttachmentWithComment({
         isInSidePanel,
         delegateAccountID,
         conciergeReportID,
+        reportIDToName,
     });
 
     // Remaining: attachment-only actions (no text duplication)
@@ -1573,6 +1586,7 @@ function addAttachmentWithComment({
             delegateAccountID,
             sidePanelContext,
             conciergeReportID,
+            reportIDToName,
         });
     }
 
@@ -1597,6 +1611,7 @@ function addComment({
     conciergeReportID,
     conciergeThreadReportID,
     openInSidePanel,
+    reportIDToName,
 }: AddCommentParams) {
     if (shouldPlaySound) {
         playSound(SOUNDS.DONE);
@@ -1616,6 +1631,7 @@ function addComment({
         conciergeReportID,
         conciergeThreadReportID,
         openInSidePanel,
+        reportIDToName,
     });
 }
 
@@ -4011,6 +4027,9 @@ type DeleteReportCommentParams = {
     isOffline: boolean;
     currentUserAccountID: number;
     visibleReportActionsData?: VisibleReportActions;
+
+    /** Names of the rooms the report's remaining messages mention, so the restored last message doesn't show them as #Hidden */
+    reportIDToName?: Record<string, string>;
 };
 
 /** Deletes a comment from the report, basically sets it as empty string */
@@ -4026,6 +4045,7 @@ function deleteReportComment({
     isOffline,
     currentUserAccountID,
     visibleReportActionsData,
+    reportIDToName,
 }: DeleteReportCommentParams) {
     const reportID = report?.reportID;
     const originalReportID = getOriginalReportID(reportID, reportAction, reportActions, isOffline);
@@ -4129,7 +4149,14 @@ function deleteReportComment({
     // If we are deleting the last visible message, let's find the previous visible one (or set an empty one if there are none) and update the lastMessageText in the LHN.
     // Similarly, if we are deleting the last read comment we will want to update the lastVisibleActionCreated to use the previous visible message.
     const canUserPerformWriteAction = canUserPerformWriteActionReportUtils(report, isReportArchived);
-    const optimisticLastReportData = optimisticReportLastData(originalReportID, currentUserAccountID, optimisticReportActions, canUserPerformWriteAction, isOriginalReportArchived);
+    const optimisticLastReportData = optimisticReportLastData(
+        originalReportID,
+        currentUserAccountID,
+        optimisticReportActions,
+        canUserPerformWriteAction,
+        isOriginalReportArchived,
+        reportIDToName,
+    );
 
     const optimisticReport: Partial<Report> = {
         ...optimisticLastReportData,
@@ -6808,14 +6835,18 @@ function removeFromGroupChat(report: Report, accountIDList: number[]) {
     removeFromRoom(report, accountIDList);
 }
 
+/**
+ * @param reportIDToName - names of the rooms the report's remaining messages mention, so the new last message doesn't show them as #Hidden
+ */
 function optimisticReportLastData(
     reportID: string,
     currentUserAccountID: number,
     optimisticReportActions: Record<string, NullishDeep<ReportAction> | null> = {},
     canUserPerformWriteAction?: boolean,
     isReportArchived?: boolean,
+    reportIDToName?: Record<string, string>,
 ) {
-    const lastMessageText = getLastVisibleMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID).lastMessageText ?? '';
+    const lastMessageText = getLastVisibleMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID, reportIDToName).lastMessageText ?? '';
     const lastVisibleAction = ReportActionsUtils.getLastVisibleAction(reportID, canUserPerformWriteAction, optimisticReportActions, undefined, undefined, currentUserAccountID);
     return {
         lastMessageText,
@@ -6831,6 +6862,8 @@ function flagComment(
     originalReport: OnyxEntry<Report> | undefined,
     isOriginalReportArchived: boolean | undefined,
     currentUserAccountID: number,
+    // Names of the rooms the report's messages mention, so the last message restored after hiding this one doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
 ) {
     const originalReportID = originalReport?.reportID;
     const message = ReportActionsUtils.getReportActionMessage(reportAction);
@@ -6893,6 +6926,7 @@ function flagComment(
         } as ReportActions,
         canUserPerformWriteAction,
         isOriginalReportArchived,
+        reportIDToName,
     );
 
     const optimisticReport: Partial<Report> = {
@@ -7428,6 +7462,8 @@ function resolveActionableMentionWhisper(
     isReportArchived: boolean | undefined,
     currentUserAccountID: number,
     parentReport?: OnyxEntry<Report>,
+    // Names of the rooms the report's messages mention, so the last message restored after resolving the whisper doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
 ) {
     const reportID = report?.reportID;
     if (!reportAction || !reportID) {
@@ -7452,7 +7488,7 @@ function resolveActionableMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportID, isReportArchived, optimisticReportActions, currentUserAccountID, reportIDToName);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
@@ -7579,8 +7615,10 @@ function resolveActionableMentionConfirmWhisper(
     resolution: ValueOf<typeof CONST.REPORT.ACTIONABLE_MENTION_INVITE_TO_SUBMIT_EXPENSE_CONFIRM_WHISPER>,
     isReportArchived: boolean,
     currentUserAccountID: number,
+    // Names of the rooms the report's messages mention, so the last message restored after resolving the whisper doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
 ) {
-    resolveActionableMentionWhisper(report, reportAction, resolution, isReportArchived, currentUserAccountID);
+    resolveActionableMentionWhisper(report, reportAction, resolution, isReportArchived, currentUserAccountID, undefined, reportIDToName);
 }
 
 function resolveActionableReportMentionWhisper(
@@ -7589,6 +7627,8 @@ function resolveActionableReportMentionWhisper(
     resolution: ValueOf<typeof CONST.REPORT.ACTIONABLE_REPORT_MENTION_WHISPER_RESOLUTION>,
     isReportArchived: boolean | undefined,
     currentUserAccountID: number,
+    // Names of the rooms the report's messages mention, so the last message restored after resolving the whisper doesn't show them as #Hidden
+    reportIDToName?: Record<string, string>,
 ) {
     const reportId = report?.reportID;
     if (!reportAction || !reportId) {
@@ -7603,7 +7643,7 @@ function resolveActionableReportMentionWhisper(
         },
     };
 
-    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions, currentUserAccountID);
+    const reportUpdateDataWithPreviousLastMessage = getReportLastMessage(reportId, isReportArchived, optimisticReportActions, currentUserAccountID, reportIDToName);
 
     const reportUpdateDataWithCurrentLastMessage = {
         lastMessageText: report.lastMessageText,
