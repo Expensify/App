@@ -216,6 +216,9 @@ type Report = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Invoice room receiver data */
         invoiceReceiver?: InvoiceReceiver;
 
+        /** Whether the report belongs in the current user's Spend > Bills list (bills and standalone received invoices) */
+        isBillPayReport?: boolean;
+
         /** Whether the receiver must not see this invoice, because they pay it through its linked bill */
         isHiddenForBillReceiver?: boolean;
 

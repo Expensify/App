@@ -91,6 +91,7 @@ function enqueue<TKey extends OnyxKey>(updates: OnyxUpdatesFromServer<TKey> | De
                 continue;
             }
 
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- isValidOnyxUpdateFromServer guards AnyOnyxUpdatesFromServer rather than generic OnyxUpdatesFromServer<TKey>, so the else branch cannot narrow the union before Object.entries.
             deferredUpdates[lastUpdateID] = update as OnyxUpdatesFromServer<TKey>;
         }
     }

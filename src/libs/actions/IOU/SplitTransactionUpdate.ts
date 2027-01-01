@@ -630,7 +630,7 @@ function updateSplitTransactions({
 
         if (originalReportPreviewAction) {
             const nextUpdatedReportPreviewAction = updateOptimisticParentReportAction(
-                (updatedReportPreviewAction ?? originalReportPreviewAction) as OnyxTypes.ReportAction,
+                updatedReportPreviewAction ?? originalReportPreviewAction,
                 lastVisibleAction?.childLastVisibleActionCreated ?? lastVisibleAction?.created ?? '',
                 CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
                 childVisibleActionCountToAdd,
@@ -1261,6 +1261,7 @@ function updateSplitTransactions({
                     getCurrencyDecimals,
                     getCurrencySymbol,
                     rules,
+                    iouReportNameValuePairs: allReportNameValuePairsList?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`],
                 });
                 if (isEditingExistingSplit && transactionIOUReport && updatedMoneyRequestReport && newTransactionReportID === transactionIOUReport.reportID) {
                     optimisticReportsByID.set(transactionIOUReport.reportID, updatedMoneyRequestReport);
@@ -1808,7 +1809,7 @@ function updateSplitTransactions({
             const cleanUpTransactionThreadReportOnyxData = getCleanUpTransactionThreadReportOnyxData({
                 shouldDeleteTransactionThread: false,
                 reportAction: currentReportAction,
-                updatedReportPreviewAction: (updatedReportPreviewAction ?? originalReportPreviewAction) as OnyxTypes.ReportAction,
+                updatedReportPreviewAction: updatedReportPreviewAction ?? originalReportPreviewAction,
                 shouldAddUpdatedReportPreviewActionToOnyxData: false,
                 currentUserAccountID: currentUserPersonalDetails.accountID,
                 iouReport: currentActionIOUReport,
@@ -2060,7 +2061,7 @@ function updateSplitTransactions({
                     transactionThreadID: iouActionToCleanUp.childReportID,
                     shouldDeleteTransactionThread: true,
                     reportAction: iouActionToCleanUp,
-                    updatedReportPreviewAction: updatedReportPreviewAction as OnyxTypes.ReportAction,
+                    updatedReportPreviewAction,
                     currentUserAccountID: currentUserPersonalDetails.accountID,
                     transactionThread: allReportsList?.[`${ONYXKEYS.COLLECTION.REPORT}${iouActionToCleanUp.childReportID}`],
                     iouReport: iouActionIOUReport,

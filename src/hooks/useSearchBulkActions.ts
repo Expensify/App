@@ -2949,6 +2949,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         if (policy) {
                             submitMoneyRequestOnSearch({
                                 hash,
+                                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- bulk Submit is only offered for report rows, and switching to a snapshot lookup would skip reports absent from the snapshot
                                 reportList: [item as Report],
                                 policy: [policy],
                                 submitterLogin: getLoginByAccountID(item.ownerAccountID, personalDetails),

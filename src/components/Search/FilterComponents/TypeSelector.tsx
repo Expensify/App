@@ -33,6 +33,7 @@ function typeOptionsPoliciesSelector(policies: OnyxCollection<Policy>): OnyxColl
         if (!policy) {
             continue;
         }
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- returns a Policy subset for getTypeOptions, whose PolicyUtils memo caches (getActivePolicies, getActiveAdminWorkspaces) require full Policy entries
         result[key] = {
             id: policy.id,
             name: policy.name,

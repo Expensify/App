@@ -86,6 +86,7 @@ import Onyx from 'react-native-onyx';
 
 import type {GuidedSetupData, TaskForParameters} from './actions/Report';
 import type {AddCommentOrAttachmentParams} from './API/parameters';
+import type {StandaloneReceivedInvoiceParams} from './BillUtils';
 import type {OnboardingCompanySize, OnboardingMessage, OnboardingPurpose, OnboardingTaskLinks} from './buildOnboardingMessages';
 import type {FormulaContext, compute as computeFormula, computeWithMetadata as computeFormulaWithMetadata} from './Formula';
 import type {PersonalDetailsOnyxUpdate} from './PersonalDetailsUtils';
@@ -100,7 +101,7 @@ import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAc
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
 import {getBillPayHistoryActorAccountID, isBillPayHistoryAction} from './BillPayReportActionUtils';
-import {isBillReport, shouldHideBillReport} from './BillUtils';
+import {isBillInPayableApprovalState, isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
 import {getCategoryGLCode} from './CategoryUtils';
@@ -3166,6 +3167,18 @@ function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string)
 }
 
 /**
+ * Returns whether the current user matches Auth's payer filter for a bill on the policy: the designated reimburser
+ * when one is configured, or a policy admin when none is configured.
+ */
+function isDesignatedBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
+    const reimburser = getPolicyReimburserEmail(policy);
+    if (reimburser) {
+        return reimburser === currentUserLogin;
+    }
+    return policy?.role === CONST.POLICY.ROLE.ADMIN;
+}
+
+/**
  * Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it.
  *
  * @param isBillWaitingOnBankAccount - whether the bill was already paid and the payment waits for the payee to add a bank account
@@ -3176,19 +3189,45 @@ function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<P
         return false;
     }
 
-    const isFinallyApproved =
-        report.stateNum === CONST.REPORT.STATE_NUM.APPROVED && (report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
-
-    // When approvals are turned off on the policy, a submitted bill and a bill whose payment was canceled can be paid without approval.
-    const isPayableWithoutApproval =
-        policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL &&
-        report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED &&
-        (report.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
-    if (!isFinallyApproved && !isPayableWithoutApproval) {
+    if (!isBillInPayableApprovalState(report, policy)) {
         return false;
     }
 
     return isBillPayer(policy, currentUserLogin);
+}
+
+type CanPayStandaloneReceivedInvoiceParams = StandaloneReceivedInvoiceParams & {
+    chatReportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>;
+};
+
+/**
+ * Returns whether the current user can pay a standalone received invoice in Spend > Bills > Ready to pay.
+ * Matches Auth's type:bill action:pay filter and the invoice Pay button eligibility rules.
+ */
+function canPayStandaloneReceivedInvoice({
+    report,
+    currentUserAccountID,
+    chatReport,
+    invoiceReceiverPolicy,
+    chatReportNameValuePairs,
+    invoiceReportNameValuePairs,
+}: CanPayStandaloneReceivedInvoiceParams): boolean {
+    if (!isStandaloneReceivedInvoice({report, currentUserAccountID, chatReport, invoiceReceiverPolicy, invoiceReportNameValuePairs})) {
+        return false;
+    }
+    if (
+        !report ||
+        !isProcessingReport(report) ||
+        isReportWaitingOnBankAccount(invoiceReportNameValuePairs) ||
+        report.isWaitingForCancelledReimbursement ||
+        isArchivedReport(chatReportNameValuePairs) ||
+        isArchivedReport(invoiceReportNameValuePairs)
+    ) {
+        return false;
+    }
+
+    // Auth stores amounts owed on invoices as a negative total, so a total of zero or more leaves nothing to pay.
+    return getReimbursableTotal(report) < 0;
 }
 
 // eslint-disable-next-line @typescript-eslint/max-params -- Callers read the waiting-on-bank-account rNVP themselves, so it is passed in alongside the existing payment inputs
@@ -8383,7 +8422,7 @@ function buildOptimisticAddCommentReportAction({
  */
 
 function updateOptimisticParentReportAction(
-    parentReportAction: OnyxEntry<ReportAction>,
+    parentReportAction: OnyxEntry<Pick<ReportAction, 'childVisibleActionCount' | 'childCommenterCount' | 'childOldestFourAccountIDs'>>,
     lastVisibleActionCreated: string,
     type: string,
     actionCount = 1,
@@ -16854,7 +16893,9 @@ export {
     canApproveBill,
     canApproveExpenseReport,
     canPayBill,
+    canPayStandaloneReceivedInvoice,
     isBillPayer,
+    isDesignatedBillPayer,
     canIOUBePaid,
     canSubmitReport,
     canCreateRequest,
