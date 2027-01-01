@@ -8676,7 +8676,7 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
                 subtitle:
                     '<label-text>Geben Sie Mitgliedern genau den Zugriff, den sie benötigen – mit den neuen Rollen <strong>Nur genehmigen</strong> und <strong>Gast</strong>.</label-text>',
             },
-            collectOnlyBankAccount: (bankAccountLabel: string) => `${bankAccountLabel} (nur einziehen)`,
+            collectOnlyBankAccount: (bankAccountLabel: string) => `${bankAccountLabel} (nur Daten erfasst)`,
         },
         card: {
             getStartedIssuing: 'Beginne, indem du deine erste virtuelle oder physische Karte ausstellst.',

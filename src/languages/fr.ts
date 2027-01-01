@@ -8693,7 +8693,7 @@ Le forfait Control commence à 9 $ par Membre actif et par mois.`,
                 subtitle:
                     '<label-text>Donnez aux membres uniquement l’accès dont ils ont besoin grâce aux nouveaux rôles <strong>Approbation uniquement</strong> et <strong>Invité</strong>.</label-text>',
             },
-            collectOnlyBankAccount: (bankAccountLabel: string) => `${bankAccountLabel} (collecte uniquement)`,
+            collectOnlyBankAccount: (bankAccountLabel: string) => `${bankAccountLabel} (coordonnées collectées uniquement)`,
         },
         card: {
             getStartedIssuing: 'Commencez par émettre votre première carte virtuelle ou physique.',

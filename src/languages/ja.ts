@@ -8495,7 +8495,7 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
                 title: '新しいロールが利用可能です',
                 subtitle: '<label-text>新しく追加された<strong>承認のみ</strong>ロールと<strong>ゲスト</strong>ロールで、メンバーに必要なアクセス権だけを付与できます。</label-text>',
             },
-            collectOnlyBankAccount: (bankAccountLabel: string) => `${bankAccountLabel}（集金のみ）`,
+            collectOnlyBankAccount: (bankAccountLabel: string) => `${bankAccountLabel}（情報収集のみ）`,
         },
         card: {
             getStartedIssuing: 'まずは最初のバーチャルカードまたは物理カードを発行しましょう。',
