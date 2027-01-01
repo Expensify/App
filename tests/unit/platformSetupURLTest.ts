@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- Google Tag Manager sets the names used in its dataLayer */
+/* eslint-disable hosted/naming-convention -- Google Tag Manager sets the names used in its dataLayer */
 /** Verify the URL passed to the app at web startup, where dotlottie loads its WASM binary from, that clicked elements saved by Google's tag script are released, and that the service worker is registered only where it belongs. */
 import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
 import checkForUpdates from '@libs/checkForUpdates';
