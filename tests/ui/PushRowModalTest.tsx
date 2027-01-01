@@ -1,4 +1,4 @@
-import {act, render} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
 import Modal from '@components/Modal';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -166,8 +166,8 @@ describe('PushRowModal', () => {
         // Then the prompt is readable in the scrolling content, rather than truncated in the header.
         const props = mockedSelectionList.mock.lastCall?.[0];
         expect(props?.textInputOptions).toBeUndefined();
-        const {getByText} = render(<View>{props?.customListHeaderContent}</View>);
-        expect(getByText(question)).toBeOnTheScreen();
+        render(<View>{props?.customListHeaderContent}</View>);
+        expect(screen.getByText(question)).toBeOnTheScreen();
     });
 
     it('passes its FullStory class to the modal and its screen', () => {
