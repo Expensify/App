@@ -22,12 +22,29 @@ const clearAuthImagesCache = async () => {
 function useCachedImageSource(source: ImageSource | undefined): ImageSource | null | undefined {
     const uri = typeof source === 'object' ? source.uri : undefined;
     const hasHeaders = typeof source === 'object' && !!source.headers;
+    // The image builds a new headers object on every render, so the effect follows their content: a new object with the same
+    // token would fetch the whole file again while the first download is still running
+    const headersKey = typeof source === 'object' && source.headers ? JSON.stringify(source.headers) : undefined;
     const [cachedUri, setCachedUri] = useState<string | null>(null);
+    // A failed download runs again when the image gets a new source object after the failure, which it builds when the network
+    // comes back or the session changes, even with the same token, as it did before the effect followed the headers' content.
+    // The source seen in the first render after the failure is the one to compare with, so a source that arrived while the
+    // download was still running doesn't trigger a retry.
     const [hasError, setHasError] = useState(false);
+    const [sourceAfterFailure, setSourceAfterFailure] = useState<{source: ImageSource | undefined}>();
+    const [retryCount, setRetryCount] = useState(0);
+    if (hasError && !sourceAfterFailure) {
+        setSourceAfterFailure({source});
+    } else if (hasError && sourceAfterFailure && sourceAfterFailure.source !== source) {
+        setHasError(false);
+        setSourceAfterFailure(undefined);
+        setRetryCount((count) => count + 1);
+    }
 
     useEffect(() => {
         setCachedUri(null);
         setHasError(false);
+        setSourceAfterFailure(undefined);
 
         if (!hasHeaders || !uri) {
             return;
@@ -87,7 +104,10 @@ function useCachedImageSource(source: ImageSource | undefined): ImageSource | nu
                 URL.revokeObjectURL(objectURL);
             }
         };
-    }, [uri, hasHeaders, source?.headers]);
+        // `headersKey` stands for `source.headers` and `retryCount` for a new source after a failure, so a new headers object
+        // with the same token doesn't fetch the file again while it loads
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [uri, hasHeaders, headersKey, retryCount]);
 
     // Images without headers are cached natively by the browser,
     // so pass them through as-is — no Cache API needed

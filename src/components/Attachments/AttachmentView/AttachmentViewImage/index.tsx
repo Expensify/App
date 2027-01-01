@@ -5,6 +5,8 @@ import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import type {AttachmentPreview} from '@libs/AttachmentThumbnailUtils';
+
 import CONST from '@src/CONST';
 
 import React from 'react';
@@ -14,13 +16,16 @@ import type {AttachmentViewProps} from '..';
 type AttachmentViewImageProps = Pick<AttachmentViewProps, 'attachmentID' | 'isAuthTokenRequired' | 'file' | 'onPress'> & {
     url: string | number;
 
+    /** Thumbnail shown until the full image loads */
+    preview?: AttachmentPreview;
+
     loadComplete: boolean;
 
     isImage: boolean;
     onError?: () => void;
 };
 
-function AttachmentViewImage({attachmentID, url, file, isAuthTokenRequired, loadComplete, onPress, onError, isImage}: AttachmentViewImageProps) {
+function AttachmentViewImage({attachmentID, url, preview, file, isAuthTokenRequired, loadComplete, onPress, onError, isImage}: AttachmentViewImageProps) {
     // On the web, file names from a masked chat stay out of the label, which FullStory would record
     const isFileNameMasked = useIsFSLabelMasked();
     const {translate} = useLocalize();
@@ -32,6 +37,7 @@ function AttachmentViewImage({attachmentID, url, file, isAuthTokenRequired, load
             attachmentID={attachmentID}
             onError={onError}
             url={url}
+            preview={preview}
             fileName={file?.name ?? ''}
             isAuthTokenRequired={isImage && isAuthTokenRequired}
         />

@@ -1,6 +1,8 @@
 import type {Attachment} from '@components/Attachments/types';
 import type {ZoomRange} from '@components/MultiGestureCanvas/types';
 
+import type {AttachmentPreview} from '@libs/AttachmentThumbnailUtils';
+
 import type {StyleProp, ViewStyle} from 'react-native';
 
 type ImageViewProps = Pick<Attachment, 'attachmentID'> & {
@@ -9,6 +11,9 @@ type ImageViewProps = Pick<Attachment, 'attachmentID'> & {
 
     /** URL to full-sized image, or a static image asset on native */
     url: string | number;
+
+    /** Already cached thumbnail of the same image, shown instead of a spinner until the full image loads */
+    preview?: AttachmentPreview;
 
     fileName: string;
 

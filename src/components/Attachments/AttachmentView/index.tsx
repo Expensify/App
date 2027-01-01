@@ -26,6 +26,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {add as addCachedPDFPaths} from '@libs/actions/CachedPDFPaths';
 import addEncryptedAuthTokenToURL from '@libs/addEncryptedAuthTokenToURL';
+import {getAttachmentPreview} from '@libs/AttachmentThumbnailUtils';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import {getFileResolution, isHighResolutionImage} from '@libs/fileDownload/FileUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -393,6 +394,9 @@ function AttachmentView({
             imageSource = SafeString(previewSource) || imageSource;
         }
 
+        // A failed image falls back to another source, which the chat thumbnail doesn't match
+        const preview = imageError ? undefined : getAttachmentPreview(previewSource, imageSource, isHighResolution, file);
+
         return (
             <>
                 <View style={styles.imageModalImageCenterContainer}>
@@ -403,6 +407,7 @@ function AttachmentView({
                         key={attachmentID ? `${attachmentID}-${isHighResolution && isUploaded ? 'preview' : 'full'}` : undefined}
                         attachmentID={attachmentID}
                         url={imageSource}
+                        preview={preview}
                         file={file}
                         isAuthTokenRequired={isAuthTokenRequired}
                         loadComplete={loadComplete}
