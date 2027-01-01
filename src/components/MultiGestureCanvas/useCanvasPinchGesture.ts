@@ -8,6 +8,7 @@ import {scheduleOnRN} from 'react-native-worklets';
 import type {MultiGestureCanvasVariables} from './types';
 
 import {SPRING_CONFIG, ZOOM_RANGE_BOUNCE_FACTORS} from './constants';
+import {clamp} from './utils';
 
 type UseCanvasPinchGestureProps = Pick<
     MultiGestureCanvasVariables,
@@ -39,7 +40,7 @@ const useCanvasPinchGesture = ({
     stopAnimation,
     onScaleChanged,
 }: UseCanvasPinchGestureProps): PinchGesture => {
-    // The current pinch gesture event scale
+    // The displayed scale relative to the scale at the start of the pinch
     const currentPinchScale = useSharedValue(1);
 
     // Origin of the pinch gesture
@@ -138,14 +139,12 @@ const useCanvasPinchGesture = ({
                 return;
             }
 
-            const newZoomScale = pinchScale.get() * evt.scale;
-            // Limit the zoom scale to zoom range including bounce range
-            if (zoomScale.get() >= zoomRange.min * ZOOM_RANGE_BOUNCE_FACTORS.min && zoomScale.get() <= zoomRange.max * ZOOM_RANGE_BOUNCE_FACTORS.max) {
-                zoomScale.set(newZoomScale);
-                currentPinchScale.set(evt.scale);
+            // Discard overshoot on each frame so reversing the pinch responds immediately at either bounce limit.
+            const newZoomScale = clamp(zoomScale.get() * evt.scaleChange, zoomRange.min * ZOOM_RANGE_BOUNCE_FACTORS.min, zoomRange.max * ZOOM_RANGE_BOUNCE_FACTORS.max);
+            zoomScale.set(newZoomScale);
+            currentPinchScale.set(newZoomScale / pinchScale.get());
 
-                triggerScaleChangedEvent();
-            }
+            triggerScaleChangedEvent();
 
             // Calculate new pinch translation
             const adjustedFocal = getAdjustedFocal(evt.focalX, evt.focalY);
@@ -157,6 +156,9 @@ const useCanvasPinchGesture = ({
             if (zoomScale.get() >= zoomRange.min && zoomScale.get() <= zoomRange.max) {
                 pinchTranslateX.set(newPinchTranslateX);
                 pinchTranslateY.set(newPinchTranslateY);
+                // Returning inside the normal range already includes the full translation, so no bounce offset should remain.
+                pinchBounceTranslateX.set(0);
+                pinchBounceTranslateY.set(0);
             } else {
                 // Store x and y translation that is produced while bouncing
                 // so we can revert the bounce once pinch gesture is released
