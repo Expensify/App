@@ -1904,7 +1904,9 @@ describe('useSearchBulkActions - Pay for selected reports', () => {
     }
 
     it('pays several selected reports from the picked bank account in one request', async () => {
-        // Given two selected expense reports, when the user pays them from a bank account they pick
+        // Given two selected expense reports
+
+        // When the user pays them from a bank account they pick
         await pay(CONST.IOU.PAYMENT_TYPE.VBBA, PICKED_BANK_ACCOUNT_ID);
 
         // Then one request carries both reports with the amount shown for each
@@ -1917,7 +1919,9 @@ describe('useSearchBulkActions - Pay for selected reports', () => {
     });
 
     it('leaves the bank account out when each report is paid from its workspace bank account', async () => {
-        // Given two selected reports of one workspace, when the user pays them without picking a bank account
+        // Given two selected reports of one workspace
+
+        // When the user pays them without picking a bank account
         await pay(CONST.IOU.PAYMENT_TYPE.VBBA);
 
         // Then the backend pays each report from its workspace bank account
