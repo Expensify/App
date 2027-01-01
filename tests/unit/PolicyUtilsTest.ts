@@ -4488,6 +4488,50 @@ describe('PolicyUtils', () => {
                 expect(findPolicyTagAtLevel(changedLevelTags, '20', 'California:100:North')).toBeUndefined();
             });
 
+            it('gets a new tags object from Onyx when a tag of the level is written, and keeps it through a write to another level', async () => {
+                // Given the tags of a workspace in Onyx, with a dependent level whose tags are stored under their full path
+                const policyTagsKey = `${ONYXKEYS.COLLECTION.POLICY_TAGS}tagIndexTest` as const;
+                await Onyx.set(policyTagsKey, {
+                    State: {name: 'State', required: false, orderWeight: 0, tags: {California: {name: 'California', enabled: true}}},
+                    City: {
+                        name: 'City',
+                        required: false,
+                        orderWeight: 1,
+                        tags: {'California:North': {name: 'North', enabled: true, 'GL Code': '1111', rules: {parentTagsFilter: '^California$'}}},
+                    },
+                });
+                const storedPolicyTags = await getOnyxValue(policyTagsKey);
+                expect(findPolicyTagAtLevel(storedPolicyTags?.City?.tags, 'North', 'California')?.['GL Code']).toBe('1111');
+                expect(findPolicyTagAtLevel(storedPolicyTags?.City?.tags, 'South', 'California')).toBeUndefined();
+
+                // When a tag of another level is written
+                await Onyx.merge(policyTagsKey, {State: {tags: {Nevada: {name: 'Nevada', enabled: true}}}});
+                const otherLevelPolicyTags = await getOnyxValue(policyTagsKey);
+
+                // Then the tags object of the first level is the same one, so its grouping is still used
+                expect(otherLevelPolicyTags?.State?.tags).not.toBe(storedPolicyTags?.State?.tags);
+                expect(otherLevelPolicyTags?.City?.tags).toBe(storedPolicyTags?.City?.tags);
+                expect(findPolicyTagAtLevel(otherLevelPolicyTags?.City?.tags, 'North', 'California')?.['GL Code']).toBe('1111');
+
+                // When the GL code of a tag of the level is changed and a tag is added to the level
+                await Onyx.merge(policyTagsKey, {
+                    City: {
+                        tags: {
+                            'California:North': {'GL Code': '2222'},
+                            'California:South': {name: 'South', enabled: true, 'GL Code': '3333', rules: {parentTagsFilter: '^California$'}},
+                        },
+                    },
+                });
+                const changedPolicyTags = await getOnyxValue(policyTagsKey);
+
+                // Then the tags object is new, the old one is untouched, and the lookups follow
+                expect(changedPolicyTags?.City?.tags).not.toBe(storedPolicyTags?.City?.tags);
+                expect(findPolicyTagAtLevel(changedPolicyTags?.City?.tags, 'North', 'California')?.['GL Code']).toBe('2222');
+                expect(findPolicyTagAtLevel(changedPolicyTags?.City?.tags, 'South', 'California')?.['GL Code']).toBe('3333');
+                expect(findPolicyTagAtLevel(storedPolicyTags?.City?.tags, 'North', 'California')?.['GL Code']).toBe('1111');
+                expect(findPolicyTagAtLevel(storedPolicyTags?.City?.tags, 'South', 'California')).toBeUndefined();
+            });
+
             it('returns undefined when the name exists at the level but under a different parent', () => {
                 expect(findPolicyTagAtLevel(dependentLevelTags, '20', 'California:100:South')).toBeUndefined();
                 expect(findPolicyTagAtLevel(dependentLevelTags, '30', 'California:100:North')).toBeUndefined();
