@@ -167,4 +167,32 @@ describe('deriveSelectedReports', () => {
             {reportID: 'report_b', canReject: false},
         ]);
     });
+
+    it('includes a selected invoice report row', () => {
+        // Given a received invoice row listed in Bills search
+        const data = [buildReportGroup('invoice_1', [buildTransaction({keyForList: 'tx_1', transactionID: 'tx_1', reportID: 'invoice_1'})], {type: CONST.REPORT.TYPE.INVOICE})];
+
+        // When the user selects the invoice row
+        const reports = deriveSelectedReports(buildSelected('tx_1'), data);
+
+        // Then the invoice counts as a selected report so the footer report count and report currency conversion include it
+        expect(reports.map(({reportID, type}) => ({reportID, type}))).toEqual([{reportID: 'invoice_1', type: CONST.REPORT.TYPE.INVOICE}]);
+    });
+
+    it('includes both bill and invoice rows in a mixed selection', () => {
+        // Given a Bills search containing both a bill and a received invoice
+        const data = [
+            buildReportGroup('bill_1', [buildTransaction({keyForList: 'tx_1', transactionID: 'tx_1', reportID: 'bill_1'})], {type: CONST.REPORT.TYPE.BILL}),
+            buildReportGroup('invoice_1', [buildTransaction({keyForList: 'tx_2', transactionID: 'tx_2', reportID: 'invoice_1'})], {type: CONST.REPORT.TYPE.INVOICE}),
+        ];
+
+        // When the user selects both rows
+        const reports = deriveSelectedReports(buildSelected('tx_1', 'tx_2'), data);
+
+        // Then both the bill and the invoice are included in selected reports
+        expect(reports.map(({reportID, type}) => ({reportID, type}))).toEqual([
+            {reportID: 'bill_1', type: CONST.REPORT.TYPE.BILL},
+            {reportID: 'invoice_1', type: CONST.REPORT.TYPE.INVOICE},
+        ]);
+    });
 });
