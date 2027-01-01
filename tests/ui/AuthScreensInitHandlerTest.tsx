@@ -106,7 +106,7 @@ jest.mock('@userActions/Download', () => ({
 
 jest.mock('@userActions/Report', () => ({
     openReport: jest.fn(),
-    watchOpenReportResults: jest.fn(() => jest.fn()),
+    clearExpiredOpenReportResults: jest.fn(),
 }));
 
 jest.mock('@userActions/Session', () => ({

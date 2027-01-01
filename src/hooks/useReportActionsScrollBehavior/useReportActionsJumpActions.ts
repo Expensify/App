@@ -17,8 +17,8 @@ type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorPara
     /** Whether the composer is expanded over the list */
     isComposerFullSize: boolean;
 
-    /** Loads the newest page when the loaded actions don't reach it, and moves the list there */
-    requestLiveTailJump: () => void;
+    /** Leaves the loaded actions for the newest ones when they don't reach them */
+    jumpToNewestMessages: () => void;
 
     setIsFloatingMessageCounterVisible: (isVisible: boolean) => void;
 
@@ -34,7 +34,7 @@ function useReportActionsJumpActions({
     reportScrollManager,
     hasNewestReportAction,
     isComposerFullSize,
-    requestLiveTailJump,
+    jumpToNewestMessages,
     setIsFloatingMessageCounterVisible,
     setIsActionBadgeAboveViewport,
     setIsActionBadgeBelowViewport,
@@ -51,7 +51,7 @@ function useReportActionsJumpActions({
         }
 
         if (!hasNewestReportAction) {
-            requestLiveTailJump();
+            jumpToNewestMessages();
             return;
         }
         reportScrollManager.scrollToBottom();

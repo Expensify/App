@@ -130,7 +130,6 @@ function buildActionListContextValue() {
         getScrollOffset: () => mockScrollOffsetRef.current,
         registerListRef: () => {},
         getListRef: () => null,
-        linkClearedWithNewestPageRef: {current: undefined},
     };
 }
 

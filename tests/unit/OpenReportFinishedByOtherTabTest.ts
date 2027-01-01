@@ -8,8 +8,7 @@ import type {AnyRequest} from '../../src/types/onyx/Request';
 
 import * as PersistedRequests from '../../src/libs/actions/PersistedRequests';
 // Importing the Report actions registers the handler for requests another tab finished
-import {getExpectedOpenReportResultID, watchOpenReportResults} from '../../src/libs/actions/Report';
-import waitForOpenReportCompletion from '../../src/libs/actions/Report/waitForOpenReportCompletion';
+import {clearExpiredOpenReportResults, getExpectedOpenReportResultID} from '../../src/libs/actions/Report';
 import ONYXKEYS from '../../src/ONYXKEYS';
 import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -282,7 +281,7 @@ describe('OpenReport finished in another tab', () => {
     });
 });
 
-describe('watchOpenReportResults', () => {
+describe('clearExpiredOpenReportResults', () => {
     it('removes results older than a day and keeps fresh ones', async () => {
         // Given results left behind two days ago, for example by a single tab that no other tab was waiting on, and one written just now
         const twoDaysAgo = Date.now() - 2 * 24 * 60 * 60 * 1000;
@@ -293,9 +292,8 @@ describe('watchOpenReportResults', () => {
         await waitForBatchedUpdates();
 
         // When another tab starts and clears expired results
-        const stopWatching = watchOpenReportResults();
+        clearExpiredOpenReportResults();
         await waitForBatchedUpdates();
-        stopWatching();
 
         // Then the old ones are gone, so the collection doesn't grow until sign out
         expect(await getOnyxValue(getResultKey('result-1'))).toBeUndefined();
@@ -303,32 +301,6 @@ describe('watchOpenReportResults', () => {
 
         // And the fresh one stays, since a tab may still be waiting to read it
         expect(await getOnyxValue(getResultKey('result-3'))).toEqual({id: 'result-3', created: now});
-    });
-
-    it.each([
-        {description: 'stored', hasFailed: undefined, expected: true},
-        {description: 'failed', hasFailed: true, expected: false},
-    ])('ends the wait for a $description response only once its own result is recorded', async ({hasFailed, expected}) => {
-        // Given a jump that waits for its OpenReport after the startup cleanup already ran
-        const stopWatching = watchOpenReportResults();
-        await waitForBatchedUpdates();
-        const onFinish = jest.fn();
-        waitForOpenReportCompletion('result-1', new AbortController().signal).then(onFinish);
-
-        // When the result of another OpenReport is recorded
-        await Onyx.set(getResultKey('result-2'), {id: 'result-2', created: Date.now()});
-        await waitForBatchedUpdates();
-
-        // Then the jump keeps waiting, because its own page may not be stored yet
-        expect(onFinish).not.toHaveBeenCalled();
-
-        // When its own result is recorded
-        await Onyx.set(getResultKey('result-1'), {id: 'result-1', created: Date.now(), ...(hasFailed && {hasFailed})});
-        await waitForBatchedUpdates();
-        stopWatching();
-
-        // Then the wait ends and says whether the page was stored, because the chat fetches the page again after a failure
-        expect(onFinish.mock.calls).toEqual([[expected]]);
     });
 });
 

@@ -48,7 +48,8 @@ function useReportActionsScrollBehavior({
     hasNewerActions,
     draftAutoScrollKey,
     actionBadgeTargetIndex,
-    releaseUnreadAnchor,
+    hasJumpedToNewestActions,
+    jumpToNewestActions,
 }: UseReportActionsScrollBehaviorParams): UseReportActionsScrollBehaviorResult {
     const reportScrollManager = useReportScrollManager();
     const {scrollOffsetRef, syncScrollSharedValues, getListRef} = useActionListContext();
@@ -77,6 +78,7 @@ function useReportActionsScrollBehavior({
             hasNewerActions,
             shouldScrollToLatest: route?.params?.[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST],
             linkedReportActionID,
+            hasJumpedToNewestActions,
         },
     );
 
@@ -137,7 +139,7 @@ function useReportActionsScrollBehavior({
         syncPillAfterComposerCollapse();
     }, [isComposerFullSize]);
 
-    const {flushPendingScrollToBottom, requestLiveTailJump} = useReportActionsNewActionLiveTail({
+    const {flushPendingScrollToBottom, jumpToNewestMessages} = useReportActionsNewActionLiveTail({
         reportID,
         reportScrollManager,
         resetScrollOffset: () => {
@@ -149,7 +151,7 @@ function useReportActionsScrollBehavior({
         linkedReportActionID,
         hasNewestReportAction,
         sortedVisibleReportActions,
-        releaseUnreadAnchor,
+        jumpToNewestActions,
     });
 
     useReportActionsAutoScroll({
@@ -173,7 +175,7 @@ function useReportActionsScrollBehavior({
         reportScrollManager,
         hasNewestReportAction,
         isComposerFullSize,
-        requestLiveTailJump,
+        jumpToNewestMessages,
         setIsFloatingMessageCounterVisible,
         setIsActionBadgeAboveViewport,
         setIsActionBadgeBelowViewport,

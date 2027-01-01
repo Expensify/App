@@ -300,11 +300,10 @@ function AuthScreensInitHandler() {
         });
 
         Download.clearDownloads();
-        const stopWatchingOpenReportResults = Report.watchOpenReportResults();
+        Report.clearExpiredOpenReportResults();
         clearStaleExportDownloads();
 
         return () => {
-            stopWatchingOpenReportResults();
             Session.cleanupSession();
         };
 

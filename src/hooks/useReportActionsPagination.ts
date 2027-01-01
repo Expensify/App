@@ -36,6 +36,7 @@ type UseReportActionsPaginationResult = {
     transactionThreadReportID: string | undefined;
     transactionThreadReport: OnyxEntry<Report>;
     parentReportActionForTransactionThread: ReportAction | undefined;
+    isUnreadAnchorReleased: boolean;
     releaseUnreadAnchor: () => void;
     reportPreviewAction: OnyxEntry<ReportAction> | null;
 };
@@ -104,6 +105,7 @@ function useReportActionsPagination(reportID: string | undefined, reportActionID
         transactionThreadReportID: thread.transactionThreadReportID,
         transactionThreadReport: thread.transactionThreadReport,
         parentReportActionForTransactionThread: thread.parentReportActionForTransactionThread,
+        isUnreadAnchorReleased,
         releaseUnreadAnchor: () => setIsUnreadAnchorReleased(true),
         reportPreviewAction,
     };

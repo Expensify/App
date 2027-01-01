@@ -5,9 +5,6 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {IsHiddenWideTabPreMountContext} from '@hooks/useIsHiddenWideTabPreMount';
 import {IsInPreloadedTabContext} from '@hooks/useIsInPreloadedTab';
 
-import {WRITE_COMMANDS} from '@libs/API/types';
-
-import {ActionListContextProvider} from '@pages/inbox/ActionListContext';
 import useReportActionsNewActionLiveTail from '@pages/inbox/report/useReportActionsNewActionLiveTail';
 import ReportFetchHandler from '@pages/inbox/ReportFetchHandler';
 
@@ -21,7 +18,6 @@ import type * as ReactNavigationNative from '@react-navigation/native';
 import React, {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
-import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const REPORT_ID = '1';
@@ -98,7 +94,7 @@ const pressLatestMessagesPillRef: {current?: () => void} = {};
 
 /** The list's "Latest messages" pill, which leaves the linked message through the same screen as the fetch handler. */
 function LatestMessagesPill() {
-    const {requestLiveTailJump} = useReportActionsNewActionLiveTail({
+    const {jumpToNewestMessages} = useReportActionsNewActionLiveTail({
         reportID: REPORT_ID,
         reportScrollManager: {scrollToBottom: jest.fn(), scrollToIndex: jest.fn(), scrollToEnd: jest.fn(), scrollToOffset: jest.fn()},
         resetScrollOffset: jest.fn(),
@@ -108,10 +104,10 @@ function LatestMessagesPill() {
         linkedReportActionID: typeof mockRoute.params.reportActionID === 'string' ? mockRoute.params.reportActionID : undefined,
         hasNewestReportAction: false,
         sortedVisibleReportActions: [],
-        releaseUnreadAnchor: jest.fn(),
+        jumpToNewestActions: jest.fn(),
     });
     useEffect(() => {
-        pressLatestMessagesPillRef.current = requestLiveTailJump;
+        pressLatestMessagesPillRef.current = jumpToNewestMessages;
     });
     return null;
 }
@@ -119,10 +115,8 @@ function LatestMessagesPill() {
 function ScreenTree() {
     return (
         <OnyxListItemProvider>
-            <ActionListContextProvider>
-                <ReportFetchHandler />
-                <LatestMessagesPill />
-            </ActionListContextProvider>
+            <ReportFetchHandler />
+            <LatestMessagesPill />
         </OnyxListItemProvider>
     );
 }
@@ -667,39 +661,23 @@ describe('ReportFetchHandler', () => {
 
         expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: PUBLIC_ROOM_ID}));
     });
-    it.each([
-        {description: 'loads', shouldFail: false, expectedOpenReportCount: 1},
-        {description: 'fails', shouldFail: true, expectedOpenReportCount: 2},
-    ])('requests the newest page again after the "Latest messages" pill leaves a link only when its request $description', async ({shouldFail, expectedOpenReportCount}) => {
-        // Given a screen opened at an old message, with the production request queue behind a mocked server
-        const actualReport = jest.requireActual<typeof UserActionsReport>('@userActions/Report');
-        mockOpenReport.mockImplementation(actualReport.openReport);
-        // The app starts this at sign in, and the jump only learns through it that its request ended
-        const stopWatchingOpenReportResults = actualReport.watchOpenReportResults();
-        const mockFetch = TestHelper.getGlobalFetchMock();
-        globalThis.fetch = mockFetch;
+
+    it('requests the newest page once when the "Latest messages" pill leaves a link', async () => {
+        // Given a screen opened at an old message
         setRouteParams({reportID: REPORT_ID, reportActionID: 'old-message'});
         mockSetParams.mockImplementation((params: Record<string, unknown>) => setRouteParams({...mockRoute.params, ...params}));
         const {rerender} = render(<ScreenTree />);
         await waitForBatchedUpdates();
-        mockFetch.mockClear();
-        if (shouldFail) {
-            mockFetch.fail();
-        }
+        mockOpenReport.mockClear();
 
-        // When the reader presses the pill, its request ends and the screen leaves the link
-        await act(async () => {
-            pressLatestMessagesPillRef.current?.();
-            await waitForBatchedUpdates();
-        });
-        expect(mockSetParams).toHaveBeenCalledWith({reportActionID: ''});
+        // When the reader presses the pill and the screen leaves the link
+        act(() => pressLatestMessagesPillRef.current?.());
         rerender(<ScreenTree />);
         await waitForBatchedUpdates();
 
-        // Then a loaded newest page is not requested again, while after a failure the route fetch tries again
-        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.OPEN_REPORT, expectedOpenReportCount);
-        stopWatchingOpenReportResults();
-        mockOpenReport.mockReset();
+        // Then the route change alone requests the newest page, because the pill only clears the link
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: REPORT_ID, reportActionID: ''}));
         mockSetParams.mockReset();
     });
 });

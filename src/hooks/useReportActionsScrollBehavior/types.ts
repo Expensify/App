@@ -48,8 +48,11 @@ type UseReportActionsScrollBehaviorParams = {
     /** The index of the action badge target in the rendered actions list (-1 if none) */
     actionBadgeTargetIndex: number;
 
-    /** Stops the list from following the unread action it opened at, once it jumps to the newest messages */
-    releaseUnreadAnchor: () => void;
+    /** Whether the user left the linked or unread action the list opened at for the newest messages */
+    hasJumpedToNewestActions: boolean;
+
+    /** Makes the list show the newest actions instead of the unread action it opened at, with a skeleton while they load */
+    jumpToNewestActions: () => void;
 };
 
 type UseReportActionsScrollBehaviorResult = {
