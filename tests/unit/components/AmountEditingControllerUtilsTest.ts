@@ -49,8 +49,7 @@ describe('AmountEditingController utils', () => {
         });
 
         it('prepends zero after the minus sign when negative input starts with only the decimal separator', () => {
-            // Preserve legacy `addLeadingZero` behavior: `-.5` becomes `-0-.5` and is rejected.
-            expect(normalizeAmountInput('-.5', {fromLocaleDigit: fromLatinDigit, allowNegative: true})).toBe('-0-.5');
+            expect(normalizeAmountInput('-.5', {fromLocaleDigit: fromLatinDigit, allowNegative: true})).toBe('-0.5');
         });
 
         it('leaves a negative value untouched when negative values are not allowed', () => {

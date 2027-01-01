@@ -7,7 +7,7 @@ import type {StyleProp, TextStyle} from 'react-native';
 type AmountFormFieldRef = AmountEditingRef;
 
 type AmountFormFieldProps = {
-    /** Canonical value shared by composed primitives; only an empty value resets editing state. */
+    /** Canonical value shared by composed primitives. Only an empty value resets editing state, unless a lone sign is left and the previous value was not that sign. */
     value?: string;
 
     /** Called with the canonical value whenever the user commits an edit. */

@@ -712,7 +712,7 @@ describe('AmountField unsaved input reporting', () => {
         expect(onUnsavedAmountInputChange).toHaveBeenLastCalledWith(false);
     });
 
-    it('does not report the sign left after deleting the digits of an entered amount', () => {
+    it('reports the sign left after deleting the digits of an entered amount', () => {
         // Given a manual expense where the user entered a negative amount
         mockTransactionSlice = {transactionID: '1', amount: -100, currency: 'USD', isAmountMissing: false, isAmountSet: true, iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL};
         renderManualAmountField(-100);
@@ -720,8 +720,8 @@ describe('AmountField unsaved input reporting', () => {
         // When the user deletes the digits and only the sign is left
         fireEvent.press(screen.getByText('Enter sign'));
 
-        // Then nothing is reported, because clearing the amount empties the field and the sign goes with it
-        expect(onUnsavedAmountInputChange).toHaveBeenLastCalledWith(false);
+        // Then the field reports unsaved input, because the sign stays on screen while the draft no longer holds an amount
+        expect(onUnsavedAmountInputChange).toHaveBeenLastCalledWith(true);
     });
 
     it('reports a currency the user picked until they pick the original one back', () => {

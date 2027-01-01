@@ -122,6 +122,63 @@ describe('useAmountEditingController', () => {
         });
     });
 
+    describe('clearing the value from the parent', () => {
+        const renderWithValue = (initialValue: string) =>
+            renderHook(({value}: {value: string}) => useAmountEditingController({value, allowNegative: true, decimals: 2}), {initialProps: {value: initialValue}});
+
+        it('keeps a lone sign when the parent passes it back as empty', () => {
+            // Given a negative amount whose digits the user deleted, in a form that stores the amount as a number
+            const {result, rerender} = renderWithValue('-5.00');
+            act(() => {
+                result.current.setNumber('-');
+            });
+
+            // When the form passes back an empty value, because a sign alone is no number
+            rerender({value: ''});
+
+            // Then the sign stays with the caret after it, so the user can type the new digits
+            expect(result.current.value).toBe('-');
+            expect(result.current.selection).toEqual({start: 1, end: 1});
+        });
+
+        it('clears a lone sign when the parent held it and then clears the value', () => {
+            // Given a form that stores the amount as text, so it holds the sign the user left
+            const {result, rerender} = renderWithValue('-5.00');
+            act(() => {
+                result.current.setNumber('-');
+            });
+            rerender({value: '-'});
+
+            // When the form clears the amount
+            rerender({value: ''});
+
+            // Then the sign goes too, because the form dropped it on purpose
+            expect(result.current.value).toBe('');
+            expect(result.current.selection).toEqual({start: 0, end: 0});
+        });
+    });
+
+    describe('disallowing negative values', () => {
+        it('drops a lone sign and reports it, so the editor takes digits again', () => {
+            // Given an editor that holds only the sign of a negative amount
+            const onInputChange = jest.fn();
+            const {result, rerender} = renderHook(({allowNegative}: {allowNegative: boolean}) => useAmountEditingController({value: '', onInputChange, allowNegative, decimals: 2}), {
+                initialProps: {allowNegative: true},
+            });
+            act(() => {
+                result.current.setNumber('-');
+            });
+
+            // When negative values stop being allowed
+            rerender({allowNegative: false});
+
+            // Then the sign is gone and the parent knows, because a digit typed after it would be rejected
+            expect(result.current.value).toBe('');
+            expect(result.current.selection).toEqual({start: 0, end: 0});
+            expect(onInputChange).toHaveBeenLastCalledWith('');
+        });
+    });
+
     describe('updateNumber', () => {
         it('updates number and moves caret to end without notifying onInputChange', () => {
             // Given a controller initialized with value "10"

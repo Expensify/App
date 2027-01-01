@@ -29,19 +29,19 @@ type UseAmountEditingControllerParams = {
     toCanonicalValue?: (displayText: string, previousCanonicalValue: string, previousSelection: AmountEditingSelection) => string;
 };
 
-/** Runs on mount and whenever `decimals` changes, sanitizing values that exceed the new precision. */
-function useDecimalsChangeEffect(decimals: number, sanitizeForDecimals: (decimals: number) => void) {
-    const previousDecimals = useRef<number | undefined>(undefined);
-    const sanitizeForDecimalsEvent = useEffectEvent(sanitizeForDecimals);
+/** Runs on mount and whenever a limit on the value changes, so a value the new limit doesn't accept can be sanitized. */
+function useLimitChangeEffect<TLimit>(limit: TLimit, sanitizeForLimit: (limit: TLimit) => void) {
+    const previousLimit = useRef<TLimit | undefined>(undefined);
+    const sanitizeForLimitEvent = useEffectEvent(sanitizeForLimit);
 
     useEffect(() => {
-        if (previousDecimals.current === decimals) {
+        if (previousLimit.current === limit) {
             return;
         }
 
-        previousDecimals.current = decimals;
-        sanitizeForDecimalsEvent(decimals);
-    }, [decimals]);
+        previousLimit.current = limit;
+        sanitizeForLimitEvent(limit);
+    }, [limit]);
 }
 
 /** Owns numeric value, formatting, validation, and commits while delegating caret state to `useAmountSelection`. */
@@ -73,7 +73,9 @@ function useAmountEditingController({
     // Reset when the external value is cleared. Ignore other external changes while editing.
     if (previousExternalValue !== externalValue) {
         setPreviousExternalValue(externalValue);
-        if (externalValue === '') {
+        // A parent that stores the amount as a number passes a lone sign back as empty, so the sign the user left stays
+        const isSignDroppedByParent = currentValue === '-' && previousExternalValue !== '-';
+        if (externalValue === '' && !isSignDroppedByParent) {
             setCurrentValue('');
             reset();
         }
@@ -143,7 +145,7 @@ function useAmountEditingController({
         committedValueRef.current = currentValue;
     }, [currentValue]);
 
-    useDecimalsChangeEffect(decimals, (newDecimals) => {
+    useLimitChangeEffect(decimals, (newDecimals) => {
         // Empty values and values already valid at the new precision need no update.
         if (currentValue === '' || validateAmount(currentValue, newDecimals, maxLength, allowNegative)) {
             return;
@@ -154,6 +156,16 @@ function useAmountEditingController({
         const previousValue = applyValue(nextValue);
 
         syncAfterEdit({previousText: toDisplayText(previousValue), nextText: toDisplayText(nextValue)});
+    });
+
+    useLimitChangeEffect(allowNegative, (isNegativeAllowed) => {
+        // Every digit typed after a sign that is no longer allowed would be rejected, so the sign goes.
+        if (isNegativeAllowed || currentValue !== '-') {
+            return;
+        }
+
+        applyValue('');
+        reset();
     });
 
     return {

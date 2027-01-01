@@ -4,7 +4,7 @@ import type {AmountEditingKeyPressEvent, AmountEditingSelection} from '@componen
 import useAmountEditingController from './useAmountEditingController';
 
 type UseDetachedSignEditingControllerParams = {
-    /** Canonical signed value. Only an empty value resets editing state. */
+    /** Canonical signed value. Only an empty value resets editing state, unless a lone sign is left and the previous value was not that sign. */
     value?: string;
 
     /** Called with the canonical signed value when an edit commits. */

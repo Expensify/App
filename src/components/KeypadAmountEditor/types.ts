@@ -6,7 +6,7 @@ import type {ForwardedRef, ReactNode} from 'react';
 import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
 
 type KeypadAmountEditorProps = {
-    /** Canonical value shared by composed primitives. Only an empty value resets editing state. */
+    /** Canonical value shared by composed primitives. Only an empty value resets editing state, unless a lone sign is left and the previous value was not that sign. */
     value?: string;
 
     /** Called with the canonical signed value when a composed primitive changes it. */
