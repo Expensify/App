@@ -1,0 +1,100 @@
+बिल्कुल! अब अपना AI Voice Studio ऐप बनाते हैं। 🎙️
+
+सबसे पहले MainActivity.java फाइल खोलकर पुराना कोड हटाएँ और यह पूरा कोड डालें।
+
+package com.example.aivoicestudio;
+
+import android.app.Activity;
+import android.os.Bundle;
+import android.speech.tts.TextToSpeech;
+import android.graphics.Color;
+import android.view.Gravity;
+import android.widget.*;
+import android.text.InputType;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+
+TextToSpeech voice;
+EditText textBox;
+Button speakButton;
+
+@Override
+protected void onCreate(Bundle savedInstanceState) {
+super.onCreate(savedInstanceState);
+
+LinearLayout layout = new LinearLayout(this);  
+layout.setOrientation(LinearLayout.VERTICAL);  
+layout.setPadding(25, 35, 25, 25);  
+layout.setBackgroundColor(Color.rgb(20, 20, 35));  
+
+TextView title = new TextView(this);  
+title.setText("🎙️ AI VOICE STUDIO");  
+title.setTextSize(27);  
+title.setTextColor(Color.WHITE);  
+title.setGravity(Gravity.CENTER);  
+
+layout.addView(title);  
+
+TextView subtitle = new TextView(this);  
+subtitle.setText("अपना टेक्स्ट लिखें और आवाज़ सुनें");  
+subtitle.setTextColor(Color.LTGRAY);  
+subtitle.setGravity(Gravity.CENTER);  
+subtitle.setPadding(0, 20, 0, 20);  
+
+layout.addView(subtitle);  
+
+textBox = new EditText(this);  
+textBox.setHint("यहाँ अपनी कहानी लिखें...");  
+textBox.setTextColor(Color.WHITE);  
+textBox.setHintTextColor(Color.GRAY);  
+textBox.setGravity(Gravity.TOP);  
+textBox.setMinLines(6);  
+textBox.setInputType(InputType.TYPE_CLASS_TEXT |  
+        InputType.TYPE_TEXT_FLAG_MULTI_LINE);  
+
+layout.addView(textBox);  
+
+speakButton = new Button(this);  
+speakButton.setText("▶ आवाज़ सुनें");  
+layout.addView(speakButton);  
+
+setContentView(layout);  
+
+voice = new TextToSpeech(this, status -> {  
+    if (status == TextToSpeech.SUCCESS) {  
+        voice.setLanguage(new Locale("hi", "IN"));  
+    }  
+});  
+
+speakButton.setOnClickListener(v -> {  
+    String text = textBox.getText().toString();  
+
+    if (text.trim().isEmpty()) {  
+        Toast.makeText(this, "पहले कहानी लिखें",  
+                Toast.LENGTH_SHORT).show();  
+    } else {  
+        voice.speak(text, TextToSpeech.QUEUE_FLUSH, null, "voice1");  
+    }  
+});
+
+}
+
+@Override
+protected void onDestroy() {
+if (voice != null) {
+voice.stop();
+voice.shutdown();
+}
+super.onDestroy();
+}
+
+}अब ध्यान दें:
+
+अगर आपकी पैकेज लाइन com.example.aivoicestudio से अलग है, तो पहली लाइन में अपने प्रोजेक्ट का सही पैकेज नाम रखें।
+
+कोड डालने के बाद Save करें।
+
+फिर मुझे बताइए: कोड सेव हो गया?।
+
+Coding
