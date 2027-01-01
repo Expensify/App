@@ -73,7 +73,9 @@ function setupMergeTransactionData(transactionID: string, values: Partial<MergeT
  * Sets merge transaction data for a specific transaction
  */
 function setMergeTransactionKey(transactionID: string, values: MergeTransactionUpdateValues) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`, values);
+    // Onyx merges the new receipt into the chosen one, so a device photo the new receipt doesn't have must be cleared.
+    const receiptValues = values.receipt ? {receipt: {localSource: null, ...values.receipt}} : {};
+    Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`, {...values, ...receiptValues});
 }
 
 const MERGE_TRANSACTION_DYNAMIC_PATHS: ReadonlySet<string> = new Set([

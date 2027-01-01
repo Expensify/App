@@ -2579,6 +2579,21 @@ describe('setMergeTransactionKey', () => {
         return Onyx.clear().then(waitForBatchedUpdates);
     });
 
+    it('should not carry the device photo of one receipt over to the next chosen one', async () => {
+        // Given a chosen receipt whose photo is on this device
+        const transactionID = 'test-transaction-receipt';
+        setMergeTransactionKey(transactionID, {receipt: {receiptID: 1, source: 'first-receipt.jpg', localSource: 'file:///first-photo.jpg'}});
+        await waitForBatchedUpdates();
+
+        // When the choice changes to a receipt without a photo on this device
+        setMergeTransactionKey(transactionID, {receipt: {receiptID: 2, source: 'second-receipt.jpg'}});
+        await waitForBatchedUpdates();
+
+        // Then the second receipt does not keep the photo of the first one, which lists would show over it
+        const mergeTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`);
+        expect(mergeTransaction?.receipt).toEqual({receiptID: 2, source: 'second-receipt.jpg'});
+    });
+
     it('should merge values into existing merge transaction data', async () => {
         // Given an existing merge transaction
         const transactionID = 'test-transaction-789';
