@@ -55,16 +55,18 @@ const NON_COLLAPSIBLE_SYSTEM_MESSAGE_ACTION_TYPES = [
 
 describe('system message presentation', () => {
     describe('classification', () => {
-        it.each([CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED, CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION, CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED])(
-            'retains the dedicated simple-message renderer for %s',
-            (actionName) => {
-                // Given an upstream action whose renderer was moved behind the shared classifier
-                const action = makeAction('1', actionName);
-                // When routing its content
-                // Then preserve its dedicated renderer instead of generic fallback content
-                expect(isSimpleMessageAction(action)).toBe(true);
-            },
-        );
+        it.each([
+            CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED,
+            CONST.REPORT.ACTIONS.TYPE.UNDELETED_TRANSACTION,
+            CONST.REPORT.ACTIONS.TYPE.MERGED_EXPENSE_DELETED,
+            CONST.REPORT.ACTIONS.TYPE.MERGED_REPORTS,
+        ])('retains the dedicated simple-message renderer for %s', (actionName) => {
+            // Given an upstream action whose renderer was moved behind the shared classifier
+            const action = makeAction('1', actionName);
+            // When routing its content
+            // Then preserve its dedicated renderer instead of generic fallback content
+            expect(isSimpleMessageAction(action)).toBe(true);
+        });
 
         it.each([
             CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
@@ -167,6 +169,7 @@ describe('system message presentation', () => {
             CONST.REPORT.ACTIONS.TYPE.TRIP_PREVIEW,
             CONST.REPORT.ACTIONS.TYPE.TASK_COMPLETED,
             CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_3DS_TRANSACTION_APPROVAL,
+            CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_TRANSACTION_APPROVAL,
             CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_CARD_FRAUD_ALERT,
             CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER,
             CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_REPORT_MENTION_WHISPER,
@@ -439,15 +442,19 @@ describe('system message presentation', () => {
         });
 
         const legacyDelegateMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE>['originalMessage'] & {delegateAccountID: number} = {delegateAccountID: 2};
-        it.each([{actorAccountID: 2}, {delegateAccountID: 2}, {originalMessage: legacyDelegateMessage}])('keeps different actor/delegate identities in separate runs: %s', (overrides) => {
-            // Given updates attributed to different users or delegates
-            const actions = [systemAction('1'), systemAction('2', overrides), systemAction('3', overrides)];
-            // When constructing same-user groups
-            const state = getSystemMessageDisplayState(actions, new Set());
-            // Then the identity change starts a separate group
-            expect(state.displayReportActions.map((action) => action.reportActionID)).toEqual(['1', '2']);
-            expect(state.runsByAnchorReportActionID.get('2')?.reportActionIDs).toEqual(['2', '3']);
-        });
+        const historySupportMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE>['originalMessage'] & {supportAccountID: number} = {supportAccountID: 2};
+        it.each([{actorAccountID: 2}, {delegateAccountID: 2}, {originalMessage: legacyDelegateMessage}, {supportAccountID: 2}, {originalMessage: historySupportMessage}])(
+            'keeps different actor/delegate/support agent identities in separate runs: %s',
+            (overrides) => {
+                // Given updates attributed to different users, delegates or support agents acting as the customer
+                const actions = [systemAction('1'), systemAction('2', overrides), systemAction('3', overrides)];
+                // When constructing same-user groups
+                const state = getSystemMessageDisplayState(actions, new Set());
+                // Then the identity change starts a separate group
+                expect(state.displayReportActions.map((action) => action.reportActionID)).toEqual(['1', '2']);
+                expect(state.runsByAnchorReportActionID.get('2')?.reportActionIDs).toEqual(['2', '3']);
+            },
+        );
 
         it('groups actions attributed to the same admin even when the raw submission actor differs', () => {
             const actions = [makeAction('1', CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {adminAccountID: 2}), systemAction('2', {actorAccountID: 2})];

@@ -99,6 +99,9 @@ jest.mock('@react-navigation/stack', () => ({
         forScaleFromCenterAndroid: jest.fn(),
         forNoAnimation: jest.fn(),
     },
+    TransitionSpecs: {
+        TransitionIOSSpec: {},
+    },
 }));
 
 // Mock createPlatformStackNavigator
@@ -272,6 +275,8 @@ describe('GoogleTagManagerTest', () => {
         const recentWaypoints = (await getOnyxValue(ONYXKEYS.NVP_RECENT_WAYPOINTS)) ?? [];
 
         trackExpense({
+            existingTransactionDraft: undefined,
+            personalDetailsByLogins: {},
             isDraftChatReport: false,
             conciergeChat: undefined,
             getCurrencyDecimals: getCurrencyDecimalsLocal,

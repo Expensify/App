@@ -1,5 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
@@ -51,7 +51,7 @@ function VerifyAccountPageBase({navigateBackTo, navigateForwardTo, handleClose, 
 
     useEffect(() => () => clearUnvalidatedNewContactMethodAction(), []);
 
-    const sendValidateCode = () => requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
+    const sendValidateCode = () => requestValidateCodeAction({email: contactMethod, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.VALIDATE_ACCOUNT});
 
     const handleSubmitForm = (validateCode: string) => {
         validateSecondaryLogin(contactMethod, validateCode);
@@ -93,7 +93,7 @@ function VerifyAccountPageBase({navigateBackTo, navigateForwardTo, handleClose, 
                 includeSafeAreaPaddingBottom
                 testID="VerifyAccountPageBase"
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('contacts.validateAccount')}
                     onBackButtonPress={handleCloseWithFallback}
                 />

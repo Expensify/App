@@ -25,6 +25,7 @@ function filterObject<TObject extends Record<string, unknown>>(obj: TObject, pre
             // eslint-disable-next-line no-param-reassign
             result[key] = obj[key];
             return result;
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- filterObject starts reduce with an empty object and copies matching keys into it, so {} cannot statically satisfy generic TObject.
         }, {} as TObject);
 }
 
@@ -46,4 +47,9 @@ function hasKey<T extends Record<string, unknown>>(obj: T, key: PropertyKey): ke
     return key in obj;
 }
 
-export {shallowCompare, getObjectValues, filterObject, isRecord, getObjectKeys, hasKey};
+/** Like hasKey, but ignores inherited names like toString, for keys that come from saved data */
+function hasOwnKey<T extends Record<string, unknown>>(obj: T, key: PropertyKey): key is keyof T {
+    return Object.hasOwn(obj, key);
+}
+
+export {shallowCompare, getObjectValues, filterObject, isRecord, getObjectKeys, hasKey, hasOwnKey};

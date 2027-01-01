@@ -19,15 +19,20 @@ import {scaleLabelItem} from '@components/HTMLEngineProvider/HTMLRenderers/Victo
 
 import useTheme from '@hooks/useTheme';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode, TRenderEngine} from '@native-html/render';
 
+import {HTMLContentModel} from '@native-html/render';
 import React from 'react';
-import {HTMLContentModel, useAmbientTRenderEngine} from 'react-native-render-html';
 import {Pie} from 'victory-native';
 
 import VictoryChartPieLabel from './VictoryChartPieLabel';
 
-type VictoryChartPieProps = {tnode: TNode};
+type VictoryChartPieProps = {
+    tnode: TNode;
+
+    /** The ambient HTML render engine, read outside of the chart canvas where its context is not available */
+    renderEngine: TRenderEngine;
+};
 
 // Victory Chart's 0° angle is equivalent to 270° in Victory Native
 const START_ANGLE = 270;
@@ -45,11 +50,10 @@ const LEFT_COLUMN_TOP_PADDING = 24;
 // the very bottom of a column, or a long label in a column's text, rendering flush against the edge.
 const EDGE_PADDING = 32;
 
-function VictoryChartPie({tnode}: VictoryChartPieProps) {
+function VictoryChartPie({tnode, renderEngine}: VictoryChartPieProps) {
     const {data, chartContainerStyles, chartContentStyles, pixelScale} = useVictoryChartContext();
     const theme = useTheme();
     const typefaces = useChartTypefaces();
-    const renderEngine = useAmbientTRenderEngine();
     const labelComponentNode = parseComponent(tnode.attributes.labelcomponent, renderEngine, 'victorylabel', HTMLContentModel.textual);
     const rawBaseLabelItem = labelComponentNode ? parseVictoryLabelNode(labelComponentNode).labelItems?.at(0) : undefined;
     // All pie geometry is parsed from raw pixel attributes, so it must follow the context's pixel
@@ -84,6 +88,7 @@ function VictoryChartPie({tnode}: VictoryChartPieProps) {
     const sliceValues: PieSliceValue[] = [];
 
     for (const [index, entry] of Object.values(data).entries()) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- VictoryChartContext types data as a Cartesian or Polar map separately from chart type, even though VictoryChartPie only renders under CHART_TYPE.POLAR
         const polarEntry = entry as PolarChartData;
         const dataLabel = String(polarEntry.label);
         customLabelByDataLabel[dataLabel] = pieLabels?.[index];

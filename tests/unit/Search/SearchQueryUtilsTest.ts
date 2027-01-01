@@ -3,9 +3,11 @@ import type {ASTNode, QueryFilter, SearchFilterKey, SearchQueryJSON} from '@comp
 import {generatePolicyID} from '@libs/actions/Policy/Policy';
 import {clearPreservedNavigatorStates, setPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
 import {getDisplayDefaultSort, getGroupCurrencyValue, isSearchQuerySavable, getChangedDisplayOptions, getChangedDisplayOptionsCount} from '@libs/SearchDisplayUtils';
-import {TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import {EXPENSE_REPORT_TODO_SEARCH_KEYS} from '@libs/SearchKeyUtils';
+import isDefaultOwnQuery from '@libs/SearchOwnQueryUtils';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import DateUtils from '@src/libs/DateUtils';
 import {getPinnedColumns} from '@src/libs/SearchPinnedColumnsUtils';
 import {
@@ -14,6 +16,7 @@ import {
     buildFilterQueryWithSortDefaults,
     buildFilterValuesString,
     buildQueryStringFromFilterFormValues,
+    buildSearchBoxTextQueryJSON,
     buildSearchQueryJSON,
     buildSearchQueryString,
     buildUserReadableQueryString,
@@ -38,7 +41,6 @@ import {
     getPositiveHasFilterValues,
     shouldRefetchSearchOnReportActionChange,
     getDateFilterRange,
-    getKeywordQueryForSearchInput,
     getKeywordQueryWithCurrentSearchContext,
     getLastRouteByName,
     getParamsState,
@@ -47,6 +49,7 @@ import {
     getQueryWithPreservedSort,
     getRangeBoundariesFromFormValue,
     getRoutes,
+    getSearchQueryError,
     getSearchRootParamsFromRootState,
     getUserFriendlyValue,
     getValidLastQuery,
@@ -69,6 +72,7 @@ import {
     buildQueryStringWithResetFilters,
     getDisplayDefaultQueryJSON,
 } from '@src/libs/SearchQueryUtils';
+import {getKeywordQueryForSearchInput} from '@src/libs/SearchQueryValueUtils';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
@@ -78,7 +82,7 @@ import type {MerchantMatchType} from '@src/types/form/SearchAdvancedFiltersForm'
 import type * as OnyxTypes from '@src/types/onyx';
 import type {Connections} from '@src/types/onyx/Policy';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 // we need "dirty" object key names in these tests
 import type {NavigationState} from '@react-navigation/native';
 import type {OnyxCollection} from 'react-native-onyx';
@@ -89,6 +93,75 @@ import createRandomPolicy from '../../utils/collections/policies';
 import {formatPhoneNumber, localeCompare, translateLocal} from '../../utils/TestHelper';
 
 const mockGetRootState = jest.fn();
+
+describe('hidden unresolved rejection filter', () => {
+    it.each(['declinedUnresolved:yes', '-declinedUnresolved:no'])('preserves %s when switching from expenses to reports and back', (predicate) => {
+        // Given Rejected restricts expenses with a hidden predicate that must also apply to reports
+        const queryJSON = buildSearchQueryJSON(`type:expense ${predicate}`);
+        if (!queryJSON) {
+            throw new Error('Expected the unresolved rejection search to parse');
+        }
+
+        // When the Type filter switches the search to Reports
+        const form = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+        const reportsQuery = buildQueryStringFromFilterFormValues({...form, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+        const reportsQueryJSON = buildSearchQueryJSON(reportsQuery);
+
+        // Then the hidden predicate survives instead of broadening to all reports
+        expect(reportsQuery).toContain(predicate);
+        expect(reportsQueryJSON?.type).toBe(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
+        expect(reportsQueryJSON?.flatFilters).toEqual(expect.arrayContaining(queryJSON.flatFilters));
+        if (!reportsQueryJSON) {
+            throw new Error('Expected the unresolved rejection reports search to parse');
+        }
+
+        // When switching back to Expenses, the same restriction must still survive
+        const reportsForm = buildFilterFormValuesFromQuery(reportsQueryJSON, {}, {}, {}, {}, {}, {});
+        const expensesQuery = buildQueryStringFromFilterFormValues({...reportsForm, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+        expect(expensesQuery).toContain(predicate);
+        expect(buildSearchQueryJSON(expensesQuery)?.flatFilters).toEqual(expect.arrayContaining(queryJSON.flatFilters));
+    });
+
+    it.each([CONST.SEARCH.DATA_TYPES.EXPENSE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT])(
+        'keeps a short report reference keyword a keyword when a %s search is saved as an expense search from the advanced filters',
+        (type) => {
+            // Given a search for a short report reference as text
+            const queryJSON = buildSearchQueryJSON(`type:${type} keyword:R00321AGdhZN`);
+            if (!queryJSON) {
+                throw new Error('Expected the keyword search to parse');
+            }
+
+            // When the advanced filters open with it and are saved as an expense search
+            const form = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+            const query = buildQueryStringFromFilterFormValues({...form, type: CONST.SEARCH.DATA_TYPES.EXPENSE});
+
+            // Then the keyword field quotes the reference, because the parser reads a bare one in an expense search as a report filter, and it stays a keyword
+            expect(form.keyword).toBe('"R00321AGdhZN"');
+            expect(buildSearchQueryJSON(query)?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        },
+    );
+
+    it.each(['declinedUnresolved:yes', '-declinedUnresolved:no'])('preserves %s when another filter is edited', (predicate) => {
+        // Given an internal suggested-search predicate, not ordinary keyword text
+        const queryJSON = buildSearchQueryJSON(`type:expense ${predicate}`);
+        if (!queryJSON) {
+            throw new Error('Expected the unresolved rejection search to parse');
+        }
+        expect(queryJSON.flatFilters).toContainEqual(expect.objectContaining({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED}));
+
+        // When the advanced filters form is opened and a visible filter is added
+        const form = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+        const updatedQuery = buildQueryStringFromFilterFormValues({...form, merchant: 'Coffee'});
+
+        // Then applying filters preserves the hidden predicate rather than broadening the search
+        expect(updatedQuery).toContain(predicate);
+        expect(updatedQuery).toContain('merchant*:Coffee');
+        expect(buildSearchQueryJSON(updatedQuery)?.flatFilters).toEqual(expect.arrayContaining(queryJSON.flatFilters));
+    });
+});
 
 describe('currency-qualified amount filters', () => {
     it.each([
@@ -872,6 +945,18 @@ describe('SearchQueryUtils', () => {
             expect(result).toContain('footerCurrency:eur');
         });
 
+        test('sends travel values typed in any case with their stored spelling', () => {
+            // Given travel values typed in other cases, while Auth only matches the stored camelCase spelling
+            const userQuery = 'type:expense travel-type:HotelBlock travel-platform:AmexGbt,NAVAN';
+
+            // When the typed query is rebuilt before it's submitted
+            const result = getQueryWithUpdatedValues(userQuery);
+
+            // Then each value is sent with its stored spelling, so the search still finds those expenses
+            expect(result).toContain('travelType:hotelBlock');
+            expect(result).toContain('travelPlatform:amexGBT,navan');
+        });
+
         test('maps a typed year to date preset to this year', () => {
             // Given a typed query on the deprecated year to date preset
             const userQuery = 'type:expense date:year-to-date';
@@ -1511,6 +1596,21 @@ describe('SearchQueryUtils', () => {
             expect(result).toEqual('type:expense-report paidStatus:markedAsPaid,withdrawing,confirmed');
         });
 
+        test('with approval change filters', () => {
+            // Given an expense report search filtered to two approval changes and excluding reports with none
+            const filterValues: Partial<SearchAdvancedFiltersForm> = {
+                type: 'expense-report',
+                approvalChange: [CONST.SEARCH.APPROVAL_CHANGE.ADD, CONST.SEARCH.APPROVAL_CHANGE.REASSIGN],
+                approvalChangeNot: [CONST.SEARCH.APPROVAL_CHANGE.NONE],
+            };
+
+            // When the query string is built from the form
+            const result = buildQueryStringFromFilterFormValues(filterValues);
+
+            // Then both filters are written with the approvalChange key, the excluded one negated
+            expect(result).toEqual('type:expense-report approvalChange:add,reassign -approvalChange:none');
+        });
+
         test('with withdrawn filter', () => {
             const filterValues: Partial<SearchAdvancedFiltersForm> = {
                 type: 'expense',
@@ -2009,6 +2109,38 @@ describe('SearchQueryUtils', () => {
             expect(result).toBe('type:expense date:this-month group-by:from tag:travel');
         });
 
+        test.each([
+            {query: 'type:expense keyword:R00321AGdhZN', expected: 'type:expense keyword:R00321AGdhZN'},
+            {query: 'type:expense R00321AGdhZN', expected: 'type:expense report-id:R00321AGdhZN'},
+            {query: 'type:expense-report R00321AGdhZN', expected: 'type:expense-report R00321AGdhZN'},
+            {query: 'type:expense R00000000000', expected: 'type:expense R00000000000'},
+        ])('shows the short report reference in $query in the search box as it will be searched', ({query, expected}) => {
+            // Given a search with a short report reference
+            const queryJSON = buildSearchQueryJSON(query, query);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box
+            const result = buildUserReadableQueryString({
+                queryJSON,
+                PersonalDetails: undefined,
+                reports: emptyReports,
+                taxRates: emptyTaxRates,
+                cardList: emptyCardList,
+                cardFeeds: emptyCardFeeds,
+                policies: emptyPolicies,
+                currentUserAccountID,
+                autoCompleteWithSpace: false,
+                translate: translateLocal,
+                formatPhoneNumber,
+                reportAttributes: undefined,
+            });
+
+            // Then a reference searched as text keeps its keyword: prefix, so pressing Enter again doesn't turn it into a report filter
+            expect(result).toBe(expected);
+        });
+
         /** Shows a query in the search box and parses that text again, as when the user presses Enter without edits */
         function searchAgainFromSearchBox(queryJSON: SearchQueryJSON) {
             const searchBoxQuery = buildUserReadableQueryString({
@@ -2166,6 +2298,39 @@ describe('SearchQueryUtils', () => {
             });
 
             expect(result).toBe('type:expense status:all merchant*:Uber');
+        });
+
+        test('shows travel types and platforms by their names', async () => {
+            // Given English copy and a query that filters on stored travel values, which aren't what people call them
+            await IntlStore.load('en');
+            const queryString = 'type:expense travel-type:flight,car travel-platform:amexGBT';
+            const canonicalQueryString = getQueryWithUpdatedValues(queryString);
+            if (!canonicalQueryString) {
+                throw new Error('Failed to standardize query string');
+            }
+            const queryJSON = buildSearchQueryJSON(canonicalQueryString, queryString);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is turned into the text shown in the search bar
+            const result = buildUserReadableQueryString({
+                queryJSON,
+                PersonalDetails: undefined,
+                reports: emptyReports,
+                taxRates: emptyTaxRates,
+                cardList: emptyCardList,
+                cardFeeds: emptyCardFeeds,
+                policies: emptyPolicies,
+                currentUserAccountID,
+                autoCompleteWithSpace: false,
+                translate: translateLocal,
+                formatPhoneNumber,
+                reportAttributes: undefined,
+            });
+
+            // Then each value shows the name from the filter list, so "car" reads as "Car rental"
+            expect(result).toBe('type:expense travel-type:Flight,"Car rental" travel-platform:"Amex GBT/Egencia"');
         });
 
         test('maps workspace names and maintains manual order', () => {
@@ -2577,6 +2742,24 @@ describe('SearchQueryUtils', () => {
             expect(result).toEqual({
                 type: 'expense-report',
                 paidStatus: [CONST.SEARCH.PAID_STATUS.MARKED_AS_PAID, CONST.SEARCH.PAID_STATUS.CONFIRMED],
+            });
+        });
+
+        test('approval change filter parses valid values, drops invalid ones, and keeps negated values apart', () => {
+            // Given an expense report query with an approval change filter holding an unknown value, and a negated one
+            const queryJSON = buildSearchQueryJSON('sortBy:date sortOrder:desc type:expense-report approval-change:bypass,INVALID,add -approval-change:none');
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the filter form is built from the query
+            const result = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+
+            // Then only the known approval changes are kept, and the negated one goes to its "is not" field
+            expect(result).toEqual({
+                type: 'expense-report',
+                approvalChange: [CONST.SEARCH.APPROVAL_CHANGE.BYPASS, CONST.SEARCH.APPROVAL_CHANGE.ADD],
+                approvalChangeNot: [CONST.SEARCH.APPROVAL_CHANGE.NONE],
             });
         });
 
@@ -3179,6 +3362,53 @@ describe('SearchQueryUtils', () => {
             expect(result).toEqual(expectedQuery);
         });
 
+        test.each([
+            {
+                query: 'type:expense travel-type:flight,car travel-platform:other',
+                expectedTravelType: ['flight', 'car'],
+                expectedTravelPlatform: ['other'],
+                expectedQuery: 'type:expense travelType:flight,car travelPlatform:other',
+            },
+            {
+                query: 'type:expense -travel-type:hotel -travel-platform:expensifyTravel',
+                expectedTravelTypeNot: ['hotel'],
+                expectedTravelPlatformNot: ['expensifyTravel'],
+                expectedQuery: 'type:expense -travelType:hotel -travelPlatform:expensifyTravel',
+            },
+        ])('travel filters round trip through the advanced filters form: $query', ({query, expectedQuery, ...expectedFormValues}) => {
+            // Given a query using the user-friendly travel keys, which is what people type in the search bar
+            const queryJSON = buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When it is loaded into the advanced filters form and serialized back, as happens when the filters page saves
+            const formValues = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+            const result = buildQueryStringFromFilterFormValues(formValues);
+
+            // Then the values land on the positive or negated form keys and come back unchanged, so "is not" filters keep their meaning
+            expect(formValues.travelType).toEqual('expectedTravelType' in expectedFormValues ? expectedFormValues.expectedTravelType : undefined);
+            expect(formValues.travelTypeNot).toEqual('expectedTravelTypeNot' in expectedFormValues ? expectedFormValues.expectedTravelTypeNot : undefined);
+            expect(formValues.travelPlatform).toEqual('expectedTravelPlatform' in expectedFormValues ? expectedFormValues.expectedTravelPlatform : undefined);
+            expect(formValues.travelPlatformNot).toEqual('expectedTravelPlatformNot' in expectedFormValues ? expectedFormValues.expectedTravelPlatformNot : undefined);
+            expect(result).toEqual(expectedQuery);
+        });
+
+        test('travel filters drop values that are not travel types or platforms', () => {
+            // Given a query with typos next to real travel values
+            const queryJSON = buildSearchQueryJSON('type:expense travel-type:flight,plane travel-platform:navan,kayak');
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is loaded into the advanced filters form
+            const formValues = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+
+            // Then only the real values are kept, because Auth would never match the unknown ones
+            expect(formValues.travelType).toEqual(['flight']);
+            expect(formValues.travelPlatform).toEqual(['navan']);
+        });
+
         test('violation filter drops names that are not violations', () => {
             // Given a query with a typo next to a real violation name
             const queryJSON = buildSearchQueryJSON('type:expense violation:missingCategory,notAViolation');
@@ -3399,6 +3629,85 @@ describe('SearchQueryUtils', () => {
 
             // Then anyApproval is stripped because Auth only supports it for type:expense
             expect(result).toBe(`type:${CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}`);
+        });
+    });
+
+    describe('exportFailed date filter', () => {
+        const exportFailedFormKeys = [
+            FILTER_KEYS.EXPORT_FAILED_ON,
+            FILTER_KEYS.EXPORT_FAILED_AFTER,
+            FILTER_KEYS.EXPORT_FAILED_BEFORE,
+            FILTER_KEYS.EXPORT_FAILED_RANGE,
+            FILTER_KEYS.EXPORT_FAILED_NOT,
+        ] as const;
+
+        test.each([
+            {
+                modifier: 'range start',
+                formKey: FILTER_KEYS.EXPORT_FAILED_RANGE,
+                formValue: '2026-11-08',
+                expectedQuery: `type:expense-report ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}>=2026-11-08`,
+            },
+            {
+                modifier: 'RANGE',
+                formKey: FILTER_KEYS.EXPORT_FAILED_RANGE,
+                formValue: '2026-11-08,2026-11-30',
+                expectedQuery: `type:expense-report ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}>=2026-11-08 ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}<=2026-11-30`,
+            },
+            {
+                modifier: 'never',
+                formKey: FILTER_KEYS.EXPORT_FAILED_ON,
+                formValue: CONST.SEARCH.DATE_PRESETS.NEVER,
+                expectedQuery: `type:expense-report ${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`,
+            },
+            {
+                modifier: 'negated never',
+                formKey: FILTER_KEYS.EXPORT_FAILED_NOT,
+                formValue: CONST.SEARCH.DATE_PRESETS.NEVER,
+                expectedQuery: `type:expense-report -${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`,
+            },
+        ])('round-trips the $modifier form on an expense-report search', ({formKey, formValue, expectedQuery}) => {
+            // Given an expense-report search with an exportFailed date filter
+            const filterValues: Partial<SearchAdvancedFiltersForm> = {
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+                [formKey]: formValue,
+            };
+
+            // When the form is converted to a query and back
+            const queryString = buildQueryStringFromFilterFormValues(filterValues);
+            expect(queryString).toBe(expectedQuery);
+
+            const queryJSON = buildSearchQueryJSON(queryString);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // Then the query passes validation, because the search does not run when validation returns an error
+            expect(getSearchQueryError(queryJSON)).toBeUndefined();
+
+            const result = buildFilterFormValuesFromQuery(queryJSON, {}, {}, {}, {}, {}, {});
+
+            // Then the original form key is preserved and the other exportFailed keys are empty
+            expect(result[formKey]).toBe(formValue);
+            for (const otherKey of exportFailedFormKeys) {
+                if (otherKey !== formKey) {
+                    expect(result[otherKey]).toBeUndefined();
+                }
+            }
+        });
+
+        it('accepts the exportFailed filter on an expense search', () => {
+            // Given an expense search with an exportFailed filter, because Auth supports the filter for expenses and for reports
+            const queryJSON = buildSearchQueryJSON(`type:expense -${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is validated
+            const queryError = getSearchQueryError(queryJSON);
+
+            // Then there is no error, because the search does not run when validation returns an error
+            expect(queryError).toBeUndefined();
         });
     });
 
@@ -3698,6 +4007,18 @@ describe('SearchQueryUtils', () => {
             expect(resetQuery.flatFilters).toEqual([]);
         });
 
+        it('drops the group currency along with the violation grouping', () => {
+            // Given a violation grouping with a group currency, paired with both violation has values
+            const violationQuery = parse(`type:expense group-by:${CONST.SEARCH.GROUP_BY.VIOLATION} has:submitted-violation,approved-violation group-currency:EUR`);
+
+            // When the filters are reset to a default with no violation has value, which drops the grouping
+            const resetQuery = parse(buildQueryStringWithResetFilters(violationQuery, parse('type:expense')));
+
+            // Then the group currency goes too, because it only applies to the group totals of the dropped grouping
+            expect(resetQuery.groupBy).toBeUndefined();
+            expect(resetQuery.flatFilters).toEqual([]);
+        });
+
         it('restores the violation grouping of the default query when the reset brings back its violation has value', () => {
             // Given a saved violation grouping, and the same search after clearing its Has pill, which also dropped the
             // grouping and moved the sorting and columns back to the defaults
@@ -3780,20 +4101,23 @@ describe('SearchQueryUtils', () => {
         });
 
         it("leaves the type's own count out of the query, so resetting it returns the query to what it was", () => {
-            // Given an Expenses and a Reports search each switched to the other count
+            // Given an Expenses, Reports, and Bills search each switched to the other count
             const expensesQueryJSON = buildSearchQueryJSON('type:expense footer-count:reports');
             const reportsQueryJSON = buildSearchQueryJSON('type:expense-report footer-count:expenses');
-            if (!expensesQueryJSON || !reportsQueryJSON) {
+            const billsQueryJSON = buildSearchQueryJSON('type:bill footer-count:expenses');
+            if (!expensesQueryJSON || !reportsQueryJSON || !billsQueryJSON) {
                 throw new Error('Failed to parse query string');
             }
 
             // When each is reset to the count its type shows by default
             const expensesReset = getQueryWithFooterSelection(expensesQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.EXPENSES});
             const reportsReset = getQueryWithFooterSelection(reportsQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.REPORTS});
+            const billsReset = getQueryWithFooterSelection(billsQueryJSON, {footerCount: CONST.SEARCH.FOOTER_COUNT.REPORTS});
 
-            // Then neither spells the default out
+            // Then none spells the default out
             expect(expensesReset).not.toContain('footerCount');
             expect(reportsReset).not.toContain('footerCount');
+            expect(billsReset).not.toContain('footerCount');
         });
 
         it('still writes the count that is not the type default', () => {
@@ -4890,6 +5214,25 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('buildSearchQueryString', () => {
+        test.each([
+            {query: 'type:expense R00321AGdhZN', expected: 'reportID:R00321AGdhZN'},
+            {query: 'type:expense keyword:R00321AGdhZN', expected: 'keyword:R00321AGdhZN'},
+            {query: 'type:expense "R00321AGdhZN"', expected: 'keyword:R00321AGdhZN'},
+            {query: 'type:expense lunch R00321AGdhZN', expected: 'lunch keyword:R00321AGdhZN'},
+            {query: 'type:expense-report R00321AGdhZN', expected: 'R00321AGdhZN'},
+        ])('keeps the meaning of the short report reference in $query after saving and reopening', ({query, expected}) => {
+            // Given a search with a short report reference, which the parser reads as a report filter when it is the only bare text
+            const queryJSON = buildSearchQueryJSON(query);
+
+            // When the search is written back to a query string and parsed again, as saving and reopening it does
+            const result = buildSearchQueryString(queryJSON);
+            const reopenedQueryJSON = buildSearchQueryJSON(result);
+
+            // Then a reference searched as text keeps its keyword: prefix, so reopening it doesn't turn it into a report filter
+            expect(result).toContain(expected);
+            expect(reopenedQueryJSON?.filters).toEqual(queryJSON?.filters);
+        });
+
         test('includes view when explicitly set in rawFilterList', () => {
             const queryJSON = buildSearchQueryJSON('type:expense view:line', 'type:expense view:line');
 
@@ -5631,6 +5974,22 @@ describe('SearchQueryUtils', () => {
         });
     });
 
+    describe('export-failed column parser round trip', () => {
+        test('reads the user-friendly export-failed column as the Export failed column, and keeps it through a round trip', () => {
+            // Given a report query that shows the Export failed column by its user-friendly name and sorts by it
+            const query = `type:expense-report columns:date,export-failed sort-by:${CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED}`;
+
+            // When it is parsed and then rebuilt into a query string and parsed again
+            const parsed = buildSearchQueryJSON(query);
+            const roundTripped = buildSearchQueryJSON(buildSearchQueryString(parsed));
+
+            // Then both parses send the column key that the backend reads, and keep the sort on it
+            expect(parsed?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]);
+            expect(roundTripped?.columns).toEqual([CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED]);
+            expect(roundTripped?.sortBy).toBe(CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED);
+        });
+    });
+
     describe('shouldResetSort', () => {
         test('returns true when groupBy changes', () => {
             expect(shouldResetSort({newGroupBy: 'week', oldGroupBy: 'month'})).toBe(true);
@@ -5985,17 +6344,22 @@ describe('SearchQueryUtils', () => {
         const emptyTaxRates: Record<string, string[]> = {};
         const currentUserAccountID = 12345;
 
-        it('should resolve tax rate IDs to human-readable names', () => {
+        it('should resolve all names for each tax rate ID in query order and keep unknown IDs', () => {
+            // Given a tax rate ID with multiple names and a query with an unknown ID
             const taxRates: Record<string, string[]> = {
-                'GST 10%': ['tax_id_1'],
                 'PST 5%': ['tax_id_2'],
+                'GST 10%': ['tax_id_1'],
+                'GST 15%': ['tax_id_1'],
             };
 
+            const operator = CONST.SEARCH.SYNTAX_OPERATORS.AND;
             const queryFilter = [
-                {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, value: 'tax_id_1'},
-                {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, value: 'tax_id_2'},
+                {operator, value: 'tax_id_1'},
+                {operator, value: 'unknown_tax_id'},
+                {operator, value: 'tax_id_2'},
             ];
 
+            // When formatting the tax rate filters for display
             const result = getDisplayQueryFiltersForKey(
                 CONST.SEARCH.SYNTAX_FILTER_KEYS.TAX_RATE,
                 queryFilter,
@@ -6010,9 +6374,13 @@ describe('SearchQueryUtils', () => {
                 formatPhoneNumber,
             );
 
-            expect(result).toHaveLength(2);
-            expect(result.at(0)?.value).toBe('GST 10%');
-            expect(result.at(1)?.value).toBe('PST 5%');
+            // Then the search title still represents every filter, even when a tax rate ID can no longer be resolved
+            expect(result).toEqual([
+                {operator, value: 'GST 10%'},
+                {operator, value: 'GST 15%'},
+                {operator, value: 'unknown_tax_id'},
+                {operator, value: 'PST 5%'},
+            ]);
         });
 
         it('should deduplicate tax rate names', () => {
@@ -6180,7 +6548,7 @@ describe('SearchQueryUtils', () => {
             expect(result.at(0)?.value).toBe(CONST.EXPENSIFY_CARD.BANK);
         });
 
-        it('should resolve a Travel Invoicing feed filter (3-segment key) to the translated label', () => {
+        it('should resolve a Travel Billing feed filter (3-segment key) to the translated label', () => {
             const cardList: OnyxTypes.CardList = {
                 '222': createMock<OnyxTypes.Card>({
                     cardID: 222,
@@ -6687,6 +7055,137 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('getKeywordQueryWithCurrentSearchContext', () => {
+        it('keeps the report filter for typed keywords or an empty box, and replaces it with typed short report references', () => {
+            // Given the search box shows only its keywords, and is submitted on top of the current search
+            const submitFromSearchBox = (text: string, queryJSON: SearchQueryJSON | undefined) =>
+                queryJSON ? buildSearchQueryJSON(getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(text, queryJSON)) ?? '') : undefined;
+            const getReportIDValues = (queryJSON: SearchQueryJSON | undefined) =>
+                queryJSON?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID).flatMap((filter) => filter.filters.map(({value}) => value));
+
+            // When a reference is typed, then a keyword, then the box is cleared, then another reference is typed
+            const referenceQueryJSON = submitFromSearchBox('R00321AGdhZN', buildSearchQueryJSON('type:expense status:outstanding'));
+            const keywordQueryJSON = submitFromSearchBox('test', referenceQueryJSON);
+            const clearedQueryJSON = submitFromSearchBox('', keywordQueryJSON);
+            const replacedQueryJSON = submitFromSearchBox('R00XfZH8CO33', clearedQueryJSON);
+
+            // Then the report filter stays a pill for keywords and an empty box, since a Report ID chosen in Filters looks the same,
+            // and other references replace it, since both reports would have to match and two different reports match no expense
+            expect(getReportIDValues(referenceQueryJSON)).toEqual(['R00321AGdhZN']);
+            expect(getReportIDValues(keywordQueryJSON)).toEqual(['R00321AGdhZN']);
+            expect(keywordQueryJSON?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'test'}],
+            });
+            expect(getReportIDValues(clearedQueryJSON)).toEqual(['R00321AGdhZN']);
+            expect(getReportIDValues(replacedQueryJSON)).toEqual(['R00XfZH8CO33']);
+            expect(replacedQueryJSON?.flatFilters).toContainEqual(expect.objectContaining({key: CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS}));
+        });
+
+        it('keeps a Report ID chosen in Filters when a keyword is typed into the search box', () => {
+            // Given an expense search filtered by a short Report ID chosen in Filters, as copied from the report's details
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:R00321AGdhZN');
+
+            // When a keyword is typed into the search box
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('test', currentQueryJSON)) : undefined;
+
+            // Then the Report ID filter stays next to the keyword, since the box only replaces it with other typed references
+            expect(result?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        });
+
+        it('keeps a numeric report filter when short report references are typed into the search box', () => {
+            // Given an expense search filtered by a numeric report ID, which typed references never make
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:123456');
+
+            // When a short report reference is typed into the search box
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('R00321AGdhZN', currentQueryJSON)) : undefined;
+
+            // Then the numeric filter stays, since typed references replace only a report filter of short references
+            expect(result?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: '123456'}],
+            });
+        });
+
+        it('keeps a report filter when references are typed next to a word', () => {
+            // Given an expense search with a report filter of short references
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:R00321AGdhZN');
+
+            // When a reference and a word are typed into the search box, which the parser reads as two keywords
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('R00XfZH8CO33 lunch', currentQueryJSON)) : undefined;
+
+            // Then the report filter stays, since the typed text makes no report filter to replace it
+            expect(result?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        });
+
+        it.each([
+            {description: 'a report exclusion', query: 'type:expense R00321AGdhZN R00XfZH8CO33 -reportID:R00XfZH8CO33'},
+            {description: 'two report clauses that both have to match', query: 'type:expense report-id:R00321AGdhZN R00XfZH8CO33'},
+        ])('keeps $description when short report references are typed into the search box', ({query}) => {
+            // Given an expense search with more than one report clause, such as after a bulk action on all matching expenses
+            const currentQueryJSON = buildSearchQueryJSON(query);
+            const currentReportIDGroups = currentQueryJSON?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID);
+
+            // When a short report reference is typed into the search box
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('R00AAAAAAAAA', currentQueryJSON)) : undefined;
+
+            // Then every clause stays, since the box writes one clause and replacing them would change which reports match
+            for (const group of currentReportIDGroups ?? []) {
+                expect(result?.flatFilters).toContainEqual(group);
+            }
+        });
+
+        it.each([
+            {text: 'R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN'], expectedKeywords: []},
+            {text: 'R00321AGdhZN R00XfZH8CO33', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN', 'R00XfZH8CO33'], expectedKeywords: []},
+            {text: 'R00321AGdhZN "team dinner"', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN'], expectedKeywords: ['team dinner']},
+            {text: 'type:foo R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: ['R00321AGdhZN'], expectedKeywords: ['type:foo']},
+            {text: 'R00321AGdhZN lunch', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: [], expectedKeywords: ['R00321AGdhZN', 'lunch']},
+            {text: '"R00321AGdhZN"', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedReportIDs: [], expectedKeywords: ['R00321AGdhZN']},
+            {text: 'R00321AGdhZN', searchType: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, expectedReportIDs: [], expectedKeywords: ['R00321AGdhZN']},
+        ])('parses search box text $text in a $searchType search as it is submitted', ({text, searchType, expectedReportIDs, expectedKeywords}) => {
+            // Given text submitted from the search box, which keeps only its keywords once its references become the Report ID filter
+            // When it is parsed the way it is submitted
+            const result = buildSearchBoxTextQueryJSON(text, searchType);
+
+            // Then bare short references become a report filter, as the parser decides, even next to quoted or escaped words
+            const getValues = (key: string) => result?.flatFilters.filter((filter) => filter.key === key).flatMap((filter) => filter.filters.map(({value}) => value.toString())) ?? [];
+            expect(getValues(CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)).toEqual(expectedReportIDs);
+            expect(getValues(CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD)).toEqual(expectedKeywords);
+        });
+
+        it('replaces a report filter with a short report reference typed next to a quoted phrase', () => {
+            // Given an expense search with a report filter of short references
+            const currentQueryJSON = buildSearchQueryJSON('type:expense reportID:R00321AGdhZN');
+
+            // When another reference is typed next to a quoted phrase, which the parser still reads as a report filter
+            const result = currentQueryJSON ? buildSearchQueryJSON(getKeywordQueryWithCurrentSearchContext('R00XfZH8CO33 "team dinner"', currentQueryJSON)) : undefined;
+
+            // Then the new reference replaces the old one, since both reports would have to match and two different reports match no expense
+            expect(result?.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID)).toEqual([
+                {key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID, filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00XfZH8CO33'}]},
+            ]);
+        });
+
+        it('searches a short report reference typed into the expense search box as a report filter', () => {
+            // Given an expense search and a short report reference typed into the search box
+            const currentQueryJSON = buildSearchQueryJSON('type:expense status:outstanding');
+
+            // When the typed text is combined with the current search
+            const result = currentQueryJSON ? getKeywordQueryWithCurrentSearchContext('R00321AGdhZN', currentQueryJSON) : '';
+
+            // Then the reference becomes a reportID filter, which Auth finds through the report's index instead of reading every expense
+            expect(buildSearchQueryJSON(result)?.flatFilters).toContainEqual({
+                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_ID,
+                filters: [{operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, value: 'R00321AGdhZN'}],
+            });
+        });
+
         it('should prepend current search context to keyword-only input', () => {
             const currentQueryJSON = buildSearchQueryJSON('type:trip status:outstanding');
 
@@ -6873,7 +7372,7 @@ describe('SearchQueryUtils', () => {
             const keywordFilter = resultQueryJSON?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(['coffee shop']);
-            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [])).toBe('"coffee shop"');
+            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE)).toBe('"coffee shop"');
         });
 
         it.each([
@@ -6895,7 +7394,7 @@ describe('SearchQueryUtils', () => {
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(expectedKeywords);
 
-            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? []);
+            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE);
             const resubmittedResult = resultQueryJSON ? getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(displayedKeyword, resultQueryJSON)) : undefined;
             const resubmittedKeywordFilter = buildSearchQueryJSON(resubmittedResult ?? '')?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
             expect(resubmittedKeywordFilter?.filters).toEqual(keywordFilter?.filters);
@@ -6932,13 +7431,33 @@ describe('SearchQueryUtils', () => {
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(expectedKeywords);
 
-            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? []);
+            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE);
             if (keyword === '"foo bar') {
                 expect(displayedKeyword).toBe(keyword);
             }
             const resubmittedResult = resultQueryJSON ? getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(displayedKeyword, resultQueryJSON)) : undefined;
             const resubmittedKeywordFilter = buildSearchQueryJSON(resubmittedResult ?? '')?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
             expect(resubmittedKeywordFilter?.filters).toEqual(keywordFilter?.filters);
+        });
+
+        it.each([
+            {type: CONST.SEARCH.DATA_TYPES.EXPENSE, expectedDisplayedKeyword: '"R00321AGdhZN"'},
+            {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, expectedDisplayedKeyword: 'R00321AGdhZN'},
+        ])('should keep a short report reference keyword a keyword when a $type search is submitted again from the search box', ({type, expectedDisplayedKeyword}) => {
+            // Given a search for a short report reference as text
+            const queryJSON = buildSearchQueryJSON(`type:${type} keyword:R00321AGdhZN`);
+            if (!queryJSON) {
+                throw new Error('Expected queryJSON to be defined');
+            }
+            const keywordFilter = queryJSON.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
+
+            // When the search box shows the keyword and the user submits it again without edits
+            const displayedKeyword = getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], queryJSON.type);
+            const resubmittedQueryJSON = buildSearchQueryJSON(getQueryWithUpdatedValues(getKeywordQueryWithCurrentSearchContext(displayedKeyword, queryJSON)) ?? '');
+
+            // Then an expense search shows it in quotes, because the parser reads a bare reference there as a report filter, and it stays a keyword
+            expect(displayedKeyword).toBe(expectedDisplayedKeyword);
+            expect(resubmittedQueryJSON?.flatFilters).toEqual(queryJSON.flatFilters);
         });
 
         it('should keep a complete quoted keyword as one phrase', () => {
@@ -6951,11 +7470,11 @@ describe('SearchQueryUtils', () => {
             const keywordFilter = buildSearchQueryJSON(result ?? '')?.flatFilters.find((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.KEYWORD);
 
             expect(keywordFilter?.filters.map((filter) => filter.value)).toEqual(['foo bar']);
-            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [])).toBe('"foo bar"');
+            expect(getKeywordQueryForSearchInput(keywordFilter?.filters.map((filter) => filter.value.toString()) ?? [], CONST.SEARCH.DATA_TYPES.EXPENSE)).toBe('"foo bar"');
         });
 
         it('should keep an escaped opening quote when a later quoted keyword could close it', () => {
-            expect(getKeywordQueryForSearchInput(['"foo', 'bar,baz'])).toBe(String.raw`\"foo "bar,baz"`);
+            expect(getKeywordQueryForSearchInput(['"foo', 'bar,baz'], CONST.SEARCH.DATA_TYPES.EXPENSE)).toBe(String.raw`\"foo "bar,baz"`);
         });
 
         it('should preserve backslashes in filter-like keyword text across submissions', () => {
@@ -7276,6 +7795,34 @@ describe('SearchQueryUtils', () => {
             const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
 
             // Then it should, because those actions change the report's approver and workflow dates without changing a transaction
+            expect(shouldRefetch).toBe(true);
+        });
+
+        test.each([
+            `${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.THIS_MONTH}`,
+            `-${CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED}:${CONST.SEARCH.DATE_PRESETS.NEVER}`,
+        ])('returns true for the %s filter', (filter) => {
+            // Given a query filtered by the export failure date, whose matches change when an export fails, succeeds or is reconciled
+            const queryJSON = buildSearchQueryJSON(`type:expense-report ${filter}`);
+
+            // When checking whether report actions should refetch it
+            const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
+
+            // Then it should, because each of those exports adds a report action and changes the report's export failure date
+            expect(shouldRefetch).toBe(true);
+        });
+
+        test.each([
+            `${CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE}:${CONST.SEARCH.APPROVAL_CHANGE.NONE}`,
+            `-${CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE}:${CONST.SEARCH.APPROVAL_CHANGE.NONE}`,
+        ])('returns true for the %s filter', (filter) => {
+            // Given a query filtered by approval change, whose matches change when an approver is added, reassigned or bypassed
+            const queryJSON = buildSearchQueryJSON(`type:expense-report ${filter}`);
+
+            // When checking whether report actions should refetch it
+            const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
+
+            // Then it should, because each of those adds a report action and changes the report's approval changes
             expect(shouldRefetch).toBe(true);
         });
     });
@@ -7620,6 +8167,46 @@ describe('SearchQueryUtils', () => {
         });
     });
 
+    describe('isDefaultOwnQuery', () => {
+        const ACCOUNT_ID = 18439984;
+        const parse = (query: string) => {
+            const queryJSON = buildSearchQueryJSON(query);
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+            return queryJSON;
+        };
+
+        test('returns true for the own query of the given type, ignoring footer filters', () => {
+            // Given the My reports and My expenses queries of the current user, one with footer filters
+            const myReports = parse(`type:expense-report from:${ACCOUNT_ID}`);
+            const myExpenses = parse(`type:expense from:${ACCOUNT_ID} footer-total:billable footer-currency:EUR`);
+
+            // When checking them against their own type
+            // Then both are the bare own query
+            expect(isDefaultOwnQuery(myReports, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, ACCOUNT_ID)).toBe(true);
+            expect(isDefaultOwnQuery(myExpenses, CONST.SEARCH.DATA_TYPES.EXPENSE, ACCOUNT_ID)).toBe(true);
+        });
+
+        test.each([
+            ['another person in From', `type:expense-report from:${ACCOUNT_ID + 1}`],
+            ['several people in From', `type:expense-report from:${ACCOUNT_ID},${ACCOUNT_ID + 1}`],
+            ['a negated From', `type:expense-report -from:${ACCOUNT_ID}`],
+            ['the own From repeated as negated', `type:expense-report from:${ACCOUNT_ID} -from:${ACCOUNT_ID}`],
+            ['a second From with another person', `type:expense-report from:${ACCOUNT_ID} from:${ACCOUNT_ID + 1}`],
+            ['a negated From before the own From', `type:expense-report -from:${ACCOUNT_ID + 1} from:${ACCOUNT_ID}`],
+            ['no From', 'type:expense-report'],
+            ['an extra filter', `type:expense-report from:${ACCOUNT_ID} status:draft`],
+            ['a groupBy', `type:expense-report from:${ACCOUNT_ID} groupBy:from`],
+            ['another type', `type:expense from:${ACCOUNT_ID}`],
+        ])('returns false for a query with %s', (_name, query) => {
+            // Given a query that is not exactly the own expense reports search
+            // When checking it
+            // Then it is not the bare own query, so its empty state stays the generic one
+            expect(isDefaultOwnQuery(parse(query), CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, ACCOUNT_ID)).toBe(false);
+        });
+    });
+
     describe('isDefaultExpenseReportsQuery', () => {
         test('returns true for a bare expense report query with no filters or groupBy', () => {
             const queryJSON = buildSearchQueryJSON('type:expense-report');
@@ -7733,7 +8320,7 @@ describe('SearchQueryUtils', () => {
     });
 
     describe('doesQueryMatchSearchContext', () => {
-        it.each([...TODO_SEARCH_KEYS])('keeps %s after removing its other default filters', (searchKey) => {
+        it.each([...EXPENSE_REPORT_TODO_SEARCH_KEYS])('keeps %s after removing its other default filters', (searchKey) => {
             // Given a to-do search whose recipient and other default filters can be edited
             const todoDefaultQuery = `type:expense-report action:${searchKey} to:123 reimbursable:yes`;
             const editedQuery = `type:expense-report action:${searchKey} status:approved policyID:456`;
@@ -7744,6 +8331,39 @@ describe('SearchQueryUtils', () => {
             // Then its action keeps it on the same tab, including when revisiting
             expect(matches).toBe(true);
             expect(getValidLastQuery(editedQuery, todoDefaultQuery, searchKey)).toBe(editedQuery);
+        });
+
+        it.each([
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve to:456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve to:123,456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve -to:123'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:pay to:123'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay payer:456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay -payer:123'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:approve payer:123'],
+        ])('rejects %s when clearing or changing its action, to:, or payer: value (%s -> %s)', (searchKey, billDefaultQuery, editedQuery) => {
+            // Given a bill to-do search whose action or user-scoped filter (to: or payer:) was cleared or changed
+            // When the edited query is validated against the bill to-do context
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(billDefaultQuery), searchKey);
+
+            // Then the query no longer belongs to that bill to-do tab, because its badge only counts the current user's bills
+            expect(matches).toBe(false);
+            expect(getValidLastQuery(editedQuery, billDefaultQuery, searchKey)).toBe(billDefaultQuery);
+        });
+
+        it.each([
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, 'type:bill action:approve to:123', 'type:bill action:approve to:123 policyID:456'],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, 'type:bill action:pay payer:123', 'type:bill action:pay payer:123 policyID:456'],
+        ])('keeps %s when extra filters are added without changing action, to:, or payer:', (searchKey, billDefaultQuery, editedQuery) => {
+            // Given a bill to-do search with an additional policy filter that keeps the same action and user filter
+            // When the edited query is validated against the bill to-do context
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(billDefaultQuery), searchKey);
+
+            // Then the query still belongs to that bill to-do tab
+            expect(matches).toBe(true);
+            expect(getValidLastQuery(editedQuery, billDefaultQuery, searchKey)).toBe(editedQuery);
         });
 
         it.each([
@@ -7765,6 +8385,71 @@ describe('SearchQueryUtils', () => {
             // Then an action key alone is insufficient to keep the Approve context
             expect(matches).toBe(false);
             expect(getValidLastQuery(query, todoDefaultQuery, CONST.SEARCH.SEARCH_KEYS.APPROVE)).toBe(todoDefaultQuery);
+        });
+
+        it('keeps My reports while it still lists only the user reports', () => {
+            // Given the default My reports query and an edit that narrows it without touching its submitter
+            const myReportsDefaultQuery = 'type:expense-report from:123';
+            const editedQuery = 'type:expense-report from:123 status:approved';
+
+            // When the edited query is validated and restored with the My reports key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(myReportsDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+
+            // Then it stays My reports, including when revisiting
+            expect(matches).toBe(true);
+            expect(getValidLastQuery(editedQuery, myReportsDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)).toBe(editedQuery);
+        });
+
+        it.each(['type:expense-report from:456', 'type:expense-report from:123,456', 'type:expense-report -from:123'])('rejects My reports for reports from someone else: %s', (query) => {
+            // Given the default My reports query and a query whose submitter is not only the user
+            const myReportsDefaultQuery = 'type:expense-report from:123';
+
+            // When checking and restoring the query with the My reports key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(query), buildSearchQueryJSON(myReportsDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+
+            // Then the My reports label would misname the list, so the key no longer applies
+            expect(matches).toBe(false);
+            expect(getValidLastQuery(query, myReportsDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS)).toBe(myReportsDefaultQuery);
+        });
+
+        it('keeps My expenses while the From filter names the same person', () => {
+            // Given the default query of My expenses and a query that adds a filter on top of it
+            const myExpensesDefaultQuery = 'type:expense from:123';
+            const editedQuery = 'type:expense from:123 merchant:Amazon';
+
+            // When the edited query is validated and restored with the My expenses key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(editedQuery), buildSearchQueryJSON(myExpensesDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+
+            // Then it stays on My expenses, as the default filters are all still there
+            expect(matches).toBe(true);
+            expect(getValidLastQuery(editedQuery, myExpensesDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES)).toBe(editedQuery);
+        });
+
+        it.each(['type:expense from:456', 'type:expense from:123,456', 'type:expense -from:123', 'type:expense merchant:Amazon'])(
+            'does not keep a last query of My expenses that is not the expenses of the user: %s',
+            (lastQuery) => {
+                // Given the default query of My expenses and a last query whose From filter is another person, several people, negated or missing
+                const myExpensesDefaultQuery = 'type:expense from:123';
+
+                // When the last query is validated with the My expenses key
+                const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(lastQuery), buildSearchQueryJSON(myExpensesDefaultQuery), CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES);
+
+                // Then it is rejected, so the item never reopens on someone else's expenses
+                expect(matches).toBe(false);
+                expect(getValidLastQuery(lastQuery, myExpensesDefaultQuery, CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES)).toBe(myExpensesDefaultQuery);
+            },
+        );
+
+        it('does not apply the From check to the ordinary Expenses search', () => {
+            // Given the default query of Expenses and a last query with a From filter
+            const myExpensesDefaultQuery = 'type:expense';
+            const lastQuery = 'type:expense from:456';
+
+            // When the last query is validated with the Expenses key
+            const matches = doesQueryMatchSearchContext(buildSearchQueryJSON(lastQuery), buildSearchQueryJSON(myExpensesDefaultQuery), CONST.SEARCH.SEARCH_KEYS.EXPENSES);
+
+            // Then it is kept, because Expenses can be filtered by anyone
+            expect(matches).toBe(true);
         });
 
         it('does not relax validation without a to-do key', () => {

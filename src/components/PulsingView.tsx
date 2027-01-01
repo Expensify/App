@@ -1,3 +1,5 @@
+import useIsScreenVisible from '@hooks/useIsScreenVisible';
+
 import shouldRenderOffscreen from '@libs/shouldRenderOffscreen';
 
 import CONST from '@src/CONST';
@@ -7,7 +9,7 @@ import type {AnimatedStyle, SharedValue} from 'react-native-reanimated';
 
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
-import Animated, {cancelAnimation, Easing, useAnimatedReaction, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming} from 'react-native-reanimated';
+import Animated, {cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withTiming} from 'react-native-reanimated';
 
 const {FADE_OUT_DURATION, FADE_IN_DURATION, PAUSE_DURATION, RECOVERY_DURATION} = CONST.PULSE_ANIMATION;
 
@@ -61,32 +63,23 @@ function stopPulse(opacity: SharedValue<number>) {
 }
 
 function PulsingView({shouldPulse, children, style = [], minOpacity = 0.5, needsOffscreenAlphaCompositing = false, wrapperStyle}: PulsingViewProps) {
-    const shouldPulseShared = useSharedValue(shouldPulse);
-    useEffect(() => {
-        shouldPulseShared.set(shouldPulse);
-    }, [shouldPulse, shouldPulseShared]);
-
-    const minOpacityShared = useSharedValue(minOpacity);
-    useEffect(() => {
-        minOpacityShared.set(minOpacity);
-    }, [minOpacity, minOpacityShared]);
-
+    const isScreenVisible = useIsScreenVisible();
     const opacity = useSharedValue(1);
 
-    useAnimatedReaction(
-        () => shouldPulseShared.get(),
-        (isPulsing, wasPulsing) => {
-            if (isPulsing === wasPulsing) {
-                return;
-            }
+    useEffect(() => {
+        if (!isScreenVisible) {
+            cancelAnimation(opacity);
+            return;
+        }
 
-            if (isPulsing) {
-                startPulse(opacity, minOpacityShared.get());
-            } else {
-                stopPulse(opacity);
-            }
-        },
-    );
+        if (shouldPulse) {
+            startPulse(opacity, minOpacity);
+        } else {
+            stopPulse(opacity);
+        }
+
+        return () => cancelAnimation(opacity);
+    }, [isScreenVisible, shouldPulse, minOpacity, opacity]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         opacity: opacity.get(),

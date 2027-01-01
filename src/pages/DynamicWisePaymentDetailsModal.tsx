@@ -73,7 +73,16 @@ function DynamicWisePaymentDetailsModal({route}: DynamicWisePaymentDetailsModalP
                             <WisePaymentSummary
                                 reportID={reportID}
                                 rows={getWisePaymentSummaryRows({report, amounts, isPayingUnheldOnly: false, isPaid: true, translate, convertToDisplayString})}
-                            />
+                            >
+                                {!!amounts.isFloatingRate && (
+                                    <Text
+                                        variant="micro"
+                                        style={styles.textSupporting}
+                                    >
+                                        {translate('iou.wisePaymentSummary.floatingRateNote', {currency: amounts.paymentCurrency})}
+                                    </Text>
+                                )}
+                            </WisePaymentSummary>
                         )}
                         <Text
                             variant="micro"

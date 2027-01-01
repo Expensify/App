@@ -17,7 +17,7 @@ import type {StackCardInterpolationProps, StackCardStyleInterpolator} from '@rea
 import {CardStyleInterpolators} from '@react-navigation/stack';
 
 import enhanceCardStyleInterpolator from './enhanceCardStyleInterpolator';
-import RHP_WEB_TRANSITION_SPEC from './RHPTransitionSpec';
+import RHP_WEB_TRANSITION_SPEC, {getNarrowLayoutTransitionSpec} from './RHPTransitionSpec';
 import useModalCardStyleInterpolator from './useModalCardStyleInterpolator';
 
 const withScreenWidth = (props: StackCardInterpolationProps, width: number): StackCardInterpolationProps => ({
@@ -71,7 +71,7 @@ const useRHPScreenOptions = (): PlatformStackNavigationOptions => {
             cardOverlayEnabled: false,
             cardStyle: styles.navigationScreenCardStyle,
             gestureDirection: 'horizontal',
-            transitionSpec: isSmallScreenWidth ? undefined : RHP_WEB_TRANSITION_SPEC,
+            transitionSpec: isSmallScreenWidth ? getNarrowLayoutTransitionSpec() : RHP_WEB_TRANSITION_SPEC,
         },
     };
 };

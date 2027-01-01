@@ -15,11 +15,12 @@ import CONST from '@src/CONST';
 import applyOnyxUpdatesReliably from '@src/libs/actions/applyOnyxUpdatesReliably';
 import {flushQueue} from '@src/libs/actions/QueuedOnyxUpdates';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {OnyxUpdatesFromServer} from '@src/types/onyx';
+import type {AnyOnyxUpdatesFromServer, OnyxUpdatesFromServer} from '@src/types/onyx';
 import type {AnyRequest} from '@src/types/onyx/Request';
 
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import OnyxUpdateMockUtils from '../utils/OnyxUpdateMockUtils';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -119,7 +120,7 @@ describe('OnyxUpdateManager', () => {
             // There should be only one call to applyUpdates. The call should contain all the deferred update,
             // since the locally applied updates have changed in the meantime.
             expect(ApplyUpdates.applyUpdates).toHaveBeenCalledTimes(1);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {3: update3, 4: update4, 5: update5});
         });
     });
@@ -162,7 +163,7 @@ describe('OnyxUpdateManager', () => {
             // since the locally applied updates have changed in the meantime.
             expect(ApplyUpdates.applyUpdates).toHaveBeenCalledTimes(1);
 
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {6: update6});
         });
     });
@@ -196,14 +197,14 @@ describe('OnyxUpdateManager', () => {
             expect(App.getMissingOnyxUpdates).toHaveBeenNthCalledWith(1, 1, 2);
 
             // After the initial missing updates have been applied, the applicable updates (3) should be applied.
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {3: update3});
 
             // The second call to getMissingOnyxUpdates should fetch the missing updates from the gap in the deferred updates. 3-4
             expect(App.getMissingOnyxUpdates).toHaveBeenNthCalledWith(2, 3, 4);
 
             // After the gap in the deferred updates has been resolved, the remaining deferred updates (5, 6) should be applied.
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(2, {5: update5, 6: update6});
         });
     });
@@ -234,14 +235,14 @@ describe('OnyxUpdateManager', () => {
             // expect(OnyxUpdateManagerUtils.validateAndApplyDeferredUpdates).toHaveBeenCalledTimes(2);
 
             // After the initial missing updates have been applied, the applicable updates (3-4) should be applied.
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {3: update3, 4: update4});
 
             // The second call to getMissingOnyxUpdates should fetch the missing updates from the gap (4-7) in the deferred updates.
             expect(App.getMissingOnyxUpdates).toHaveBeenNthCalledWith(2, 4, 7);
 
             // After the gap in the deferred updates has been resolved, the remaining deferred updates (8) should be applied.
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(2, {8: update8});
         });
     });
@@ -284,11 +285,11 @@ describe('OnyxUpdateManager', () => {
             expect(ApplyUpdates.applyUpdates).toHaveBeenCalledTimes(2);
 
             // After the initial missing updates have been applied, the applicable updates (3) should be applied.
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {3: update3});
 
             // Since the lastUpdateIDAppliedToClient has changed to 5 in the meantime, we only need to apply the remaining deferred updates (6-7).
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(2, {6: update6, 7: update7});
         });
     });
@@ -330,7 +331,7 @@ describe('OnyxUpdateManager', () => {
             expect(ApplyUpdates.applyUpdates).toHaveBeenCalledTimes(2);
 
             // After the initial missing updates have been applied, the applicable updates (3) should be applied.
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {3: update3});
 
             // The second call to getMissingOnyxUpdates should fetch the missing updates from the gap in the deferred updates,
@@ -338,7 +339,7 @@ describe('OnyxUpdateManager', () => {
             expect(App.getMissingOnyxUpdates).toHaveBeenNthCalledWith(2, 4, 6);
 
             // Since the lastUpdateIDAppliedToClient has changed to 4 in the meantime, and we're fetching updates 5-6 we only need to apply the remaining deferred updates (7).
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(2, {7: update7});
         });
     });
@@ -365,7 +366,7 @@ describe('OnyxUpdateManager', () => {
             // There should be only one call to applyUpdates. The call should contain all the deferred update,
             // since the locally applied updates have changed in the meantime.
             expect(ApplyUpdates.applyUpdates).toHaveBeenCalledTimes(1);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {3: offsetUpdate3, 4: update4});
 
             // There are no gaps in the deferred updates, therefore only one call to getMissingOnyxUpdates should be triggered
@@ -541,6 +542,38 @@ describe('OnyxUpdateManager', () => {
         expect(App.reconnectApp).toHaveBeenCalledTimes(1);
     });
 
+    it('should write the failure values for the updates written with a response it drops when escalating', async () => {
+        // Given a deferred response whose request records a result with the response, like an OpenReport opened on a linked message
+        const resultKey = `${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}1` as const;
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}1` as const;
+        const baseUpdate = OnyxUpdateMockUtils.createUpdate(3);
+        const updateWithResult: AnyOnyxUpdatesFromServer = {
+            ...baseUpdate,
+            request: {
+                ...baseUpdate.request,
+                command: WRITE_COMMANDS.OPEN_REPORT,
+                responseStoredData: [{onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1'}}],
+                failureData: [
+                    {onyxMethod: Onyx.METHOD.SET, key: resultKey, value: {id: '1', hasFailed: true}},
+                    {onyxMethod: Onyx.METHOD.MERGE, key: reportKey, value: {reportName: 'Rolled back'}},
+                ],
+            },
+        };
+        await Onyx.set(resultKey, null);
+        await Onyx.set(reportKey, null);
+        App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
+
+        // When the gap fetch doesn't advance the client, so the manager escalates to ReconnectApp and skips the deferred response
+        OnyxUpdateManager.handleMissingOnyxUpdates(updateWithResult);
+        await OnyxUpdateManager.queryPromise;
+        await waitForBatchedUpdates();
+
+        // Then the result lands as failed, so a tab waiting on it stops loading, and the rest of the failure data is left alone
+        expect(App.reconnectApp).toHaveBeenCalledTimes(1);
+        expect(await getOnyxValue(resultKey)).toEqual({id: '1', hasFailed: true});
+        expect(await getOnyxValue(reportKey)).toBeUndefined();
+    });
+
     it('should retry the gap fetch and escalate again after the back-off expires when the client still has not advanced', async () => {
         App.mockValues.missingOnyxUpdatesResponse = {jsonCode: 200, onyxData: []};
 
@@ -696,6 +729,65 @@ describe('OnyxUpdateManager', () => {
 
         // Then the second batch waits for the first batch's cycle instead of joining it and being cleared when it finishes
         expect(ApplyUpdates.applyUpdates).toHaveBeenCalledWith({[update6.lastUpdateID]: update6});
+        expect(lastUpdateIDAppliedToClient).toBe(6);
+    });
+
+    it('should apply the successData of a held WRITE response after a later catch-up covers its update', async () => {
+        // Given a WRITE staged for the deferred flush
+        await ActualOnyxUpdates.apply({
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 1,
+            lastUpdateID: 2,
+            request: {command: 'AddComment', data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE}},
+            response: {jsonCode: 200, onyxData: [{onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_PRIORITY_MODE, value: CONST.PRIORITY_MODE.GSD}]},
+        });
+        await waitForBatchedUpdates();
+
+        // Given an optimistic deletion that only the successData of the next WRITE response clears
+        const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}1` as const;
+        await Onyx.merge(reportActionsKey, {
+            trackedExpenseAction: {reportActionID: 'trackedExpenseAction', actionName: CONST.REPORT.ACTIONS.TYPE.IOU, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE},
+        });
+        const heldWriteUpdate: OnyxUpdatesFromServer<typeof reportActionsKey> = {
+            type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+            previousUpdateID: 3,
+            lastUpdateID: 4,
+            request: {
+                command: WRITE_COMMANDS.ADD_TRACKED_EXPENSE_TO_POLICY,
+                data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
+                successData: [{onyxMethod: Onyx.METHOD.MERGE, key: reportActionsKey, value: {trackedExpenseAction: {pendingAction: null}}}],
+            },
+            response: {jsonCode: 200, previousUpdateID: 3, lastUpdateID: 4, onyxData: []},
+        };
+        const mockQueuedCatchUp = (previousUpdateID: number, lastUpdateID: number) => {
+            const catchUpResponse = {jsonCode: 200, previousUpdateID, lastUpdateID, onyxData: []};
+            App.getMissingOnyxUpdates.mockImplementationOnce(async () => {
+                await ActualOnyxUpdates.apply({
+                    type: CONST.ONYX_UPDATE_TYPES.HTTPS,
+                    previousUpdateID,
+                    lastUpdateID,
+                    request: {command: 'GetMissingOnyxMessages', data: {updateIDFrom: previousUpdateID, updateIDTo: lastUpdateID}},
+                    response: catchUpResponse,
+                });
+                return catchUpResponse;
+            });
+        };
+
+        // When the WRITE response arrives behind a gap whose catch-up queues behind the staged WRITE, so the response is held back
+        mockQueuedCatchUp(2, 3);
+        OnyxUpdateManager.handleMissingOnyxUpdates(heldWriteUpdate);
+        await OnyxUpdateManager.queryPromise;
+
+        // When a later gap fetch covers the held response's update before the staged updates flush
+        mockQueuedCatchUp(3, 5);
+        OnyxUpdateManager.handleMissingOnyxUpdates(update6);
+        await OnyxUpdateManager.queryPromise;
+        await flushQueue();
+        await waitForBatchedUpdates();
+
+        // Then the catch-up already brought the server data, but the request's successData still clears the deletion
+        const reportActions = await getOnyxValue(reportActionsKey);
+        expect(reportActions?.trackedExpenseAction?.pendingAction).toBeUndefined();
         expect(lastUpdateIDAppliedToClient).toBe(6);
     });
 
@@ -1081,7 +1173,7 @@ describe('OnyxUpdateManager', () => {
 
             // There should be only one call to applyUpdates. The call should contain the deferred updates.
             expect(ApplyUpdates.applyUpdates).toHaveBeenCalledTimes(1);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(ApplyUpdates.applyUpdates).toHaveBeenNthCalledWith(1, {4: update4});
 
             // There are no gaps in the deferred updates, therefore only one call to getMissingOnyxUpdates should be triggered

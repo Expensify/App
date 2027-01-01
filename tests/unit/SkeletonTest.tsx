@@ -2,6 +2,7 @@ import {fireEvent, render, screen, within} from '@testing-library/react-native';
 
 import OptionsListSkeletonView from '@components/OptionsListSkeletonView';
 import SkeletonViewLines from '@components/ReportActionsSkeletonView/SkeletonViewLines';
+import ScreenVisibilityProvider from '@components/ScreenWrapper/ScreenVisibilityProvider';
 import Skeleton from '@components/Skeleton';
 import {getSkeletonRadius, resolveSkeletonDimension} from '@components/Skeleton/geometry';
 import ItemListSkeletonView from '@components/Skeletons/ItemListSkeletonView';
@@ -26,6 +27,10 @@ jest.mock('@hooks/useThemeStyles', () => () => ({
 }));
 jest.mock('@hooks/useTheme', () => () => ({skeletonLHNIn: '#111111', skeletonLHNOut: '#333333', hoverComponentBG: '#444444', buttonHoveredBG: '#555555'}));
 jest.mock('@libs/Accessibility', () => ({useReducedMotion: jest.fn(() => false)}));
+
+const DEFAULT_WINDOW_HEIGHT = 1000;
+let mockWindowHeight = DEFAULT_WINDOW_HEIGHT;
+jest.mock('@hooks/useWindowDimensions', () => () => ({windowWidth: 400, windowHeight: mockWindowHeight}));
 
 const palette = {backgroundColor: '#111111', foregroundColor: '#333333'};
 
@@ -56,6 +61,36 @@ function Shapes() {
 
 describe('Skeleton', () => {
     beforeEach(() => jest.mocked(Accessibility.useReducedMotion).mockReturnValue(false));
+    afterEach(() => {
+        mockWindowHeight = DEFAULT_WINDOW_HEIGHT;
+    });
+
+    it('pauses a hidden foreground and resumes the same layer when visible', () => {
+        // Given an initially hidden screen with an eligible animation.
+        const loader = (isVisible: boolean) => (
+            <ScreenVisibilityProvider isVisible={isVisible}>
+                <Skeleton
+                    {...palette}
+                    height={64}
+                    testID="loader"
+                >
+                    <Shapes />
+                </Skeleton>
+            </ScreenVisibilityProvider>
+        );
+        const view = render(loader(false));
+        const foreground = screen.getByTestId('loader-pulse', {includeHiddenElements: true});
+        expect(getStyle('loader-pulse')).toMatchObject({animationPlayState: 'paused'});
+        // When the same screen is revealed, covered and revealed again.
+        view.rerender(loader(true));
+        expect(getStyle('loader-pulse')).toMatchObject({animationPlayState: 'running'});
+        view.rerender(loader(false));
+        expect(getStyle('loader-pulse')).toMatchObject({animationPlayState: 'paused'});
+        view.rerender(loader(true));
+        // Then resuming does not remount the foreground or discard its animation timeline.
+        expect(getStyle('loader-pulse')).toMatchObject({animationPlayState: 'running'});
+        expect(screen.getByTestId('loader-pulse', {includeHiddenElements: true})).toBe(foreground);
+    });
 
     it('preserves whole-canvas percentages, fractional offsets, clipping and corner radii', () => {
         // Given shapes that extend beyond the canvas after translation.
@@ -208,6 +243,46 @@ describe('Skeleton', () => {
         // Then a partial final row is reserved and callers still receive the measurement.
         expect(onLayout).toHaveBeenCalledWith(event);
         expect(screen.getAllByTestId('bar', {includeHiddenElements: true})).toHaveLength(3);
+    });
+
+    it('stops adding rows once they fill a parent that grows with its content', () => {
+        // Given 100px rows with a 1px bottom border, like the Search row skeleton, in a window tall enough that the cap doesn't apply
+        mockWindowHeight = 5000;
+        const view = render(
+            <ItemListSkeletonView
+                shouldAnimate={false}
+                itemViewHeight={100}
+                itemContainerStyle={{borderBottomWidth: 1}}
+                renderSkeletonItem={() => <Shapes />}
+            />,
+        );
+        const list = view.UNSAFE_getAllByType(View)[0];
+        fireEvent(list, 'layout', {nativeEvent: {layout: {width: 200, height: 1000, x: 0, y: 0}}});
+        const rowCount = screen.getAllByTestId('bar', {includeHiddenElements: true}).length;
+
+        // When a parent like a ScrollView grows to the height of the rows and measures the list again
+        fireEvent(list, 'layout', {nativeEvent: {layout: {width: 200, height: rowCount * 100 + rowCount - 1, x: 0, y: 0}}});
+
+        // Then the count stays the same, because the borders are part of the row height
+        expect(screen.getAllByTestId('bar', {includeHiddenElements: true})).toHaveLength(rowCount);
+    });
+
+    it('never renders more rows than fit in the window', () => {
+        // Given an 800px tall window and 100px rows
+        mockWindowHeight = 800;
+        const view = render(
+            <ItemListSkeletonView
+                shouldAnimate={false}
+                itemViewHeight={100}
+                renderSkeletonItem={() => <Shapes />}
+            />,
+        );
+
+        // When the list is measured much taller than the window
+        fireEvent(view.UNSAFE_getAllByType(View)[0], 'layout', {nativeEvent: {layout: {width: 200, height: 50000, x: 0, y: 0}}});
+
+        // Then it renders only the rows that fit in the window
+        expect(screen.getAllByTestId('bar', {includeHiddenElements: true})).toHaveLength(8);
     });
 
     it.each([undefined, '100%'] as const)('lays out percentage shapes without measurement with canvas width %s', (width) => {

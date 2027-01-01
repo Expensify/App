@@ -1,10 +1,11 @@
-import Checkbox from '@components/Checkbox';
 import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
 import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 import StatusBadge from '@components/StatusBadge';
+import TableCheckbox from '@components/Table/TableCheckbox';
 import TransactionItemRow from '@components/TransactionItemRow';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
@@ -19,7 +20,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
 import {getReportStatusColorStyle, getReportStatusTooltipTranslation, getReportStatusTranslation, isOneTransactionReport} from '@libs/ReportUtils';
 import {getEffectiveSortBy, getValidGroupBy} from '@libs/SearchQueryUtils';
-import {createAndOpenSearchTransactionThread, getSections, getSortedSections, isCreatedDateType} from '@libs/SearchUIUtils';
+import {createAndOpenSearchTransactionThread, getSections, getSortedSections, isCreatedDateType, isTransactionEntry} from '@libs/SearchUIUtils';
 import {isDeletedTransaction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -97,9 +98,18 @@ function SearchStaticList({
 
     const [showPendingExpensePlaceholder, setShowPendingExpensePlaceholder] = useState(() => hasPendingSearchWrite() || Navigation.getIsFullscreenPreInsertedUnderRHP());
 
+    const searchData = searchResults?.data;
+    const mentionHtml = searchData
+        ? Object.keys(searchData)
+              .filter(isTransactionEntry)
+              .map((key) => searchData[key]?.comment?.comment)
+              .filter(Boolean)
+              .join(' ')
+        : undefined;
+    const accountIDToName = useMentionedAccountIDToNameMap(mentionHtml);
+
     const {type, sortBy, sortOrder, groupBy} = queryJSON;
     const validGroupBy = getValidGroupBy(groupBy);
-    const searchData = searchResults?.data;
 
     const sortedData = (() => {
         if (!searchData) {
@@ -118,7 +128,8 @@ function SearchStaticList({
             approvalRulesByPolicyID,
             conciergeReportID,
             convertToDisplayString,
-            reportAttributesDerivedValue: undefined,
+            reportAttributes: undefined,
+            accountIDToName,
         });
 
         return getSortedSections(type, filteredData, localeCompare, translate, getEffectiveSortBy(queryJSON), sortOrder, validGroupBy)
@@ -363,20 +374,18 @@ function SearchStaticList({
             onLayout={onLayout}
         >
             {!shouldUseNarrowLayout && columns.length > 0 && (
-                // The headings span the row's full height, so the checkbox carries the vertical padding instead.
                 <View style={[styles.searchListHeaderContainerStyle, styles.listTableHeaderCompact, styles.searchListHeaderTableStyle, styles.pv0, styles.pb0, pageGutterMargin]}>
                     {canSelectMultiple && (
                         <View
-                            style={styles.pv2}
+                            style={[styles.flexRow, styles.alignItemsCenter, styles.alignSelfStretch, styles.zIndex1]}
                             accessibilityElementsHidden
                             importantForAccessibility="no-hide-descendants"
                         >
-                            <Checkbox
+                            <TableCheckbox
                                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.SELECT_ALL_CHECKBOX}
                                 accessibilityLabel={translate('workspace.people.selectAll')}
                                 isChecked={false}
                                 disabled
-                                containerStyle={styles.m0}
                                 onPress={() => {}}
                             />
                         </View>

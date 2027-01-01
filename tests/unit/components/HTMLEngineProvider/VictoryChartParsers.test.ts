@@ -4,7 +4,7 @@ import parseVictoryLegendNode from '@components/HTMLEngineProvider/HTMLRenderers
 import parseVictoryPieNode from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/parsers/victoryPieParser';
 import parseVictorySeriesNode from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/parsers/victorySeriesParser';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import createMock from '../../../utils/createMock';
 

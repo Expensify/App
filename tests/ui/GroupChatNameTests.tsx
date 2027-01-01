@@ -22,10 +22,6 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 // We need a large timeout here as we are lazy loading React Navigation screens and this test is running against the entire mounted App
 jest.setTimeout(120000);
 
-jest.mock('@libs/BootSplash', () => ({
-    hide: jest.fn().mockResolvedValue(undefined),
-}));
-
 jest.mock('../../src/components/ConfirmedRoute.tsx');
 
 // Needed for: https://stackoverflow.com/questions/76903168/mocking-libraries-in-jest
@@ -91,7 +87,7 @@ jest.mock('@src/components/Indicator', () => {
 // Mock TopBar component to prevent act() warnings
 jest.mock('@src/components/Navigation/TopBar', () => {
     const {View} = require('react-native');
-    return ({title, ...props}: {title?: string; [key: string]: unknown}) => {
+    function MockTopBar({title, ...props}: {title?: string; [key: string]: unknown}) {
         return (
             <View
                 dataSet={{
@@ -101,7 +97,8 @@ jest.mock('@src/components/Navigation/TopBar', () => {
                 testID="MockedTopBar"
             />
         );
-    };
+    }
+    return Object.assign(MockTopBar, {Root: MockTopBar, Breadcrumb: () => null, Title: () => null, Actions: () => null});
 });
 
 // Mock NavigationTabBar component to prevent act() warnings

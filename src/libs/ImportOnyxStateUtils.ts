@@ -3,8 +3,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type OnyxState from '@src/types/onyx/OnyxState';
 import type CollectionDataSet from '@src/types/utils/CollectionDataSet';
 
-import type {OnyxEntry, OnyxKey} from 'react-native-onyx';
-import type {UnknownRecord} from 'type-fest';
+import type {OnyxInputValue} from 'react-native-onyx';
 
 import cloneDeep from 'lodash/cloneDeep';
 
@@ -28,34 +27,39 @@ const keysToOmit = [
     ...Object.values(ONYXKEYS.DERIVED),
 ];
 
-function transformNumericKeysToArray(data: UnknownRecord): UnknownRecord | unknown[] {
+function transformNumericKeysToArray<T>(data: T): T | Record<string, unknown> | unknown[] {
     const dataCopy = cloneDeep(data);
     if (!isRecord(dataCopy)) {
-        return Array.isArray(dataCopy) ? (dataCopy as UnknownRecord[]).map(transformNumericKeysToArray) : dataCopy;
+        return Array.isArray(dataCopy) ? dataCopy.map((item: unknown) => transformNumericKeysToArray(item)) : dataCopy;
     }
 
-    const keys = Object.keys(dataCopy);
+    const record: Record<string, unknown> = dataCopy;
+    const keys = Object.keys(record);
 
     if (keys.length === 0) {
-        return dataCopy;
+        return record;
     }
     const allKeysAreNumeric = keys.every((key) => !Number.isNaN(Number(key)));
     const keysAreSequential = keys.every((key, index) => parseInt(key, 10) === index);
     if (allKeysAreNumeric && keysAreSequential) {
-        return keys.map((key) => transformNumericKeysToArray(dataCopy[key] as UnknownRecord));
+        return keys.map((key) => transformNumericKeysToArray(record[key]));
     }
 
-    for (const key in dataCopy) {
-        if (key in dataCopy) {
-            dataCopy[key] = transformNumericKeysToArray(dataCopy[key] as UnknownRecord);
+    for (const key in record) {
+        if (key in record) {
+            record[key] = transformNumericKeysToArray(record[key]);
         }
     }
 
-    return dataCopy;
+    return record;
 }
 
-function cleanAndTransformState<T>(state: string): T {
-    const parsedState = JSON.parse(state) as UnknownRecord;
+function cleanAndTransformState(state: string): OnyxState {
+    const parsedState: unknown = JSON.parse(state);
+    if (!isRecord(parsedState)) {
+        // Thrown before anything is cleared, so the import shows the invalid-file message
+        throw new Error('Imported state is not an object');
+    }
 
     for (const key of Object.keys(parsedState)) {
         const shouldOmit = keysToOmit.some((onyxKey) => key.startsWith(onyxKey));
@@ -65,19 +69,17 @@ function cleanAndTransformState<T>(state: string): T {
         }
     }
 
-    const transformedState = transformNumericKeysToArray(parsedState) as T;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the transform runs on the whole parsed file, so its result is only known to be an Onyx state at runtime
+    const transformedState = transformNumericKeysToArray(parsedState) as OnyxState;
     return transformedState;
 }
 
 function importState(transformedState: OnyxState): Promise<void> {
     const collectionKeys = [...new Set(Object.values(ONYXKEYS.COLLECTION))];
     const collectionsMap = new Map<keyof OnyxCollectionValuesMapping, CollectionDataSet<OnyxCollectionKey>>();
-    const regularState: Partial<Record<OnyxKey, OnyxEntry<OnyxKey>>> = {};
+    const regularState: OnyxState = {};
 
-    for (const [entryKey, entryValue] of Object.entries(transformedState)) {
-        const key = entryKey as OnyxKey;
-        const value = entryValue as NonNullable<OnyxEntry<OnyxKey>>;
-
+    for (const [key, value] of Object.entries(transformedState)) {
         const collectionKey = collectionKeys.find((cKey) => key.startsWith(cKey));
         if (collectionKey) {
             if (!collectionsMap.has(collectionKey)) {
@@ -89,7 +91,10 @@ function importState(transformedState: OnyxState): Promise<void> {
                 continue;
             }
 
-            collection[key as OnyxCollectionKey] = value;
+            // Same string as key, typed as a member of the collection it starts with.
+            const collectionMemberKey: `${OnyxCollectionKey}${string}` = `${collectionKey}${key.slice(collectionKey.length)}`;
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the values come from a user-provided state file with no runtime schema
+            collection[collectionMemberKey] = value as OnyxInputValue<OnyxCollectionValuesMapping[OnyxCollectionKey]>;
         } else {
             regularState[key] = value;
         }

@@ -3,6 +3,7 @@ import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -56,12 +57,6 @@ function NetSuiteImportMappingPage({
 
     const importValue = importMappings?.[importField] ?? CONST.INTEGRATION_ENTITY_MAP_TYPES.NETSUITE_DEFAULT;
 
-    const listFooterContent = (
-        <View style={[styles.ph5, styles.mt3, styles.mb4]}>
-            <Text>{translate(`workspace.netsuite.import.importTypes.${importValue}.footerContent`, importField)}</Text>
-        </View>
-    );
-
     const listHeaderComponent = (
         <View style={[styles.ph5, styles.pb5]}>
             <View style={[styles.flexRow]}>
@@ -84,11 +79,19 @@ function NetSuiteImportMappingPage({
 
     const updateImportMapping = ({value}: ImportListItem) => {
         if (value !== importValue) {
-            updateNetSuiteImportMapping(policyID, importField as keyof typeof importMappings, value, importValue);
+            updateNetSuiteImportMapping(policyID, importField, value, importValue);
         }
 
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_IMPORT.getRoute(policyID));
     };
+
+    const draft = useAccountingSelectionDraft(inputSectionData, updateImportMapping);
+    const selectedImportValue = inputOptions.find((value) => draft.data.some((row) => row.isSelected && row.value === value)) ?? importValue;
+    const listFooterContent = (
+        <View style={[styles.ph5, styles.mt3, styles.mb4]}>
+            <Text>{translate(`workspace.netsuite.import.importTypes.${selectedImportValue}.footerContent`, importField)}</Text>
+        </View>
+    );
 
     return (
         <SelectionScreen
@@ -96,9 +99,10 @@ function NetSuiteImportMappingPage({
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="NetSuiteImportMappingPage"
-            data={inputSectionData}
+            data={draft.data}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.NETSUITE}
-            onSelectRow={(selection: SelectorType) => updateImportMapping(selection as ImportListItem)}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={inputSectionData.find((inputOption) => inputOption.isSelected)?.keyForList}
             headerContent={listHeaderComponent}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_IMPORT.getRoute(policyID))}

@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -77,6 +78,8 @@ function RilletTravelBillingSettlementAccountPage({policy}: WithPolicyConnection
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, setTravelBillingSettlementsAccount, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -85,12 +88,12 @@ function RilletTravelBillingSettlementAccountPage({policy}: WithPolicyConnection
             shouldBeBlocked={shouldBeBlocked}
             displayName="RilletTravelBillingSettlementAccountPage"
             title="workspace.rillet.travelBillingSettlementAccount.label"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={setTravelBillingSettlementsAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={travelInvoicingSettlementsBankAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.RILLET}

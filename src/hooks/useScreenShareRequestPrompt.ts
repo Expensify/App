@@ -63,6 +63,7 @@ function useScreenShareRequestPrompt() {
         isPromptOpenRef.current = true;
 
         showConfirmModal({
+            settleOnSessionChange: true,
             id: SCREEN_SHARE_REQUEST_MODAL_ID,
             title: translate('guides.screenShare'),
             prompt: translate('guides.screenShareRequest'),

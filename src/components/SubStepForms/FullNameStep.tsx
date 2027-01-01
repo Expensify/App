@@ -1,8 +1,9 @@
+import FormFields from '@components/Form/FormFields';
+import FormHeader from '@components/Form/FormHeader';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxKeys, FormOnyxValues} from '@components/Form/types';
 import PatriotActLink from '@components/PatriotActLink';
-import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
 import useLocalize from '@hooks/useLocalize';
@@ -14,11 +15,15 @@ import {doesContainReservedWord, getFieldRequiredErrors, isRequiredFulfilled, is
 
 import HelpLinks from '@pages/ReimbursementAccount/USD/Requestor/PersonalInfo/HelpLinks';
 
+import formSpacingStyles from '@styles/formSpacingStyles';
+
 import CONST from '@src/CONST';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 
 import React from 'react';
 import {View} from 'react-native';
+
+import getStringFormValue from './getStringFormValue';
 
 type FullNameStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPageProps &
     ForwardedFSClassProps & {
@@ -55,13 +60,7 @@ type FullNameStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPagePro
         enabledWhenOffline?: boolean;
     };
 
-type FullNameStepPropsWidened = Omit<FullNameStepProps<keyof OnyxFormValuesMapping>, never>;
-
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function FullNameStepImpl({
+function FullNameStep<TFormID extends keyof OnyxFormValuesMapping>({
     formID,
     formTitle,
     formSubtitle,
@@ -78,14 +77,14 @@ function FullNameStepImpl({
     shouldShowPatriotActLink = false,
     forwardedFSClass = CONST.FULLSTORY.CLASS.MASK,
     enabledWhenOffline: enabledWhenOfflineProp = true,
-}: FullNameStepPropsWidened) {
+}: FullNameStepProps<TFormID>) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
-    const validate = (values: FormOnyxValues<keyof OnyxFormValuesMapping>): FormInputErrors<keyof OnyxFormValuesMapping> => {
+    const validate = (values: FormOnyxValues<TFormID>): FormInputErrors<TFormID> => {
         const errors = getFieldRequiredErrors(values, stepFields, translate);
 
-        const firstName = (values as Record<string, unknown>)[firstNameInputID] as string;
+        const firstName = getStringFormValue(values, firstNameInputID);
         if (!isRequiredFulfilled(firstName)) {
             // @ts-expect-error type mismatch to be fixed
             errors[firstNameInputID] = translate('common.error.fieldRequired');
@@ -102,7 +101,7 @@ function FullNameStepImpl({
             errors[firstNameInputID] = translate('personalDetails.error.containsReservedWord');
         }
 
-        const lastName = (values as Record<string, unknown>)[lastNameInputID] as string;
+        const lastName = getStringFormValue(values, lastNameInputID);
         if (!isRequiredFulfilled(lastName)) {
             // @ts-expect-error type mismatch to be fixed
             errors[lastNameInputID] = translate('common.error.fieldRequired');
@@ -128,48 +127,47 @@ function FullNameStepImpl({
             validate={customValidate ?? validate}
             onSubmit={onSubmit}
             style={[styles.mh5, styles.flexGrow1]}
+            submitButtonStyles={formSpacingStyles.submitButton}
             enabledWhenOffline={enabledWhenOfflineProp}
         >
             <View>
-                <Text style={[styles.textHeadlineLineHeightXXL, formSubtitle ? styles.mb3 : styles.mb6]}>{formTitle}</Text>
-                {!!formSubtitle && <Text style={[styles.mb5, styles.textSupporting]}>{formSubtitle}</Text>}
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={firstNameInputID}
-                    label={customFirstNameLabel ?? translate('personalInfoStep.legalFirstName')}
-                    aria-label={customFirstNameLabel ?? translate('personalInfoStep.legalFirstName')}
-                    role={CONST.ROLE.PRESENTATION}
-                    defaultValue={defaultValues.firstName}
-                    shouldSaveDraft={!isEditing}
-                    containerStyles={[styles.mb6]}
-                    forwardedFSClass={forwardedFSClass}
-                    autoComplete="given-name"
-                />
-                <InputWrapper
-                    InputComponent={TextInput}
-                    inputID={lastNameInputID}
-                    label={customLastNameLabel ?? translate('personalInfoStep.legalLastName')}
-                    aria-label={customLastNameLabel ?? translate('personalInfoStep.legalLastName')}
-                    role={CONST.ROLE.PRESENTATION}
-                    defaultValue={defaultValues.lastName}
-                    shouldSaveDraft={!isEditing}
-                    containerStyles={[styles.mb6]}
-                    forwardedFSClass={forwardedFSClass}
-                    autoComplete="family-name"
-                />
-                {shouldShowHelpLinks && (
-                    <>
-                        <HelpLinks />
-                        {shouldShowPatriotActLink && <PatriotActLink containerStyles={[styles.mt2]} />}
-                    </>
-                )}
+                <FormHeader>
+                    <FormHeader.Title>{formTitle}</FormHeader.Title>
+                    {!!formSubtitle && <FormHeader.Description>{formSubtitle}</FormHeader.Description>}
+                </FormHeader>
+                <FormFields>
+                    <InputWrapper
+                        InputComponent={TextInput}
+                        inputID={firstNameInputID}
+                        label={customFirstNameLabel ?? translate('personalInfoStep.legalFirstName')}
+                        aria-label={customFirstNameLabel ?? translate('personalInfoStep.legalFirstName')}
+                        role={CONST.ROLE.PRESENTATION}
+                        defaultValue={defaultValues.firstName}
+                        shouldSaveDraft={!isEditing}
+                        forwardedFSClass={forwardedFSClass}
+                        autoComplete="given-name"
+                    />
+                    <InputWrapper
+                        InputComponent={TextInput}
+                        inputID={lastNameInputID}
+                        label={customLastNameLabel ?? translate('personalInfoStep.legalLastName')}
+                        aria-label={customLastNameLabel ?? translate('personalInfoStep.legalLastName')}
+                        role={CONST.ROLE.PRESENTATION}
+                        defaultValue={defaultValues.lastName}
+                        shouldSaveDraft={!isEditing}
+                        forwardedFSClass={forwardedFSClass}
+                        autoComplete="family-name"
+                    />
+                    {shouldShowHelpLinks && (
+                        <View>
+                            <HelpLinks />
+                            {shouldShowPatriotActLink && <PatriotActLink containerStyles={[styles.mt2]} />}
+                        </View>
+                    )}
+                </FormFields>
             </View>
         </FormProvider>
     );
-}
-
-function FullNameStep<TFormID extends keyof OnyxFormValuesMapping>(props: FullNameStepProps<TFormID>) {
-    return <FullNameStepImpl {...(props as unknown as FullNameStepPropsWidened)} />;
 }
 
 export default FullNameStep;

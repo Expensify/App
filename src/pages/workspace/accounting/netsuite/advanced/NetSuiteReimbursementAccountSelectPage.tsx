@@ -3,8 +3,10 @@ import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateNetSuiteReimbursementAccountID} from '@libs/actions/connections/NetSuiteCommands';
@@ -37,6 +39,7 @@ function NetSuiteReimbursementAccountSelectPage({policy}: WithPolicyConnectionsP
     const netsuiteReimbursableAccountOptions: SelectorType[] = getNetSuiteReimbursableAccountOptions(policy ?? undefined, config?.reimbursementAccountID);
 
     const initiallyFocusedOptionKey = netsuiteReimbursableAccountOptions?.find((mode) => mode.isSelected)?.keyForList;
+    const {filteredData, textInputOptions} = useSelectionListSearch(netsuiteReimbursableAccountOptions, translate('common.noResultsFound'), false, true);
 
     const updateReimbursementAccount = ({value}: SelectorType) => {
         if (config?.reimbursementAccountID !== value && policyID) {
@@ -62,6 +65,8 @@ function NetSuiteReimbursementAccountSelectPage({policy}: WithPolicyConnectionsP
         </View>
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateReimbursementAccount, netsuiteReimbursableAccountOptions);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -69,8 +74,12 @@ function NetSuiteReimbursementAccountSelectPage({policy}: WithPolicyConnectionsP
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="NetSuiteReimbursementAccountSelectPage"
             headerContent={headerContent}
-            data={netsuiteReimbursableAccountOptions}
-            onSelectRow={updateReimbursementAccount}
+            data={draft.data}
+            textInputOptions={textInputOptions}
+            shouldShowListEmptyContent={!textInputOptions.value}
+            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(policyID))}
             title="workspace.netsuite.advancedConfig.reimbursementsAccount"

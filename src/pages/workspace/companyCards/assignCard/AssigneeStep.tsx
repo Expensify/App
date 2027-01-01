@@ -54,6 +54,8 @@ import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {Keyboard} from 'react-native';
 
+import withAssignCardAccess from './withAssignCardAccess';
+
 type AssigneeStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_ASSIGNEE>;
 
 type AssigneeListItem = ListItem & {
@@ -75,7 +77,7 @@ function AssigneeStep({route}: AssigneeStepProps) {
     const [personalDetails] = useAllPersonalDetails();
     const [account] = useOnyx(ONYXKEYS.ACCOUNT);
     const [session] = useOnyx(ONYXKEYS.SESSION);
-    const employeePersonalDetails = usePersonalDetailsByLogins([...Object.keys(policy?.employeeList ?? {})]);
+    const employeePersonalDetails = usePersonalDetailsByLogins(Object.keys(policy?.employeeList ?? {}));
     const [didScreenTransitionEnd, setDidScreenTransitionEnd] = useState(false);
     // Seed the selection from the already-assigned cardholder (e.g. when returning to this step in edit mode) so
     // Next continues with the saved cardholder instead of demanding a fresh selection. Matches CardSelectionStep.
@@ -364,4 +366,4 @@ function AssigneeStep({route}: AssigneeStepProps) {
     );
 }
 
-export default AssigneeStep;
+export default withAssignCardAccess(AssigneeStep);

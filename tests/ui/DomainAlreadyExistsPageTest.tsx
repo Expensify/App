@@ -36,7 +36,9 @@ const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.re
 const goBackSpy = jest.spyOn(Navigation, 'goBack').mockImplementation(() => {});
 const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
 // Runs the follow-up right away so the redirect target can be asserted without a real dismiss transition
-const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
+const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
+    afterTransition?.();
+});
 
 const Stack = createPlatformStackNavigator<WorkspacesDomainModalNavigatorParamList>();
 
@@ -161,7 +163,7 @@ describe('DomainAlreadyExistsPage', () => {
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
                 accountID: DOMAIN_ACCOUNT_ID,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[CURRENT_USER_ACCOUNT_ID]: 'read'},
             });
         });

@@ -49,7 +49,9 @@ const DOMAIN_ADMIN_ACCESS = {
 const apiWriteSpy = jest.spyOn(API, 'write').mockImplementation(() => Promise.resolve());
 const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
 // Runs the follow-up right away so the redirect target can be asserted without a real dismiss transition
-const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
+const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
+    afterTransition?.();
+});
 
 const Stack = createPlatformStackNavigator<WorkspacesDomainModalNavigatorParamList>();
 
@@ -151,7 +153,7 @@ describe('DomainAccessRestrictedPage', () => {
         // Then the failure data is a MERGE that only clears the requester, never a SET that drops the entry
         const failureUpdate = TestHelper.getRequiredOnyxUpdate(getRequestAdminshipOnyxData(), 'failureData', `${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, Onyx.METHOD.MERGE);
         expect(failureUpdate.value).toEqual({
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             domain_adminRequesters: {[CURRENT_USER_ACCOUNT_ID]: null},
         });
     });
@@ -162,7 +164,7 @@ describe('DomainAccessRestrictedPage', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
                 accountID: DOMAIN_ACCOUNT_ID,
                 email: DOMAIN_EMAIL,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[CURRENT_USER_ACCOUNT_ID]: 'read'},
             });
         });
@@ -195,7 +197,7 @@ describe('DomainAccessRestrictedPage', () => {
             'is stripped to the request itself',
             () =>
                 Onyx.set(DOMAIN_KEY, {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     domain_adminRequesters: {[CURRENT_USER_ACCOUNT_ID]: 'read'},
                 }),
         ],
@@ -203,7 +205,7 @@ describe('DomainAccessRestrictedPage', () => {
         // Given a domain the requester can see while their adminship request is open
         await act(async () => {
             await Onyx.merge(DOMAIN_KEY, {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[CURRENT_USER_ACCOUNT_ID]: 'read'},
             });
         });
@@ -225,7 +227,7 @@ describe('DomainAccessRestrictedPage', () => {
     it('sends an approved requester to the domain page instead of offering to request access again', async () => {
         // Given a domain the requester can see while their adminship request is open
         await act(async () => {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.merge(DOMAIN_KEY, {domain_adminRequesters: {[CURRENT_USER_ACCOUNT_ID]: 'read'}});
         });
         renderDomainAccessRestrictedPage();
@@ -235,7 +237,7 @@ describe('DomainAccessRestrictedPage', () => {
         // When an admin approves the request, which makes the requester an admin
         await act(async () => {
             await Onyx.merge(DOMAIN_KEY, {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[CURRENT_USER_ACCOUNT_ID]: null},
                 ...DOMAIN_ADMIN_ACCESS,
             });

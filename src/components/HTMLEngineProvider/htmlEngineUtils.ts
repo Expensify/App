@@ -1,6 +1,6 @@
 import variables from '@styles/variables';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 type Predicate = (node: TNode) => boolean;
 
@@ -72,6 +72,14 @@ function isChildOfComment(tnode: TNode): boolean {
  */
 function isChildOfH1(tnode: TNode): boolean {
     return isChildOfNode(tnode, (node) => node.domNode?.name?.toLowerCase() === 'h1');
+}
+
+/**
+ * Check if there is an ancestor node with the name 'pre'.
+ * Finding a node with the name 'pre' flags that we are rendering inside a code block.
+ */
+function isChildOfPre(tnode: TNode): boolean {
+    return isChildOfNode(tnode, (node) => node.domNode?.name?.toLowerCase() === 'pre');
 }
 
 function isChildOfTaskTitle(tnode: TNode): boolean {
@@ -164,6 +172,7 @@ export {
     computeEmbeddedMaxWidth,
     isChildOfComment,
     isChildOfH1,
+    isChildOfPre,
     isDeletedNode,
     isChildOfTaskTitle,
     isChildOfRBR,

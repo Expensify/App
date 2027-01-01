@@ -3,6 +3,7 @@
  * keeps what the user types while they type, and saves it when the input is left. Shared by the amount and tax amount
  * inputs so both treat an untouched, cleared or invalid input the same way.
  */
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useMirroredInputValue from '@hooks/useMirroredInputValue';
@@ -14,9 +15,17 @@ import type {RefObject} from 'react';
 
 import {useRef, useState} from 'react';
 
+import useInlineEditDiscardPrompt from './useInlineEditDiscardPrompt';
+
 type UseSavedAmountInputParams = {
     /** Saved amount, signed and in the smallest currency unit */
     amount: number;
+
+    /**
+     * Whether the amount is a placeholder the user has yet to enter, e.g. while its receipt is scanned or after the scan
+     * failed. The input then starts empty and saves any amount typed, even one equal to the placeholder.
+     */
+    isAmountPlaceholder?: boolean;
 
     /** Currency of the amount. An edit in progress is dropped when it changes, since what was typed was an amount in the old one */
     currency: string;
@@ -57,9 +66,9 @@ type UseSavedAmountInputResult = {
     blurInput: () => void;
 };
 
-function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave}: UseSavedAmountInputParams): UseSavedAmountInputResult {
-    const savedValue = `${amount < 0 ? '-' : ''}${convertToFrontendAmountAsString(Math.abs(amount), decimals)}`;
-    const {inputValue, setInputValue, isFocused, startEditing, finishEditing} = useMirroredInputValue(savedValue);
+function useSavedAmountInput({amount, isAmountPlaceholder = false, currency, decimals, getAmountError, onSave}: UseSavedAmountInputParams): UseSavedAmountInputResult {
+    const savedValue = isAmountPlaceholder ? '' : `${amount < 0 ? '-' : ''}${convertToFrontendAmountAsString(Math.abs(amount), decimals)}`;
+    const {inputValue, setInputValue, isFocused, isEdited, startEditing, finishEditing, discardEditing} = useMirroredInputValue(savedValue);
     const [inputError, setInputError] = useState('');
     const [shownSavedValue, setShownSavedValue] = useState(savedValue);
     const [shownCurrency, setShownCurrency] = useState(currency);
@@ -88,6 +97,27 @@ function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave
         setResetCount((count) => count + 1);
     };
 
+    // A placeholder is not an amount the user entered, so an amount typed over it is saved even when it is the same.
+    const isSavedAmount = (newAmount: number) => !isAmountPlaceholder && newAmount === amount;
+
+    const inputRef = useRef<BaseTextInputRef>(null);
+    const inputAmount = getBackendAmountFromInput(inputValue);
+    const {shouldKeepEditOnBlur} = useInlineEditDiscardPrompt({
+        // A cleared input or the saved amount is not saved when the input is left, so leaving the expense loses nothing.
+        hasUnsavedEdit: isEdited && inputAmount !== null && !isSavedAmount(inputAmount),
+        discardEdit: () => {
+            discardEditing();
+            setInputError('');
+            showSavedAmount();
+        },
+        focusInput: () => {
+            if (!isTextInputRef(inputRef.current)) {
+                return;
+            }
+            inputRef.current.focus();
+        },
+    });
+
     const saveAmount = (typedAmount: string) => {
         const newAmount = getBackendAmountFromInput(typedAmount);
         // A saved expense always has the amount, so a cleared input goes back to the saved one.
@@ -102,7 +132,7 @@ function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave
             return;
         }
         setInputError('');
-        if (newAmount === amount) {
+        if (isSavedAmount(newAmount)) {
             showSavedAmount();
             return;
         }
@@ -110,13 +140,12 @@ function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave
     };
 
     const saveTypedAmount = () => {
+        if (shouldKeepEditOnBlur()) {
+            return;
+        }
         const typedAmount = finishEditing();
         // Leaving the input untouched is not an edit, so it neither validates nor saves.
         if (typedAmount === undefined) {
-            if (inputError) {
-                setInputError('');
-                showSavedAmount();
-            }
             return;
         }
         saveAmount(typedAmount);
@@ -132,7 +161,7 @@ function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave
         // save it. The input also reformats an amount it can't hold as it mounts, e.g. one with too many digits loses its
         // cents, and that is not an edit, so anything but a change of sign is left out of the expense.
         const typedBackendAmount = getBackendAmountFromInput(typedAmount);
-        const isSignFlip = typedBackendAmount !== null && typedBackendAmount === -amount;
+        const isSignFlip = !isAmountPlaceholder && typedBackendAmount !== null && typedBackendAmount === -amount;
         if (!isSignFlip) {
             return;
         }
@@ -141,9 +170,11 @@ function useSavedAmountInput({amount, currency, decimals, getAmountError, onSave
         saveAmount(typedAmount);
     };
 
-    const inputRef = useRef<BaseTextInputRef>(null);
     const blurInput = () => {
-        inputRef.current?.blur();
+        if (!isTextInputRef(inputRef.current)) {
+            return;
+        }
+        inputRef.current.blur();
     };
 
     return {inputValue, inputError, inputKey: `${shownSavedValue}-${resetCount}`, startEditing, applyTypedAmount, saveTypedAmount, inputRef, blurInput};

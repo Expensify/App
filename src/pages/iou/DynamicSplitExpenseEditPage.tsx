@@ -1,8 +1,7 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
-import HighlightableMenuItemWithTopDescription from '@components/HighlightableMenuItemWithTopDescription';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import MenuItemFieldHTML from '@components/MenuItem/presets/MenuItemFieldHTML';
@@ -13,6 +12,7 @@ import {useSearchResultsContext} from '@components/Search/SearchContext';
 import Switch from '@components/Switch';
 import Text from '@components/Text';
 
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useAllTransactions from '@hooks/useAllTransactions';
 import useConfirmModal from '@hooks/useConfirmModal';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -26,9 +26,10 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePrevious from '@hooks/usePrevious';
-import {useDerivedReportNameByReportID} from '@hooks/useReportAttributes';
+import {useReportName} from '@hooks/useReportNames';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useSplitEffectivePolicy from '@hooks/useSplitEffectivePolicy';
+import useSubmittedAndForwardedReportActions from '@hooks/useSubmittedAndForwardedReportActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 import type {ViolationField} from '@hooks/useViolations';
 
@@ -128,6 +129,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
 
     const [splitExpenseDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`);
     const [originalTransactionDraft] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${splitExpenseDraftTransaction?.comment?.originalTransactionID}`);
+    const accountIDToName = useMentionedAccountIDToNameMap(splitExpenseDraftTransaction?.comment?.comment ?? '');
 
     const allTransactions = useAllTransactions();
 
@@ -140,6 +142,8 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
     const currentReport = report ?? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`];
     const [currentReportOwnerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.ownerAccountID));
+    const [currentReportManagerLogin] = useAllPersonalDetails(personalDetailsLoginSelector(currentReport?.managerID));
+    const currentReportSubmittedAndForwardedActions = useSubmittedAndForwardedReportActions(currentReport?.reportID);
 
     const personalPolicy = usePersonalPolicy();
     const effectivePolicy = useSplitEffectivePolicy(currentReport, splitExpenseDraftTransaction, transaction);
@@ -210,7 +214,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
         selector: policyTypeSelector,
     });
     const isPolicyExpenseChat = isGroupPolicyByType(draftTransactionPolicyType);
-    const derivedCurrentReportName = useDerivedReportNameByReportID(currentReport?.reportID);
+    const derivedCurrentReportName = useReportName(currentReport?.reportID);
 
     const originalTransactionCategory = transaction?.category ?? '';
     const originalTransactionTag = transaction?.tag ?? '';
@@ -232,7 +236,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const previousTagVisibility = usePrevious(tagVisibility);
 
     const splitExpenseDraftTransactionDetails: Partial<TransactionDetails> = getTransactionDetails(splitExpenseDraftTransaction) ?? {};
-    const currentDescription = getParsedComment(Parser.htmlToMarkdown(splitExpenseDraftTransactionDetails?.comment ?? ''));
+    const currentDescription = getParsedComment(Parser.htmlToMarkdown(splitExpenseDraftTransactionDetails?.comment ?? '', {accountIDToName}));
 
     const transactionCategory = splitExpenseDraftTransactionDetails?.category ?? '';
     const categoryForDisplay = isCategoryMissing(transactionCategory) ? '' : transactionCategory;
@@ -245,7 +249,19 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
     const isSplitAvailable =
         report &&
         transaction &&
-        isSplitAction(currentReport, [transaction], originalTransaction, login ?? '', currentUserAccountID, rules, currentReportOwnerLogin, effectivePolicy, parentReport);
+        isSplitAction({
+            report: currentReport,
+            reportTransactions: [transaction],
+            originalTransaction,
+            currentUserLogin: login ?? '',
+            currentUserAccountID,
+            rules,
+            reportOwnerLogin: currentReportOwnerLogin,
+            reportManagerLogin: currentReportManagerLogin,
+            policy: effectivePolicy,
+            parentReport,
+            reportActions: currentReportSubmittedAndForwardedActions,
+        });
 
     const isCategoryRequired = !!effectivePolicy?.requiresCategory && !isSelfDMSplit;
     const categoryValue = getDecodedLeafCategoryName(splitExpenseDraftTransactionDetails?.category ?? '');
@@ -375,7 +391,13 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                         return;
                     }
 
-                    initDraftSplitExpenseDataForEdit(originalTransactionDraft, splitExpenseTransactionID, reportID, CONST.IOU.OPTIMISTIC_DISTANCE_SPLIT_TRANSACTION_ID);
+                    initDraftSplitExpenseDataForEdit(
+                        originalTransactionDraft,
+                        allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionDraft?.comment?.originalTransactionID}`],
+                        splitExpenseTransactionID,
+                        reportID,
+                        CONST.IOU.OPTIMISTIC_DISTANCE_SPLIT_TRANSACTION_ID,
+                    );
                     Navigation.navigate(
                         createDynamicRoute(
                             DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE.getRoute(
@@ -456,7 +478,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
         <ScreenWrapper testID="DynamicSplitExpenseEditPage">
             <FullPageNotFoundView shouldShow={!reportID || isEmptyObject(splitExpenseDraftTransaction) || !isSplitAvailable}>
                 <View style={[styles.flex1]}>
-                    <HeaderWithBackButton
+                    <HeaderWithBackButtonAndTitle
                         title={translate('iou.splitExpenseEditTitle', convertToDisplayString(currentAmount, splitExpenseDraftTransactionDetails?.currency), merchantToDisplay)}
                         onBackButtonPress={() => Navigation.goBack(backTo)}
                     />
@@ -535,34 +557,35 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                                     return null;
                                 }
 
+                                const tagForDisplay = getTagForDisplay(splitExpenseDraftTransaction, index);
+
                                 return (
-                                    <HighlightableMenuItemWithTopDescription
-                                        sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_TAG_FIELD}
-                                        shouldShowRightIcon
+                                    <MenuItem.Highlight
                                         key={name}
-                                        highlighted={!getTagForDisplay(splitExpenseDraftTransaction, index) && !prevShouldShow}
-                                        title={getTagForDisplay(splitExpenseDraftTransaction, index)}
-                                        description={name}
-                                        shouldShowBasicTitle
-                                        shouldShowDescriptionOnTop
-                                        numberOfLinesTitle={2}
-                                        rightLabel={isTagRequired ? translate('common.required') : ''}
-                                        onPress={() => {
-                                            Navigation.navigate(
-                                                createDynamicRoute(
-                                                    DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAG.getRoute(
-                                                        CONST.IOU.ACTION.EDIT,
-                                                        CONST.IOU.TYPE.SPLIT_EXPENSE,
-                                                        index,
-                                                        CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
-                                                        reportID,
+                                        isHighlighted={!tagForDisplay && !prevShouldShow}
+                                    >
+                                        <MenuItemField
+                                            sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.EDIT_TAG_FIELD}
+                                            name={name}
+                                            value={tagForDisplay}
+                                            numberOfLinesValue={2}
+                                            onPress={() => {
+                                                Navigation.navigate(
+                                                    createDynamicRoute(
+                                                        DYNAMIC_ROUTES.MONEY_REQUEST_STEP_TAG.getRoute(
+                                                            CONST.IOU.ACTION.EDIT,
+                                                            CONST.IOU.TYPE.SPLIT_EXPENSE,
+                                                            index,
+                                                            CONST.IOU.OPTIMISTIC_TRANSACTION_ID,
+                                                            reportID,
+                                                        ),
                                                     ),
-                                                ),
-                                            );
-                                        }}
-                                        style={[styles.moneyRequestMenuItem]}
-                                        titleStyle={styles.flex1}
-                                    />
+                                                );
+                                            }}
+                                        >
+                                            {isTagRequired && !tagForDisplay && <MenuItem.RightLabel>{translate('common.required')}</MenuItem.RightLabel>}
+                                        </MenuItemField>
+                                    </MenuItem.Highlight>
                                 );
                             })}
                         <MenuItemField
@@ -629,7 +652,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
                                 size={CONST.BUTTON_SIZE.LARGE}
                                 style={[styles.w100, styles.mb4]}
                                 onPress={() => {
-                                    removeSplitExpenseField(draftTransactionWithSplitExpenses, splitExpenseTransactionID, getCurrencyDecimals, frozenSplitsContext);
+                                    removeSplitExpenseField(draftTransactionWithSplitExpenses, transaction, splitExpenseTransactionID, getCurrencyDecimals, frozenSplitsContext);
                                     Navigation.goBack(backTo);
                                 }}
                                 sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.REMOVE_SPLIT_BUTTON}

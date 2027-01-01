@@ -137,6 +137,12 @@ function buildSearchResultsData(
             }
         }
 
+        // Submit reads the card statement flag from the report's own name value pairs
+        const reportNVPKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}` as const;
+        if (allReportNameValuePairs?.[reportNVPKey] && !data[reportNVPKey]) {
+            data[reportNVPKey] = allReportNameValuePairs[reportNVPKey];
+        }
+
         if (allReportActions) {
             const actionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}` as const;
             if (allReportActions[actionsKey] && !data[actionsKey]) {

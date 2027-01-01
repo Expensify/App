@@ -30,7 +30,7 @@ const KeyboardDismissibleFlatListStateContext = createContext<KeyboardDismissibl
 const KeyboardDismissibleFlatListActionsContext = createContext<KeyboardDismissibleFlatListActionsContextValue>(defaultActionsValue);
 
 function KeyboardDismissibleFlatListContextProvider({children}: PropsWithChildren) {
-    const [modal] = useOnyx(ONYXKEYS.MODAL);
+    const [modal] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL);
     const isModalVisible = !!modal?.isPopover;
 
     const [listBehavior, setListBehavior] = useState<ListBehavior>(CONST.LIST_BEHAVIOR.INVERTED);
@@ -123,7 +123,7 @@ function KeyboardDismissibleFlatListContextProvider({children}: PropsWithChildre
     });
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const stateValue: KeyboardDismissibleFlatListStateContextValue = {
         keyboardHeight: height,
         keyboardOffset: offset,
@@ -133,7 +133,7 @@ function KeyboardDismissibleFlatListContextProvider({children}: PropsWithChildre
     };
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const actionsValue: KeyboardDismissibleFlatListActionsContextValue = {onScroll, setListBehavior};
 
     return (

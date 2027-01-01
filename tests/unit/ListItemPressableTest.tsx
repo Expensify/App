@@ -1,17 +1,20 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
-import {useListItemHovered} from '@components/SelectionList/ListItemContext';
+import {ListItemOptionRoleContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
 
 import useHover from '@hooks/useHover';
+import useSyncFocus from '@hooks/useSyncFocus';
 
 import CONST from '@src/CONST';
 
 import {View} from 'react-native';
 
 jest.mock('@hooks/useHover', () => jest.fn());
+jest.mock('@hooks/useSyncFocus', () => jest.fn());
 
 const mockedUseHover = jest.mocked(useHover);
+const mockedUseSyncFocus = jest.mocked(useSyncFocus);
 
 function HoverProbe() {
     const isHovered = useListItemHovered();
@@ -21,6 +24,37 @@ function HoverProbe() {
 describe('ListItemPressable', () => {
     beforeEach(() => {
         mockedUseHover.mockReturnValue({hovered: false, deviceHasHoverSupport: true, bind: {onMouseEnter: jest.fn(), onMouseLeave: jest.fn()}});
+    });
+
+    it('should pass shouldHandBackFocusOnRecycle as false to useSyncFocus by default', () => {
+        // Given a row that doesn't pass shouldHandBackFocusOnRecycle
+        render(
+            <ListItemComposed
+                item={{keyForList: '1'}}
+                onSelectRow={() => {}}
+                shouldShowTooltip={false}
+                isFocused
+            />,
+        );
+
+        // Then useSyncFocus gets it as false
+        expect(mockedUseSyncFocus).toHaveBeenLastCalledWith(expect.anything(), true, {shouldSyncFocus: true, shouldHandBackFocusOnRecycle: false});
+    });
+
+    it('should pass shouldHandBackFocusOnRecycle to useSyncFocus', () => {
+        // Given a Search row, whose cell FlashList reuses
+        render(
+            <ListItemComposed
+                item={{keyForList: '1'}}
+                onSelectRow={() => {}}
+                shouldShowTooltip={false}
+                isFocused
+                shouldHandBackFocusOnRecycle
+            />,
+        );
+
+        // Then useSyncFocus gets the option
+        expect(mockedUseSyncFocus).toHaveBeenLastCalledWith(expect.anything(), true, {shouldSyncFocus: true, shouldHandBackFocusOnRecycle: true});
     });
 
     it('hover should work correctly', () => {
@@ -100,6 +134,35 @@ describe('ListItemPressable', () => {
         expect(onSelectRow).toHaveBeenCalledTimes(expectedSelections);
     });
 
+    it.each([
+        ['selects the row when the row itself has focus', 'div', 1],
+        ['leaves Enter to a text field typed into inside the row', 'input', 0],
+        ['leaves Enter to a multiline text field typed into inside the row', 'textarea', 0],
+    ])('Enter handled by the row %s', (_case, targetTagName, expectedSelections) => {
+        // Given a row that handles Enter itself, as rows of a list with its Enter shortcut off do
+        const onSelectRow = jest.fn();
+        render(
+            <ListItemComposed
+                item={{keyForList: '1', text: 'Item text'}}
+                onSelectRow={onSelectRow}
+                shouldShowTooltip={false}
+                isFocused
+            />,
+        );
+
+        // When Enter reaches the row from the row or from a text field nested in it
+        const preventDefault = jest.fn();
+        fireEvent(screen.getByTestId(`${CONST.BASE_LIST_ITEM_TEST_ID}1`), 'keyDown', {
+            nativeEvent: {key: CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey},
+            target: document.createElement(targetTagName),
+            preventDefault,
+        });
+
+        // Then the row takes the key only when it was not meant for the text field, so a textarea still gets its newline
+        expect(onSelectRow).toHaveBeenCalledTimes(expectedSelections);
+        expect(preventDefault).toHaveBeenCalledTimes(expectedSelections);
+    });
+
     it('should keep the button role for a navigational row when shouldUseOptionRole is false', () => {
         render(
             <ListItemComposed
@@ -123,6 +186,44 @@ describe('ListItemPressable', () => {
             />,
         );
         expect(screen.queryByRole(CONST.ROLE.BUTTON)).toBeNull();
+    });
+
+    it('should take the button role from a list whose rows are not options', () => {
+        // Given a row inside a list whose rows are not choices, which tells its rows through context
+        // When the row renders without a role preference of its own
+        render(
+            <ListItemOptionRoleContext.Provider value={false}>
+                <ListItemComposed
+                    item={{keyForList: '1', text: 'Item text'}}
+                    onSelectRow={() => {}}
+                    shouldShowTooltip={false}
+                    isFocused={false}
+                />
+            </ListItemOptionRoleContext.Provider>,
+        );
+
+        // Then it stays a button like its list expects, instead of becoming an option outside a listbox
+        expect(screen.getByRole(CONST.ROLE.BUTTON)).toBeTruthy();
+        expect(screen.queryByRole(CONST.ROLE.OPTION)).toBeNull();
+    });
+
+    it('should let the row prop override the role from its list', () => {
+        // Given a row that sets shouldUseOptionRole itself, like a Search row, inside a list that uses the option role
+        // When the row renders
+        render(
+            <ListItemOptionRoleContext.Provider value>
+                <ListItemComposed
+                    item={{keyForList: '1', text: 'Item text'}}
+                    shouldUseOptionRole={false}
+                    onSelectRow={() => {}}
+                    shouldShowTooltip={false}
+                    isFocused={false}
+                />
+            </ListItemOptionRoleContext.Provider>,
+        );
+
+        // Then the row's own preference wins, so rows rendered in a list that is not a SelectionList keep their role
+        expect(screen.getByRole(CONST.ROLE.BUTTON)).toBeTruthy();
     });
 
     it('should be presentational (not a button) when accessible is false, so nested controls stay reachable', () => {

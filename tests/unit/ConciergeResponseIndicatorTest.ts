@@ -15,9 +15,9 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 // Exercise the web implementations even when Jest resolves native platform files.
-jest.mock('@libs/ConciergeResponseIndicator', () => jest.requireActual<{default: typeof trackConciergeResponse}>('../../src/libs/ConciergeResponseIndicator/index.ts'));
+jest.mock('@libs/ConciergeResponseIndicator', () => jest.requireActual<{default: typeof trackConciergeResponse}>('../../src/libs/ConciergeResponseIndicator/index.web.ts'));
 jest.mock('@libs/UnreadIndicatorUpdater/updateUnread', () =>
-    jest.requireActual<{default: typeof updateUnread; setPageTitle: typeof setPageTitle}>('../../src/libs/UnreadIndicatorUpdater/updateUnread/index.ts'),
+    jest.requireActual<{default: typeof updateUnread; setPageTitle: typeof setPageTitle}>('../../src/libs/UnreadIndicatorUpdater/updateUnread/index.web.ts'),
 );
 jest.mock('@libs/Log', () => ({__esModule: true, default: {hmmm: jest.fn()}}));
 jest.mock('@libs/Pusher', () => ({
@@ -83,7 +83,9 @@ function emit(overrides: Partial<ConciergeDraftEvent> = {}, batch = false) {
     };
     const eventType = batch ? 'conciergeDraftEvents' : `conciergeDraft${event.status[0].toUpperCase()}${event.status.slice(1)}`;
     const channel = `${CONST.PUSHER.PRIVATE_REPORT_CHANNEL_PREFIX}${event.reportID}${CONFIG.PUSHER.SUFFIX}`;
-    for (const listener of [...(listeners.get(`${channel}:${eventType}`) ?? [])]) {
+    // Keep the recipients fixed because a listener can unsubscribe during delivery.
+    const listenersAtEmit = [...(listeners.get(`${channel}:${eventType}`) ?? [])];
+    for (const listener of listenersAtEmit) {
         listener(batch ? {events: [event]} : event);
     }
 }

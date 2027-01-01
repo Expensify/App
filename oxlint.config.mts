@@ -3,8 +3,7 @@
  * eslint-config-expensify presets listed below; the rest is the App's own env, globals, settings, plugins, ignores and
  * overrides.
  */
-/* eslint-disable @typescript-eslint/naming-convention -- the rule names in this file are quoted object keys */
-/* eslint-disable import/extensions -- import/extensions forbids extensions, but Node ESM needs them on relative imports */
+/* eslint-disable hosted/naming-convention -- the rule names in this file are quoted object keys */
 import {buildOxlintConfig} from 'eslint-config-expensify/oxlint';
 
 // An oxlint override replaces a rule's options instead of merging them, so every block that sets
@@ -67,6 +66,7 @@ const restrictedImportPaths = [
     {name: 'lodash/isEqual', message: "Please use 'deepEqual' from 'fast-equals' instead."},
     {name: 'lodash', importNames: ['isEqual'], message: "Please use 'deepEqual' from 'fast-equals' instead."},
     {name: 'react-native-onyx', importNames: ['useOnyx'], message: "Please use '@hooks/useOnyx' instead."},
+    {name: 'react-native-onyx', importNames: ['useOnyxState'], message: "Please use '@hooks/useOnyxState' instead."},
     {name: '@src/utils/findNodeHandle', message: "Do not use 'findNodeHandle' as it is no longer supported on web."},
 ];
 
@@ -114,13 +114,21 @@ const restrictedHeaderImportPatterns = [
     {group: ['**/HeaderWithBackButton/**'], message: 'HeaderWithBackButton is being migrated to the composed Header. Please use `@components/Header` instead for new usages.'},
 ];
 
+// The nitro-utils entry creates Nitro hybrid objects when it loads, and those only exist on iOS and Android. The web
+// typecheck can't catch a runtime import of it from shared code, because react-native-nitro-modules declares the same types for every platform.
+const nitroUtilsRestrictedImportPath = {
+    name: '@expensify/nitro-utils',
+    message: 'Nitro modules only exist on iOS and Android. Import @expensify/nitro-utils from a .native, .ios or .android file. Type-only imports are still allowed.',
+    allowTypeImports: true,
+};
+
 // castToSentryLabel tells TypeScript a label is defined, so outside the few wrappers that need it, it would hide a missing
 // label. Those wrappers attach their own handlers or get the label from context, so TypeScript can't narrow it there.
 const CAST_TO_SENTRY_LABEL_FILES = [
     'src/components/Button/Button.tsx',
     'src/components/MenuItem/MenuItem.tsx',
     'src/components/Pressable/PressableWithFeedback.tsx',
-    'src/components/PressableWithSecondaryInteraction/index.tsx',
+    'src/components/PressableWithSecondaryInteraction/index.web.tsx',
     'src/components/PressableWithSecondaryInteraction/index.native.tsx',
 ];
 const castToSentryLabelImportPatterns = [
@@ -167,11 +175,12 @@ const restrictedSyntax = [
     {selector: 'WithStatement', message: '`with` is disallowed in strict mode because it makes code impossible to predict and optimize. It is also deprecated.'},
 ];
 
-export default await buildOxlintConfig({
+const config = await buildOxlintConfig({
     // Runs these four preset rules as oxlint's own nursery versions: no-undef, no-unreachable-loop, no-restricted-exports and
     // react/require-render-return. Nursery rules can change in an oxlint upgrade. Without this option they run from ESLint's
     // code instead. import/export and import/named use oxlint's version either way.
     withNursery: true,
+    nativeRules: ['react-hooks/exhaustive-deps'],
     presets: ['browser', 'react', 'expensify', 'typescript', 'scripts', 'jest', 'prettier'],
     plugins: {
         hosted: './config/oxlint/plugins/hosted-rules.mjs',
@@ -238,6 +247,7 @@ export default await buildOxlintConfig({
                 'rulesdir/no-onyx-loading-status': 'error',
                 'rulesdir/no-opaque-namespace-usage': 'error',
                 'rulesdir/no-raw-typography': 'error',
+                'rulesdir/no-role-as-accessibility-label': 'error',
                 'rulesdir/no-unsafe-onyx-read': 'error',
                 'rulesdir/prefer-type-fest': 'error',
                 'rulesdir/require-a11y-disable-justification': 'error',
@@ -485,27 +495,32 @@ export default await buildOxlintConfig({
                     'error',
                     {paths: restrictedImportPaths, patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns, ...castToSentryLabelImportPatterns]},
                 ],
-                // Overrides are last-wins: keep this block above the later ones that turn this rule off
-                // or re-set `no-restricted-imports`.
+                // Overrides are last-wins: keep this block above the later ones that re-set `no-restricted-imports`.
+                // StratifyNoDeprecated.ts drops tsrs-lint's findings on object literal keys, which typescript-eslint never reported.
                 'typescript/no-deprecated': ['error', {allow: ['translateFn']}],
-                // tsgolint misses `<MenuItem />`; see config/oxlint/noDeprecatedSelfClosingJsx.mjs.
-                'hosted/no-deprecated-self-closing-jsx': [
+            },
+        },
+        {
+            files: ['src/**/*.{ts,tsx}'],
+            excludeFiles: ['src/**/*.native.{ts,tsx}', 'src/**/*.ios.{ts,tsx}', 'src/**/*.android.{ts,tsx}'],
+            rules: {
+                'no-restricted-imports': [
                     'error',
                     {
-                        components: [
-                            {
-                                module: 'src/components/MenuItem',
-                                importName: 'default',
-                                reason: 'Compose `MenuItem.Root` with its leaves, or use a preset from `@components/MenuItem/presets/`, for new usages.',
-                            },
-                        ],
+                        paths: [...restrictedImportPaths, nitroUtilsRestrictedImportPath],
+                        patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns, ...castToSentryLabelImportPatterns],
                     },
                 ],
             },
         },
         {
             files: CAST_TO_SENTRY_LABEL_FILES,
-            rules: {'no-restricted-imports': ['error', {paths: restrictedImportPaths, patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns]}]},
+            rules: {
+                'no-restricted-imports': [
+                    'error',
+                    {paths: [...restrictedImportPaths, nitroUtilsRestrictedImportPath], patterns: [...typescriptRestrictedImportPatterns, ...restrictedHeaderImportPatterns]},
+                ],
+            },
         },
         {files: ['src/**/*'], rules: {'max-lines': ['error', 4000]}},
         {
@@ -544,10 +559,10 @@ export default await buildOxlintConfig({
         {files: ['src/styles/**'], excludeFiles: ['src/styles/typography.ts', 'src/styles/variables.ts'], rules: {'rulesdir/no-raw-typography': ['error', {allowVariablesReferences: true}]}},
         {files: ['**/en.ts', '**/es.ts'], rules: {'rulesdir/use-periods-for-error-messages': 'error'}},
         {files: ['src/libs/ReportNameUtils.ts'], rules: {'report-name-utils/no-function-call-in-get-report-name': 'error'}},
-        // reportAttributes.ts computes report names, so the TypeScript-only bans do not apply.
+        // computeReportAttributes.ts computes report names, so the TypeScript-only bans do not apply.
         {
-            files: ['src/libs/actions/OnyxDerived/configs/reportAttributes.ts'],
-            rules: {'no-restricted-imports': ['error', {paths: restrictedImportPaths, patterns: restrictedImportPatterns}]},
+            files: ['src/libs/computeReportAttributes.ts'],
+            rules: {'no-restricted-imports': ['error', {paths: [...restrictedImportPaths, nitroUtilsRestrictedImportPath], patterns: restrictedImportPatterns}]},
         },
         {
             files: ['src/languages/**', 'src/CONST/index.ts', 'src/CONST/SENTRY_LABEL.ts', 'src/NAICS.ts'],
@@ -558,7 +573,7 @@ export default await buildOxlintConfig({
         {
             files: ['scripts/**', '.github/**'],
             rules: {
-                // tsgolint's no-unsafe-* port is stricter than typescript-eslint's, and this loosely typed
+                // tsrs-lint's no-unsafe-* port is stricter than typescript-eslint's, and this loosely typed
                 // Actions glue is where it shows: hundreds of findings ESLint does not report.
                 'typescript/no-unsafe-assignment': 'off',
                 'typescript/no-unsafe-argument': 'off',
@@ -579,99 +594,6 @@ export default await buildOxlintConfig({
                             'The `backTo` route param is deprecated. Do not add new `backTo` properties to screen param lists. Please look into the `How to remove backTo from URL` section in contributingGuides/NAVIGATION.md. and use alternative routing methods instead.',
                     },
                 ],
-            },
-        },
-        {
-            files: [
-                '.github/actions/javascript/checkAndroidStatus/checkAndroidStatus.ts',
-                '.github/actions/javascript/getAndroidRolloutPercentage/getAndroidRolloutPercentage.ts',
-                '__mocks__/reportData/actions.ts',
-                'config/rsbuild/rsbuild.common.ts',
-                'src/hooks/useAccessibilityAnnouncement/index.ts',
-                'src/libs/Parser.ts',
-                'src/libs/actions/Chronos.ts',
-                'src/libs/actions/IOU/DeleteMoneyRequest.ts',
-                'src/libs/actions/IOU/Duplicate.ts',
-                'src/libs/actions/IOU/Hold.ts',
-                'src/libs/actions/IOU/RejectMoneyRequest.ts',
-                'src/libs/actions/IOU/TrackExpense.ts',
-                'src/libs/actions/IOU/UpdateMoneyRequest.ts',
-                'src/libs/actions/Policy/Member.ts',
-                'src/libs/actions/Transaction.ts',
-                'src/pages/inbox/conciergeDraftState.ts',
-                'src/pages/inbox/report/ReportActionsListItemRenderer.tsx',
-                'src/utils/createDummySharedValue.ts',
-                'tests/actions/IOU/CreateDraftTransactionTest.ts',
-                'tests/actions/IOU/RequestMoneyTest.ts',
-                'tests/actions/IOUTest/BulkEditTest.ts',
-                'tests/actions/IOUTest/DeleteMoneyRequestTest.ts',
-                'tests/actions/IOUTest/DuplicateTest.ts',
-                'tests/actions/IOUTest/PayMoneyRequestTest.ts',
-                'tests/actions/IOUTest/SplitTest.ts',
-                'tests/actions/IOUTest/TrackExpenseTest.ts',
-                'tests/actions/IOUTest/UpdateMoneyRequestTest.ts',
-                'tests/actions/MergeTransactionTest.ts',
-                'tests/actions/ReplaceOptimisticReportWithActualReportTest.ts',
-                'tests/actions/ReportTest.ts',
-                'tests/actions/TransactionTest.ts',
-                'tests/ui/ChatActionableButtonsTest.tsx',
-                'tests/ui/DynamicReportDetailsPageTest.tsx',
-                'tests/ui/LHNItemsPresence.tsx',
-                'tests/ui/MoneyRequestReportViewTest.tsx',
-                'tests/ui/RecentlyAddedSectionTest.tsx',
-                'tests/ui/ReportActionItemTest.tsx',
-                'tests/ui/ReportActionsListTest.tsx',
-                'tests/ui/ReportAttachments.tsx',
-                'tests/ui/components/BaseReportActionContextMenuTest.tsx',
-                'tests/ui/components/LHNOptionsListTest.tsx',
-                'tests/unit/AgentRuleChangeLogUtilsTest.ts',
-                'tests/unit/DebugUtilsTest.ts',
-                'tests/unit/DeleteReportTest.ts',
-                'tests/unit/LHNAvatarPipelineTest.ts',
-                'tests/unit/MoneyRequestReportUtilsTest.ts',
-                'tests/unit/NextStepUtilsTest.ts',
-                'tests/unit/OnyxDerived/computeForReportTest.ts',
-                'tests/unit/OnyxDerivedTest.tsx',
-                'tests/unit/OptionsListUtilsTest.tsx',
-                'tests/unit/PolicyChangeLogContentTest.tsx',
-                'tests/unit/ReportActionsUtilsTest.ts',
-                'tests/unit/ReportPrimaryActionUtilsTest.ts',
-                'tests/unit/ReportSecondaryActionUtilsTest.ts',
-                'tests/unit/ReportUtilsTest.ts',
-                'tests/unit/Search/SearchUIUtilsTest.ts',
-                'tests/unit/SidebarUtilsTest.ts',
-                'tests/unit/SpendRuleChangeLogUtilsTest.ts',
-                'tests/unit/TransactionTest.ts',
-                'tests/unit/WhisperContentMentionContextTest.tsx',
-                'tests/unit/components/MoneyReportTransactionThreadContext.test.tsx',
-                'tests/unit/getReportPreviewSenderIDTest.ts',
-                'tests/unit/getSendMessageListWeightTest.ts',
-                'tests/unit/getSendMessageSourceTest.ts',
-                'tests/unit/hooks/useDeleteTransactionsInvoiceOfflineTest.tsx',
-                'tests/unit/hooks/useExpenseActionsInvoiceDeleteTest.tsx',
-                'tests/unit/hooks/useExpenseSubmission.test.ts',
-                'tests/unit/hooks/useOriginalReportID.test.tsx',
-                'tests/unit/hooks/useSelectedTransactionsActions.test.ts',
-                'tests/unit/hooks/useShowNotFoundPageInIOUStep.test.ts',
-                'tests/unit/hooks/useTransactionThreadReportID.test.ts',
-                'tests/unit/inlineEditing/TransactionInlineEdit.test.ts',
-                'tests/unit/isConsecutiveActionMadeByPreviousActorTest.ts',
-                'tests/unit/libs/MoneyRequestReportUtils.ts',
-                'tests/unit/pages/inbox/ConciergeDraftContext.test.tsx',
-                'tests/unit/selectors/ReportActionTest.ts',
-                'tests/unit/useGetExpensifyCardFromReportActionTest.ts',
-                'tests/unit/useOneTransactionThreadReportIDTest.ts',
-                'tests/unit/useReportActionsVisibilityTest.tsx',
-                'tests/utils/LHNTestUtils.tsx',
-                'tests/utils/ReportTestUtils.ts',
-                'tests/utils/collections/reportActions.ts',
-                'tests/utils/createSharedValueMock.ts',
-            ],
-            rules: {
-                // tsgolint also reports writes to deprecated properties (typescript-eslint#10643), which
-                // floods these files. Costs a few read-site findings ESLint reports here.
-                'typescript/no-deprecated': 'off',
-                'hosted/no-deprecated-self-closing-jsx': 'off',
             },
         },
         {
@@ -732,3 +654,5 @@ export default await buildOxlintConfig({
         },
     ],
 });
+
+export default {...config, options: {...config.options, reportUnusedDisableDirectives: 'error'}};

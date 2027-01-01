@@ -10,7 +10,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 
 // This component is compiled by the React Compiler
-/* eslint-disable react/jsx-no-constructed-context-values */
+/* eslint-disable hosted/jsx-no-constructed-context-values */
 import React, {createContext, useContext} from 'react';
 
 import type {LockedAccountActionsContextType, LockedAccountStateContextType} from './types';
@@ -30,6 +30,7 @@ function LockedAccountModalProvider({children}: React.PropsWithChildren) {
     const actionsValue = {
         showLockedAccountModal: () => {
             showConfirmModal({
+                settleOnSessionChange: true,
                 title: translate('lockedAccount.title'),
                 prompt: translate('lockedAccount.description'),
                 confirmText: translate('unlockAccountPage.chatWithConcierge'),

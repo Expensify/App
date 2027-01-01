@@ -49,7 +49,7 @@ function isCustomUnitRateIDForP2P(transaction: OnyxInputOrEntry<Transaction>): b
 /**
  * Get custom unit rate (distance rate) ID from the transaction object
  */
-function getRateID(transaction: OnyxInputOrEntry<Transaction>): string {
+function getRateID(transaction: OnyxInputOrEntry<Pick<Transaction, 'comment'>>): string {
     return transaction?.comment?.customUnit?.customUnitRateID ?? CONST.CUSTOM_UNITS.FAKE_P2P_ID;
 }
 
@@ -67,7 +67,7 @@ function isDistanceExpenseType(requestType: IOURequestType | undefined): request
     );
 }
 
-function isDistanceRequest(transaction: OnyxEntry<Transaction>): boolean {
+function isDistanceRequest(transaction: OnyxEntry<Pick<Transaction, 'iouRequestType'>>): boolean {
     const requestType = transaction?.iouRequestType;
     return requestType === CONST.IOU.REQUEST_TYPE.DISTANCE || isDistanceExpenseType(requestType);
 }
@@ -80,7 +80,7 @@ function isOdometerDistanceRequest(transaction: OnyxEntry<Transaction>): boolean
     return transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.DISTANCE_ODOMETER;
 }
 
-function isPerDiemRequest(transaction: OnyxEntry<Transaction>): boolean {
+function isPerDiemRequest(transaction: OnyxEntry<Pick<Transaction, 'iouRequestType' | 'comment'>>): boolean {
     if (transaction?.iouRequestType === CONST.IOU.REQUEST_TYPE.PER_DIEM) {
         return true;
     }
@@ -131,7 +131,7 @@ function getAmount(
 /**
  * Return the tax code from the transaction.
  */
-function getTaxCode(transaction: OnyxInputOrEntry<Transaction>): string {
+function getTaxCode(transaction: OnyxInputOrEntry<Pick<Transaction, 'taxCode'>>): string {
     return transaction?.taxCode ?? '';
 }
 
@@ -166,6 +166,40 @@ function isManagedCardTransaction(transaction: OnyxEntry<Pick<Transaction, 'mana
 }
 
 /**
+ * Determine whether a transaction is imported from a credit card.
+ * This includes managed cards (Expensify/Company cards) and personal cards imported via bank connection.
+ */
+function isFromCreditCardImport(transaction: OnyxEntry<Transaction>): boolean {
+    // CSV-imported card transactions (bank === 'upload') must be checked before transactionType to avoid search snapshot inconsistency
+    if (transaction?.bank === CONST.COMPANY_CARD.FEED_BANK_NAME.UPLOAD) {
+        return false;
+    }
+
+    // This can be set in transactions found in the search snapshot
+    if (transaction?.transactionType === CONST.SEARCH.TRANSACTION_TYPE.CARD) {
+        return true;
+    }
+
+    if (transaction?.cardName === CONST.EXPENSE.TYPE.CASH_CARD_NAME) {
+        return false;
+    }
+
+    if (isManagedCardTransaction(transaction)) {
+        return true;
+    }
+
+    if (transaction?.cardNumber) {
+        return true;
+    }
+
+    if (transaction?.bank) {
+        return true;
+    }
+
+    return false;
+}
+
+/**
  * Determine whether a transaction is made with an Expensify card.
  */
 function isExpensifyCardTransaction(transaction: OnyxEntry<Pick<Transaction, 'bank'>>): boolean {
@@ -196,7 +230,7 @@ function isScanRequest(transaction: OnyxEntry<Pick<Transaction, 'iouRequestType'
 /**
  * Verify if the transaction is expecting the distance to be calculated on the server
  */
-function isFetchingWaypointsFromServer(transaction: OnyxInputOrEntry<Transaction>): boolean {
+function isFetchingWaypointsFromServer(transaction: OnyxInputOrEntry<Pick<Transaction, 'pendingFields'>>): boolean {
     return !!transaction?.pendingFields?.waypoints;
 }
 
@@ -269,6 +303,7 @@ export {
     getTaxCode,
     getDescription,
     getMerchant,
+    isFromCreditCardImport,
     isMerchantMissing,
     isManagedCardTransaction,
     isExpensifyCardTransaction,

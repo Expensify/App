@@ -1,7 +1,8 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapperWithRef from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
@@ -17,8 +18,6 @@ import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
 import {getCommentLength} from '@libs/ReportUtils';
 
-import variables from '@styles/variables';
-
 import {setTitleValue} from '@userActions/Task';
 
 import CONST from '@src/CONST';
@@ -27,7 +26,6 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/NewTaskForm';
 
 import React from 'react';
-import {View} from 'react-native';
 
 function DynamicNewTaskTitlePage() {
     const styles = useThemeStyles();
@@ -66,12 +64,13 @@ function DynamicNewTaskTitlePage() {
             shouldEnableMaxHeight
             testID="DynamicNewTaskTitlePage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('task.title')}
-                shouldShowBackButton
                 onBackButtonPress={goBack}
             />
             <FormProvider
+                shouldConstrainWebContentHeight
+                submitFlexEnabled={false}
                 formID={ONYXKEYS.FORMS.NEW_TASK_FORM}
                 submitButtonText={translate('common.next')}
                 style={[styles.mh5, styles.flexGrow1]}
@@ -80,20 +79,26 @@ function DynamicNewTaskTitlePage() {
                 enabledWhenOffline
                 shouldHideFixErrorsAlert
             >
-                <View style={styles.mb5}>
-                    <InputWrapperWithRef
-                        InputComponent={TextInput}
-                        role={CONST.ROLE.PRESENTATION}
-                        defaultValue={Parser.htmlToMarkdown(task?.title ?? '', {accountIDToName})}
-                        ref={inputCallbackRef}
-                        inputID={INPUT_IDS.TASK_TITLE}
-                        label={translate('task.title')}
-                        accessibilityLabel={translate('task.title')}
-                        autoGrowHeight
-                        type="markdown"
-                        maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
-                    />
-                </View>
+                <AutoGrowHeightInputContainer
+                    shouldKeepMinimumHeight
+                    style={styles.mb5}
+                >
+                    {(maxAutoGrowHeight) => (
+                        <InputWrapperWithRef
+                            InputComponent={TextInput}
+                            role={CONST.ROLE.PRESENTATION}
+                            defaultValue={Parser.htmlToMarkdown(task?.title ?? '', {accountIDToName})}
+                            ref={inputCallbackRef}
+                            inputID={INPUT_IDS.TASK_TITLE}
+                            label={translate('task.title')}
+                            accessibilityLabel={translate('task.title')}
+                            autoGrowHeight
+                            shouldSubmitForm
+                            type="markdown"
+                            maxAutoGrowHeight={maxAutoGrowHeight}
+                        />
+                    )}
+                </AutoGrowHeightInputContainer>
             </FormProvider>
         </ScreenWrapper>
     );

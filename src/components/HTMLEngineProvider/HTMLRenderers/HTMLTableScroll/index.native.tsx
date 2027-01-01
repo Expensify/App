@@ -7,7 +7,7 @@ import Animated, {cancelAnimation, useAnimatedStyle, useSharedValue, withDecay} 
 import type HTMLTableScrollProps from './types';
 
 /**
- * Native horizontal scroller for HTML tables. A plain ScrollView rendered inside react-native-render-html never wins the
+ * Native horizontal scroller for HTML tables. A plain ScrollView rendered inside @native-html/render never wins the
  * pan on native, and a gesture-handler ScrollView can only ever claim one axis (blocking the chat's vertical scroll).
  * This custom pan scrolls the table horizontally while activeOffsetX/failOffsetY let vertical drags fall through to the
  * chat's vertical scroll.

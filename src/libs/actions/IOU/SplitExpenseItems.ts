@@ -11,6 +11,7 @@ import {getReportOrDraftReport, getTransactionDetails, isExpenseReport, isSelfDM
 import {
     buildOptimisticTransaction,
     getAmount,
+    getAttendees,
     getCurrency,
     getDefaultTaxCode,
     getSelectedRouteKey,
@@ -28,7 +29,7 @@ import IntlStore from '@src/languages/IntlStore';
 import DistanceRequestUtils from '@src/libs/DistanceRequestUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
-import type {Attendee, SplitExpense} from '@src/types/onyx/IOU';
+import type {SplitExpense} from '@src/types/onyx/IOU';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {TransactionCustomUnit} from '@src/types/onyx/Transaction';
@@ -343,6 +344,18 @@ function resolveSplitItemReportID({
     return undefined;
 }
 
+/**
+ * The amount a split's tax is worked out from. Distance tax is reclaimable on only part of the mileage amount,
+ * so the rate's claimable percentage applies, the way `DistanceRequestUtils.getTaxableAmount` does it.
+ */
+function getSplitTaxableAmount(transaction: OnyxEntry<OnyxTypes.Transaction>, policy: OnyxEntry<OnyxTypes.Policy>, customUnit: TransactionCustomUnit | undefined, amount: number): number {
+    if (!transaction || !isDistanceRequestTransactionUtils(transaction)) {
+        return amount;
+    }
+    const customUnitRate = customUnit?.customUnitRateID ? getDistanceRateCustomUnitRate(policy, customUnit.customUnitRateID) : undefined;
+    return amount * (customUnitRate?.attributes?.taxClaimablePercentage ?? CONST.DEFAULT_NUMBER_ID);
+}
+
 function initSplitExpenseItemData(
     transaction: OnyxEntry<OnyxTypes.Transaction>,
     transactionReport: OnyxEntry<OnyxTypes.Report>,
@@ -406,16 +419,9 @@ function initSplitExpenseItemData(
                 liveTaxCode = undefined;
             }
         }
-        // The tax is computed from the whole split amount, matching every other split tax recalculation in this file.
-        // Distance tax is only reclaimable on part of the mileage amount, so the rate's claimable percentage is applied
-        // the same way DistanceRequestUtils.getTaxableAmount does.
+        // The tax is computed from the split's own amount, the same as every other split tax recalculation in this file.
         if (liveTaxValue !== undefined) {
-            const splitAmount = Math.abs(amount ?? transactionDetails?.amount ?? 0);
-            const splitCustomUnitRateID = splitCustomUnit?.customUnitRateID;
-            const splitCustomUnitRate = splitCustomUnitRateID ? getDistanceRateCustomUnitRate(policy, splitCustomUnitRateID) : undefined;
-            const taxableAmount = isDistanceRequestTransactionUtils(transaction)
-                ? splitAmount * (splitCustomUnitRate?.attributes?.taxClaimablePercentage ?? CONST.DEFAULT_NUMBER_ID)
-                : splitAmount;
+            const taxableAmount = getSplitTaxableAmount(transaction, policy, splitCustomUnit, Math.abs(amount ?? transactionDetails?.amount ?? 0));
             const splitCurrency = transactionDetails?.currency ?? CONST.CURRENCY.USD;
             resolvedTaxCode = liveTaxCode;
             resolvedTaxValue = liveTaxValue;
@@ -455,15 +461,18 @@ function initSplitExpenseItemData(
 /**
  * Create a draft transaction to set up split expense details for edit split details
  */
-function initDraftSplitExpenseDataForEdit(draftTransaction: OnyxEntry<OnyxTypes.Transaction>, splitExpenseTransactionID: string, reportID: string, transactionID?: string) {
+function initDraftSplitExpenseDataForEdit(
+    draftTransaction: OnyxEntry<OnyxTypes.Transaction>,
+    originalTransaction: OnyxEntry<OnyxTypes.Transaction>,
+    splitExpenseTransactionID: string,
+    reportID: string,
+    transactionID?: string,
+) {
     if (!draftTransaction || !splitExpenseTransactionID) {
         return;
     }
     const originalTransactionID = draftTransaction?.comment?.originalTransactionID;
-    const originalTransaction = getAllTransactions()?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`];
     const splitTransactionData = draftTransaction?.comment?.splitExpenses?.find((item) => item.transactionID === splitExpenseTransactionID);
-
-    const transactionDetails = getTransactionDetails(originalTransaction);
 
     const editTransactionID = transactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID;
 
@@ -473,12 +482,12 @@ function initDraftSplitExpenseDataForEdit(draftTransaction: OnyxEntry<OnyxTypes.
         existingTransaction: originalTransaction,
         transactionParams: {
             amount: Number(splitTransactionData?.amount),
-            currency: transactionDetails?.currency ?? CONST.CURRENCY.USD,
+            currency: getCurrency(originalTransaction),
             comment: splitTransactionData?.description,
             tag: splitTransactionData?.tags?.at(0),
             merchant: splitTransactionData?.merchant,
             participants: draftTransaction?.participants,
-            attendees: transactionDetails?.attendees as Attendee[],
+            attendees: originalTransaction ? getAttendees(originalTransaction) : undefined,
             reportID,
             created: splitTransactionData?.created ?? '',
             category: splitTransactionData?.category ?? '',
@@ -732,7 +741,9 @@ function evenlyDistributeSplitExpenseAmounts(
         const amount = calculateIOUAmount(splitCount - 1, total, currency, index === 0, true, getCurrencyDecimals);
         // "Make splits even" is a user action on splits that already have their own tax rate, not the initial
         // split state, so recalculate each split's tax from its own rate rather than splitting the original tax amount.
-        const splitTaxAmount = convertToBackendAmount(calculateTaxAmount(splitExpense.taxValue, amount, getCurrencyDecimals(currency)));
+        const splitTaxAmount = convertToBackendAmount(
+            calculateTaxAmount(splitExpense.taxValue, getSplitTaxableAmount(transaction, policy, splitExpense.customUnit, amount), getCurrencyDecimals(currency)),
+        );
 
         let updatedSplitExpense: SplitExpense = {
             ...splitExpense,
@@ -859,7 +870,10 @@ function resetSplitExpensesByDateRange({
     const newSplitExpenses: SplitExpense[] = dates.map((date, index) => {
         const amount = calculateIOUAmount(dates.length - 1, total, currency, index === 0, true, getCurrencyDecimals);
         // Not the initial split state: recalculate tax from the (inherited) tax rate applied to the new amount.
-        const splitTaxAmount = convertToBackendAmount(calculateTaxAmount(transactionDetails?.taxValue, amount, getCurrencyDecimals(currency)));
+        // The split inherits the parent's custom unit, which `initSplitExpenseItemData` copies just below.
+        const splitTaxAmount = convertToBackendAmount(
+            calculateTaxAmount(transactionDetails?.taxValue, getSplitTaxableAmount(transaction, policy, transaction?.comment?.customUnit, amount), getCurrencyDecimals(currency)),
+        );
 
         let splitExpense = initSplitExpenseItemData(transaction, transactionReport, {
             amount,
@@ -921,6 +935,7 @@ function resetSplitExpensesByDateRange({
 
 function removeSplitExpenseField(
     draftTransaction: OnyxEntry<OnyxTypes.Transaction>,
+    originalTransaction: OnyxEntry<OnyxTypes.Transaction>,
     splitExpenseTransactionID: string,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     frozenSplitsContext?: FrozenSplitsContext,
@@ -940,7 +955,6 @@ function removeSplitExpenseField(
     const total = getAmount(draftTransaction, undefined, undefined, true, true);
     const currency = getCurrency(draftTransaction);
 
-    const originalTransaction = getAllTransactions()?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`];
     const isDistanceRequest = originalTransaction && isDistanceRequestTransactionUtils(originalTransaction);
     let redistributedSplitExpenses = splitExpenses;
 
@@ -1098,7 +1112,9 @@ function updateSplitExpenseAmountField(
                 amount,
                 // Editing a split's amount is a user action on a split that already has its own tax rate, so
                 // recalculate its tax from that rate applied to the new amount rather than the original tax amount.
-                taxAmount: convertToBackendAmount(calculateTaxAmount(splitExpense.taxValue, amount, getCurrencyDecimals(currency))),
+                taxAmount: convertToBackendAmount(
+                    calculateTaxAmount(splitExpense.taxValue, getSplitTaxableAmount(originalTransaction, policy, splitExpense.customUnit, amount), getCurrencyDecimals(currency)),
+                ),
                 isManuallyEdited: true,
             };
 

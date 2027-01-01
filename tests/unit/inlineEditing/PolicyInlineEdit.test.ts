@@ -5,6 +5,7 @@ import {
     getExpensifyCardLimitInlineEditError,
     getExpensifyCardLimitInlineUpdate,
     renameCategoryInline,
+    renameCompanyCardInline,
     renameExpensifyCardInline,
     updateDistanceRateValueInline,
     updateDistanceTaxClaimableValueInline,
@@ -250,9 +251,9 @@ describe('PolicyInlineEdit', () => {
             );
         });
 
-        it.each(['10', '10.0001'])('rejects %s because it is not below the rate amount', (newAmount) => {
+        it.each(['10.0001', '11'])('rejects %s because it is more than the rate amount', (newAmount) => {
             // Given a rate of ten currency units
-            // When the edit is equal to or greater than that rate
+            // When the edit is greater than that rate
             const rejection = updateDistanceTaxClaimableValueInline(translate, '1', customUnit, rate, newAmount);
 
             // Then the page receives the details form error and no request is written
@@ -565,6 +566,32 @@ describe('PolicyInlineEdit', () => {
             expect(nameValuePairs).not.toHaveProperty('validThru');
             expect(pendingFields).not.toHaveProperty('validFrom');
             expect(pendingFields).not.toHaveProperty('validThru');
+        });
+    });
+
+    describe('renameCompanyCardInline', () => {
+        const DOMAIN_ID = 1;
+        const CARD_ID = '42';
+        const BANK_NAME = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+
+        it('does not persist when the sanitized name matches the displayed name', () => {
+            // Given a card whose displayed name (from cardTitle) is "Marketing"
+            // When the editor closes with the same trimmed name
+            const rejection = renameCompanyCardInline(translate, DOMAIN_ID, CARD_ID, '  Marketing  ', BANK_NAME, 'Marketing', 'Marketing');
+
+            // Then nothing is written and no toast is raised
+            expect(rejection).toBeUndefined();
+            expect(mockWrite).not.toHaveBeenCalled();
+        });
+
+        it('writes the sanitized name and passes the stored cardTitle as the rollback value', () => {
+            // Given a card whose cardTitle is "Marketing" (the rollback source)
+            // When the editor commits a new name padded with whitespace
+            const rejection = renameCompanyCardInline(translate, DOMAIN_ID, CARD_ID, '  Ads spend  ', BANK_NAME, 'Marketing', 'Marketing');
+
+            // Then the trimmed name reaches the backend
+            expect(rejection).toBeUndefined();
+            expect(mockWrite).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_COMPANY_CARD_NAME, expect.objectContaining({cardID: Number(CARD_ID), cardName: 'Ads spend'}), expect.anything());
         });
     });
 });

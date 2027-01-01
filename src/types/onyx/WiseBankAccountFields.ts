@@ -23,6 +23,9 @@ type WiseBankAccountFields = {
 
     /** Errors from the last fetch */
     errors?: Errors;
+
+    /** The answers the form was last sent with, serialized by the App, so the screen can tell whether the bank's check of the holder's name still applies */
+    nameCheckedAnswers?: string;
 };
 
 export default WiseBankAccountFields;

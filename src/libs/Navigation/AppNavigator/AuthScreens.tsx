@@ -16,12 +16,14 @@ import {SearchContextProvider} from '@components/Search/SearchContextProvider';
 import {SearchRouterContextProvider} from '@components/Search/SearchRouter/SearchRouterContext';
 import SearchRouterModal from '@components/Search/SearchRouter/SearchRouterModal';
 import SearchRouterWarmup from '@components/Search/SearchRouter/SearchRouterWarmup';
+import SplashScreenHider from '@components/SplashScreenHider';
 import SupportalPermissionDeniedModal from '@components/SupportalPermissionDeniedModal';
 import FullScreenContextProvider from '@components/VideoPlayerContexts/FullScreenContextProvider';
 import {PlaybackContextProvider} from '@components/VideoPlayerContexts/PlaybackContext';
 import {VideoPopoverMenuContextProvider} from '@components/VideoPlayerContexts/VideoPopoverMenuContext';
 import {VolumeContextProvider} from '@components/VideoPlayerContexts/VolumeContext';
 import WideRHPContextProvider from '@components/WideRHPContextProvider';
+import WiseQuoteRequiredPayModal from '@components/WiseQuoteRequiredPayModal';
 
 import useGPSInProgressModal from '@hooks/useGPSInProgressModal';
 import useGPSTripStateChecker from '@hooks/useGPSTripStateChecker';
@@ -106,13 +108,13 @@ const RootStack = createRootStackNavigator<AuthScreensParamList>();
 // https://reactnavigation.org/docs/navigation-events/
 const modalScreenListeners = {
     focus: () => {
-        Modal.setModalVisibility(true, CONST.MODAL.MODAL_TYPE.RIGHT_DOCKED);
+        Modal.setModalScreenVisibility(true);
     },
     blur: () => {
-        Modal.setModalVisibility(false);
+        Modal.setModalScreenVisibility(false);
     },
     beforeRemove: () => {
-        Modal.setModalVisibility(false);
+        Modal.setModalScreenVisibility(false);
         Modal.willAlertModalBecomeVisible(false);
     },
 };
@@ -373,7 +375,7 @@ function AuthScreens() {
                         {!isVisitingSecureLink && (
                             <RootStack.Screen
                                 name={NAVIGATORS.ONBOARDING_MODAL_NAVIGATOR}
-                                options={{...rootNavigatorScreenOptions.basicModalNavigator, gestureEnabled: false}}
+                                options={{...rootNavigatorScreenOptions.onboardingModalNavigator, gestureEnabled: false}}
                                 component={OnboardingModalNavigator}
                                 listeners={{
                                     focus: () => {
@@ -427,6 +429,7 @@ function AuthScreens() {
                             listeners={modalScreenListeners}
                         />
                     </RootStack.Navigator>
+                    <SplashScreenHider />
                     <RequireTwoFactorAuthenticationOverlay />
                     <View
                         pointerEvents="box-none"
@@ -438,6 +441,7 @@ function AuthScreens() {
                     <SearchRouterModal />
                     <OpenAppFailureModal />
                     <EnableGlobalReimbursementsPayModal />
+                    <WiseQuoteRequiredPayModal />
                     <MembersNeedCategoryModal />
                     <PriorityModeController />
                 </ComposeProviders>

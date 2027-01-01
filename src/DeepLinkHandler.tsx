@@ -1,4 +1,4 @@
-import type {NativeEventSubscription} from 'react-native';
+import type {EventSubscription} from 'react-native';
 
 import {useEffect, useRef} from 'react';
 import {Linking} from 'react-native';
@@ -11,6 +11,7 @@ import {openReportFromDeepLink} from './libs/actions/Link';
 import * as Report from './libs/actions/Report';
 import {hasAuthToken, isAnonymousUser} from './libs/actions/Session';
 import Log from './libs/Log';
+import isNativeAuthCallbackURL from './libs/Navigation/linkingConfig/isNativeAuthCallbackURL';
 import {getReportIDFromLink} from './libs/ReportUtils';
 import {endSpan} from './libs/telemetry/activeSpans';
 import {hasSecureLinkKey} from './libs/Url';
@@ -29,7 +30,7 @@ type DeepLinkHandlerProps = {
  * entire navigation tree on every report change.
  */
 function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
-    const linkingChangeListener = useRef<NativeEventSubscription | null>(null);
+    const linkingChangeListener = useRef<EventSubscription | null>(null);
     const initialUrlProcessed = useRef(false);
     const pendingPublicRoomReportID = useRef('');
     const hasRefetchedPublicRoom = useRef(false);
@@ -85,10 +86,12 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                 timeoutId = setTimeout(() => resolve(null), CONST.TIMING.GET_INITIAL_URL_TIMEOUT);
             }),
         ])
-            .then((url) => {
+            .then((initialUrl) => {
                 if (cancelled) {
                     return;
                 }
+                // The auth session owns these URLs, and their query parameters must stay out of diagnostics.
+                const url = initialUrl && isNativeAuthCallbackURL(initialUrl) ? null : initialUrl;
 
                 // Use hasAuthToken() for the latest auth state at call time, since the isAuthenticated
                 // closure value may be stale on cold start (useOnyx reports 'loaded' before storage completes).
@@ -148,6 +151,9 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
 
         // Open chat report from a deep link (only mobile native)
         linkingChangeListener.current = Linking.addEventListener('url', (state) => {
+            if (isNativeAuthCallbackURL(state.url)) {
+                return;
+            }
             if (conciergeReportID === undefined) {
                 Log.info('[Deep link] conciergeReportID is undefined when processing URL change', false, {url: state.url});
             }

@@ -834,6 +834,48 @@ describe('SubscriptionUtils', () => {
             });
         });
 
+        it('should return CARD_EXPIRE_SOON only when the billing card expires in the current month', () => {
+            const getCardStatus = (cardMonth: number, cardYear: number) => {
+                const fundList: FundList = {
+                    defaultCard: {
+                        isDefault: true,
+                        accountData: {
+                            cardYear,
+                            cardMonth,
+                            additionalData: {
+                                isBillingCard: true,
+                            },
+                        },
+                    },
+                };
+
+                return getSubscriptionStatus(undefined, false, undefined, undefined, fundList, undefined, 0, undefined, undefined);
+            };
+
+            jest.useFakeTimers();
+            try {
+                // Given December 2026, only 12/26 expires at the end of the month; 11/26 already expired and 01/27 is next year
+                jest.setSystemTime(new Date(2026, 11, 15));
+                expect(getCardStatus(11, 2026)).toBeUndefined();
+                expect(getCardStatus(12, 2026)).toEqual({status: PAYMENT_STATUS.CARD_EXPIRE_SOON});
+                expect(getCardStatus(1, 2027)).toBeUndefined();
+
+                // Given January 2027, 12/26 already expired across the year boundary
+                jest.setSystemTime(new Date(2027, 0, 15));
+                expect(getCardStatus(12, 2026)).toBeUndefined();
+                expect(getCardStatus(1, 2027)).toEqual({status: PAYMENT_STATUS.CARD_EXPIRE_SOON});
+                expect(getCardStatus(2, 2027)).toBeUndefined();
+
+                // Given June 2027, 05/27 already expired and 07/27 is next month
+                jest.setSystemTime(new Date(2027, 5, 15));
+                expect(getCardStatus(5, 2027)).toBeUndefined();
+                expect(getCardStatus(6, 2027)).toEqual({status: PAYMENT_STATUS.CARD_EXPIRE_SOON});
+                expect(getCardStatus(7, 2027)).toBeUndefined();
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
         it('should return RETRY_BILLING_SUCCESS status', async () => {
             await Onyx.multiSet({
                 [ONYXKEYS.FUND_LIST]: {},
@@ -1292,16 +1334,6 @@ describe('SubscriptionUtils', () => {
     });
 
     describe('getFreeTrialText', () => {
-        const accountID = 42;
-        const paidPolicyID = '200099';
-        const ownedPaidPolicies = {
-            [`${ONYXKEYS.COLLECTION.POLICY}${paidPolicyID}`]: {
-                ...createRandomPolicy(Number(paidPolicyID)),
-                ownerAccountID: accountID,
-                type: CONST.POLICY.TYPE.CORPORATE,
-            },
-        };
-
         const translateImplementation: LocalizedTranslate = (key, ...parameters) => {
             // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const remainingDays = (parameters.at(0) as {count?: number} | undefined)?.count;
@@ -1324,7 +1356,7 @@ describe('SubscriptionUtils', () => {
         });
 
         it('returns undefined when the user has no owned paid workspace', () => {
-            expect(getFreeTrialText(accountID, translate, {}, undefined, undefined, undefined, undefined)).toBeUndefined();
+            expect(getFreeTrialText(false, translate, undefined, undefined, undefined, undefined)).toBeUndefined();
             expect(translateMock).not.toHaveBeenCalled();
         });
 
@@ -1335,7 +1367,7 @@ describe('SubscriptionUtils', () => {
                 choice: CONST.ONBOARDING_CHOICES.MANAGE_TEAM,
             };
 
-            expect(getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBe('preTrial');
+            expect(getFreeTrialText(true, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBe('preTrial');
             expect(translateMock).toHaveBeenCalledWith('subscription.billingBanner.preTrial.title');
         });
 
@@ -1347,7 +1379,7 @@ describe('SubscriptionUtils', () => {
             };
 
             const expectedRemainingDays = calculateRemainingFreeTrialDays(lastDayFreeTrial);
-            const result = getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined);
+            const result = getFreeTrialText(true, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, undefined);
 
             expect(translateMock).toHaveBeenCalledWith('subscription.billingBanner.trialStarted.badgeTitle', {count: expectedRemainingDays});
             expect(result).toBe(`trialStarted:${expectedRemainingDays}`);
@@ -1357,7 +1389,7 @@ describe('SubscriptionUtils', () => {
             const firstDayFreeTrial = formatDate(subDays(new Date(), 20), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
             const lastDayFreeTrial = formatDate(subDays(new Date(), 2), CONST.DATE.FNS_DATE_TIME_FORMAT_STRING);
 
-            expect(getFreeTrialText(accountID, translate, ownedPaidPolicies, undefined, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBeUndefined();
+            expect(getFreeTrialText(true, translate, undefined, firstDayFreeTrial, lastDayFreeTrial, undefined)).toBeUndefined();
             expect(translateMock).not.toHaveBeenCalled();
         });
 
@@ -1378,7 +1410,7 @@ describe('SubscriptionUtils', () => {
             };
 
             // When the badge text is computed
-            const result = getFreeTrialText(accountID, translate, ownedPaidPolicies, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription);
+            const result = getFreeTrialText(true, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription);
 
             // Then no trial badge is shown, so it matches the expiring-soon banner on the Subscription page
             expect(result).toBeUndefined();
@@ -1478,6 +1510,25 @@ describe('SubscriptionUtils', () => {
 
         it('should return false if the user has no owned paid policies', () => {
             expect(shouldShowTrialEndedUI(ownerAccountID, lastDayFreeTrialEnded, undefined, {}, undefined, undefined, undefined)).toBeFalsy();
+        });
+
+        it.each([
+            {state: 'archived', change: {archivedDate: '2026-12-14 00:06:54'}},
+            {state: 'pending delete', change: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        ])('should return false if all the owned paid policies are $state', ({change}) => {
+            // Given a user whose only owned paid workspace was archived or is being deleted
+            const updatedPolicies = {
+                [`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: {
+                    ...policies[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`],
+                    ...change,
+                },
+            };
+
+            // When checking whether to show the trial ended UI
+            const shouldShow = shouldShowTrialEndedUI(ownerAccountID, lastDayFreeTrialEnded, undefined, updatedPolicies, undefined, undefined, undefined);
+
+            // Then the trial ended UI is not shown, since there is no workspace left to keep using
+            expect(shouldShow).toBeFalsy();
         });
 
         it('should return false if the user is grandfathered free', () => {

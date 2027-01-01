@@ -3,10 +3,12 @@ import {
     enablePolicyDistanceRates,
     setEmployeeWorkArrangement,
     setPolicyDistanceRatesUnit,
+    setUKFuelVATReclaim,
     setWorkspaceDistanceAutoUpdate,
     updateEmployeeOfficeLocation,
 } from '@libs/actions/Policy/DistanceRate';
 import * as API from '@libs/API';
+import {WRITE_COMMANDS} from '@libs/API/types';
 import {pause, resetQueue} from '@libs/Network/SequentialQueue';
 import {isGovernmentRateUnmodified} from '@libs/PolicyDistanceRatesUtils';
 import {getEffectiveWorkArrangement} from '@libs/WorkArrangementUtils';
@@ -23,6 +25,8 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+const mockAPIWrite = () => jest.spyOn(API, 'write').mockResolvedValue(undefined);
 
 describe('DistanceRate', () => {
     beforeAll(() => {
@@ -85,34 +89,32 @@ describe('DistanceRate', () => {
             };
             const policy: Policy = {
                 ...createRandomPolicy(3),
-                ...{
-                    areDistanceRatesEnabled: true,
-                    customUnits: {
-                        [customUnitID]: {
-                            attributes: {
-                                unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                areDistanceRatesEnabled: true,
+                customUnits: {
+                    [customUnitID]: {
+                        attributes: {
+                            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        },
+                        customUnitID,
+                        defaultCategory: 'Car',
+                        enabled: true,
+                        name: 'Distance',
+                        rates: {
+                            [customUnitRateID1]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID1,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 70,
+                                subRates: [],
                             },
-                            customUnitID,
-                            defaultCategory: 'Car',
-                            enabled: true,
-                            name: 'Distance',
-                            rates: {
-                                [customUnitRateID1]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID1,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 70,
-                                    subRates: [],
-                                },
-                                [customUnitRateID2]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID2,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 71,
-                                    subRates: [],
-                                },
+                            [customUnitRateID2]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID2,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 71,
+                                subRates: [],
                             },
                         },
                     },
@@ -123,7 +125,7 @@ describe('DistanceRate', () => {
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
 
             if (policy.customUnits) {
-                deletePolicyDistanceRates(policy.id, policy.customUnits[customUnitID], [customUnitRateID1], [transaction1.transactionID], undefined);
+                deletePolicyDistanceRates(policy.id, policy.customUnits[customUnitID], [customUnitRateID1], [transaction1.transactionID], undefined, policy);
             }
             await waitForBatchedUpdates();
             const transactionViolations = await new Promise<Record<string, TransactionViolations | undefined>>((resolve) => {
@@ -141,6 +143,119 @@ describe('DistanceRate', () => {
         });
     });
 
+    describe('deletePolicyDistanceRates with auto-update on', () => {
+        const customUnitID = '5A55C2B68DDCB';
+        const pastRateID = '7255CA72C7E7A';
+        const currentRateID = '7255CA72C7E7B';
+        const futureRateID = '7255CA72C7E7C';
+        const customRateID = '7255CA72C7E72';
+
+        const customUnit: CustomUnit = {
+            attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+            customUnitID,
+            enabled: true,
+            name: 'Distance',
+            rates: {
+                [pastRateID]: {
+                    customUnitRateID: pastRateID,
+                    name: '2020 United States',
+                    rate: 57.5,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2020-01-01', rate: 57.5, startDate: '2020-01-01', endDate: '2020-12-31'}},
+                },
+                [currentRateID]: {
+                    customUnitRateID: currentRateID,
+                    name: '2021 United States',
+                    rate: 56,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2021-01-01', rate: 56, startDate: '2021-01-01', endDate: '2998-12-31'}},
+                },
+                [futureRateID]: {
+                    customUnitRateID: futureRateID,
+                    name: '2999 United States',
+                    rate: 99,
+                    currency: 'USD',
+                    enabled: true,
+                    attributes: {governmentRate: {sourceRateID: 'US_2999-01-01', rate: 99, startDate: '2999-01-01'}},
+                },
+                [customRateID]: {customUnitRateID: customRateID, name: 'Custom', rate: 50, currency: 'USD', enabled: true},
+            },
+        };
+        const policy: Policy = {
+            ...createRandomPolicy(5),
+            areDistanceRatesEnabled: true,
+            outputCurrency: 'USD',
+            shouldAutoUpdateGovernmentDistanceRates: true,
+            customUnits: {[customUnitID]: customUnit},
+        };
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+            resetQueue();
+            return Onyx.clear();
+        });
+
+        it.each([
+            ['the government rate in effect today', currentRateID],
+            ['a government rate that starts later', futureRateID],
+        ])('should turn auto-update off when the admin deletes %s', async (_, rateID) => {
+            // Given a workspace that auto-updates its government rates and still shows an error from an earlier toggle
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {...policy, errorFields: {shouldAutoUpdateGovernmentDistanceRates: {error: 'Something went wrong'}}});
+
+            // When the admin deletes a rate that auto-update keeps on the workspace
+            pause();
+            deletePolicyDistanceRates(policy.id, customUnit, [rateID], [], undefined, policy);
+            await waitForBatchedUpdates();
+
+            // Then the toggle shows auto-update off before the response, since the server turns it off in the same request
+            const onyxPolicy = await getPolicyFromOnyx(policy.id);
+            expect(onyxPolicy.shouldAutoUpdateGovernmentDistanceRates).toBeUndefined();
+            expect(onyxPolicy.pendingFields?.shouldAutoUpdateGovernmentDistanceRates).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // And the earlier error is gone, since it doesn't apply to the setting the delete changes
+            expect(onyxPolicy.errorFields?.shouldAutoUpdateGovernmentDistanceRates).toBeUndefined();
+        });
+
+        it('should keep auto-update on when the admin deletes only past and custom rates', async () => {
+            // Given a workspace that auto-updates its government rates
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+
+            // When the admin deletes the rate that ended in 2020 and a rate they created
+            pause();
+            deletePolicyDistanceRates(policy.id, customUnit, [pastRateID, customRateID], [], undefined, policy);
+            await waitForBatchedUpdates();
+
+            // Then auto-update stays on, since the government rates in effect today and later are still there
+            const onyxPolicy = await getPolicyFromOnyx(policy.id);
+            expect(onyxPolicy.shouldAutoUpdateGovernmentDistanceRates).toBe(true);
+            expect(onyxPolicy.pendingFields?.shouldAutoUpdateGovernmentDistanceRates).toBeUndefined();
+        });
+
+        it('should turn auto-update back on when the delete fails', () => {
+            // Given the request is captured instead of sent
+            const writeSpy = mockAPIWrite();
+
+            // When the admin deletes the government rate in effect today
+            deletePolicyDistanceRates(policy.id, customUnit, [currentRateID], [], undefined, policy);
+
+            // Then a failed delete restores auto-update, since the server only turns it off when the rate is deleted
+            const onyxData = writeSpy.mock.calls.at(0)?.[2];
+            expect(onyxData?.failureData?.at(0)).toMatchObject({
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
+                value: {shouldAutoUpdateGovernmentDistanceRates: true, pendingFields: {shouldAutoUpdateGovernmentDistanceRates: null}},
+            });
+
+            // And a successful one only clears the pending state, since the server's own update clears the flag
+            expect(onyxData?.successData?.at(0)).toEqual({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.POLICY}${policy.id}`,
+                value: {pendingFields: {shouldAutoUpdateGovernmentDistanceRates: null}},
+            });
+        });
+    });
+
     describe('enablePolicyDistanceRates', () => {
         it('should disable all rates except the default rate when the we disable the feature', async () => {
             const customUnitID = '5A55C2B68DDCB';
@@ -148,34 +263,32 @@ describe('DistanceRate', () => {
             const customUnitRateID2 = '7255CA72C7E72';
             const policy: Policy = {
                 ...createRandomPolicy(3),
-                ...{
-                    areDistanceRatesEnabled: true,
-                    customUnits: {
-                        [customUnitID]: {
-                            attributes: {
-                                unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                areDistanceRatesEnabled: true,
+                customUnits: {
+                    [customUnitID]: {
+                        attributes: {
+                            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
+                        },
+                        customUnitID,
+                        defaultCategory: 'Car',
+                        enabled: true,
+                        name: 'Distance',
+                        rates: {
+                            [customUnitRateID1]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID1,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 70,
+                                subRates: [],
                             },
-                            customUnitID,
-                            defaultCategory: 'Car',
-                            enabled: true,
-                            name: 'Distance',
-                            rates: {
-                                [customUnitRateID1]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID1,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 70,
-                                    subRates: [],
-                                },
-                                [customUnitRateID2]: {
-                                    currency: 'ETB',
-                                    customUnitRateID: customUnitRateID2,
-                                    enabled: true,
-                                    name: 'Default Rate',
-                                    rate: 71,
-                                    subRates: [],
-                                },
+                            [customUnitRateID2]: {
+                                currency: 'ETB',
+                                customUnitRateID: customUnitRateID2,
+                                enabled: true,
+                                name: 'Default Rate',
+                                rate: 71,
+                                subRates: [],
                             },
                         },
                     },
@@ -685,6 +798,70 @@ describe('DistanceRate', () => {
                 // Then the September band is enabled, because only the latest previous rate counts and the admin edited it, so the
                 // disabled March rate further back doesn't opt the workspace out
                 expect(getRateBySourceID(rates, dieselBand.sourceRateID)?.enabled).toBe(true);
+            });
+
+            describe('setUKFuelVATReclaim', () => {
+                const reclaimOptions = {isVendorMatchingBetaEnabled: false, governmentMileageRates: ukGovernmentRates, policyData: undefined};
+                let writeSpy: jest.SpyInstance;
+                const getWrittenCommands = () => writeSpy.mock.calls.map((call: unknown[]) => call.at(0));
+
+                beforeEach(() => {
+                    writeSpy = mockAPIWrite();
+                });
+
+                afterEach(() => {
+                    jest.restoreAllMocks();
+                });
+
+                it('should turn on taxes, add Standard VAT (20%) and turn on Track tax, in that order, when taxes are off', () => {
+                    // Given a GBP workspace with taxes and distance Track tax off
+                    const policy = buildUKPolicy(false, false);
+
+                    // When VAT on fuel is reclaimed on a government rate
+                    const updatedPolicy = setUKFuelVATReclaim(policy, true, true, reclaimOptions);
+
+                    // Then each setting the fuel bands need is turned on before the rate is copied
+                    expect(getWrittenCommands()).toEqual([WRITE_COMMANDS.ENABLE_POLICY_TAXES, WRITE_COMMANDS.CREATE_POLICY_TAX, WRITE_COMMANDS.ENABLE_DISTANCE_REQUEST_TAX]);
+
+                    // And the returned policy has Track tax on, so copying the government rate picks the fuel bands
+                    expect(updatedPolicy.tax?.trackingEnabled).toBe(true);
+                    expect(updatedPolicy.customUnits?.[customUnitID].attributes?.taxEnabled).toBe(true);
+                });
+
+                it('should only add Standard VAT (20%) for a government rate when taxes and Track tax are on without a 20% rate', () => {
+                    // Given a GBP workspace with taxes and Track tax on but no 20% rate
+                    const policy = buildUKPolicy(true, true);
+
+                    // When VAT on fuel is reclaimed on a government rate
+                    setUKFuelVATReclaim(policy, true, true, reclaimOptions);
+
+                    // Then only the 20% rate is added, because the fuel bands need one and the backend links them to it
+                    expect(getWrittenCommands()).toEqual([WRITE_COMMANDS.CREATE_POLICY_TAX]);
+                });
+
+                it('should not add a tax rate for a custom rate when taxes are already on', () => {
+                    // Given a GBP workspace with taxes and Track tax on but no 20% rate
+                    const policy = buildUKPolicy(true, true);
+
+                    // When VAT on fuel is reclaimed on a custom rate
+                    setUKFuelVATReclaim(policy, true, false, reclaimOptions);
+
+                    // Then nothing is written, because a custom rate links to whichever existing rate the admin picked
+                    expect(writeSpy).not.toHaveBeenCalled();
+                });
+
+                it('should only turn off Track tax when VAT on fuel is not reclaimed', () => {
+                    // Given a GBP workspace with taxes and Track tax on
+                    const policy = buildUKPolicy(true, true);
+
+                    // When a government rate is saved without reclaiming VAT on fuel
+                    const updatedPolicy = setUKFuelVATReclaim(policy, false, true, reclaimOptions);
+
+                    // Then Track tax is turned off and taxes stay on, so copying the government rate picks the single rate
+                    expect(getWrittenCommands()).toEqual([WRITE_COMMANDS.ENABLE_DISTANCE_REQUEST_TAX]);
+                    expect(updatedPolicy.tax?.trackingEnabled).toBe(true);
+                    expect(updatedPolicy.customUnits?.[customUnitID].attributes?.taxEnabled).toBe(false);
+                });
             });
 
             it('should copy a reference rate listed twice only once', async () => {

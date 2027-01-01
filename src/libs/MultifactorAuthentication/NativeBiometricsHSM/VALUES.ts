@@ -93,6 +93,13 @@ const NATIVE_BIOMETRICS_HSM_VALUES = {
 
         // Signature/key errors
         SIGNATURE_CREATION_FAILED: 'SIGNATURE_CREATION_FAILED',
+
+        // On Android the Keystore can refuse to sign after the user has authenticated, because the prompt stayed open
+        // too long or the authentication did not reach the Keystore in time. The library tries once more and then
+        // returns one of these two codes instead of SIGNATURE_CREATION_FAILED.
+        SIGNATURE_OPERATION_EXPIRED: 'SIGNATURE_OPERATION_EXPIRED',
+        KEY_USER_NOT_AUTHENTICATED: 'KEY_USER_NOT_AUTHENTICATED',
+
         KEY_NOT_FOUND: 'KEY_NOT_FOUND',
         CREATE_KEYS_ERROR: 'CREATE_KEYS_ERROR',
         KEY_ALREADY_EXISTS: 'KEY_ALREADY_EXISTS',

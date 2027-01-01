@@ -41,7 +41,9 @@ const DOMAIN_ADMIN_ACCESS = {
 const apiReadSpy = jest.spyOn(API, 'read').mockImplementation(() => {});
 const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
 // Runs the follow-up right away so the redirect target can be asserted without a real dismiss transition
-const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
+const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
+    afterTransition?.();
+});
 
 const Stack = createPlatformStackNavigator<WorkspacesDomainModalNavigatorParamList>();
 
@@ -181,7 +183,7 @@ describe('BaseVerifyDomainPage', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
                 accountID: DOMAIN_ACCOUNT_ID,
                 email: DOMAIN_EMAIL,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[TEST_USER_ACCOUNT_ID]: 'read'},
             });
         });
@@ -209,7 +211,7 @@ describe('BaseVerifyDomainPage', () => {
                 accountID: DOMAIN_ACCOUNT_ID,
                 email: DOMAIN_EMAIL,
                 validated: true,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[TEST_USER_ACCOUNT_ID]: 'read'},
             });
         });
@@ -221,7 +223,7 @@ describe('BaseVerifyDomainPage', () => {
         // When an admin approves the request, which makes the requester an admin
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[TEST_USER_ACCOUNT_ID]: null},
                 ...DOMAIN_ADMIN_ACCESS,
             });

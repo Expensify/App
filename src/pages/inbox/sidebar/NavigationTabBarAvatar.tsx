@@ -21,7 +21,7 @@ type NavigationTabBarAvatarProps = {
     isSelected?: boolean;
 
     /** Function to call when the avatar is pressed */
-    onPress: () => void;
+    onPress: () => Promise<void>;
 
     /** Additional styles to add to the button */
     style?: StyleProp<ViewStyle>;
@@ -43,7 +43,7 @@ function NavigationTabBarAvatar({onPress, isSelected = false, style}: Navigation
             linkRoute={accountLinkRoute}
             accessibilityLabel={getTabAccessibilityLabel(`${translate('initialSettingsPage.account')}, ${translate('sidebarScreen.buttonMySettings')}`, !!status, translate)}
             role={CONST.ROLE.TAB}
-            wrapperStyle={shouldUseNarrowLayout ? styles.navigationTabBarSlot : styles.flex1}
+            wrapperStyle={shouldUseNarrowLayout ? styles.navigationTabBarSlot : styles.flexShrink0}
             accessibilityState={accountAccessibilityState}
             aria-selected={accountAccessibilityState.selected}
             style={({hovered}) => [style, !shouldUseNarrowLayout && hovered && styles.navigationTabBarItemHovered]}

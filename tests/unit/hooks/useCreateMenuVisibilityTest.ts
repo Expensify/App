@@ -95,6 +95,24 @@ describe('useCreateMenuVisibility', () => {
         expect(result.current.isCreateMenuActive).toBe(false);
     });
 
+    it('keeps the open state where the caller keeps it, so the menu can outlive the button that opened it', () => {
+        // Given a menu whose state is kept outside of the hook
+        let isActive = false;
+        const setIsActive = jest.fn((newIsActive: boolean) => {
+            isActive = newIsActive;
+        });
+        const {result, rerender} = renderHook(() => useCreateMenuVisibility([isActive, setIsActive]));
+
+        // When the button toggles it
+        act(() => result.current.toggleCreateMenu());
+        rerender({});
+
+        // Then the caller's state is the one that changed, and the hook shows what it holds
+        expect(setIsActive).toHaveBeenCalledWith(true);
+        expect(result.current.isCreateMenuActive).toBe(true);
+        expect(result.current.isCreateMenuVisible).toBe(true);
+    });
+
     it('closes when a file is dragged over the page', () => {
         // Given an open menu
         const {result} = renderHook(() => useCreateMenuVisibility());

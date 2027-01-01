@@ -6,6 +6,7 @@
  * zone data, which formatjs needs for every zone except UTC.
  */
 import {DateTimeFormat as FormatjsDateTimeFormat} from '@formatjs/intl-datetimeformat';
+import {millisecondsInDay} from 'date-fns/constants';
 
 type FormatjsFormatter = InstanceType<typeof FormatjsDateTimeFormat>;
 
@@ -13,10 +14,55 @@ type FormatjsFormatter = InstanceType<typeof FormatjsDateTimeFormat>;
 const RANGE_SEPARATOR = ' – ';
 
 /**
- * formatjs ships no time zone data here, and it reads any zone it has no data for as UTC instead of throwing, so a
- * range in any other zone would show the wrong days.
+ * formatjs ships no time zone data here, and it throws for any zone it has no data for, so a range in any other zone is
+ * joined from the engine's own dates.
  */
 const UTC_TIME_ZONES = new Set(['UTC', 'Etc/UTC', 'GMT', 'Etc/GMT']);
+
+const LONGEST_MONTH_MS = 31 * millisecondsInDay;
+
+/** The options that make a format show a time or a time zone. */
+const TIME_OPTIONS = ['dayPeriod', 'hour', 'minute', 'second', 'fractionalSecondDigits', 'timeStyle', 'timeZoneName'] as const;
+
+/**
+ * Loads formatjs data for a language the first time one of its ranges is formatted, rather than at launch. Keyed by
+ * the base language, since formatjs data is keyed by the base CLDR tag (pt covers pt-BR, zh covers zh-hans).
+ */
+const LOCALE_DATA_LOADERS: Record<string, () => void> = {
+    de: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/de.js');
+    },
+    el: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/el.js');
+    },
+    en: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/en.js');
+    },
+    es: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/es.js');
+    },
+    fr: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/fr.js');
+    },
+    it: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/it.js');
+    },
+    ja: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/ja.js');
+    },
+    nl: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/nl.js');
+    },
+    pl: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/pl.js');
+    },
+    pt: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/pt.js');
+    },
+    zh: () => {
+        require('@formatjs/intl-datetimeformat/locale-data/zh.js');
+    },
+};
 
 /** One formatjs formatter per engine formatter, since building one costs far more than formatting with it. */
 const formatjsFormatters = new WeakMap<Intl.DateTimeFormat, FormatjsFormatter | null>();
@@ -32,9 +78,18 @@ function getFormatjsFormatter(dateTimeFormat: Intl.DateTimeFormat): FormatjsForm
     // calendar and numbering system are left to the locale's defaults.
     const {locale, calendar, numberingSystem, ...options} = dateTimeFormat.resolvedOptions();
 
-    // Until the language's data loads (see IntlStore), formatjs would fall back to English, so the range is joined
-    // from the engine's own dates instead. The formatter isn't cached then, so it picks formatjs up once the data loads.
+    // The native build strips time formats from the formatjs data (see config/repack/formatjs-locale-data-loader.mjs).
+    if (TIME_OPTIONS.some((option) => options[option] !== undefined)) {
+        formatjsFormatters.set(dateTimeFormat, null);
+        return null;
+    }
+
+    LOCALE_DATA_LOADERS[locale.split('-').at(0) ?? '']?.();
+
+    // formatjs would fall back to English for a language it has no data for, so the range is joined from the engine's
+    // own dates instead.
     if (FormatjsDateTimeFormat.supportedLocalesOf([locale]).length === 0) {
+        formatjsFormatters.set(dateTimeFormat, null);
         return null;
     }
 
@@ -50,7 +105,7 @@ export default function polyfillDateTimeFormatRange() {
     }
 
     // formatjs locale data registers itself on the global `Intl.DateTimeFormat`, which stays the engine's own here, so
-    // the data is forwarded to the formatjs class. Its presence also tells shouldPolyfill that this polyfill is installed.
+    // the data is forwarded to the formatjs class.
     Object.defineProperty(Intl.DateTimeFormat, '__addLocaleData', {
         // eslint-disable-next-line no-underscore-dangle -- `__addLocaleData` is the name formatjs's locale data files call
         value: (...data: Parameters<typeof FormatjsDateTimeFormat.__addLocaleData>) => FormatjsDateTimeFormat.__addLocaleData(...data),
@@ -59,11 +114,15 @@ export default function polyfillDateTimeFormatRange() {
 
     Object.defineProperty(Intl.DateTimeFormat.prototype, 'formatRange', {
         value: function formatRange(this: Intl.DateTimeFormat, startDate: Date | number, endDate: Date | number): string {
-            const formatjsFormatter = getFormatjsFormatter(this);
-            if (!formatjsFormatter) {
-                return `${this.format(startDate)}${RANGE_SEPARATOR}${this.format(endDate)}`;
+            const start = this.format(startDate);
+            const end = this.format(endDate);
+
+            // Like web, show one date when both ends read the same, unless the format leaves out a year that differs.
+            if (start === end && Math.abs(Number(endDate) - Number(startDate)) < LONGEST_MONTH_MS) {
+                return start;
             }
-            return formatjsFormatter.formatRange(startDate, endDate);
+
+            return getFormatjsFormatter(this)?.formatRange(startDate, endDate) ?? `${start}${RANGE_SEPARATOR}${end}`;
         },
         writable: true,
         configurable: true,

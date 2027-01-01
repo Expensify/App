@@ -6,8 +6,9 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 
 import {getHRAdvancedModeFinalApprover} from '@libs/merge/HRUtils';
 import {getAccountIDsByLogins} from '@libs/PersonalDetailsUtils';
+import {getAllSortedTransactions} from '@libs/ReportTransactions';
 import {isApprovalWorkflowRule, isRuleFilterComparison} from '@libs/RuleUtils';
-import {getAllSortedTransactions, getCategory, getTag} from '@libs/TransactionUtils';
+import {getCategory, getTag} from '@libs/TransactionUtils/fields';
 import {isValidAccountRoute} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -44,6 +45,11 @@ type ApprovalWorkflowRuleMatch = {
     forwardsTo?: string;
 };
 
+/** Returns true when the workspace is a group workspace with a non-optional approval flow. */
+function hasApprovalFlow(policy: OnyxEntry<Policy>): boolean {
+    return isGroupPolicy(policy) && !!policy?.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
+}
+
 /**
  * Returns true when the user is both a submitter and an approver, mirroring the Submit/Approve suggested-search eligibility in
  * `getSuggestedSearchesVisibility` (SearchUIUtils): a submitter is a member of any group workspace, and an approver is a member of a
@@ -61,8 +67,7 @@ function isSubmitterAndApprover(policies: OnyxCollection<Policy> | null | undefi
         }
         isSubmitter = isSubmitter || isGroupPolicy(policy);
         if (!isApprover) {
-            const hasApprovalFlow = isGroupPolicy(policy) && !!policy.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
-            isApprover = hasApprovalFlow && isPolicyApprover(policy, currentUserEmail);
+            isApprover = hasApprovalFlow(policy) && isPolicyApprover(policy, currentUserEmail);
         }
         if (isSubmitter && isApprover) {
             return true;
@@ -92,8 +97,9 @@ function getDefaultApprover(policy: OnyxEntry<Policy>): string {
  * Whether an approver email points at someone who is no longer on the workspace. The owner always counts as a member,
  * and HR advanced (manager) mode is excluded, because its final approver doesn't have to be a workspace member.
  */
-function isNonMemberApprover(policy: OnyxEntry<Policy>, approverEmail: string | undefined): boolean {
-    return !!approverEmail && !isPolicyMember(policy, approverEmail) && !getHRAdvancedModeFinalApprover(policy);
+function isNonMemberApprover(policy: OnyxEntry<Policy>, approverEmail: string | undefined, hasLoadedMembers: boolean): boolean {
+    // Inactive workspaces initially have a partial employeeList, so an absent entry does not establish non-membership.
+    return hasLoadedMembers && !!approverEmail && !isPolicyMember(policy, approverEmail) && !getHRAdvancedModeFinalApprover(policy);
 }
 
 /**
@@ -494,7 +500,13 @@ function getWorkflowApprovalsUnavailable(policy: OnyxEntry<Policy>) {
     return policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL || !!policy?.errorFields?.approvalMode;
 }
 
+/** Whether the workspace's "Auto-approve compliant reports" setting is on. A saved limit keeps it on even before the options flag syncs. */
+function isAutoApproveCompliantReportsEnabled(policy: OnyxEntry<Policy>): boolean {
+    return (!!policy?.shouldShowAutoApprovalOptions || (policy?.autoApproval?.limit !== undefined && policy.autoApproval.limit > 0)) && !getWorkflowApprovalsUnavailable(policy);
+}
+
 export {
+    hasApprovalFlow,
     isSubmitterAndApprover,
     getApprovalWorkflow,
     getDefaultApprover,
@@ -512,4 +524,5 @@ export {
     getSubmitReportManagerAccountID,
     getForwardsToAccount,
     getWorkflowApprovalsUnavailable,
+    isAutoApproveCompliantReportsEnabled,
 };

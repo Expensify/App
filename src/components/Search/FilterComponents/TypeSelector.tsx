@@ -1,5 +1,6 @@
 import type {SearchFilterCommonProps} from '@components/Search/types';
 
+import useBillSearchVisibility from '@hooks/useBillSearchVisibility';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
@@ -32,6 +33,7 @@ function typeOptionsPoliciesSelector(policies: OnyxCollection<Policy>): OnyxColl
         if (!policy) {
             continue;
         }
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- returns a Policy subset for getTypeOptions, whose PolicyUtils memo caches (getActivePolicies, getActiveAdminWorkspaces) require full Policy entries
         result[key] = {
             id: policy.id,
             name: policy.name,
@@ -41,6 +43,7 @@ function typeOptionsPoliciesSelector(policies: OnyxCollection<Policy>): OnyxColl
             pendingAction: policy.pendingAction,
             errors: policy.errors,
             areInvoicesEnabled: policy.areInvoicesEnabled,
+            archivedDate: policy.archivedDate,
             isJoinRequestPending: policy.isJoinRequestPending,
             owner: policy.owner,
         } as Policy;
@@ -52,8 +55,10 @@ function TypeSelector({value = CONST.SEARCH.DATA_TYPES.EXPENSE, selectionListSty
     const {translate} = useLocalize();
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: typeOptionsPoliciesSelector});
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const [hasSentInvoiceReport] = useOnyx(ONYXKEYS.DERIVED.HAS_SENT_INVOICE_REPORT);
+    const {hasBills} = useBillSearchVisibility();
 
-    const types = getTypeOptions(translate, allPolicies, sessionEmail);
+    const types = getTypeOptions(translate, allPolicies, sessionEmail, hasSentInvoiceReport, hasBills);
 
     return (
         <SingleSelect

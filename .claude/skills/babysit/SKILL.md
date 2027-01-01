@@ -1,11 +1,11 @@
 ---
 name: babysit
-description: Drive an open Expensify/App PR through conflicts, CI and review bots until it is green with every thread handled, then hand it to the human. Drafts every reply for the human to approve, and never merges, approves, marks ready or posts on its own. Use after opening a PR, or when asked to babysit, watch, monitor, check on, or get a PR green.
+description: Take one pass over an open Expensify/App PR, through conflicts, CI and review bots, and report where it stands. Repeat it, for example with `/loop /babysit <pr>`, to get the PR green with every thread handled. Drafts every reply for the human to approve, and never merges, approves, marks ready or posts on its own. Use after opening a PR, or when asked to babysit, watch, monitor, check on, or get a PR green.
 ---
 
 # Babysit a PR
 
-The human should only look at a PR once an agent has cleared everything a machine can clear. That work is yours. You're done when the head is green with no conflicts and no unhandled thread or comment, and the human has your short report.
+The human should only look at a PR once an agent has cleared everything a machine can clear. That work is yours. Each run is one pass: take a snapshot, clear what you can, report, and stop. The PR is done when the head is green with no conflicts and no unhandled thread or comment. Whoever runs this skill repeats it until then.
 
 App adjustments to keep in mind the whole time:
 
@@ -21,7 +21,6 @@ Commands below use `upstream` for the Expensify/App remote, which is the usual s
 
 ```bash
 bun <skill-dir>/scripts/pr-status.ts [pr]                 # one snapshot
-bun <skill-dir>/scripts/pr-status.ts [pr] --watch         # poll until it is not WAITING (60s interval, 30 min cap)
 bun <skill-dir>/scripts/pr-status.ts [pr] --ack <id>...   # mark comments read
 bun <skill-dir>/scripts/pr-status.ts [pr] --ack-all       # mark every unread comment read
 ```
@@ -40,7 +39,7 @@ bun <skill-dir>/scripts/pr-status.ts [pr] --ack-all       # mark every unread co
 
 Comments are marked read in `~/.local/state/pr-status/read-comments.json` instead of with a 👍, so reading a bot comment leaves nothing on the PR. The first run on a PR with history lists every old comment: skim them, then `--ack-all`. Right after a push the verdict stays `WAITING` until checks report. Go by the verdict, not by your own read of the check list.
 
-Waiting: in Claude Code, run `--watch` through the `Monitor` tool or self-paced `/loop`. Never write your own sleep loop.
+Waiting is the caller's job, not this skill's. Never write your own sleep loop. In Claude Code, the caller repeats the skill with self-paced `/loop /babysit <pr>`.
 
 ## Who posts what on App PRs
 
@@ -55,10 +54,10 @@ Waiting: in Claude Code, run `--watch` through the `Monitor` tool or self-paced 
 
 claude-review and Codex skip drafts. While `notes` says the PR is a draft, expect a second round of findings once the human marks it ready.
 
-## Loop
+## Pass
 
 1. Sync first. A reviewer suggestion or a merge from `main` may have landed: `git pull --no-rebase`.
-2. Take a snapshot. On `ACTION`, go through the blockers in this order. Review findings get triaged, not fixed: the human picks what to fix in step 3. Everything that does get fixed goes into one push, so checks restart once:
+2. Take a snapshot. On `WAITING`, report what it waits on and stop. On `READY`, go to [Hand off](#hand-off). On `ACTION`, go through the blockers in this order. Review findings get triaged, not fixed: the human picks what to fix in step 3. Everything that does get fixed goes into one push, so checks restart once:
     1. Conflict: `git fetch upstream && git merge upstream/main`, then rerun the checks the conflict touched.
     2. Threads: triage each one with [references/review-triage.md](references/review-triage.md). Read the code it points at before deciding. Decide fix, dismiss, or escalate, and prepare the fix you'd make or the reply you'd post. Don't change code yet.
     3. Failing checks: read the log first: `gh run view <run-id> --repo Expensify/App --log-failed`.
@@ -73,7 +72,7 @@ claude-review and Codex skip drafts. While `notes` says the PR is a draft, expec
 4. Make only the fixes the human picked. Re-verify any fix that changes behavior with `/playwright-app-testing` or `/agent-device`.
 5. Show the human the batch: the diff, every drafted reply, and the threads you'd resolve. Wait for approval.
 6. Push, then reply. Stage by path, never `git add -A`, `git add .` or `git commit -a`, because after a merge they stage the stale local `Mobile-Expensify` checkout and revert its pointer. `git diff --ignore-submodules=none upstream/main...HEAD -- Mobile-Expensify` prints nothing unless the PR moves it on purpose, otherwise `git checkout $(git merge-base upstream/main HEAD) -- Mobile-Expensify` and commit that. Then `git push origin HEAD`, post the approved replies, and resolve the threads you fixed or disproved. Replies go after the push so the fix is on the PR when the reviewer reads them.
-7. Run `--watch` until the verdict changes, then start again at step 1.
+7. Report what you pushed and posted, and stop. Checks restart after the push, so the next run picks up at step 1.
 
 ## Replying
 

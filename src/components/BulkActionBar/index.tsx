@@ -88,7 +88,7 @@ function BulkActionBarContent<TValueType>({
     // Esc clears the selection, but not while something is open over the bar. An RHP the bar is rendered inside
     // reports itself visible too, and is told apart by the screen still being focused. The type is not worth reading
     // here, because a popover opened and closed over an RHP leaves it stale at `popover`.
-    const [modal] = useOnyx(ONYXKEYS.MODAL);
+    const [modal] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL);
     const isCoveredByModal = !!modal?.isVisible && !isFocused;
 
     const barElementRef = useRef<ComponentRef<typeof View> | null>(null);
@@ -103,6 +103,17 @@ function BulkActionBarContent<TValueType>({
     const hasMoreMenu = options.length > inlineActionCount;
     const inlineOptions = hasMoreMenu ? options.slice(0, inlineActionCount) : options;
     const moreOptions = hasMoreMenu ? options.slice(inlineActionCount) : [];
+
+    // Some actions keep the menu open to show a spinner while they load, such as a delete that first loads the final
+    // bill. The flow they start takes over once loading ends, so the menu closes at that point.
+    const isMoreOptionLoading = moreOptions.some((option) => option.shouldShowLoadingSpinnerIcon);
+    const [wasMoreOptionLoading, setWasMoreOptionLoading] = useState(isMoreOptionLoading);
+    if (wasMoreOptionLoading !== isMoreOptionLoading) {
+        setWasMoreOptionLoading(isMoreOptionLoading);
+        if (!isMoreOptionLoading) {
+            setIsMoreMenuVisible(false);
+        }
+    }
 
     const canOwnEscape = !modal?.willAlertModalBecomeVisible && !isCoveredByModal;
 
@@ -212,7 +223,7 @@ function BulkActionBarContent<TValueType>({
                         onPress={() => setIsMoreMenuVisible((isVisible) => !isVisible)}
                         accessibilityLabel={translate('common.more')}
                         accessibilityState={{expanded: isMoreMenuVisible}}
-                        accessibilityHasPopup={CONST.ROLE.MENU}
+                        aria-haspopup={CONST.ROLE.MENU}
                         sentryLabel={CONST.SENTRY_LABEL.BULK_ACTION_BAR.MORE}
                     >
                         <Button.Text>{translate('common.more')}</Button.Text>

@@ -165,6 +165,17 @@ function navigateAfterOnboarding(
     }
 }
 
+function exitOnboardingAfterAccountMerge() {
+    dismissOnboardingModalBeforeExit(() => {
+        Navigation.setNavigationActionToMicrotaskQueue(() => {
+            setDisableDismissOnEscape(false);
+            // The merged account keeps its own landing screen, so only a route the user asked for before signing up changes it.
+            consumeDeepLinkToOpenAfterOnboarding();
+            openPendingNativeShare({afterOnboarding: true});
+        });
+    });
+}
+
 function navigateAfterOnboardingWithMicrotaskQueue(
     isSmallScreenWidth: boolean,
     canUseDefaultRooms: boolean | undefined,
@@ -197,32 +208,33 @@ function navigateAfterOnboardingWithMicrotaskQueue(
 }
 
 /**
- * After creating or joining a Submit workspace, navigate to the Concierge DM, where the Submit welcome with suggested responses is posted.
- * #admins stays hidden until a second member joins, so it is not a landing.
+ * At the end of the Submit flows, navigate to the Concierge DM, where the Submit welcome with suggested responses is posted.
+ * #admins stays hidden until a second admin joins, so it is not a landing.
  * This covers onboarding, the Submit plan welcome modal and the `intent=submit` deeplink, so new and existing Employer users get the same experience.
  */
-function navigateToSubmitWorkspaceAfterOnboarding(policyID?: string, conciergeReportID?: string) {
+function navigateToConciergeAfterSubmitOnboarding(conciergeReportID?: string) {
     setDisableDismissOnEscape(false);
 
     if (consumeDeepLinkToOpenAfterOnboarding()) {
         return;
     }
 
-    if (!policyID) {
-        Navigation.navigate(ROUTES.HOME);
-        return;
-    }
-
     Navigation.navigate(conciergeReportID ? ROUTES.REPORT_WITH_ID.getRoute(conciergeReportID) : ROUTES.CONCIERGE);
 }
 
-function navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue(policyID?: string, conciergeReportID?: string) {
+function navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue(conciergeReportID?: string) {
     dismissOnboardingModalBeforeExit(() => {
         Navigation.setNavigationActionToMicrotaskQueue(() => {
-            navigateToSubmitWorkspaceAfterOnboarding(policyID, conciergeReportID);
+            navigateToConciergeAfterSubmitOnboarding(conciergeReportID);
             openPendingNativeShare({afterOnboarding: true});
         });
     });
 }
 
-export {navigateAfterOnboarding, navigateAfterOnboardingWithMicrotaskQueue, setDeepLinkToOpenAfterOnboarding, navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue};
+export {
+    exitOnboardingAfterAccountMerge,
+    navigateAfterOnboarding,
+    navigateAfterOnboardingWithMicrotaskQueue,
+    setDeepLinkToOpenAfterOnboarding,
+    navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue,
+};

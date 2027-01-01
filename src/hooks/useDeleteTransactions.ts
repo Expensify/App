@@ -7,6 +7,7 @@ import {initSplitExpenseItemData} from '@libs/actions/IOU/SplitExpenseItems';
 import {updateSplitTransactions} from '@libs/actions/IOU/SplitTransactionUpdate';
 import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
 import initSplitExpense from '@libs/actions/SplitExpenses';
+import type {WriteReadyBarrier} from '@libs/API';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {calculateAmount as calculateIOUAmount} from '@libs/IOUUtils';
 import Log from '@libs/Log';
@@ -33,6 +34,8 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
 import type {CurrencyListActionsContextType} from './useCurrencyList';
 
+import {buildAccountIDToNameMap, getMentionedAccountIDs} from './useAccountIDToNameMap';
+import useAllReportsTransactionsAndViolations from './useAllReportsTransactionsAndViolations';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
@@ -90,7 +93,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
     const {currentSearchResults} = useSearchResultsContext();
     const {currentSearchQueryJSON} = useSearchQueryContext();
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const [allReportsTransactionsAndViolations] = useOnyx(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS);
+    const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [reportDrafts] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
@@ -131,8 +134,10 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
 
         const originalTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.comment?.originalTransactionID}`];
         const isSelfDMSplit = isSelfDM(report) || (!!selfDMReportID && transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID);
-        const hasMultipleSplits = getChildTransactions(allTransactions, originalTransaction?.transactionID).length > 1;
-        if (!shouldRedirectDeleteToSplitExpenseEdit(transaction, originalTransaction, isSelfDMSplit) || (!hasMultipleSplits && isPerDiemRequestTransactionUtils(originalTransaction))) {
+        if (!shouldRedirectDeleteToSplitExpenseEdit(transaction, originalTransaction, isSelfDMSplit)) {
+            return undefined;
+        }
+        if (isPerDiemRequestTransactionUtils(originalTransaction) && getChildTransactions(allTransactions, originalTransaction?.transactionID).length <= 1) {
             return undefined;
         }
 
@@ -147,8 +152,8 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
      * @param duplicateTransactions - Collection of duplicate transactions
      * @param duplicateTransactionViolations - Collection of duplicate transaction violations
      * @param currentSearchHash - Current search hash for updating split transactions
-     * @param isSingleTransactionView - Optional flag indicating if the deletion is from a single transaction view
      * @param fullyDeletedGroupKeys - Grouped-search group rows this delete wipes out entirely, keyed by transaction ID
+     * @param writeBarrier - Delays the writes and their optimistic data until it settles. Meanwhile READs wait for them
      * @returns Result describing whether the delete redirected or deleted transaction threads
      */
     const deleteTransactions = (
@@ -156,8 +161,8 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
         duplicateTransactions: OnyxCollection<Transaction>,
         duplicateTransactionViolations: OnyxCollection<TransactionViolations>,
         currentSearchHash?: number,
-        isSingleTransactionView?: boolean,
         fullyDeletedGroupKeys?: Record<string, SearchGroupKey>,
+        writeBarrier?: WriteReadyBarrier,
     ): DeleteTransactionsResult => {
         if (!transactionIDs.length) {
             return {
@@ -316,12 +321,17 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
             const expenseReport = report?.type === CONST.REPORT.TYPE.EXPENSE ? report : parentTransactionReport;
             const activeGroupSearchHashes = currentSearchHash !== undefined && currentSearchHash >= 0 ? getActiveGroupSearchHashes(currentSearchResults?.data, currentSearchQueryJSON) : [];
 
+            const affectedComments = [originalTransaction?.comment?.comment, ...childTransactions.map((child) => child?.comment?.comment)].filter(Boolean).join(' ');
+            const mentionedIDs = getMentionedAccountIDs(affectedComments);
+            const accountIDToName = mentionedIDs.length > 0 ? buildAccountIDToNameMap(personalDetails ?? undefined, mentionedIDs) : undefined;
+
             updateSplitTransactions({
                 translate,
                 isVendorMatchingBetaEnabled,
                 getCurrencyDecimals,
                 getCurrencySymbol,
                 allTransactionsList: allTransactions,
+                reportTransactionsAndViolations: allReportsTransactionsAndViolations,
                 allReportsList: allReports,
                 reportDrafts,
                 allReportActionsList: allReportActions,
@@ -357,7 +367,9 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 formatPhoneNumber,
                 rules,
                 shouldFlagNewSplitsForReportTable: false,
+                accountIDToName,
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
+                writeBarrier,
             });
         }
 
@@ -396,6 +408,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                     chatReportID: candidateIOUReport?.reportID,
                     chatReport: candidateIOUReport,
                     chatReportActions: selfDMReportActions,
+                    transactionThreadReport,
                     transactionThreadReportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${action?.childReportID}`],
                     transactionID,
                     reportAction: action,
@@ -405,7 +418,6 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                     chatIOUReport: undefined,
                     transactions: duplicateTransactions,
                     violations: duplicateTransactionViolations,
-                    isSingleTransactionView,
                     isChatReportArchived: isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${candidateIOUReport?.reportID}`]),
                     isChatIOUReportArchived: false,
                     isArchivedIOUReport: false,
@@ -414,6 +426,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                     currentUserEmail: currentUserPersonalDetails.email ?? '',
                     policy: undefined,
                     getCurrencyDecimals,
+                    writeBarrier,
                 });
                 deletedTransactionIDs.push(transactionID);
                 if (action.childReportID) {
@@ -439,7 +452,6 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 chatReport,
                 isChatIOUReportArchived,
                 isArchivedIOUReport,
-                isSingleTransactionView,
                 transactionIDsPendingDeletion: deletedTransactionIDs,
                 selectedTransactionIDs: transactionIDs,
                 searchHash: currentSearchHash,
@@ -449,6 +461,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
                 currentUserEmail: currentUserPersonalDetails.email ?? '',
                 policy: iouPolicy,
                 getCurrencyDecimals,
+                writeBarrier,
             });
             deletedTransactionIDs.push(transactionID);
             if (action?.childReportID) {

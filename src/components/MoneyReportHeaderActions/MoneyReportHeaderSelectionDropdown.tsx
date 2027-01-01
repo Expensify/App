@@ -18,6 +18,7 @@ import useLifecycleActions from '@hooks/useLifecycleActions';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportsByPolicyID from '@hooks/useOutstandingReportsByPolicyID';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
 import usePolicyApprovalRules from '@hooks/usePolicyApprovalRules';
 import useReportIsArchived from '@hooks/useReportIsArchived';
@@ -27,6 +28,7 @@ import useStrictPolicyRules from '@hooks/useStrictPolicyRules';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import useTransactionThreadReport from '@hooks/useTransactionThreadReport';
 
+import {isBillReimbursementPending} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {getTotalAmountForIOUReportPreviewButton, isEveryReportTransactionSelected} from '@libs/MoneyRequestReportUtils';
 import {getSecondaryReportActions} from '@libs/ReportSecondaryActionUtils';
@@ -60,7 +62,7 @@ type MoneyReportHeaderSelectionDropdownProps = {
 function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportInSearch, wrapperStyle}: MoneyReportHeaderSelectionDropdownProps) {
     const {areStrictPolicyRulesEnabled} = useStrictPolicyRules();
     const route = useRoute();
-    const {startAnimation, startApprovedAnimation, startSubmittingAnimation} = usePaymentAnimationsContext();
+    const {startPaidAnimation, startApprovedAnimation, startSubmittedAnimation} = usePaymentAnimationsContext();
     const {openHoldMenu: openHoldMenuAsync, openRejectModal} = useMoneyReportHeaderModals();
     const openHoldMenu = (params: Parameters<typeof openHoldMenuAsync>[0]) => {
         openHoldMenuAsync(params);
@@ -84,7 +86,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [reportMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${getNonEmptyStringOnyxID(moneyRequestReport?.reportID)}`);
     const [dismissedRejectUseExplanation] = useOnyx(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION);
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [moveExpenseReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {
         selector: createMoveExpenseReportNVPSelector(outstandingReportsByPolicyID, moneyRequestReport?.reportID),
     });
@@ -119,22 +121,31 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
     const [originalTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(singleTransaction?.comment?.originalTransactionID)}`);
 
     // Submit/approve via shared lifecycle actions
-    const {confirmApproval, handleSubmitReport, shouldBlockSubmit, isBlockSubmitDueToPreventSelfApproval, approveSubMenuItems, approveSubMenuHeaderText, shouldShowApproveSubMenu} =
-        useLifecycleActions({
-            reportID,
-            startApprovedAnimation,
-            startAnimation,
-            startSubmittingAnimation,
-            onHoldMenuOpen: (requestType, onConfirm, paymentType) =>
-                openHoldMenu({
-                    requestType,
-                    onConfirm: () => {
-                        onConfirm?.();
-                        clearSelectedTransactions(true);
-                    },
-                    paymentType,
-                }),
-        });
+    const {
+        actions: lifecycleActions,
+        confirmApproval,
+        handleSubmitReport,
+        handleUnapproveReport,
+        shouldBlockSubmit,
+        isBlockSubmitDueToPreventSelfApproval,
+        approveSubMenuItems,
+        approveSubMenuHeaderText,
+        shouldShowApproveSubMenu,
+    } = useLifecycleActions({
+        reportID,
+        startApprovedAnimation,
+        startPaidAnimation,
+        startSubmittedAnimation,
+        onHoldMenuOpen: (requestType, onConfirm, paymentType) =>
+            openHoldMenu({
+                requestType,
+                onConfirm: () => {
+                    onConfirm?.();
+                    clearSelectedTransactions(true);
+                },
+                paymentType,
+            }),
+    });
 
     const {
         options: originalSelectedTransactionsOptions,
@@ -186,6 +197,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
     const hasSubmitAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.SUBMIT || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT);
     const hasApproveAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.APPROVE || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
     const hasPayAction = primaryAction === CONST.REPORT.PRIMARY_ACTIONS.PAY || computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.PAY);
+    const hasUnapproveAction = computedSecondaryActions.includes(CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE);
 
     const canAllowSettlement = hasUpdatedTotal(moneyRequestReport, policy);
     const canIOUBePaid = canIOUBePaidAction(
@@ -195,14 +207,25 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
         bankAccountList,
         currentUserLogin ?? '',
         accountID,
-        undefined,
+        Object.values(reportTransactions),
         false,
         isChatReportArchived,
         invoiceReceiverPolicy,
     );
     const onlyShowPayElsewhere =
         !canIOUBePaid &&
-        canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, undefined, true, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaidAction(
+            moneyRequestReport,
+            chatReport,
+            policy,
+            bankAccountList,
+            currentUserLogin ?? '',
+            accountID,
+            Object.values(reportTransactions),
+            true,
+            isChatReportArchived,
+            invoiceReceiverPolicy,
+        );
     const isPayable = hasPayAction && canIOUBePaid;
 
     const totalAmount = getTotalAmountForIOUReportPreviewButton(moneyRequestReport, policy, CONST.REPORT.PRIMARY_ACTIONS.PAY, nonPendingDeleteTransactions, convertToDisplayString);
@@ -230,7 +253,7 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
             clearSelectedTransactions(true);
         },
         onPaid: () => {
-            startAnimation();
+            startPaidAnimation();
         },
         confirmApproval: () => confirmApproval(),
     });
@@ -280,7 +303,8 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       icon: expensifyIcons.Send,
                       value: CONST.REPORT.PRIMARY_ACTIONS.SUBMIT,
                       sentryLabel: CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_SELECTION_MENU.SUBMIT,
-                      onSelected: () => handleSubmitReport(true),
+                      shouldPassMenuHidden: true,
+                      onSelected: (menuHidden?: Promise<void>) => handleSubmitReport(true, menuHidden),
                   },
               ]
             : []),
@@ -295,8 +319,9 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       backButtonText: shouldShowApproveSubMenu ? approveButtonText : undefined,
                       subMenuItems: shouldShowApproveSubMenu ? approveSubMenuItems : undefined,
                       subMenuHeaderText: shouldShowApproveSubMenu ? approveSubMenuHeaderText : undefined,
+                      shouldPassMenuHidden: true,
                       // Only reached when there is no submenu; otherwise PopoverMenu opens the submenu instead.
-                      onSelected: () => confirmApproval(true),
+                      onSelected: (menuHidden?: Promise<void>) => confirmApproval(true, menuHidden),
                   },
               ]
             : []),
@@ -310,6 +335,17 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                       rightIcon: expensifyIcons.ArrowRight,
                       backButtonText: translate('iou.settlePayment', totalAmount),
                       subMenuItems: paymentSubMenuItems,
+                      // Prevent PopoverMenu from opening an empty submenu or starting another payment while a bill reimbursement change is in flight.
+                      ...(isBillReimbursementPending(moneyRequestReport) ? {disabled: true, subMenuItems: undefined} : {}),
+                  },
+              ]
+            : []),
+        ...(hasUnapproveAction
+            ? [
+                  {
+                      ...lifecycleActions[CONST.REPORT.SECONDARY_ACTIONS.UNAPPROVE],
+                      shouldPassMenuHidden: true,
+                      onSelected: (menuHidden?: Promise<void>) => handleUnapproveReport(true, menuHidden),
                   },
               ]
             : []),
@@ -373,7 +409,6 @@ function MoneyReportHeaderSelectionDropdown({reportID, primaryAction, isReportIn
                     onPaymentSelect={onSelectionModePaymentSelect}
                     onWorkspacePolicySelect={handleWorkspaceSelected}
                     onSuccessfulKYC={selectionModeKYCSuccess}
-                    primaryAction={primaryAction}
                     applicableSecondaryActions={selectedTransactionsOptions}
                     customText={translate('workspace.common.selected', {count: selectedTransactionIDs.length})}
                     shouldShowSuccessStyle

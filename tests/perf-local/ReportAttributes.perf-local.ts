@@ -2,8 +2,9 @@
  * Measures how the reportAttributes derived value scales with the number of reports when only one report changes,
  * on accounts shaped like a workspace admin's: workspace chats full of expense reports, plus DMs.
  */
+import computeReportAttributes, {REPORT_ATTRIBUTES_DEPENDENCIES} from '@libs/computeReportAttributes';
+
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
-import reportAttributesConfig from '@userActions/OnyxDerived/configs/reportAttributes';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -28,7 +29,7 @@ const EXPENSE_REPORT_ERROR_EVERY = 100;
 const UPDATE_SETS = 16;
 
 type AccountData = OnyxMultiSetInput;
-type ComputeArgs = Parameters<typeof reportAttributesConfig.compute>[0];
+type ComputeArgs = Parameters<typeof computeReportAttributes>[0];
 
 const created = (index: number) => `2026-11-${String((index % 28) + 1).padStart(2, '0')} 10:00:${String(index % 60).padStart(2, '0')}.000`;
 
@@ -150,7 +151,7 @@ function buildAccount(reportCount: number): {data: AccountData; firstDMReportID:
 
 /** The values reportAttributes reads, in the order of its dependencies. */
 function buildComputeArgs(data: AccountData): ComputeArgs {
-    const values = reportAttributesConfig.dependencies.map((dependencyKey: OnyxKey) => {
+    const values = REPORT_ATTRIBUTES_DEPENDENCIES.map((dependencyKey: OnyxKey) => {
         if (!dependencyKey.endsWith('_')) {
             return data[dependencyKey];
         }
@@ -168,13 +169,13 @@ describe('reportAttributes compute when one DM changes', () => {
             // Given an account with every report already computed
             const {data, firstDMReportID} = buildAccount(reportCount);
             const args = buildComputeArgs(data);
-            const currentValue: ReportAttributesDerivedValue = reportAttributesConfig.compute(args, {currentValue: undefined, sourceValues: undefined, triggeredKeys: new Set()});
+            const currentValue: ReportAttributesDerivedValue = computeReportAttributes(args, {currentValue: undefined, sourceValues: undefined, triggeredKeys: new Set()});
             const dmKey = `${ONYXKEYS.COLLECTION.REPORT}${firstDMReportID}`;
             const [reports] = args;
             const sourceValues = {[ONYXKEYS.COLLECTION.REPORT]: {[dmKey]: reports?.[dmKey]}};
 
             // When only that DM changes, like after a new comment
-            await measureFunction(() => reportAttributesConfig.compute(args, {currentValue, sourceValues, triggeredKeys: new Set([ONYXKEYS.COLLECTION.REPORT])}));
+            await measureFunction(() => computeReportAttributes(args, {currentValue, sourceValues, triggeredKeys: new Set([ONYXKEYS.COLLECTION.REPORT])}));
             // Then reassure measures one incremental compute, which should not depend on how many other reports exist
         });
     }

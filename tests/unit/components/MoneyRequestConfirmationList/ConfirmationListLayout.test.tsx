@@ -29,29 +29,30 @@ jest.mock('@libs/telemetry/activeSpans', () => ({
     endSpan: jest.fn(),
 }));
 
-const mockListItemProps = jest.fn();
+const mockListProps = jest.fn();
 
 // The real list needs layout and keyboard plumbing. The layout only hands it the two footers and its row component, so render those directly.
 jest.mock('@components/SelectionList/SelectionListWithSections', () => {
     const {View} = jest.requireActual<ReactNativeActual>('react-native');
     return {
         __esModule: true,
-        default: ({footerContent, listFooterContent, ListItem}: {footerContent?: ReactNode; listFooterContent?: ReactNode; ListItem: ComponentType<{item: {keyForList: string}}>}) => (
-            <View>
-                <ListItem item={{keyForList: 'recipient'}} />
-                {listFooterContent}
-                {footerContent}
-            </View>
-        ),
+        default: (props: {footerContent?: ReactNode; listFooterContent?: ReactNode; ListItem: ComponentType<{item: {keyForList: string}}>}) => {
+            mockListProps(props);
+            const {footerContent, listFooterContent, ListItem} = props;
+            return (
+                <View>
+                    <ListItem item={{keyForList: 'recipient'}} />
+                    {listFooterContent}
+                    {footerContent}
+                </View>
+            );
+        },
     };
 });
 
 jest.mock('@components/SelectionList/ListItem/BareUserListItem', () => ({
     __esModule: true,
-    default: (props: unknown) => {
-        mockListItemProps(props);
-        return null;
-    },
+    default: () => null,
 }));
 
 jest.mock('@components/MoneyRequestConfirmationList/ConfirmationFooterContent', () => {
@@ -120,13 +121,13 @@ describe('ConfirmationListLayout', () => {
         expect(screen.getByText('txn1:true')).toBeTruthy();
     });
 
-    it('keeps the button role on its rows, since they open other pages instead of picking a value', () => {
-        // Given the confirmation list with a recipient row
+    it('tells the list its rows are not choices, since the recipient row opens the participant picker', () => {
+        // Given the confirmation list with a recipient row that opens the participant picker
         // When the layout renders
         renderLayout();
 
-        // Then each row opts out of the listbox option role, which Android cannot announce
-        expect(mockListItemProps).toHaveBeenCalledWith(expect.objectContaining({shouldUseOptionRole: false}));
+        // Then the list is told its rows are not options, which keeps the row from being read as "1 of 1"
+        expect(mockListProps).toHaveBeenCalledWith(expect.objectContaining({shouldUseOptionRole: false}));
     });
 
     it('does not render the confirm button block when read-only', () => {
