@@ -83,17 +83,15 @@ jest.mock('@pages/inbox/report/useReportUnreadMessageScrollTracking', () => ({
 }));
 
 // --- useReportActionsNewActionLiveTail ---
-const mockSetIsScrollToBottomEnabled = jest.fn();
-const mockCompleteLiveTailPrune = jest.fn();
-const mockOpenReportAtLiveTail = jest.fn();
+const mockCompleteScrollToBottom = jest.fn();
+const mockJumpToNewestMessages = jest.fn();
 let mockIsScrollToBottomEnabled = false;
 jest.mock('@pages/inbox/report/useReportActionsNewActionLiveTail', () => ({
     __esModule: true,
     default: () => ({
         isScrollToBottomEnabled: mockIsScrollToBottomEnabled,
-        setIsScrollToBottomEnabled: mockSetIsScrollToBottomEnabled,
-        completeLiveTailPruneAfterScrollToBottom: mockCompleteLiveTailPrune,
-        openReportAtLiveTail: mockOpenReportAtLiveTail,
+        completeScrollToBottom: mockCompleteScrollToBottom,
+        jumpToNewestMessages: mockJumpToNewestMessages,
     }),
 }));
 
@@ -122,7 +120,6 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({
 // --- Navigation ---
 const mockNavigate = jest.fn();
 const mockSetParams = jest.fn();
-let mockReportRHPActiveRoute: string | undefined;
 jest.mock('@libs/Navigation/Navigation', () => ({
     __esModule: true,
     default: {
@@ -132,7 +129,6 @@ jest.mock('@libs/Navigation/Navigation', () => ({
         setParams: (...args: unknown[]) => {
             mockSetParams(...args);
         },
-        getReportRHPActiveRoute: () => mockReportRHPActiveRoute,
     },
 }));
 
@@ -184,7 +180,7 @@ type ScrollParams = Parameters<typeof useReportActionsScrollBehavior>[0];
 
 const mockMarkNewestActionAsRead = jest.fn();
 const mockCompleteSkippedMarkAsRead = jest.fn();
-const mockSetTreatAsNoPaginationAnchor = jest.fn();
+const mockJumpToNewestActions = jest.fn();
 const mockScrollOffsetRef = {current: 0};
 
 function makeAction(reportActionID: string, overrides: Partial<ReportAction> = {}): ReportAction {
@@ -210,9 +206,8 @@ function buildParams(overrides: Partial<ScrollParams> = {}): ScrollParams {
         unreadMarkerReportActionIndex: -1,
         hasNewerActions: false,
         actionBadgeTargetIndex: -1,
-        sortedAllReportActionsForPagination: [],
-        treatAsNoPaginationAnchor: false,
-        setTreatAsNoPaginationAnchor: mockSetTreatAsNoPaginationAnchor,
+        hasJumpedToNewestActions: false,
+        jumpToNewestActions: mockJumpToNewestActions,
         ...overrides,
     };
 }
@@ -300,14 +295,13 @@ describe('useReportActionsScrollBehavior', () => {
         mockLinkedActionPosition = 40;
         mockListMetrics = undefined;
         mockIsFocused = true;
-        mockReportRHPActiveRoute = undefined;
         mockIsFloatingMessageCounterVisible = false;
         mockIsActionBadgeAboveViewport = false;
         mockIsActionBadgeBelowViewport = false;
         mockShouldDisablePillTracking = undefined;
         mockIsScrollToBottomEnabled = false;
-        mockSetIsScrollToBottomEnabled.mockImplementation((enabled: boolean) => {
-            mockIsScrollToBottomEnabled = enabled;
+        mockCompleteScrollToBottom.mockImplementation(() => {
+            mockIsScrollToBottomEnabled = false;
         });
         mockHasMessages = undefined;
         mockIsTransactionThread = false;
@@ -324,6 +318,27 @@ describe('useReportActionsScrollBehavior', () => {
     });
 
     describe('derived flags', () => {
+        it('opens an expense report at the newest message, not at its top, after a jump', async () => {
+            // Given an expense thread, which normally opens at its top, after the reader left a link in it for the newest messages
+            mockIsTransactionThread = true;
+            mockRouteParams = {reportActionID: ''};
+
+            // When the list mounts again behind the skeleton
+            const {result} = await renderScroll({hasJumpedToNewestActions: true});
+
+            // Then it opens at the bottom, because the reader asked for the newest messages
+            expect(result.current.initialScrollIndex).toBeUndefined();
+        });
+
+        it('opens at the newest message, not at the unread marker, after a jump in the side panel', async () => {
+            // Given the side panel, which drops a cleared link instead of keeping an empty one, in a chat with an unread marker
+            // When the list mounts after the jump
+            const {result} = await renderScroll({unreadMarkerReportActionID: '1', hasJumpedToNewestActions: true});
+
+            // Then it opens at the bottom, because the unread marker would take the reader away from the newest message
+            expect(result.current.initialScrollIndex).toBeUndefined();
+        });
+
         it('keeps a linked final action at its beginning as its layout settles', async () => {
             // Given a link to the newest action of a chat, which opens at the usual linked offset like any other link.
             mockRouteParams = {reportActionID: LINKED_ACTION_ID};
@@ -1061,34 +1076,24 @@ describe('useReportActionsScrollBehavior', () => {
             expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
             expect(mockMarkNewestActionAsRead).toHaveBeenCalledTimes(1);
             expect(mockNavigate).not.toHaveBeenCalled();
-            expect(mockOpenReportAtLiveTail).not.toHaveBeenCalled();
+            expect(mockJumpToNewestMessages).not.toHaveBeenCalled();
         });
 
-        it('navigates and opens the report when the newest action is not present', async () => {
+        it('starts the live-tail jump instead of navigating or scrolling when the newest action is not present', async () => {
+            // Given a loaded page that ends before the newest action of the report
             mockLastVisibleActionCreated = '2099-01-01 00:00:00.000';
-
             const {result} = await renderScroll();
+
+            // When the reader presses the "Latest messages" pill
             act(() => {
                 result.current.scrollToBottomAndMarkReportAsRead();
             });
 
-            expect(mockNavigate).toHaveBeenCalledTimes(1);
-            expect(mockOpenReportAtLiveTail).toHaveBeenCalledTimes(1);
-            expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
-            expect(mockMarkNewestActionAsRead).not.toHaveBeenCalled();
-        });
-
-        it('does not navigate when a report RHP route is already active', async () => {
-            mockLastVisibleActionCreated = '2099-01-01 00:00:00.000';
-            mockReportRHPActiveRoute = 'r/1/rhp';
-
-            const {result} = await renderScroll();
-            act(() => {
-                result.current.scrollToBottomAndMarkReportAsRead();
-            });
-
+            // Then only the live-tail jump runs, because it decides when to leave the link and when to scroll
+            expect(mockJumpToNewestMessages).toHaveBeenCalledTimes(1);
             expect(mockNavigate).not.toHaveBeenCalled();
-            expect(mockOpenReportAtLiveTail).toHaveBeenCalledTimes(1);
+            expect(mockScrollToBottom).not.toHaveBeenCalled();
+            expect(mockMarkNewestActionAsRead).not.toHaveBeenCalled();
         });
     });
 
@@ -1233,8 +1238,7 @@ describe('useReportActionsScrollBehavior', () => {
             await renderScroll();
 
             expect(mockScrollToBottom).not.toHaveBeenCalled();
-            expect(mockSetIsScrollToBottomEnabled).not.toHaveBeenCalled();
-            expect(mockCompleteLiveTailPrune).not.toHaveBeenCalled();
+            expect(mockCompleteScrollToBottom).not.toHaveBeenCalled();
         });
 
         it('consumes the request after render without waiting for a future viewport layout', async () => {
@@ -1243,8 +1247,7 @@ describe('useReportActionsScrollBehavior', () => {
             const {rerender} = await renderScroll();
 
             expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
-            expect(mockSetIsScrollToBottomEnabled).toHaveBeenCalledWith(false);
-            expect(mockCompleteLiveTailPrune).toHaveBeenCalledTimes(1);
+            expect(mockCompleteScrollToBottom).toHaveBeenCalledTimes(1);
 
             mockScrollOffsetRef.current = 9999;
             rerender(buildParams());
@@ -1264,8 +1267,7 @@ describe('useReportActionsScrollBehavior', () => {
             expect(mockScrollOffsetRef.current).toBe(0);
             expect(mockSetIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
             expect(mockScrollToBottom).toHaveBeenCalledTimes(1);
-            expect(mockSetIsScrollToBottomEnabled).toHaveBeenCalledWith(false);
-            expect(mockCompleteLiveTailPrune).toHaveBeenCalledTimes(1);
+            expect(mockCompleteScrollToBottom).toHaveBeenCalledTimes(1);
         });
     });
 

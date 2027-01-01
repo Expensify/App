@@ -741,7 +741,7 @@ describe('ReportActionsList (body)', () => {
         renderReportActionsList();
 
         // Then the temporary reply follows on insertion. Saved messages use the app's own new-message policy.
-        expect(getCapturedListProps()?.maintainScrollAtEnd).toEqual({on: {dataAppend: isStreaming, itemLayout: true, footerLayout: true}});
+        expect(getCapturedListProps()?.maintainScrollAtEnd).toEqual({on: {dataAppend: isStreaming, dataChange: false, itemLayout: true, footerLayout: true}});
     });
 
     it('keeps the native scroll-view throttle supplied by LegendList', () => {
@@ -1145,6 +1145,43 @@ describe('ReportActionsList (body)', () => {
         // Then the mounted created row knows it is no longer the newest and shows the divider above the replies
         expect(getCapturedVisibleActions()?.map((action) => action.reportActionID)).toEqual([createdAction.reportActionID, reply.reportActionID]);
         expect(getMountedRowProps(createdRow)).toMatchObject({isNewest: false, shouldDisplayReplyDivider: true});
+    });
+
+    it('follows the end after a jump to the newest messages until the newest page has landed', () => {
+        // Given an offline chat at an old page. Offline no skeleton covers the list, so the jump shows the end of what is cached.
+        jest.mocked(usePrevious).mockImplementation(jest.requireActual<{default: typeof usePrevious}>('@hooks/usePrevious').default);
+        mockUseNetwork.mockReturnValue({isOffline: true});
+        mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: [mockReportActions[1]], hasNewerActions: true});
+        const view = renderReportActionsList();
+        const rerender = () =>
+            view.rerender(
+                <ReportActionsList
+                    reportID={mockReport.reportID}
+                    onLayout={jest.fn()}
+                />,
+            );
+        expect(getCapturedListProps()?.maintainScrollAtEnd).toBe(false);
+
+        // When the reader jumps to the newest messages
+        act(() => mockUseReportActionsScrollBehavior.mock.lastCall?.[0].jumpToNewestActions());
+
+        // Then the list follows any new messages, because the reader asked for the newest ones and not for the end of the old page
+        expect(getCapturedListProps()?.maintainScrollAtEnd).toMatchObject({on: {dataChange: true}});
+
+        // When the newest page lands, which is the same update that reports there are no newer messages left
+        mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: mockReportActions, hasNewerActions: false});
+        const renderCount = mockLegendList.mock.calls.length;
+        rerender();
+
+        // Then the first render with that page still follows it, because LegendList decides there whether the newest messages come into view
+        expect(mockLegendList.mock.calls.at(renderCount)?.at(0)).toMatchObject({maintainScrollAtEnd: {on: {dataChange: true}}});
+
+        // When the chat updates again with nothing newer left to load
+        rerender();
+
+        // Then the usual new-message rules apply again
+        expect(getCapturedListProps()?.maintainScrollAtEnd).toMatchObject({on: {dataChange: false}});
+        jest.mocked(usePrevious).mockReset();
     });
 
     it('does not follow the end of a page that still has newer actions to load', () => {
@@ -2010,9 +2047,7 @@ describe('ReportActionsList (body)', () => {
             mockUseMarkAsRead.mockReturnValue({markNewestActionAsRead, completeSkippedMarkAsRead: jest.fn()});
             const scrollToBottom = jest.fn();
             const scrollToIndex = jest.fn();
-            const openReportAtLiveTail = jest.fn();
-            const activeRouteSpy = jest.spyOn(Navigation, 'getReportRHPActiveRoute').mockReturnValue('');
-            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const jumpToNewestMessages = jest.fn();
             const scrollManagerSpy = jest.spyOn(ReportScrollManager, 'default').mockReturnValue(createMock<ReturnType<typeof ReportScrollManager.default>>({scrollToBottom, scrollToIndex}));
             const trackingSpy = jest.spyOn(ReportUnreadMessageScrollTracking, 'default').mockReturnValue(
                 createMock<ReturnType<typeof ReportUnreadMessageScrollTracking.default>>({
@@ -2028,9 +2063,8 @@ describe('ReportActionsList (body)', () => {
             const liveTailSpy = jest.spyOn(ReportActionsNewActionLiveTail, 'default').mockReturnValue(
                 createMock<ReturnType<typeof ReportActionsNewActionLiveTail.default>>({
                     isScrollToBottomEnabled: false,
-                    setIsScrollToBottomEnabled: jest.fn(),
-                    completeLiveTailPruneAfterScrollToBottom: jest.fn(),
-                    openReportAtLiveTail,
+                    completeScrollToBottom: jest.fn(),
+                    jumpToNewestMessages,
                 }),
             );
             const defaultScrollImplementation = mockUseReportActionsScrollBehavior.getMockImplementation();
@@ -2056,10 +2090,10 @@ describe('ReportActionsList (body)', () => {
                 expect(markNewestActionAsRead).toHaveBeenCalledTimes(hasNewestPage ? 1 : 0);
                 const shouldJumpToUnread = command === 'pill' && hasUnreadMarker;
                 expect(scrollToIndex).toHaveBeenCalledTimes(shouldJumpToUnread ? 1 : 0);
-                expect(openReportAtLiveTail).toHaveBeenCalledTimes(!hasNewestPage && !shouldJumpToUnread ? 1 : 0);
+                expect(jumpToNewestMessages).toHaveBeenCalledTimes(!hasNewestPage && !shouldJumpToUnread ? 1 : 0);
                 if (shouldJumpToUnread) {
                     expect(scrollToIndex).toHaveBeenCalledWith(0, {viewPosition: 0, viewOffset: CONST.REPORT.ACTIONS.LINKED_MESSAGE_OFFSET});
-                } else {
+                } else if (hasNewestPage) {
                     expect(scrollToBottom).toHaveBeenCalled();
                 }
             } finally {
@@ -2070,8 +2104,6 @@ describe('ReportActionsList (body)', () => {
                 scrollManagerSpy.mockRestore();
                 trackingSpy.mockRestore();
                 liveTailSpy.mockRestore();
-                activeRouteSpy.mockRestore();
-                navigateSpy.mockRestore();
                 mockUseReportActionsScrollBehavior.mockReset();
                 if (defaultScrollImplementation) {
                     mockUseReportActionsScrollBehavior.mockImplementation(defaultScrollImplementation);

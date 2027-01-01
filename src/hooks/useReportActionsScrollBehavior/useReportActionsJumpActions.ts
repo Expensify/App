@@ -4,18 +4,11 @@
  */
 import type {ReportScrollManagerData} from '@hooks/useReportScrollManager/types';
 
-import Navigation from '@libs/Navigation/Navigation';
-
-import type {ReportsSplitNavigatorParamList} from '@navigation/types';
-
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
-import type SCREENS from '@src/SCREENS';
 
 import type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult} from './types';
 
-type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorParams, 'reportID' | 'markNewestActionAsRead' | 'unreadMarkerReportActionIndex' | 'actionBadgeTargetIndex'> &
-    Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'backTo'> &
+type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorParams, 'markNewestActionAsRead' | 'unreadMarkerReportActionIndex' | 'actionBadgeTargetIndex'> &
     Pick<UseReportActionsScrollBehaviorResult, 'stopLinkedMessagePositioning'> & {
         reportScrollManager: ReportScrollManagerData;
 
@@ -25,8 +18,8 @@ type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorPara
         /** Whether the composer is expanded over the list */
         isComposerFullSize: boolean;
 
-        /** Opens the report at its newest page when the loaded actions don't reach it */
-        openReportAtLiveTail: () => Promise<void>;
+        /** Leaves the loaded actions for the newest ones when they don't reach them */
+        jumpToNewestMessages: () => void;
 
         setIsFloatingMessageCounterVisible: (isVisible: boolean) => void;
 
@@ -36,16 +29,14 @@ type UseReportActionsJumpActionsParams = Pick<UseReportActionsScrollBehaviorPara
     };
 
 function useReportActionsJumpActions({
-    reportID,
     markNewestActionAsRead,
     unreadMarkerReportActionIndex,
     actionBadgeTargetIndex,
-    backTo,
     stopLinkedMessagePositioning,
     reportScrollManager,
     hasNewestReportAction,
     isComposerFullSize,
-    openReportAtLiveTail,
+    jumpToNewestMessages,
     setIsFloatingMessageCounterVisible,
     setIsActionBadgeAboveViewport,
     setIsActionBadgeBelowViewport,
@@ -63,11 +54,7 @@ function useReportActionsJumpActions({
         }
 
         if (!hasNewestReportAction) {
-            if (!Navigation.getReportRHPActiveRoute()) {
-                Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(reportID, undefined, undefined, backTo));
-            }
-            openReportAtLiveTail();
-            reportScrollManager.scrollToBottom();
+            jumpToNewestMessages();
             return;
         }
         reportScrollManager.scrollToBottom();

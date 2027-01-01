@@ -20,7 +20,15 @@ import type {ReadyReportActionsList, UseReportActionsScrollBehaviorParams, UseRe
 
 type UseReportActionsOpeningPositionParams = Pick<
     UseReportActionsScrollBehaviorParams,
-    'listID' | 'reportID' | 'sortedVisibleReportActions' | 'renderedVisibleReportActions' | 'reportActionIDToDisplayIndex' | 'keyExtractor' | 'unreadMarkerReportActionID' | 'hasNewerActions'
+    | 'listID'
+    | 'reportID'
+    | 'sortedVisibleReportActions'
+    | 'renderedVisibleReportActions'
+    | 'reportActionIDToDisplayIndex'
+    | 'keyExtractor'
+    | 'unreadMarkerReportActionID'
+    | 'hasNewerActions'
+    | 'hasJumpedToNewestActions'
 > &
     Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'shouldScrollToLatest'> & {
         linkedReportActionID: string | undefined;
@@ -57,6 +65,7 @@ function useReportActionsOpeningPosition({
     keyExtractor,
     unreadMarkerReportActionID,
     hasNewerActions,
+    hasJumpedToNewestActions,
     shouldScrollToLatest,
     linkedReportActionID,
     readyList,
@@ -70,10 +79,12 @@ function useReportActionsOpeningPosition({
     // back to the top while the user is reading.
     const [shouldScrollToLatestOnOpen] = useState(() => shouldScrollToLatest === 'true');
 
+    const isShowingNewestActions = hasJumpedToNewestActions && !linkedReportActionID;
+
     // A direct link takes priority. Only reports that normally open in the conversation fall back to the unread marker.
     // Sending from a link clears the route param to an empty string, which must not suppress unread positioning.
     let initialScrollKey = linkedReportActionID;
-    const shouldPositionAtUnreadMarker = shouldOpenAtOldestUnread && !linkedReportActionID && unreadMarkerReportActionID;
+    const shouldPositionAtUnreadMarker = shouldOpenAtOldestUnread && !linkedReportActionID && !isShowingNewestActions && unreadMarkerReportActionID;
     if (shouldPositionAtUnreadMarker) {
         initialScrollKey = unreadMarkerReportActionID;
     }
@@ -87,7 +98,7 @@ function useReportActionsOpeningPosition({
         initialScrollKey = undefined;
     }
 
-    const shouldFocusToTopOnMount = !shouldOpenAtOldestUnread && !initialScrollKey && !shouldScrollToLatestOnOpen;
+    const shouldFocusToTopOnMount = !shouldOpenAtOldestUnread && !initialScrollKey && !shouldScrollToLatestOnOpen && !isShowingNewestActions;
 
     // Clear the shouldScrollToLatest route param once it is latched above, so a later remount of this report doesn't pull
     // the user down again. MoneyRequestReportActionsList clears it the same way for the multi-expense view.

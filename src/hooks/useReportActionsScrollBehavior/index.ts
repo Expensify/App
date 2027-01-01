@@ -47,15 +47,13 @@ function useReportActionsScrollBehavior({
     unreadMarkerReportActionIndex,
     hasNewerActions,
     actionBadgeTargetIndex,
-    sortedAllReportActionsForPagination,
-    treatAsNoPaginationAnchor,
-    setTreatAsNoPaginationAnchor,
+    hasJumpedToNewestActions,
+    jumpToNewestActions,
 }: UseReportActionsScrollBehaviorParams): UseReportActionsScrollBehaviorResult {
     const reportScrollManager = useReportScrollManager();
     const {scrollOffsetRef, syncScrollSharedValues, getListRef} = useActionListContext();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
-    const backTo = route?.params?.backTo;
     const [isComposerFullSize = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_IS_COMPOSER_FULL_SIZE}${reportID}`);
     // The list holds the stable report, which leaves out the last action time
     const [reportLastVisibleAction] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportLastVisibleActionCreatedSelector});
@@ -95,6 +93,7 @@ function useReportActionsScrollBehavior({
         hasNewerActions,
         shouldScrollToLatest: route?.params?.[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST],
         linkedReportActionID,
+        hasJumpedToNewestActions,
         readyList,
     });
 
@@ -147,18 +146,19 @@ function useReportActionsScrollBehavior({
         syncPillAfterComposerCollapse();
     }, [isComposerFullSize]);
 
-    const {isScrollToBottomEnabled, setIsScrollToBottomEnabled, completeLiveTailPruneAfterScrollToBottom, openReportAtLiveTail} = useReportActionsNewActionLiveTail({
+    const {isScrollToBottomEnabled, completeScrollToBottom, jumpToNewestMessages} = useReportActionsNewActionLiveTail({
         reportID,
         reportScrollManager,
+        resetScrollOffset: () => {
+            scrollOffsetRef.current = 0;
+        },
         setIsFloatingMessageCounterVisible,
         unreadMarkerReportActionID,
         hasNewerActions,
         linkedReportActionID,
         hasNewestReportAction,
         renderedVisibleReportActions,
-        sortedAllReportActionsForPagination,
-        setTreatAsNoPaginationAnchor,
-        treatAsNoPaginationAnchor,
+        jumpToNewestActions,
     });
 
     // Consume an explicit live-tail request after the data render, not on an unrelated future
@@ -172,9 +172,8 @@ function useReportActionsScrollBehavior({
         // Sync it here, or the next content size change shows the Latest messages pill again.
         scrollOffsetRef.current = 0;
         setIsFloatingMessageCounterVisible(false);
-        setIsScrollToBottomEnabled(false);
-        completeLiveTailPruneAfterScrollToBottom();
-    }, [isScrollToBottomEnabled, reportScrollManager, scrollOffsetRef, setIsFloatingMessageCounterVisible, setIsScrollToBottomEnabled, completeLiveTailPruneAfterScrollToBottom]);
+        completeScrollToBottom();
+    }, [isScrollToBottomEnabled, reportScrollManager, scrollOffsetRef, setIsFloatingMessageCounterVisible, completeScrollToBottom]);
 
     useReportActionsAutoScroll({
         reportID,
@@ -189,16 +188,14 @@ function useReportActionsScrollBehavior({
     });
 
     const {scrollToBottomAndMarkReportAsRead, scrollToLatest, scrollToActionBadgeTarget} = useReportActionsJumpActions({
-        reportID,
         markNewestActionAsRead,
         unreadMarkerReportActionIndex,
         actionBadgeTargetIndex,
-        backTo,
         stopLinkedMessagePositioning,
         reportScrollManager,
         hasNewestReportAction,
         isComposerFullSize,
-        openReportAtLiveTail,
+        jumpToNewestMessages,
         setIsFloatingMessageCounterVisible,
         setIsActionBadgeAboveViewport,
         setIsActionBadgeBelowViewport,

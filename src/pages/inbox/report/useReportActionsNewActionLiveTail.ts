@@ -1,9 +1,9 @@
-import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useOnyx from '@hooks/useOnyx';
 import type useReportScrollManager from '@hooks/useReportScrollManager';
+import useSidePanelActions from '@hooks/useSidePanelActions';
 
-import {openReport, pruneReportActionPagesToNewestWindow} from '@libs/actions/Report';
+import {openReport} from '@libs/actions/Report';
 import {subscribeToNewActionEvent} from '@libs/actions/Report/reportActionSubscribers';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
@@ -11,7 +11,6 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackNavigationProp} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getIsOffline} from '@libs/NetworkState';
-import {rand64} from '@libs/NumberUtils';
 
 import type {ReportsSplitNavigatorParamList} from '@navigation/types';
 
@@ -24,7 +23,7 @@ import {useNavigation} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {getReportPolicyID} from '@selectors/Report';
-import {useEffect, useEffectEvent, useRef, useState} from 'react';
+import {useEffect, useEffectEvent, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
 // In the component we are subscribing to the arrival of new actions.
@@ -38,6 +37,7 @@ type ReportScrollManager = ReturnType<typeof useReportScrollManager>;
 type UseReportActionsNewActionLiveTailParams = {
     reportID: string;
     reportScrollManager: ReportScrollManager;
+    resetScrollOffset: () => void;
     setIsFloatingMessageCounterVisible: (visible: boolean) => void;
     unreadMarkerReportActionID: string | null;
     hasNewerActions: boolean;
@@ -45,41 +45,31 @@ type UseReportActionsNewActionLiveTailParams = {
     hasNewestReportAction: boolean;
     /** Actions rendered by the list in chronological order. */
     renderedVisibleReportActions: OnyxTypes.ReportAction[];
-    sortedAllReportActionsForPagination: OnyxTypes.ReportAction[];
-    setTreatAsNoPaginationAnchor: (value: boolean) => void;
-    treatAsNoPaginationAnchor: boolean;
+    jumpToNewestActions: () => void;
 };
 
-type LiveTailJumpStage = 'idle' | 'open_report' | 'await_scroll' | 'await_prune';
 const PENDING_SENT_ACTION_TIMEOUT_MS = 5000;
 
 /**
- * Owns subscribe-to-new-action scrolling, live-tail jump (openReport → scroll → prune), and the
- * deferred scroll + pagination prune after the data render. The prune callback completes the explicit scroll request in the caller.
+ * Owns subscribe-to-new-action scrolling and the jump to the newest messages that the "Latest messages" pill and a send share.
+ * The caller scrolls after the data render while isScrollToBottomEnabled is set, then calls completeScrollToBottom.
  */
 function useReportActionsNewActionLiveTail({
     reportID,
     reportScrollManager,
+    resetScrollOffset,
     setIsFloatingMessageCounterVisible,
     unreadMarkerReportActionID,
     hasNewerActions,
     linkedReportActionID,
     hasNewestReportAction,
     renderedVisibleReportActions,
-    sortedAllReportActionsForPagination,
-    setTreatAsNoPaginationAnchor,
-    treatAsNoPaginationAnchor,
+    jumpToNewestActions,
 }: UseReportActionsNewActionLiveTailParams) {
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const isInSidePanel = useIsInSidePanel();
+    const {openSidePanel} = useSidePanelActions();
     const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
-    const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${getNonEmptyStringOnyxID(reportID)}`);
-    const isReportLoadPending = useIsReportLoadPending(reportID);
-    // The loading flag is not enough to tell that the newest page arrived. It can clear while the OpenReport for that page is still queued,
-    // or while its response waits for the queue to drain or for missed updates. The result is recorded once the response is stored.
-    const [newestPageResultID, setNewestPageResultID] = useState<string>();
-    const [newestPageResult] = useOnyx(`${ONYXKEYS.COLLECTION.OPEN_REPORT_RESULT}${getNonEmptyStringOnyxID(newestPageResultID)}`);
-    const liveTailJumpRef = useRef<{stage: LiveTailJumpStage}>({stage: 'idle'});
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
     const [pendingScrollActionID, setPendingScrollActionID] = useState<string>();
     const [scrollRequestReportID, setScrollRequestReportID] = useState(reportID);
@@ -89,16 +79,9 @@ function useReportActionsNewActionLiveTail({
         setPendingScrollActionID(undefined);
     }
 
-    const setShouldScrollToBottom = (enabled: boolean) => {
-        setIsScrollToBottomEnabled(enabled);
-        if (!enabled) {
-            setPendingScrollActionID(undefined);
-        }
-    };
-
     const isPendingScrollActionRendered = !!pendingScrollActionID && renderedVisibleReportActions.some((item) => item.reportActionID === pendingScrollActionID);
 
-    const openReportAtLiveTail = async (openReportResultID?: string) => {
+    const openReportAtLiveTail = async () => {
         const [conciergeReportID, introSelected, onboarding, session, fullPolicySnapshotData] = await Onyx.multiGet([
             ONYXKEYS.CONCIERGE_REPORT_ID,
             ONYXKEYS.NVP_INTRO_SELECTED,
@@ -118,8 +101,30 @@ function useReportActionsNewActionLiveTail({
             isSelfTourViewed,
             hasCompletedGuidedSetupFlow,
             fullPolicySnapshot: policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined,
-            openReportResultID,
         });
+    };
+
+    const jumpToNewestMessages = () => {
+        jumpToNewestActions();
+        // A skeleton can take the place of the list, and the offset outlives it, so a leftover one would bring the pill back.
+        resetScrollOffset();
+        setIsFloatingMessageCounterVisible(false);
+        setIsScrollToBottomEnabled(true);
+
+        // Without a link the route stays the same, so request the newest page here.
+        if (!linkedReportActionID) {
+            openReportAtLiveTail();
+            return;
+        }
+
+        // Clearing the link makes the screen request the newest page.
+        // The side panel builds its route from its own state, so its link is cleared there.
+        if (isInSidePanel) {
+            openSidePanel({reportID});
+            return;
+        }
+        // Screen-scoped, so it clears this report route's param rather than the focused route's (e.g. an open RHP).
+        navigation.setParams({reportActionID: ''});
     };
 
     useEffect(() => {
@@ -148,31 +153,6 @@ function useReportActionsNewActionLiveTail({
                     return;
                 }
 
-                const isOffline = getIsOffline();
-                // An unread marker only needs openReport when the newest actions are not loaded yet. When they are, they are
-                // just off-screen, so scroll to them directly instead of waiting on a network round trip.
-                const shouldJumpToLiveTail =
-                    !isOffline &&
-                    action?.actionName !== CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW &&
-                    (hasNewerActions || !!linkedReportActionID || (!!unreadMarkerReportActionID && !hasNewestReportAction));
-
-                if (shouldJumpToLiveTail) {
-                    // A cancelled or replaced request never records a result, so request the page again when nothing is pending anymore.
-                    if (liveTailJumpRef.current.stage === 'idle' || (liveTailJumpRef.current.stage === 'open_report' && !isReportLoadPending)) {
-                        const resultID = rand64();
-                        liveTailJumpRef.current = {stage: 'open_report'};
-                        setNewestPageResultID(resultID);
-                        openReportAtLiveTail(resultID);
-                    }
-                    return;
-                }
-
-                // Release the old pagination anchor so offline sends appear without waiting for openReport.
-                if (isOffline && linkedReportActionID && action?.actionName !== CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
-                    liveTailJumpRef.current = {stage: 'await_prune'};
-                    setTreatAsNoPaginationAnchor(true);
-                    navigation.setParams({reportActionID: ''});
-                }
                 if (action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
                     const index = renderedVisibleReportActions.findIndex((item) => item.reportActionID === action.reportActionID);
                     setIsFloatingMessageCounterVisible(false);
@@ -181,76 +161,36 @@ function useReportActionsNewActionLiveTail({
                         setTimeout(() => {
                             reportScrollManager.scrollToIndex(index);
                         }, 100);
-                    } else {
-                        reportScrollManager.scrollToBottom();
+                        return;
                     }
-                } else {
-                    setIsFloatingMessageCounterVisible(false);
-                    if (action?.reportActionID) {
-                        setPendingScrollActionID(action.reportActionID);
-                    } else {
-                        setShouldScrollToBottom(true);
-                    }
+                    reportScrollManager.scrollToBottom();
+                    return;
+                }
+
+                // The sent action can render after the jump, so its row needs its own scroll.
+                setPendingScrollActionID(action?.reportActionID);
+
+                // An unread marker only needs the jump when the newest actions are not loaded yet. When they are, they are
+                // just off-screen, so scroll to them directly instead of waiting on a network round trip.
+                const isMissingNewestActions = hasNewerActions || (!!unreadMarkerReportActionID && !hasNewestReportAction);
+                if (linkedReportActionID || (isMissingNewestActions && !getIsOffline())) {
+                    jumpToNewestMessages();
+                    return;
+                }
+                setIsFloatingMessageCounterVisible(false);
+                if (!action?.reportActionID) {
+                    setIsScrollToBottomEnabled(true);
                 }
             },
         });
     });
 
-    const completeLiveTailPruneAfterScrollToBottom = () => {
-        if (liveTailJumpRef.current.stage !== 'await_prune') {
-            return;
+    const completeScrollToBottom = () => {
+        setIsScrollToBottomEnabled(false);
+        if (isPendingScrollActionRendered) {
+            setPendingScrollActionID(undefined);
         }
-        pruneReportActionPagesToNewestWindow(reportID, sortedAllReportActionsForPagination, reportActionPages);
-        setTreatAsNoPaginationAnchor(false);
-        liveTailJumpRef.current = {stage: 'idle'};
     };
-
-    useEffect(() => {
-        liveTailJumpRef.current = {stage: 'idle'};
-    }, [reportID]);
-
-    // Screen-scoped, so it clears this report route's param rather than the focused route's (e.g. an open RHP).
-    // In the side panel there is no navigator screen: the route is synthetic and carries no reportActionID, and
-    // `navigation` is the withNavigationFallback stub, so the call would only be a logged no-op.
-    // An effect event so `navigation` / `isInSidePanel` stay out of the caller's dependency list - neither triggers the jump.
-    const clearLinkedActionParam = useEffectEvent(() => {
-        if (isInSidePanel) {
-            return;
-        }
-        navigation.setParams({reportActionID: ''});
-    });
-
-    useEffect(() => {
-        if (liveTailJumpRef.current.stage !== 'open_report' || !newestPageResult) {
-            return;
-        }
-
-        // The newest page never arrived, so stay on the linked message and let the next send request it again.
-        if (newestPageResult.hasFailed) {
-            liveTailJumpRef.current = {stage: 'idle'};
-            return;
-        }
-
-        setTreatAsNoPaginationAnchor(true);
-        clearLinkedActionParam();
-        liveTailJumpRef.current = {stage: 'await_scroll'};
-    }, [newestPageResult, setTreatAsNoPaginationAnchor]);
-
-    useEffect(() => {
-        if (liveTailJumpRef.current.stage !== 'await_scroll') {
-            return;
-        }
-        if (!hasNewestReportAction) {
-            return;
-        }
-
-        liveTailJumpRef.current = {stage: 'await_prune'};
-        setIsFloatingMessageCounterVisible(false);
-        // Defer so this effect does not synchronously chain a second render from setState (eslint react-hooks/set-state-in-effect).
-        queueMicrotask(() => {
-            setShouldScrollToBottom(true);
-        });
-    }, [hasNewestReportAction, treatAsNoPaginationAnchor, setIsFloatingMessageCounterVisible, setShouldScrollToBottom]);
 
     useEffect(() => {
         // Why are we doing this, when in the cleanup of the useEffect we are already calling the unsubscribe function?
@@ -280,10 +220,10 @@ function useReportActionsNewActionLiveTail({
     }, [reportID]);
 
     return {
-        isScrollToBottomEnabled: isScrollToBottomEnabled || isPendingScrollActionRendered,
-        setIsScrollToBottomEnabled: setShouldScrollToBottom,
-        completeLiveTailPruneAfterScrollToBottom,
-        openReportAtLiveTail,
+        // The list stays mounted when a jump clears the link, so scrolling before that would only reach the end of the linked page.
+        isScrollToBottomEnabled: !linkedReportActionID && (isScrollToBottomEnabled || isPendingScrollActionRendered),
+        completeScrollToBottom,
+        jumpToNewestMessages,
     };
 }
 

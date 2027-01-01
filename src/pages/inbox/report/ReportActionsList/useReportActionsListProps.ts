@@ -2,6 +2,7 @@ import allowLegendListItemOverflow from '@components/LegendList/allowLegendListI
 
 import useEmitComposerScrollEvents from '@hooks/useEmitComposerScrollEvents';
 import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
+import usePrevious from '@hooks/usePrevious';
 import useRecordScrollForFrameDrops from '@hooks/useRecordScrollForFrameDrops';
 import useReportActionsScrollBehavior from '@hooks/useReportActionsScrollBehavior';
 
@@ -51,12 +52,11 @@ function useReportActionsListProps({
         hasOlderActions,
         hasNewerActions,
         oldestReportActionID,
-        sortedAllReportActions,
         oldestUnreadReportAction,
         transactionThreadReport,
-        treatAsNoPaginationAnchor,
+        hasJumpedToNewestActions,
     } = useReportActionsListState();
-    const {setTreatAsNoPaginationAnchor, loadOlderChats, loadNewerChats} = useReportActionsListActions();
+    const {jumpToNewestActions, loadOlderChats, loadNewerChats} = useReportActionsListActions();
     const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID);
     const emitComposerScrollEvents = useEmitComposerScrollEvents();
     const recordScrollForFrameDrops = useRecordScrollForFrameDrops();
@@ -122,10 +122,15 @@ function useReportActionsListProps({
         unreadMarkerReportActionIndex,
         hasNewerActions,
         actionBadgeTargetIndex,
-        sortedAllReportActionsForPagination: sortedAllReportActions ?? [],
-        treatAsNoPaginationAnchor,
-        setTreatAsNoPaginationAnchor,
+        hasJumpedToNewestActions,
+        jumpToNewestActions,
     });
+
+    // After a jump to the newest messages the list stays at the bottom, so a newest page that lands late still comes into view.
+    // That page replaces the old one in the same update that turns hasNewerActions off, so the previous value covers it too.
+    const hadNewerActions = usePrevious(hasNewerActions);
+    const isShowingNewestActions = hasJumpedToNewestActions && !reportActionIDFromRoute;
+    const isAwaitingNewestPageAfterJump = isShowingNewestActions && (hasNewerActions || !!hadNewerActions);
 
     const [loadedInitialViewportListID, setLoadedInitialViewportListID] = useState<string>();
     useReportActionsListWebInput({legendListRef, listID, loadedInitialViewportListID, scrollToLatest, stopLinkedMessagePositioning});
@@ -228,7 +233,10 @@ function useReportActionsListProps({
             alignItemsAtEnd: !shouldAlignListToTop,
             // The new-message scroll policy sees saved actions only. Let LegendList follow the temporary
             // Concierge reply when it first appears, then keep following as its text grows.
-            maintainScrollAtEnd: hasNewerActions ? false : {on: {dataAppend: isDraftPendingCompletion, itemLayout: true, footerLayout: true}},
+            maintainScrollAtEnd:
+                hasNewerActions && !isShowingNewestActions
+                    ? false
+                    : {on: {dataAppend: isDraftPendingCompletion, dataChange: isAwaitingNewestPageAfterJump, itemLayout: true, footerLayout: true}},
             onReady: markInitialViewportReady,
             onViewportBottomPreserved: (distanceFromEnd: number) => {
                 scrollOffsetRef.current = distanceFromEnd;

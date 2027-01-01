@@ -217,7 +217,13 @@ function useBillPDFAttachment() {
         setAttachmentError('');
     };
 
+    const dismissAttachmentError = () => {
+        setAttachmentError('');
+    };
+
     const canSubmitAttachment = () => !isPickingAttachmentRef.current && !isValidatingAttachmentRef.current;
+
+    const getIsPickingAttachment = () => isPickingAttachmentRef.current;
 
     const markAttachmentSubmitted = () => {
         hasSubmittedRef.current = true;
@@ -229,8 +235,10 @@ function useBillPDFAttachment() {
         pendingPDFValidation,
         isAttachmentBusy: isPickingAttachment || isValidatingAttachment,
         canSubmitAttachment,
+        getIsPickingAttachment,
         openPDFPicker,
         removeAttachment,
+        dismissAttachmentError,
         acceptValidatedPDF,
         rejectPendingPDF,
         markAttachmentSubmitted,

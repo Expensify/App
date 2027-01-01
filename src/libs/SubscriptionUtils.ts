@@ -119,13 +119,11 @@ function hasCardExpiringSoon(fundList: OnyxEntry<FundList>, billingStatus: OnyxE
 
     const cardYear = card?.accountData?.cardYear;
     const cardMonth = card?.accountData?.cardMonth;
-    const currentYear = new Date().getFullYear();
-    const currentMonth = new Date().getMonth();
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth() + 1;
 
-    const isExpiringThisMonth = cardYear === currentYear && cardMonth === currentMonth;
-    const isExpiringNextMonth = cardYear === (currentMonth === 12 ? currentYear + 1 : currentYear) && cardMonth === (currentMonth === 12 ? 1 : currentMonth + 1);
-
-    return isExpiringThisMonth || isExpiringNextMonth;
+    return cardYear === currentYear && cardMonth === currentMonth;
 }
 
 /**

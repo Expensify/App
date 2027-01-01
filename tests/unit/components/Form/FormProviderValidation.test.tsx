@@ -47,7 +47,7 @@ const PO_BOX_VALUE = 'po box 123';
 const VALID_STREET = '123 Main St';
 const HTML_TAG_VALUE = '<script>';
 
-type CapturedHandlers = Pick<InputComponentBaseProps, 'onInputChange' | 'onTouched'>;
+type CapturedHandlers = Pick<InputComponentBaseProps, 'onBlur' | 'onInputChange' | 'onTouched'>;
 
 /**
  * A tiny consumer that registers a single input with the surrounding FormProvider and hands the
@@ -60,10 +60,10 @@ function CaptureInput({onCapture, inputID = STREET}: {onCapture: (handlers: Capt
     const {registerInput} = useContext(FormContext);
     const registeredProps = registerInput(inputID, false, {});
     const errorText = registeredProps.errorText ?? '';
-    const {onInputChange, onTouched} = registeredProps;
+    const {onBlur, onInputChange, onTouched} = registeredProps;
     useEffect(() => {
-        onCapture({onInputChange, onTouched});
-    }, [onCapture, onInputChange, onTouched]);
+        onCapture({onBlur, onInputChange, onTouched});
+    }, [onBlur, onCapture, onInputChange, onTouched]);
     return <Text testID={`${inputID}-error`}>{errorText}</Text>;
 }
 
@@ -195,5 +195,47 @@ describe('FormProvider validation', () => {
         await touchAndChange(handlers, HTML_TAG_VALUE);
 
         expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent('Invalid character');
+    });
+
+    it('skips marking inputs touched and blur validation while shouldSkipBlur returns true', async () => {
+        // Given a FormProvider with an invalid value and a shouldSkipBlur predicate that initially returns true
+        jest.useFakeTimers();
+        try {
+            let isSkippingBlur = true;
+            const handlers: {current: CapturedHandlers | undefined} = {current: undefined};
+            renderForm(handlers, {shouldSkipBlur: () => isSkippingBlur});
+            await waitForBatchedUpdatesWithAct();
+
+            await act(async () => {
+                handlers.current?.onInputChange?.(PO_BOX_VALUE, STREET);
+            });
+
+            // The FormProvider `onBlur` handler only inspects `nativeEvent.relatedTarget`.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const blurEvent = {nativeEvent: {}} as Parameters<NonNullable<CapturedHandlers['onBlur']>>[0];
+
+            // When the input blurs while shouldSkipBlur returns true
+            await act(async () => {
+                handlers.current?.onBlur?.(blurEvent);
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the field stays untouched and shows no validation error
+            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent('');
+
+            // When shouldSkipBlur returns false and the input blurs again
+            isSkippingBlur = false;
+            await act(async () => {
+                handlers.current?.onBlur?.(blurEvent);
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then blur validation runs and shows the error
+            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent(PO_BOX_ERROR);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

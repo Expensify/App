@@ -25,7 +25,7 @@ import ExpenseFieldContainer from './ExpenseFieldContainer';
 
 type PerDiemFieldsProps = {
     perDiemCustomUnit: CustomUnit | undefined;
-    transaction: OnyxEntry<OnyxTypes.Transaction>;
+    transaction: OnyxEntry<Pick<OnyxTypes.Transaction, 'comment'>>;
     isReadOnly: boolean;
     didConfirm: boolean;
     transactionID: string | undefined;
