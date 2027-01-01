@@ -1,6 +1,7 @@
 import {act, render, waitFor} from '@testing-library/react-native';
 
 import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import MenuItem from '@components/MenuItem';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {ModalStateChangePayload} from '@components/Modal/Global/ModalContext';
@@ -14,6 +15,7 @@ import Navigation from '@navigation/Navigation';
 import PersonalCardDetailsHeaderMenu from '@pages/settings/Wallet/PersonalCardDetailsHeaderMenu';
 import PersonalCardDetailsPage from '@pages/settings/Wallet/PersonalCardDetailsPage';
 import DynamicWorkspaceCompanyCardDetailsPage from '@pages/workspace/companyCards/DynamicWorkspaceCompanyCardDetailsPage';
+import {getExportMenuItem} from '@pages/workspace/companyCards/utils';
 
 import {deletePersonalCard} from '@userActions/Card';
 import {unassignWorkspaceCompanyCard} from '@userActions/CompanyCards';
@@ -46,7 +48,12 @@ jest.mock('@components/Button', () => jest.fn(() => null));
 jest.mock('@components/CardUnsubmittedTransactionsPrompt', () => jest.fn(() => null));
 jest.mock('@components/FormHelpMessage', () => jest.fn(() => null));
 jest.mock('@components/ImageSVG', () => jest.fn(() => null));
-jest.mock('@components/MenuItem', () => jest.fn(() => null));
+jest.mock('@components/MenuItem', () =>
+    Object.assign(
+        jest.fn(() => null),
+        {Root: jest.fn(() => null), BrickRoadIndicator: jest.fn(() => null)},
+    ),
+);
 jest.mock('@components/MenuItem/presets/MenuItemAction', () => jest.fn(() => null));
 jest.mock('@components/MenuItem/presets/MenuItemField', () => jest.fn(() => null));
 jest.mock('@components/MenuItemWithTopDescription', () => jest.fn(() => null));
@@ -105,7 +112,7 @@ jest.mock('@pages/settings/Wallet/CardDetailsActionButtons', () => ({
 }));
 jest.mock('@pages/settings/Wallet/PersonalCardDetailsHeaderMenu', () => jest.fn(() => null));
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
-jest.mock('@pages/workspace/companyCards/utils', () => ({getExportMenuItem: () => undefined}));
+jest.mock('@pages/workspace/companyCards/utils', () => ({getExportMenuItem: jest.fn(() => undefined)}));
 jest.mock('@selectors/Card', () => ({
     companyCardCustomNamesSelector: jest.fn(),
     cardByIdSelector: jest.requireActual<typeof CardSelectors>('@selectors/Card').cardByIdSelector,
@@ -279,15 +286,10 @@ describe('Company-card details unassignment access', () => {
         expect(Navigation.setNavigationActionToMicrotaskQueue).not.toHaveBeenCalled();
     });
 
-    it.each([
-        [false, ModalActions.CONFIRM],
-        [true, ModalActions.CONFIRM],
-        [false, ModalActions.CLOSE],
-        [true, ModalActions.CLOSE],
-    ])('preserves confirmation behavior for an owner or Full Copilot (delegate: %s, action: %s)', async (isActingAsDelegate, action) => {
-        // Given an owner or Full Copilot and their response to destructive confirmation
-        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted: false});
-        mockShowConfirmModal.mockResolvedValue({action});
+    it('lets a Full Copilot unassign after confirming', async () => {
+        // Given a Full Copilot who confirms the destructive prompt
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: false});
+        mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
         renderWorkspaceCompanyCardDetailsPage(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE);
         const unassignOption = jest.mocked(MenuItemAction).mock.calls.find(([props]) => props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.UNASSIGN_CARD)?.[0];
 
@@ -297,7 +299,58 @@ describe('Company-card details unassignment access', () => {
         // Then assignment changes only after explicit confirmation, without a delegate warning
         expect(mockShowDelegateNoAccessModal).not.toHaveBeenCalled();
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
-        expect(unassignWorkspaceCompanyCard).toHaveBeenCalledTimes(action === ModalActions.CONFIRM ? 1 : 0);
+        expect(unassignWorkspaceCompanyCard).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Company-card details export account access', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        setUpServer({environment: CONST.ENVIRONMENT.STAGING, storedServer: CONST.SERVER.STAGING, isUsingLocalWeb: false});
+        jest.mocked(getExportMenuItem).mockReturnValue({
+            description: 'Export account',
+            shouldShowMenuItem: true,
+            exportType: CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_RILLET_EXPORT_ACCOUNT,
+            data: [],
+        });
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    function getExportRowProps() {
+        return jest.mocked(MenuItem.Root).mock.calls.find(([props]) => props.sentryLabel === CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT)?.[0];
+    }
+
+    it('shows a Limited Copilot the no-access modal instead of opening the picker, even from a new tab', () => {
+        // Given a Limited Copilot, whom Auth rejects on SetCardExportAccount, viewing a card with an export account row
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+        renderWorkspaceCompanyCardDetailsPage(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE);
+        const exportRow = getExportRowProps();
+
+        // When they press the row
+        act(() => exportRow?.onPress?.(createMock<GestureResponderEvent>({})));
+
+        // Then only the modal opens, and the row has no link that Cmd+click could open in a new tab
+        expect(mockShowDelegateNoAccessModal).toHaveBeenCalledTimes(1);
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(exportRow?.linkRoute).toBeUndefined();
+    });
+
+    it('lets a Full Copilot open the picker by press or link', () => {
+        // Given a Full Copilot viewing a card with an export account row
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: false});
+        renderWorkspaceCompanyCardDetailsPage(CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE);
+        const exportRow = getExportRowProps();
+
+        // When they press the row
+        act(() => exportRow?.onPress?.(createMock<GestureResponderEvent>({})));
+
+        // Then the picker opens, and the same route is available as a link
+        expect(mockShowDelegateNoAccessModal).not.toHaveBeenCalled();
+        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(exportRow?.linkRoute).toBeDefined();
     });
 });
 

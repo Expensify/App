@@ -1,3 +1,5 @@
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
+
 import useCardFeeds from '@hooks/useCardFeeds';
 import useOnyx from '@hooks/useOnyx';
 
@@ -20,7 +22,6 @@ import type SCREENS from '@src/SCREENS';
 import React, {useEffect} from 'react';
 
 import PlaidConnectionStep from './addNew/PlaidConnectionStep';
-import withAssignCardAccess from './assignCard/withAssignCardAccess';
 import BankConnection from './BankConnection';
 
 type BrokenCardFeedConnectionPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_BROKEN_CARD_FEED_CONNECTION> &
@@ -79,4 +80,5 @@ function BrokenCardFeedConnectionPage({route, policy}: BrokenCardFeedConnectionP
     );
 }
 
-export default withAssignCardAccess(withPolicyAndFullscreenLoading(BrokenCardFeedConnectionPage));
+// Reconnecting a feed sends UpdateCompanyCardFeedSettings, which Auth rejects for a Limited Copilot.
+export default withLimitedCopilotNoAccess(withPolicyAndFullscreenLoading(BrokenCardFeedConnectionPage));

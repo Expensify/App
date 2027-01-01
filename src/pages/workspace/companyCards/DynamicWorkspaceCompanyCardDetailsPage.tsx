@@ -204,9 +204,18 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
 
     const navigateToTransactions = () => navigateToCardTransactions(cardID);
 
-    // Don't show NotFoundPage while this page is unassigning the card.
     const cardExportRoute = buildDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.getRoute(feedName, cardID));
 
+    const openExportAccountPicker = () => {
+        if (isDelegateAccessRestricted) {
+            showDelegateNoAccessModal();
+            return;
+        }
+
+        Navigation.navigate(cardExportRoute);
+    };
+
+    // Don't show NotFoundPage while this page is unassigning the card.
     if (!isUnassigning && (!card || isCardBeingUnassigned)) {
         return <NotFoundPage />;
     }
@@ -356,8 +365,9 @@ function DynamicWorkspaceCompanyCardDetailsPage({route}: DynamicWorkspaceCompany
                                 }}
                             >
                                 <MenuItem.Root
-                                    onPress={canWriteCompanyCards ? callIfAuthenticated(() => Navigation.navigate(cardExportRoute), session) : undefined}
-                                    linkRoute={getLinkRouteIfAuthenticated(cardExportRoute, session)}
+                                    onPress={canWriteCompanyCards ? callIfAuthenticated(openExportAccountPicker, session) : undefined}
+                                    // A link would let Cmd+click open the picker in a new tab and skip the no-access modal.
+                                    linkRoute={isDelegateAccessRestricted ? undefined : getLinkRouteIfAuthenticated(cardExportRoute, session)}
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.CARD_EXPORT}
                                     forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                                 >

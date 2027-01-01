@@ -6,6 +6,7 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useCardFeeds from '@hooks/useCardFeeds';
 import {useCurrencyListState} from '@hooks/useCurrencyList';
@@ -53,8 +54,6 @@ import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
-
-import withAssignCardAccess from './withAssignCardAccess';
 
 type ConfirmationStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_CONFIRMATION>;
 
@@ -258,4 +257,4 @@ function ConfirmationStep({route}: ConfirmationStepProps) {
     );
 }
 
-export default withAssignCardAccess(ConfirmationStep);
+export default withLimitedCopilotNoAccess(ConfirmationStep);

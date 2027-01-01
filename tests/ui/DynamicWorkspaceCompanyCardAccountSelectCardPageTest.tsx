@@ -1,5 +1,7 @@
 import {act, render} from '@testing-library/react-native';
 
+import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import SelectionScreen from '@components/SelectionScreen';
 
 import useCardsList from '@hooks/useCardsList';
@@ -40,6 +42,11 @@ jest.mock('@react-navigation/native', () => {
 });
 
 jest.mock('@components/SelectionScreen', () => jest.fn(() => null));
+jest.mock('@components/DelegateNoAccessModalProvider', () => ({
+    useDelegateNoAccessState: jest.fn(() => ({isActingAsDelegate: false, isDelegateAccessRestricted: false})),
+}));
+jest.mock('@components/DelegateNoAccessWrapper', () => jest.fn(() => null));
+jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
 jest.mock('@components/BlockingViews/BlockingView', () => jest.fn(() => null));
 jest.mock(
     '@pages/workspace/AccessOrNotFoundWrapper',
@@ -55,7 +62,7 @@ jest.mock('@hooks/useCardsList', () => jest.fn(() => [Object.fromEntries([['07',
 jest.mock('@hooks/useCardFeeds', () => jest.fn(() => [undefined]));
 jest.mock('@hooks/usePolicy', () => jest.fn(() => ({})));
 jest.mock('@hooks/useWorkspaceAccountID', () => jest.fn(() => 1));
-jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => ''));
+jest.mock('@hooks/useDynamicBackPath', () => jest.fn(() => 'workspaces/policy1/company-cards/company-card-details/feed/07'));
 jest.mock('@hooks/useEnvironment', () => jest.fn(() => ({environmentURL: ''})));
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyIllustrations: jest.fn(() => ({Telescope: undefined}))}));
 jest.mock('@libs/CardUtils', () => ({
@@ -151,7 +158,7 @@ describe('DynamicWorkspaceCompanyCardAccountSelectCardPage', () => {
         // Then: the existing action receives all six arguments exactly once.
         expect(setCompanyCardExportAccount).toHaveBeenCalledTimes(1);
         expect(setCompanyCardExportAccount).toHaveBeenCalledWith('policy1', 44, '07', CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_RILLET_EXPORT_ACCOUNT, 'new', 'feed');
-        expect(Navigation.goBack).toHaveBeenCalledWith('');
+        expect(Navigation.goBack).toHaveBeenCalledWith('workspaces/policy1/company-cards/company-card-details/feed/07');
     });
 
     it('discards the draft on Back and preserves the saved selection on reopen', () => {
@@ -315,5 +322,21 @@ describe('DynamicWorkspaceCompanyCardAccountSelectCardPage', () => {
         const props = getScreenProps();
         // Below the threshold moveInitialSelectionToTop is a no-op, so the natural order is kept.
         expect(props?.data.at(0)?.value).toBe('acct01');
+    });
+
+    it('shows a Limited Copilot the no-access screen instead of the picker', () => {
+        // Given a Limited Copilot, whom Auth rejects on SetCardExportAccount, opening the picker from any entry point or a deep link
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
+
+        // When the page renders
+        render(pageElement());
+
+        // Then the picker never mounts, and Back returns to the page the picker was opened from
+        expect(SelectionScreen).not.toHaveBeenCalled();
+        const noAccessProps = jest.mocked(DelegateNoAccessWrapper).mock.lastCall?.[0];
+        expect(noAccessProps?.accessDeniedVariants).toEqual([CONST.DELEGATE.DENIED_ACCESS_VARIANTS.SUBMITTER]);
+        act(() => noAccessProps?.onBackButtonPress?.());
+        expect(Navigation.goBack).toHaveBeenCalledWith('workspaces/policy1/company-cards/company-card-details/feed/07');
+        expect(setCompanyCardExportAccount).not.toHaveBeenCalled();
     });
 });

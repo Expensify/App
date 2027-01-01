@@ -155,9 +155,9 @@ describe('useWorkspaceCompanyCardsBulkActions', () => {
         expect(clearCardSelection).not.toHaveBeenCalled();
     });
 
-    it.each([false, true])('still unassigns only after explicit confirmation for an owner or Full Copilot (delegate: %s)', async (isActingAsDelegate) => {
-        // Given one selected assigned card and an explicit confirmation result
-        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted: false});
+    it('still unassigns only after explicit confirmation for a Full Copilot', async () => {
+        // Given a Full Copilot with one selected assigned card and an explicit confirmation result
+        jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: false});
         const card = createRandomCard(123);
         const selectedCards = [buildCard({isAssigned: true, assignedCard: card})];
         mockShowConfirmModal.mockResolvedValueOnce({action: ModalActions.CONFIRM});

@@ -2,6 +2,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import RenderHTML from '@components/RenderHTML';
 import SelectionScreen from '@components/SelectionScreen';
 import type {SelectorType} from '@components/SelectionScreen';
+import withLimitedCopilotNoAccess from '@components/withLimitedCopilotNoAccess';
 
 import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCardFeeds from '@hooks/useCardFeeds';
@@ -164,4 +165,4 @@ function DynamicWorkspaceCompanyCardAccountSelectCardPage({route}: DynamicWorksp
     );
 }
 
-export default DynamicWorkspaceCompanyCardAccountSelectCardPage;
+export default withLimitedCopilotNoAccess(DynamicWorkspaceCompanyCardAccountSelectCardPage, DYNAMIC_ROUTES.WORKSPACE_COMPANY_CARD_EXPORT.path);
