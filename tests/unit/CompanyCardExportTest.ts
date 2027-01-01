@@ -864,6 +864,90 @@ describe('getExportMenuItem - Zoho Books', () => {
     });
 });
 
+describe('getExportMenuItem - Odoo', () => {
+    const exportsTo = translateLocal('common.exportsTo');
+    const defaultSuffix = translateLocal('common.default').toLocaleLowerCase();
+
+    function createOdooAccount(id: string, code: string, name: string, type: string, isReconcilable = false) {
+        return {id, code, name, displayName: `${code} ${name}`, type, isReconcilable};
+    }
+
+    function createOdooPolicy(exportOverrides?: {exportToMultipleAccounts?: boolean; cardProgramAccounts?: Record<string, string>}) {
+        return createBasePolicy({
+            odoo: {
+                config: {
+                    export: {
+                        exportToMultipleAccounts: exportOverrides?.exportToMultipleAccounts ?? true,
+                        creditCardAccountID: 'odoo-1',
+                        cardProgramAccounts: exportOverrides?.cardProgramAccounts,
+                    },
+                },
+                data: {
+                    accounts: [
+                        createOdooAccount('odoo-1', '201', 'Amex Card', CONST.ODOO_ACCOUNT_TYPE.CREDIT_CARD),
+                        createOdooAccount('odoo-2', '101', 'Operating Bank', CONST.ODOO_ACCOUNT_TYPE.BANK_AND_CASH),
+                        createOdooAccount('odoo-3', '210', 'Card Clearing', CONST.ODOO_ACCOUNT_TYPE.CURRENT_LIABILITIES, true),
+                        createOdooAccount('odoo-4', '220', 'Accrued Payroll', CONST.ODOO_ACCOUNT_TYPE.CURRENT_LIABILITIES),
+                        createOdooAccount('odoo-5', '600', 'Office Supplies', 'expense'),
+                    ],
+                },
+            },
+        });
+    }
+
+    it('titles the card with the account display name and marks the workspace default', () => {
+        // Given a workspace exporting to multiple accounts, and a card with no account of its own
+        const policy = createOdooPolicy();
+        const card = createCardWithExportNVP(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ODOO_EXPORT_ACCOUNT);
+
+        // When the card's export menu item is resolved
+        const result = getExportMenuItem(CONST.POLICY.CONNECTIONS.NAME.ODOO, MOCK_POLICY_ID, translate, themeStyles, policy, card);
+
+        // Then it shows the company card account with its code, as Odoo shows it, and marks it as the default
+        expect(result?.title).toBe(`${exportsTo} 201 Amex Card (${defaultSuffix})`);
+        expect(result?.shouldShowMenuItem).toBe(true);
+        expect(result?.exportType).toBe(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ODOO_EXPORT_ACCOUNT);
+    });
+
+    it("uses the card feed's account when the feed overrides the workspace account", () => {
+        // Given the card's feed exports to its own account
+        const policy = createOdooPolicy({cardProgramAccounts: {[CONST.COMPANY_CARD.FEED_BANK_NAME.VISA]: 'odoo-2'}});
+        const card = createCardWithExportNVP(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ODOO_EXPORT_ACCOUNT, undefined, CONST.COMPANY_CARD.FEED_BANK_NAME.VISA);
+
+        // When the card's export menu item is resolved
+        const result = getExportMenuItem(CONST.POLICY.CONNECTIONS.NAME.ODOO, MOCK_POLICY_ID, translate, themeStyles, policy, card);
+
+        // Then the card follows its feed's account, which is the card's default
+        expect(result?.title).toBe(`${exportsTo} 101 Operating Bank (${defaultSuffix})`);
+    });
+
+    it('offers the same accounts as the company card account picker and drops the default marker for a card with its own account', () => {
+        // Given a card that exports to its own account, in a workspace that also has a non-reconcilable liability and an expense account
+        const policy = createOdooPolicy();
+        const card = createCardWithExportNVP(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ODOO_EXPORT_ACCOUNT, 'odoo-3');
+
+        // When the card's export menu item is resolved
+        const result = getExportMenuItem(CONST.POLICY.CONNECTIONS.NAME.ODOO, MOCK_POLICY_ID, translate, themeStyles, policy, card);
+
+        // Then the title has no default marker, and only credit card, bank and cash, and reconcilable current liability accounts are offered,
+        // because a company card journal entry can only credit those
+        expect(result?.title).toBe(`${exportsTo} 210 Card Clearing`);
+        expect(result?.data?.map((item) => item.keyForList)).toEqual(['odoo-1', 'odoo-2', 'odoo-3']);
+    });
+
+    it('hides the menu item when the workspace does not export to multiple accounts', () => {
+        // Given a workspace with exporting to multiple accounts turned off
+        const policy = createOdooPolicy({exportToMultipleAccounts: false});
+        const card = createCardWithExportNVP(CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ODOO_EXPORT_ACCOUNT);
+
+        // When the card's export menu item is resolved
+        const result = getExportMenuItem(CONST.POLICY.CONNECTIONS.NAME.ODOO, MOCK_POLICY_ID, translate, themeStyles, policy, card);
+
+        // Then the card has no per-card account to pick
+        expect(result?.shouldShowMenuItem).toBeFalsy();
+    });
+});
+
 describe('getExportMenuItem - Digits', () => {
     const exportsTo = translateLocal('common.exportsTo');
     const defaultSuffix = translateLocal('common.default').toLocaleLowerCase();

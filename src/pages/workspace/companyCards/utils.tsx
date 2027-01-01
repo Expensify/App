@@ -10,6 +10,7 @@ import {getNetSuiteCreditCardAccounts} from '@libs/NetSuiteUtils';
 import {getSageIntacctNonReimbursableActiveDefaultVendor} from '@libs/PolicyUtils';
 
 import getDigitsCompanyCardAccount from '@pages/workspace/accounting/digits/export/getDigitsCompanyCardAccount';
+import isOdooCompanyCardAccount from '@pages/workspace/accounting/odoo/export/isOdooCompanyCardAccount';
 import {getCurrentAccountingIntegrationName} from '@pages/workspace/accounting/utils';
 
 import type {ThemeStyles} from '@styles/index';
@@ -95,7 +96,8 @@ type ProgramAccountExport = {
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_CAMPFIRE_EXPORT_ACCOUNT
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ZOHO_BOOKS_EXPORT_ACCOUNT
-        | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_BUSINESS_CENTRAL_EXPORT_ACCOUNT;
+        | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_BUSINESS_CENTRAL_EXPORT_ACCOUNT
+        | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ODOO_EXPORT_ACCOUNT;
 
     /** Every account, in connection order, because an account that is no longer offered can still be the resolved one */
     accounts: ProgramAccountOption[];
@@ -620,6 +622,36 @@ function getPolicyCardExportSettings(
                     })),
                     workspaceProgramAccountKey: zohoBooksConfig?.export?.creditCardAccountID,
                     programAccountKeysByFeed: zohoBooksConfig?.export?.cardProgramAccounts,
+                    exportsToLabel: translate('common.exportsTo'),
+                    defaultTitleSuffix: translate('common.default').toLocaleLowerCase(),
+                    defaultOptionPrefix: translate('common.default'),
+                },
+            };
+        }
+        case CONST.POLICY.CONNECTIONS.NAME.ODOO: {
+            const odooExport = policy?.connections?.odoo?.config?.export;
+
+            return {
+                description: currentConnectionName
+                    ? translate('workspace.moreFeatures.companyCards.integrationExport', currentConnectionName, translate('workspace.odoo.cardAccount.label'))
+                    : undefined,
+                exportType: CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ODOO_EXPORT_ACCOUNT,
+                shouldHideMenuItemDescription: true,
+                shouldShowMenuItemIcon: true,
+                // Odoo only exports company card expenses as journal entries, so the toggle alone decides whether a card can have its own account
+                shouldShowMenuItem: odooExport?.exportToMultipleAccounts,
+                accountSelection: {
+                    type: CONST.COMPANY_CARDS.EXPORT_RESOLVER.PROGRAM_ACCOUNT,
+                    nvpKey: CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ODOO_EXPORT_ACCOUNT,
+                    accounts: (policy?.connections?.odoo?.data?.accounts ?? []).map((account) => ({
+                        id: account.id,
+                        label: account.displayName,
+                        keyForList: account.id,
+                        configKey: account.id,
+                        isSelectable: isOdooCompanyCardAccount(account),
+                    })),
+                    workspaceProgramAccountKey: odooExport?.creditCardAccountID,
+                    programAccountKeysByFeed: odooExport?.cardProgramAccounts,
                     exportsToLabel: translate('common.exportsTo'),
                     defaultTitleSuffix: translate('common.default').toLocaleLowerCase(),
                     defaultOptionPrefix: translate('common.default'),
