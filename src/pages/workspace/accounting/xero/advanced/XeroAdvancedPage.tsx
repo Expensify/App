@@ -161,9 +161,9 @@ function XeroAdvancedPage({policy}: WithPolicyConnectionsProps) {
             {isXeroVendorMatchingActive(policy) && (
                 <ToggleSettingOptionRow
                     key={CONST.XERO_CONFIG.CAN_CREATE_VENDORS}
-                    title={translate('workspace.qbo.advancedConfig.createVendors', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero)}
-                    subtitle={translate('workspace.qbo.advancedConfig.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero)}
-                    switchAccessibilityLabel={translate('workspace.qbo.advancedConfig.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero)}
+                    title={translate('workspace.accounting.createVendors', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero)}
+                    subtitle={translate('workspace.accounting.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero)}
+                    switchAccessibilityLabel={translate('workspace.accounting.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero)}
                     switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.XERO.CAN_CREATE_VENDORS_SWITCH}
                     shouldPlaceSubtitleBelowSwitch
                     wrapperStyle={styles.mv3}

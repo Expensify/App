@@ -254,6 +254,7 @@ const SENTRY_LABEL = {
         FLOATING_CAMERA_BUTTON: 'NavigationTabBar-FloatingCameraButton',
         SUPPORTAL_SWITCHER_BUTTON: 'NavigationTabBar-SupportalSwitcherButton',
         MORE_MENU: {
+            BILLS: 'NavigationTabBar-MoreMenu-Bills',
             ACCOUNTING: 'NavigationTabBar-MoreMenu-Accounting',
             INVOICES: 'NavigationTabBar-MoreMenu-Invoices',
             SAVED: 'NavigationTabBar-MoreMenu-Saved',
@@ -264,6 +265,7 @@ const SENTRY_LABEL = {
         FLAT_NAV_SECTION: {
             EXPENSES: 'NavigationTabBar-FlatNavSection-Expenses',
             REPORTS: 'NavigationTabBar-FlatNavSection-Reports',
+            BILLS: 'NavigationTabBar-FlatNavSection-Bills',
             ACCOUNTING: 'NavigationTabBar-FlatNavSection-Accounting',
             INVOICES: 'NavigationTabBar-FlatNavSection-Invoices',
             TRAVEL: 'NavigationTabBar-FlatNavSection-Travel',
@@ -879,6 +881,7 @@ const SENTRY_LABEL = {
             CHANGE_APPROVER: 'Search-ActionCellAction-ChangeApprover',
             EXPORT_TO_ACCOUNTING: 'Search-ActionCellAction-ExportToAccounting',
             UNDELETE: 'Search-ActionCellAction-Undelete',
+            REVIEW: 'Search-ActionCellAction-Review',
         },
         CREATE_BUTTON: 'Search-CreateButton',
         CREATE_MENU: {
@@ -1515,6 +1518,9 @@ const SENTRY_LABEL = {
         RESERVATION: 'TripDetails-Reservation',
         APPROVE_BOOKING: 'TripDetails-ApproveBooking',
         REJECT_BOOKING: 'TripDetails-RejectBooking',
+    },
+    TRAVEL_BOOKING_DECISION: {
+        MESSAGE: 'TravelBookingDecision-Message',
     },
     TRANSACTION_ITEM_ROW: {
         ARROW_RIGHT: 'TransactionItemRow-ArrowRight',
@@ -2835,6 +2841,7 @@ const SENTRY_LABEL = {
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingNetSuite-SyncReimbursedReportsSwitch',
                 INVITE_EMPLOYEES_SWITCH: 'WorkspaceAccountingNetSuite-InviteEmployeesSwitch',
                 AUTO_CREATE_ENTITIES_SWITCH: 'WorkspaceAccountingNetSuite-AutoCreateEntitiesSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingNetSuite-CanCreateVendorsSwitch',
                 ENABLE_NEW_CATEGORIES_SWITCH: 'WorkspaceAccountingNetSuite-EnableNewCategoriesSwitch',
                 CUSTOM_FORM_ID_SWITCH: 'WorkspaceAccountingNetSuite-CustomFormIDSwitch',
                 FOREIGN_CURRENCY_AMOUNT_SWITCH: 'WorkspaceAccountingNetSuite-ForeignCurrencyAmountSwitch',
@@ -2958,6 +2965,7 @@ const SENTRY_LABEL = {
                 REPORTING_TAG_SWITCH: 'WorkspaceAccountingZohoBooks-ReportingTagSwitch',
                 TAX_RATES_SWITCH: 'WorkspaceAccountingZohoBooks-TaxRatesSwitch',
                 AUTO_SYNC_SWITCH: 'WorkspaceAccountingZohoBooks-AutoSyncSwitch',
+                AUTO_CREATE_VENDOR_SWITCH: 'WorkspaceAccountingZohoBooks-AutoCreateVendorSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncReimbursedReportsSwitch',
                 SYNC_EXPENSIFY_CARD_SETTLEMENTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncExpensifyCardSettlementsSwitch',
                 SYNC_TRAVEL_BILLING_SETTLEMENTS_SWITCH: 'WorkspaceAccountingZohoBooks-SyncTravelBillingSettlementsSwitch',
@@ -3130,6 +3138,7 @@ const SENTRY_LABEL = {
             SUGGESTED_AGENT_RULE: 'WorkspaceRules-SuggestedAgentRule',
             SUGGESTED_AGENT_RULE_CATEGORY: 'WorkspaceRules-SuggestedAgentRuleCategory',
             AGENT_RULE_DELETE: 'WorkspaceRules-AgentRuleDelete',
+            AGENT_RULE_APPLY_TO_EXISTING_SWITCH: 'WorkspaceRules-AgentRuleApplyToExistingSwitch',
             NEW_RULE_MENU_ITEM_RESTRICT_CARD_SPEND: 'WorkspaceRules-NewRuleMenuItem-RestrictCardSpend',
             NEW_RULE_MENU_ITEM_FLAG_FOR_REVIEW: 'WorkspaceRules-NewRuleMenuItem-FlagForReview',
             NEW_RULE_MENU_ITEM_REQUIRE_FIELDS: 'WorkspaceRules-NewRuleMenuItem-RequireFields',
@@ -3198,6 +3207,7 @@ const SENTRY_LABEL = {
             SETTINGS_SETTLEMENT_ACCOUNT: 'WorkspaceExpensifyCard-SettingsSettlementAccount',
             SETTINGS_SETTLEMENT_FREQUENCY: 'WorkspaceExpensifyCard-SettingsSettlementFrequency',
             SETTLE_BALANCE: 'WorkspaceExpensifyCard-SettleBalance',
+            SETTLE_BALANCE_SUBMIT: 'WorkspaceExpensifyCard-SettleBalanceSubmit',
             SPEND_RULE_SELECTION_SAVE: 'WorkspaceExpensifyCard-SpendRuleSelectionSave',
             ISSUE_CARD_BUTTON: 'WorkspaceExpensifyCard-IssueCardButton',
             MORE_DROPDOWN: 'WorkspaceExpensifyCard-MoreDropdown',

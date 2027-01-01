@@ -1737,6 +1737,16 @@ describe('BankAccountUtils', () => {
             // Then behavior stays the same as before the beta
             expect(result).toBe(false);
         });
+
+        it('passes shouldAllowLockedAccount to the account check', () => {
+            // Given a locked EUR linked account
+            const locked = {...achAccount, state: CONST.BANK_ACCOUNT.STATE.LOCKED};
+
+            // When the currency is USD and the caller does and does not allow locked accounts
+            // Then only the caller that allows them gets true
+            expect(isPolicyBankAccountCurrencyMismatched(locked, 'USD', true, {})).toBe(false);
+            expect(isPolicyBankAccountCurrencyMismatched(locked, 'USD', true, {}, true)).toBe(true);
+        });
     });
 
     describe('canUseMismatchedCurrencyPolicyBankAccount', () => {

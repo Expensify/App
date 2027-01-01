@@ -1,5 +1,7 @@
 import CONST from '@github/libs/CONST';
 
+import {isRecord} from '@libs/ObjectUtils';
+
 /**
  * This script is used for categorizing upwork costs into cost buckets for accounting purposes.
  *
@@ -110,7 +112,7 @@ function getIssueTypeFromLabels(labels: string[]): IssueType {
  * Returns a comma-delimited string with all projects associated with the given issue.
  */
 async function getProjectsForIssue(issueNumber: number): Promise<string> {
-    const response = await octokit.graphql(
+    const response: unknown = await octokit.graphql(
         `
         {
                   repository(owner: "${CONST.GITHUB_OWNER}", name: "${CONST.APP_REPO}") {
@@ -125,7 +127,21 @@ async function getProjectsForIssue(issueNumber: number): Promise<string> {
                 }
         `,
     );
-    return (response as {repository: {issue: {projectsV2: {nodes: Array<{title: string}>}}}}).repository.issue.projectsV2.nodes.map((node) => node.title).join(',');
+    const repository = isRecord(response) ? response.repository : undefined;
+    const issue = isRecord(repository) ? repository.issue : undefined;
+    const projects = isRecord(issue) ? issue.projectsV2 : undefined;
+    const nodes = isRecord(projects) ? projects.nodes : undefined;
+    if (!Array.isArray(nodes)) {
+        throw new Error(`Error: could not read the projects of issue ${issueNumber}`);
+    }
+    return nodes
+        .map((node: unknown) => {
+            if (!isRecord(node) || typeof node.title !== 'string') {
+                throw new Error(`Error: could not read a project title of issue ${issueNumber}`);
+            }
+            return node.title;
+        })
+        .join(',');
 }
 
 async function getGitHubData() {

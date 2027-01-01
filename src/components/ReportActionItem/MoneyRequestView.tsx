@@ -124,7 +124,6 @@ import {
     getCurrency,
     getDescription,
     getDetailedExpenseTypeTranslationKey,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     getDistanceInMeters,
     getEnabledTaxRateCount,
     getFormattedCreated,
@@ -338,13 +337,6 @@ function MoneyRequestView({
     }
 
     const allowNegativeAmount = shouldEnableNegative(parentReport, policy, iouType);
-    const displayTransaction = getDisplayTransactionWithoutInvalidCommuterExclusion({
-        transaction,
-        isPolicyExpenseChat,
-        policy: distanceOriginalPolicy ?? policy,
-        translate,
-        getCurrencySymbol,
-    });
 
     const {
         created: transactionDate,
@@ -360,7 +352,7 @@ function MoneyRequestView({
         originalCurrency: transactionOriginalCurrency,
         postedDate: transactionPostedDate,
         convertedAmount: transactionConvertedAmount,
-    } = getTransactionDetails(displayTransaction, undefined, allowNegativeAmount, false) ?? {};
+    } = getTransactionDetails(transaction, undefined, allowNegativeAmount, false) ?? {};
     const transactionAttendees = useAttendees(transaction);
     const isEmptyMerchant = isInvalidMerchantValue(transactionMerchant);
     const isDistanceRequest = isDistanceRequestTransactionUtils(transaction);
@@ -1234,7 +1226,14 @@ function MoneyRequestView({
             return;
         }
         Navigation.navigate(
-            ROUTES.MONEY_REQUEST_STEP_VENDOR.getRoute(CONST.IOU.ACTION.EDIT, iouType, transaction.transactionID, transactionThreadReport.reportID, getReportRHPActiveRoute()),
+            createDynamicRoute(
+                DYNAMIC_ROUTES.MONEY_REQUEST_STEP_VENDOR.getRoute({
+                    action: CONST.IOU.ACTION.EDIT,
+                    iouType,
+                    transactionID: transaction.transactionID,
+                    reportID: transactionThreadReport.reportID,
+                }),
+            ),
         );
     };
 

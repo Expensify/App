@@ -1,5 +1,6 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
+import {updateNetSuiteCanCreateVendors} from '@libs/actions/connections/NetSuiteCommands';
 import {updateXeroCanCreateVendors} from '@libs/actions/connections/Xero';
 import {createPolicyVendor, isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import * as API from '@libs/API';
@@ -138,6 +139,125 @@ describe('Policy vendor creation', () => {
             // Then creation stays blocked because the active QBO integration has creation disabled
             expect(canCreatePolicyVendor(dualConnectedPolicy)).toBe(false);
         });
+        it('supports NetSuite OAuth2 credit card workspaces when canCreateVendors is enabled', () => {
+            // Given a workspace connected to NetSuite over OAuth2 exporting company cards as credit card charge with canCreateVendors enabled
+            const basePolicy = createRandomPolicy(2);
+            const netsuiteAdminPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy2',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    netsuite: createMock<Connections['netsuite']>({
+                        verified: true,
+                        config: {
+                            authType: CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2,
+                        },
+                        options: {
+                            config: {
+                                nonreimbursableExpensesExportDestination: CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE,
+                                canCreateVendors: true,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // When checking if an admin can create a vendor and resolving the integration name
+            // Then creation is allowed and returns NetSuite
+            expect(canCreatePolicyVendor(netsuiteAdminPolicy)).toBe(true);
+            const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
+            expect(getVendorCreationIntegrationName(netsuiteAdminPolicy, mockTranslate)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite);
+
+            // Given the NetSuite toggle is turned off
+            const disabledNetSuitePolicy: Policy = {
+                ...netsuiteAdminPolicy,
+                connections: {
+                    netsuite: createMock<Connections['netsuite']>({
+                        verified: true,
+                        config: {
+                            authType: CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2,
+                        },
+                        options: {
+                            config: {
+                                nonreimbursableExpensesExportDestination: CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE,
+                                canCreateVendors: false,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // Then creation is not allowed
+            expect(canCreatePolicyVendor(disabledNetSuitePolicy)).toBe(false);
+        });
+
+        it('writes UpdateNetSuiteCanCreateVendors with optimistic, success, and failure Onyx payloads', () => {
+            // Given a NetSuite policy ID
+            // When the admin enables Create NetSuite vendors
+            updateNetSuiteCanCreateVendors('policy2', true);
+
+            // Then API.write is called with UpdateNetSuiteCanCreateVendors and the expected optimistic/success/failure payloads
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            const [command, params, onyxData] = writeSpy.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.UPDATE_NETSUITE_CAN_CREATE_VENDORS);
+            expect(params).toEqual({policyID: 'policy2', enabled: true});
+
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}policy2`;
+            expect(onyxData?.optimisticData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            netsuite: {
+                                options: {
+                                    config: {
+                                        canCreateVendors: true,
+                                        pendingFields: {canCreateVendors: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                        errorFields: {canCreateVendors: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(onyxData?.successData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            netsuite: {
+                                options: {
+                                    config: {
+                                        pendingFields: {canCreateVendors: null},
+                                        errorFields: {canCreateVendors: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(onyxData?.failureData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            netsuite: {
+                                options: {
+                                    config: {
+                                        canCreateVendors: false,
+                                        pendingFields: {canCreateVendors: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(JSON.stringify(onyxData?.failureData)).toContain('"errorFields":{"canCreateVendors":{');
+        });
+
         it('supports configured Xero workspaces when canCreateVendors is enabled', () => {
             // Given a workspace connected to Xero with isConfigured and canCreateVendors enabled
             const basePolicy = createRandomPolicy(3);
@@ -178,12 +298,12 @@ describe('Policy vendor creation', () => {
             expect(canCreatePolicyVendor(disabledXeroPolicy)).toBe(false);
         });
 
-        it('writes UpdateXeroCanCreateVendors when toggling Xero vendor creation', () => {
+        it('writes UpdateXeroCanCreateVendors with optimistic, success, and failure Onyx payloads', () => {
             // Given a Xero policy ID
             // When the admin enables Create Xero vendors
             updateXeroCanCreateVendors('policy3', true, false);
 
-            // Then API.write is called with UpdateXeroCanCreateVendors and settingValue "true"
+            // Then API.write is called with UpdateXeroCanCreateVendors and the expected Onyx payloads
             expect(writeSpy).toHaveBeenCalledTimes(1);
             const [command, params, onyxData] = writeSpy.mock.calls.at(0) ?? [];
             expect(command).toBe(WRITE_COMMANDS.UPDATE_XERO_CAN_CREATE_VENDORS);
@@ -192,9 +312,10 @@ describe('Policy vendor creation', () => {
                 settingValue: 'true',
                 idempotencyKey: CONST.XERO_CONFIG.CAN_CREATE_VENDORS,
             });
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}policy3`;
             expect(onyxData?.optimisticData).toMatchObject([
                 {
-                    key: `${ONYXKEYS.COLLECTION.POLICY}policy3`,
+                    key: policyKey,
                     value: {
                         connections: {
                             xero: {
@@ -210,7 +331,7 @@ describe('Policy vendor creation', () => {
             ]);
             expect(onyxData?.successData).toMatchObject([
                 {
-                    key: `${ONYXKEYS.COLLECTION.POLICY}policy3`,
+                    key: policyKey,
                     value: {
                         connections: {
                             xero: {
@@ -225,7 +346,7 @@ describe('Policy vendor creation', () => {
             ]);
             expect(onyxData?.failureData).toMatchObject([
                 {
-                    key: `${ONYXKEYS.COLLECTION.POLICY}policy3`,
+                    key: policyKey,
                     value: {
                         connections: {
                             xero: {

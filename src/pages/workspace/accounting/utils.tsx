@@ -284,6 +284,7 @@ function getAccountingIntegrationData(
                 subscribedAdvancedSettings: [
                     CONST.XERO_CONFIG.ENABLED,
                     CONST.XERO_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.XERO_CONFIG.CAN_CREATE_VENDORS,
                     CONST.XERO_CONFIG.REIMBURSEMENT_ACCOUNT_ID,
                     CONST.XERO_CONFIG.INVOICE_COLLECTIONS_ACCOUNT_ID,
                     CONST.XERO_CONFIG.FX_EXPENSE_ACCOUNT,
@@ -345,6 +346,7 @@ function getAccountingIntegrationData(
                         : []),
                     CONST.NETSUITE_CONFIG.SYNC_OPTIONS.SYNC_PEOPLE,
                     CONST.NETSUITE_CONFIG.AUTO_CREATE_ENTITIES,
+                    CONST.NETSUITE_CONFIG.CAN_CREATE_VENDORS,
                     CONST.NETSUITE_CONFIG.SYNC_OPTIONS.ENABLE_NEW_CATEGORIES,
                     ...(!shouldHideReportsExportTo(netsuiteConfig) ? [CONST.NETSUITE_CONFIG.SYNC_OPTIONS.EXPORT_REPORTS_TO] : []),
                     ...(!shouldHideExportVendorBillsTo(netsuiteConfig) ? [CONST.NETSUITE_CONFIG.SYNC_OPTIONS.EXPORT_VENDOR_BILLS_TO] : []),
@@ -800,6 +802,7 @@ function getAccountingIntegrationData(
                 subscribedAdvancedSettings: [
                     CONST.ZOHO_BOOKS_CONFIG.AUTO_SYNC,
                     CONST.ZOHO_BOOKS_CONFIG.ACCOUNTING_METHOD,
+                    CONST.ZOHO_BOOKS_CONFIG.AUTO_CREATE_VENDOR,
                     CONST.ZOHO_BOOKS_CONFIG.SYNC_REIMBURSED_REPORTS,
                     CONST.ZOHO_BOOKS_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
                     CONST.ZOHO_BOOKS_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
