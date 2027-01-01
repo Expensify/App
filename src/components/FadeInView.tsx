@@ -1,6 +1,6 @@
 /**
- * Takes its full size right away and fades its content in while sliding it up a little.
- * Only opacity and a transform animate, so the list lays out once instead of on every frame.
+ * Takes its full size right away and fades its content in.
+ * Only opacity animates, so the list lays out once instead of on every frame.
  */
 import type {ReactNode} from 'react';
 
@@ -8,7 +8,6 @@ import React, {useEffect, useState} from 'react';
 import Animated, {Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming} from 'react-native-reanimated';
 
 const FADE_IN_ANIMATION_CONFIG = {duration: 300, easing: Easing.bezier(0.25, 0.8, 0.25, 1)};
-const SLIDE_UP_DISTANCE = 8;
 
 type FadeInViewProps = {
     /** Whether the content fades in when it mounts. Read once, on mount. */
@@ -27,7 +26,6 @@ function AnimatedFadeInView({getDelay, children}: AnimatedFadeInViewProps) {
 
     const animatedStyle = useAnimatedStyle(() => ({
         opacity: progress.get(),
-        transform: [{translateY: (1 - progress.get()) * SLIDE_UP_DISTANCE}],
     }));
 
     useEffect(() => {

@@ -16,6 +16,8 @@ import {getLinkColumnIndex} from './TableRowLink';
 import TableRowStaggerContext from './TableRowStaggerContext';
 
 const ROW_STAGGER_MS = 80;
+// Big tables take their whole space at once, so their rows share this budget to keep the box from sitting empty.
+const MAX_TABLE_STAGGER_MS = 400;
 
 /**
  * Derives the horizontal alignment for each column from the table body. Concierge expense tables put the amount in
@@ -48,11 +50,13 @@ function TableRenderer({tnode}: CustomRendererProps<TBlock>) {
     const contentWidth = Math.max(viewportWidth, columnsWidth);
 
     const [getRowDelay] = useState(() => {
+        const rowCount = getElementChildren(tnode).flatMap((section) => getElementChildren(section)).length;
+        const rowStaggerMS = Math.min(ROW_STAGGER_MS, MAX_TABLE_STAGGER_MS / Math.max(1, rowCount));
         let nextRowStartTime = 0;
         return () => {
             const now = Date.now();
             const startTime = Math.max(now, nextRowStartTime);
-            nextRowStartTime = startTime + ROW_STAGGER_MS;
+            nextRowStartTime = startTime + rowStaggerMS;
             return startTime - now;
         };
     });

@@ -14,7 +14,12 @@ import {parseDocument} from 'htmlparser2';
 const ATOMIC_TAGS = new Set(['mention-user', 'mention-report', 'emoji', 'a', 'code', 'img', 'tr']);
 
 // Emoji in the server's HTML aren't wrapped in <emoji>, and many take several UTF-16 units.
-const graphemeSegmenter = new Intl.Segmenter(CONST.LOCALES.EN, {granularity: 'grapheme'});
+// Hermes doesn't implement Intl.Segmenter (https://hermesengine.dev/docs/intl/), so there each code point is one character, which still keeps an emoji's halves together.
+const graphemeSegmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(CONST.LOCALES.EN, {granularity: 'grapheme'}) : undefined;
+
+function splitIntoCharacters(text: string): string[] {
+    return graphemeSegmenter ? Array.from(graphemeSegmenter.segment(text), ({segment}) => segment) : Array.from(text);
+}
 
 /**
  * One reveal point. `path` is the index path from the doc root to the anchor
@@ -41,8 +46,10 @@ function collectAnchors(doc: Document): Anchor[] {
             }
             // One anchor per character — atomic tags below emit a single anchor
             // per subtree, so mentions/emoji/anchors/code stay whole.
-            for (const {index, segment} of graphemeSegmenter.segment(text)) {
-                anchors.push({path: path.slice(), textEndIdx: index + segment.length});
+            let textEndIdx = 0;
+            for (const character of splitIntoCharacters(text)) {
+                textEndIdx += character.length;
+                anchors.push({path: path.slice(), textEndIdx});
             }
             return;
         }
