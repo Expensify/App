@@ -34,7 +34,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
 import {shouldShowMarkAsDone} from '@libs/ReportUtils';
-import {showSubmitBlockModal} from '@libs/TransactionUtils';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import {handleActionButtonPress} from '@userActions/Search';
 
@@ -144,6 +144,7 @@ function HeaderFirstRow({
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {isLargeScreenWidth} = useResponsiveLayout();
+    const {translate} = useLocalize();
     const theme = useTheme();
     const {isOffline} = useNetwork();
     const [isActionLoading] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportItem.reportID}`, {selector: isActionLoadingSelector});
@@ -196,7 +197,7 @@ function HeaderFirstRow({
                             onPress={onDownArrowClick}
                             style={[styles.pl3, styles.justifyContentCenter, styles.alignItemsEnd]}
                             accessibilityRole={CONST.ROLE.BUTTON}
-                            accessibilityLabel={isExpanded ? CONST.ACCESSIBILITY_LABELS.COLLAPSE : CONST.ACCESSIBILITY_LABELS.EXPAND}
+                            accessibilityLabel={isExpanded ? translate('common.collapse') : translate('common.expand')}
                             sentryLabel={CONST.SENTRY_LABEL.SEARCH.REPORT_EXPAND_COLLAPSE}
                         >
                             {({hovered}) => (
@@ -368,7 +369,7 @@ function ReportListItemHeaderInner({
             confirmSubmitReportViolations,
             confirmApproveReportViolations,
             openReportSubmitToPopover,
-            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock: (submitBlockReason, reportTransactions) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, reportTransactions),
             mergedReportTransactions,
             currentUserAccountID,
             currentUserLogin,

@@ -36,6 +36,7 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         isReportTransactionThread: false,
         shouldWaitForUnreadAnchor: true,
         isReportLoadPending: false,
+        isWaitingForNewestPage: false,
         isLoadingOlderReportActions: false,
         hasLoadingOlderReportActionsError: false,
         hasOnceLoadedReportActions: false,
@@ -286,14 +287,24 @@ describe('computeReportActionsSkeletonState', () => {
         expect(settledState.shouldShowDerivedTimingSkeleton).toBe(false);
     });
 
-    it('waits for derived visibility when cached actions have no visible rows yet', () => {
-        // Given cached actions whose visibility `VISIBLE_REPORT_ACTIONS` hasn't computed, so no row is visible yet.
-        const signals = createReadinessSignals({report: readReport, hasOnceLoadedReportActions: true, reportActionsLength: 1});
+    it.each([
+        {network: 'online', isOffline: false, expected: true},
+        {network: 'offline', isOffline: true, expected: false},
+    ])('covers a displayed list that waits for the newest page only when it can load: $network', ({isOffline, expected}) => {
+        // Given a displayed chat that left an old message for the newest ones, with only the old page cached
+        const signals = createReadinessSignals({
+            report: readReport,
+            hasOnceLoadedReportActions: true,
+            isMissingReportActions: false,
+            reportActionsLength: 30,
+            isWaitingForNewestPage: true,
+            isOffline,
+        });
 
-        // When the skeleton state is computed.
-        const state = computeReportActionsSkeletonState(signals);
+        // When the guard decides what to show
+        const state = computeReportActionsSkeletonState(signals, true);
 
-        // Then the derived-timing skeleton stays up instead of flashing an empty list.
-        expect(state.shouldShowDerivedTimingSkeleton).toBe(true);
+        // Then the skeleton replaces the list, because it would show the end of the old page as the end of the chat, unless nothing can load
+        expect(state.shouldShowLoadingSkeleton).toBe(expected);
     });
 });

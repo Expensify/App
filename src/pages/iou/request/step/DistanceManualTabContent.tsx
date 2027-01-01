@@ -1,6 +1,6 @@
+import type {AmountEditingRef} from '@components/AmountEditingController';
 import Button from '@components/Button';
-import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
+import KeypadAmountEditor from '@components/KeypadAmountEditor';
 import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
@@ -9,14 +9,10 @@ import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {canUseTouchScreen} from '@libs/DeviceCapabilities';
-
-import variables from '@styles/variables';
-
 import CONST from '@src/CONST';
 import type {Unit} from '@src/types/onyx/Policy';
 
-import React from 'react';
+import React, {useState} from 'react';
 
 type DistanceManualTabContentProps = {
     currentDistance: number | undefined;
@@ -25,7 +21,7 @@ type DistanceManualTabContentProps = {
     manualFormError: string;
     onInputChange: (value: string) => void;
     manualTextInputRef: React.RefObject<BaseTextInputRef | null>;
-    manualNumberFormRef: React.RefObject<NumberWithSymbolFormRef | null>;
+    manualNumberFormRef: React.RefObject<AmountEditingRef | null>;
 };
 
 function DistanceManualTabContent({currentDistance, distanceUnit, onSubmit, manualFormError, onInputChange, manualTextInputRef, manualNumberFormRef}: DistanceManualTabContentProps) {
@@ -34,6 +30,11 @@ function DistanceManualTabContent({currentDistance, distanceUnit, onSubmit, manu
     const {isExtraSmallScreenHeight} = useResponsiveLayout();
     const {inputCallbackRef} = useAutoFocusInput();
 
+    // The editor resets itself when `value` becomes empty, so only the mount-time distance is passed. A distance that becomes
+    // unavailable later (for example while a new route is being calculated) must keep what the user typed, and later
+    // distances reach the input through `manualNumberFormRef.updateNumber`.
+    const [seedDistance] = useState(() => currentDistance?.toString() ?? '');
+
     const setInputRef = (ref: BaseTextInputRef | null) => {
         // eslint-disable-next-line no-param-reassign -- Assign to ref's .current which is a safe mutation, not a true parameter reassignment
         manualTextInputRef.current = ref;
@@ -41,28 +42,20 @@ function DistanceManualTabContent({currentDistance, distanceUnit, onSubmit, manu
     };
 
     return (
-        <NumberWithSymbolForm
-            ref={setInputRef}
-            numberFormRef={manualNumberFormRef}
-            value={currentDistance?.toString()}
-            shouldUseDynamicFontSize
+        <KeypadAmountEditor
+            ref={manualNumberFormRef}
+            value={seedDistance}
             onInputChange={onInputChange}
             decimals={CONST.DISTANCE_DECIMAL_PLACES}
-            symbol={distanceUnit}
-            symbolPosition={CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX}
-            isSymbolPressable={false}
-            symbolTextStyle={styles.textSupporting}
-            style={styles.iouAmountTextInput}
-            containerStyle={styles.iouAmountTextInputContainer}
-            autoGrowExtraSpace={variables.w80}
-            touchableInputWrapperStyle={styles.heightUndefined}
             errorText={manualFormError}
-            accessibilityLabel={`${translate('common.distance')} (${translate(`common.${distanceUnit}`)})`}
+            shouldUseDynamicFontSize
+            // The surrounding ScreenWrapper already applies the bottom safe area
+            addBottomSafeAreaPadding={false}
             footer={
                 <Button
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={isExtraSmallScreenHeight ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.LARGE}
-                    style={[styles.w100, canUseTouchScreen() ? styles.mt5 : styles.mt0]}
+                    style={styles.w100}
                     onPress={onSubmit}
                     testID="next-button"
                     sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.DISTANCE_MANUAL_NEXT_BUTTON}
@@ -71,7 +64,13 @@ function DistanceManualTabContent({currentDistance, distanceUnit, onSubmit, manu
                     <Button.Text>{translate('common.save')}</Button.Text>
                 </Button>
             }
-        />
+        >
+            <KeypadAmountEditor.Input
+                ref={setInputRef}
+                accessibilityLabel={`${translate('common.distance')} (${translate(`common.${distanceUnit}`)})`}
+            />
+            <KeypadAmountEditor.Symbol textStyle={styles.textSupporting}>{distanceUnit}</KeypadAmountEditor.Symbol>
+        </KeypadAmountEditor>
     );
 }
 

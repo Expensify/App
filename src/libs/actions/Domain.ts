@@ -4,6 +4,7 @@ import * as API from '@libs/API';
 import type {
     AddAdminToDomainParams,
     AddMemberToDomainParams,
+    ApproveDomainAccountMergeRequestParams,
     ChangeDomainSecurityGroupParams,
     CreateDomainSecurityGroupParams,
     DeclineDomainAdminshipRequestParams,
@@ -30,6 +31,7 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
 import Growl from '@libs/Growl';
 import Log from '@libs/Log';
+import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
 import {getIsOffline} from '@libs/NetworkState';
 import {buildPersonalDetailsUpdate} from '@libs/PersonalDetailsUtils';
@@ -435,7 +437,7 @@ function clearCreateDomainAccountID() {
  * its own - the entry then carries no accountID or email and stays invisible in the list. No server call is performed.
  */
 function clearDomainFromFailedCreation(domainAccountID: number, adminRequesters?: Domain['domain_adminRequesters']) {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     return Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, isEmptyObject(adminRequesters) ? null : {domain_adminRequesters: adminRequesters});
 }
 
@@ -548,7 +550,7 @@ function requestDomainAdminship(domainAccountID: number, currentUserAccountID: n
             onyxMethod: Onyx.METHOD.MERGE,
             key: domainKey,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[currentUserAccountID]: 'read'},
             },
         },
@@ -579,7 +581,7 @@ function requestDomainAdminship(domainAccountID: number, currentUserAccountID: n
                   onyxMethod: Onyx.METHOD.MERGE,
                   key: domainKey,
                   value: {
-                      // eslint-disable-next-line @typescript-eslint/naming-convention
+                      // eslint-disable-next-line hosted/naming-convention
                       domain_adminRequesters: {[currentUserAccountID]: null},
                   },
               },
@@ -864,7 +866,7 @@ function approveDomainAdminshipRequest(domainAccountID: number, accountID: numbe
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[accountID]: null},
             },
         },
@@ -939,7 +941,7 @@ function approveDomainAdminshipRequest(domainAccountID: number, accountID: numbe
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[accountID]: 'read'},
             },
         },
@@ -1102,7 +1104,7 @@ function declineDomainAdminshipRequest(domainAccountID: number, accountID: numbe
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[accountID]: null},
             },
         },
@@ -1149,8 +1151,8 @@ function declineDomainAdminshipRequest(domainAccountID: number, accountID: numbe
     API.write(WRITE_COMMANDS.DECLINE_DOMAIN_ADMINSHIP_REQUEST, parameters, {optimisticData, successData, failureData});
 }
 
-/** Keeps the request visible until denial succeeds so offline and failed submissions remain retryable. */
-function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: string) {
+/** Keeps the request visible until resolution succeeds so offline and failed submissions remain retryable. */
+function resolveDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: string, isApproval: boolean) {
     const reviewKey = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}` as const;
     const pendingActionsKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
     const errorsKey = `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}` as const;
@@ -1166,6 +1168,7 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
             value: {accountMergeRequestErrors: {[mergeRequestID]: {errors: null}}},
         },
     ];
+    const successMarker = isApproval ? 'accountMergeRequestApproveSuccess' : 'accountMergeRequestDenySuccess';
     // The backend removes the review entry, so success drops it outright and clears our pending action and error.
     const successData: Array<
         OnyxUpdate<typeof ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW | typeof ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS | typeof ONYXKEYS.COLLECTION.DOMAIN_ERRORS>
@@ -1178,7 +1181,7 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: pendingActionsKey,
-            value: {accountMergeRequest: {[mergeRequestID]: null}, accountMergeRequestDenySuccess: {[mergeRequestID]: true}},
+            value: {accountMergeRequest: {[mergeRequestID]: null}, [successMarker]: {[mergeRequestID]: true}},
         },
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -1195,11 +1198,27 @@ function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: 
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: errorsKey,
-            value: {accountMergeRequestErrors: {[mergeRequestID]: {errors: getMicroSecondOnyxErrorWithTranslationKey('domain.admins.declineRequestError')}}},
+            value: {
+                accountMergeRequestErrors: {
+                    [mergeRequestID]: {errors: getMicroSecondOnyxErrorWithTranslationKey(isApproval ? 'domain.admins.approveRequestError' : 'domain.admins.declineRequestError')},
+                },
+            },
         },
     ];
-    const parameters: DenyDomainAccountMergeRequestParams = {domainAccountID, mergeRequestID};
-    return API.write(WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, parameters, {optimisticData, successData, failureData});
+    const parameters: ApproveDomainAccountMergeRequestParams | DenyDomainAccountMergeRequestParams = {domainAccountID, mergeRequestID};
+    return API.write(isApproval ? WRITE_COMMANDS.APPROVE_DOMAIN_ACCOUNT_MERGE_REQUEST : WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, parameters, {
+        optimisticData,
+        successData,
+        failureData,
+    });
+}
+
+function approveDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: string) {
+    return resolveDomainAccountMergeRequest(domainAccountID, mergeRequestID, true);
+}
+
+function denyDomainAccountMergeRequest(domainAccountID: number, mergeRequestID: string) {
+    return resolveDomainAccountMergeRequest(domainAccountID, mergeRequestID, false);
 }
 
 function clearDomainAccountMergeRequestError(domainAccountID: number, mergeRequestID: string) {
@@ -1208,10 +1227,11 @@ function clearDomainAccountMergeRequestError(domainAccountID: number, mergeReque
 }
 
 /**
- * Clears a denied account merge request's confirmation marker once its toast has been shown, so it never resurfaces on a later visit.
+ * Clears a resolved account merge request's confirmation marker once its toast has been shown, so it never resurfaces on a later visit.
  */
-function clearDomainAccountMergeRequestDenySuccess(domainAccountID: number, mergeRequestID: string) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {accountMergeRequestDenySuccess: {[mergeRequestID]: null}});
+function clearDomainAccountMergeRequestSuccess(domainAccountID: number, mergeRequestID: string, isApproval: boolean) {
+    const successMarker = isApproval ? 'accountMergeRequestApproveSuccess' : 'accountMergeRequestDenySuccess';
+    Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, {[successMarker]: {[mergeRequestID]: null}});
 }
 
 /**
@@ -1561,7 +1581,7 @@ function closeUserAccount(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             value: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[targetAccountID]: null},
             },
         },
@@ -2271,10 +2291,7 @@ function exportMembersToCSV(domainAccountID: number, onDownloadFailed: () => voi
 
     const fileName = 'DomainMembers.csv';
 
-    const formData = new FormData();
-    for (const [key, value] of Object.entries(finalParameters)) {
-        formData.append(key, String(value));
-    }
+    const formData = buildDownloadFormData(getCommandURL({command: WRITE_COMMANDS.EXPORT_DOMAIN_MEMBERS_CSV}), finalParameters);
 
     fileDownload(translate, getCommandURL({command: WRITE_COMMANDS.EXPORT_DOMAIN_MEMBERS_CSV}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }
@@ -2646,7 +2663,7 @@ function setDefaultSecurityGroup(domainAccountID: number, groupID: string, previ
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             // backend API uses snake_case for domain_defaultSecurityGroupID
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             value: {domain_defaultSecurityGroupID: groupID},
         },
         {
@@ -2674,7 +2691,7 @@ function setDefaultSecurityGroup(domainAccountID: number, groupID: string, previ
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
             // backend API uses snake_case for domain_defaultSecurityGroupID
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             value: {domain_defaultSecurityGroupID: previousGroupID},
         },
         {
@@ -2757,7 +2774,7 @@ function createDomainSecurityGroup(domainAccountID: number, newSecurityGroup: Do
             value: {
                 [SECURITY_GROUP_KEY]: newSecurityGroup,
                 // backend API uses snake_case for domain_defaultSecurityGroupID
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 ...(shouldSetAsDefaultGroup && {domain_defaultSecurityGroupID: groupID}),
             } as PrefixedRecord<typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX, DomainSecurityGroup>,
         },
@@ -2798,7 +2815,7 @@ function createDomainSecurityGroup(domainAccountID: number, newSecurityGroup: Do
             value: {
                 [SECURITY_GROUP_KEY]: newSecurityGroup,
                 // backend API uses snake_case for domain_defaultSecurityGroupID
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 ...(shouldSetAsDefaultGroup && {domain_defaultSecurityGroupID: previousDefaultGroupID}),
             } as PrefixedRecord<typeof CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX, DomainSecurityGroup>,
         },
@@ -2908,8 +2925,9 @@ export {
     revokeDomainAdminAccess,
     declineDomainAdminshipRequest,
     denyDomainAccountMergeRequest,
+    approveDomainAccountMergeRequest,
     clearDomainAccountMergeRequestError,
-    clearDomainAccountMergeRequestDenySuccess,
+    clearDomainAccountMergeRequestSuccess,
     clearAdminshipRequesterError,
     clearStaleAdminshipRequesterErrors,
     resetDomain,

@@ -61,11 +61,14 @@ function AddTagPage({route}: AddTagPageProps) {
     }
     const tagItems = tags;
 
-    const selectedTagItem = tagItems.find(({value}) => value === formTag);
+    // A deleted tag stays on the rule but is hidden, matching the Rules table, so only a level with no list at all
+    // falls back to the saved value.
+    const selectedTagItem = !tagList && formTag ? {name: getCleanedTagName(formTag), value: formTag} : tagItems.find(({value}) => value === formTag);
 
     const onSave = (value?: string) => {
         const newTags = [...formTags];
-        if (hasDependentTags) {
+        // Without its list, a level's dependent tags are unknown, so clearing it clears the levels below too.
+        if (hasDependentTags || !tagList) {
             newTags.splice(orderWeight, newTags.length - orderWeight, value ?? '');
         } else {
             newTags[orderWeight] = value ?? '';

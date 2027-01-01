@@ -1,7 +1,7 @@
 import getOperatingSystem from '@libs/getOperatingSystem';
 
 import CONST from '@src/CONST';
-import type {KeyboardShortcutEvent} from '@src/types/utils/PlatformTypes';
+import type {KeyboardShortcutEvent, WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
 
 import {Str} from 'expensify-common';
 import * as KeyCommand from 'react-native-key-command';
@@ -18,7 +18,7 @@ type EventHandler = {
     shouldBubble: boolean | (() => void);
     excludedNodes: readonly string[];
     shouldStopPropagation: boolean;
-    shouldHandleEvent?: (event: KeyboardEvent | undefined) => boolean;
+    shouldHandleEvent?: (event: WebKeyboardEvent | undefined) => boolean;
 };
 
 type ShortcutDispatchOptions = Pick<EventHandler, 'shouldHandleEvent'> & {shouldStopPropagation?: boolean};

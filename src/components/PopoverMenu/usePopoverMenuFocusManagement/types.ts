@@ -1,4 +1,4 @@
-import type BaseModalProps from '@components/Modal/types';
+import type PopoverProps from '@components/Popover/types';
 
 type FocusManagedMenuItem = {
     shouldSkipFocusRestore?: boolean;
@@ -8,12 +8,12 @@ type FocusManagedMenuItem = {
 type UsePopoverMenuFocusManagementParams = {
     isVisible: boolean;
     menuItems: FocusManagedMenuItem[];
-    restoreFocusType?: BaseModalProps['restoreFocusType'];
+    restoreFocusType?: PopoverProps['restoreFocusType'];
     shouldEnableNewFocusManagement?: boolean;
 };
 
 type UsePopoverMenuFocusManagementResult = {
-    effectiveRestoreFocusType?: BaseModalProps['restoreFocusType'];
+    effectiveRestoreFocusType?: PopoverProps['restoreFocusType'];
     handleModalHide: () => void;
     prepareForSelection: (item: FocusManagedMenuItem) => boolean;
     requestCloseAfterFocusPolicyCommit: (onModalClose: () => void | Promise<void>, shouldCloseAllModals?: boolean) => void;

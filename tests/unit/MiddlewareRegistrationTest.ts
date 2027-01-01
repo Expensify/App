@@ -1,4 +1,5 @@
 import {
+    DiscardAnswersFromLeftServer,
     DiscardStaleReadUpdates,
     DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
@@ -20,6 +21,7 @@ import {
     ReconcileConciergeProcessingStatus,
     ReplaceOptimisticAgentAccountID,
     ReplaceOptimisticMemberAccountID,
+    RestartConciergeTurnWindow,
     SaveResponseInOnyx,
     SentryServerTiming,
     StampInsightsResponse,
@@ -39,8 +41,11 @@ jest.mock('@libs/Request', () => ({
 const EXPECTED_ORDER: RequestModule.Middleware[] = [
     Logging,
     ReceiptTelemetry,
+    DiscardAnswersFromLeftServer,
     LoadTest,
     FailureTracking,
+    SentryServerTiming,
+    RestartConciergeTurnWindow,
     Reauthentication,
     handleDeletedAccount,
     SupportalPermission,
@@ -50,7 +55,6 @@ const EXPECTED_ORDER: RequestModule.Middleware[] = [
     ReplaceOptimisticAgentAccountID,
     ReplaceOptimisticMemberAccountID,
     Pagination,
-    SentryServerTiming,
     RecordFullReconnectTime,
     LoadPostDataForOpenOrReconnect,
     HandleMovedScanFailedExpenses,

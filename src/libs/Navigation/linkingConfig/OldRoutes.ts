@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- Route paths are literal URL keys. */
+/* eslint-disable hosted/naming-convention -- Route paths are literal URL keys. */
 const INSIGHTS_ROOT_REDIRECTS: Partial<Record<string, string>> = {
     '/insights': '/insights/spend',
     '/insights/': '/insights/spend',
@@ -192,6 +192,7 @@ const oldRoutes: Record<string, string> = {
     '/workspaces/*/expensify-card/choose-bank-account*': '/workspaces/$1/expensify-card/choose-bank-account$2',
     '/workspaces/*/expensify-card/select-feed*': '/workspaces/$1/expensify-card/select-feed$2',
     '/workspaces/*/expensify-card/issue-new*': '/workspaces/$1/expensify-card/issue-new$2',
+    '/workspaces/*/expensify-card/settle-balance*': '/workspaces/$1/expensify-card/settle-balance$2',
     '/workspaces/*/expensify-card/card-deactivated*': '/workspaces/$1/expensify-card/card-deactivated$2',
     '/workspaces/*/expensify-card/workspace-currency*': '/workspaces/$1/expensify-card/workspace-currency$2',
     '/workspaces/*/expensify-card/*/work-email': '/workspaces/$1/expensify-card/$2/work-email',
@@ -219,6 +220,8 @@ const oldRoutes: Record<string, string> = {
     '/*/*/category/new/*/*': '/r/$4/category/add-category?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/category/*/*/*': '/r/$4/category?action=$1&iouType=$2&transactionID=$3&reportID=$4&reportActionID=$5',
     '/*/*/category/*/*': '/r/$4/category?action=$1&iouType=$2&transactionID=$3&reportID=$4',
+    '/*/*/vendor/*/*/*': '/r/$4/vendor?action=$1&iouType=$2&transactionID=$3&reportID=$4&reportActionID=$5',
+    '/*/*/vendor/*/*': '/r/$4/vendor?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/report/*/edit*': '/r/$3/expense-report-edit?action=$1&iouType=$2&reportID=$3',
     '/*/*/report/*/*/*': '/r/$4/expense-report?action=$1&iouType=$2&transactionID=$3&reportID=$4&reportActionID=$5',
     '/*/*/report/*/*': '/r/$4/expense-report?action=$1&iouType=$2&transactionID=$3&reportID=$4',
@@ -253,7 +256,7 @@ const oldRoutes: Record<string, string> = {
     '/*/*/scan/*/*': '/r/$4/expense-scan?action=$1&iouType=$2&transactionID=$3&reportID=$4',
     '/*/*/waypoint/*/*/*': '/r/$4/expense-distance/expense-waypoint?action=$1&iouType=$2&transactionID=$3&reportID=$4&pageIndex=$5',
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 export default oldRoutes;
 export {INSIGHTS_ROOT_REDIRECTS};

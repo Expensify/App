@@ -6,6 +6,7 @@ import type {WorkspaceSplitNavigatorParamList} from '@navigation/types';
 
 import WorkspaceExpensifyCardPage from '@pages/workspace/expensifyCard/WorkspaceExpensifyCardPage';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import type {Card, Policy, WorkspaceCardsList} from '@src/types/onyx';
@@ -24,7 +25,7 @@ const props = createMock<PlatformStackScreenProps<WorkspaceSplitNavigatorParamLi
 
 let mockPolicy: OnyxEntry<Policy>;
 const mockOnyxValues: Record<string, unknown> = {
-    [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${fundID}`]: {hasOnceLoaded: true, paymentBankAccountID: 1},
+    [`${ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS}${fundID}`]: {hasOnceLoaded: true, [CONST.COUNTRY.US]: {paymentBankAccountID: 1}},
     [`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}${fundID}_Expensify Card`]: createMock<WorkspaceCardsList>({[card.cardID]: card}),
 };
 

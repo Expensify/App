@@ -146,7 +146,7 @@ function ExportFailedContent({action, policyID, reportID}: ExportFailedContentPr
                         onPress={showFailedReports}
                         sentryLabel={CONST.SENTRY_LABEL.REPORT.VIEW_FAILED_EXPORT_REPORTS_BUTTON}
                     >
-                        <Button.Text>{translate('bulkAction.viewFailedReports')}</Button.Text>
+                        <Button.Text>{translate('common.viewReports')}</Button.Text>
                     </Button>
                 </ActionableItemButtons>
             )}

@@ -7,7 +7,7 @@ function buildMetric(email: string): Metric {
         name: 'ui.frame_drops.frame_delay',
         value: 10,
         type: 'distribution',
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry attribute names
+        // eslint-disable-next-line hosted/naming-convention -- Sentry attribute names
         attributes: {'user.id': '123', 'user.email': email, 'user.name': 'name', platform: 'ios'},
     };
 }

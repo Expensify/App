@@ -227,16 +227,16 @@ const setupUseOnyx = () => {
         const selector = options?.selector;
         // Every branch returns the full `[value, metadata]` tuple `useOnyx` returns.
         const loaded = (value: unknown) => [value, {status: 'loaded'}];
-        if (key === ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS) {
+        if (key === ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS) {
             return loaded(mockState.transactionIDsList);
         }
-        if (key === ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH) {
+        if (key === ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH) {
             return loaded(mockState.snapshotHash);
         }
         if (key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${mockState.snapshotHash}`) {
             return loaded(mockState.snapshot);
         }
-        if (key === ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS) {
+        if (key === ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS) {
             return loaded(mockState.siblingDescriptors);
         }
         if (key === ONYXKEYS.COLLECTION.TRANSACTION) {
@@ -245,7 +245,7 @@ const setupUseOnyx = () => {
         if (key === ONYXKEYS.COLLECTION.REPORT_ACTIONS) {
             return loaded(selector ? selector(mockState.reportActionsCollection) : undefined);
         }
-        if (key === ONYXKEYS.MODAL) {
+        if (key === ONYXKEYS.RAM_ONLY_MODAL) {
             return loaded(selector ? selector(mockState.modal) : mockState.modal);
         }
         if (key === ONYXKEYS.NVP_ONBOARDING) {
@@ -762,7 +762,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', hasCompletedGuidedSetupFlow: true}));
         });
 
-        it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', () => {
+        it('passes a completed guided setup when the onboarding NVP has no flag, so no duplicate onboarding tasks are sent', () => {
             // Given an onboarding NVP without the completion flag
             mockState.onboarding = {};
             renderNavigation();
@@ -770,8 +770,8 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             // When they move to the next expense, whose parent report actions still need to be fetched
             press('next-button');
 
-            // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
-            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: undefined}));
+            // Then openReport is told the setup is complete, the same as every other caller, so the guided setup is skipped
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: true}));
         });
 
         it('does not fetch the parent report while offline', () => {
@@ -820,6 +820,26 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
 
             expect(getReportIDToOpenForExpense).toHaveBeenCalled();
             expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: 'descPrev', anchorTransactionID: PREV_ID}));
+        });
+
+        it('uses the thread ID added to the Insights snapshot after the carousel was seeded', () => {
+            // Given a pending card expense whose thread was created after Insights built its descriptors.
+            const reportID = CONST.REPORT.UNREPORTED_REPORT_ID;
+            const transaction = {transactionID: NEXT_ID, reportID, status: CONST.TRANSACTION.STATUS.PENDING};
+            const transactionThreadReportID = 'card-expense-thread';
+            const searchSnapshotHash = 67890;
+            mockState.snapshotHash = String(searchSnapshotHash);
+            mockState.snapshot = {data: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${NEXT_ID}`]: {...transaction, transactionThreadReportID}}};
+            mockState.siblingDescriptors = {[NEXT_ID]: {reportID, transaction, searchSnapshotHash}};
+            jest.mocked(getReportIDToOpenForExpense).mockReturnValue(transactionThreadReportID);
+            renderNavigation();
+
+            // When the user pages to the pending expense.
+            press('next-button');
+
+            // Then the resolver sees the existing thread so it can reopen it.
+            expect(getReportIDToOpenForExpense).toHaveBeenCalledWith(expect.objectContaining({transaction: {...transaction, transactionThreadReportID}}), expect.anything());
+            expect(Navigation.setParams).toHaveBeenCalledWith(expect.objectContaining({reportID: transactionThreadReportID, anchorTransactionID: NEXT_ID}));
         });
 
         it("opens a single-expense sibling's report from a report in the table view before any expense loads", () => {

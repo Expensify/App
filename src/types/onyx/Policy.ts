@@ -901,7 +901,7 @@ type AccountTypeValues =
 /** NetSuite Financial account (bank account, debit card, etc) */
 type NetSuiteAccount = {
     /** GL code assigned to the financial account */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     'GL Code'?: string;
 
     /** Name of the account */
@@ -1176,6 +1176,9 @@ type NetSuiteConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether to automatically create employees and vendors upon export in NetSuite if they don't exist */
         autoCreateEntities: boolean;
 
+        /** Whether workspace admins can create new NetSuite vendors from Expensify */
+        canCreateVendors?: boolean;
+
         /** The account to run auto export */
         exporter?: string;
 
@@ -1448,6 +1451,9 @@ type SageIntacctConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Whether employees should be imported from Sage Intacct */
         importEmployees: boolean;
+
+        /** Whether workspace admins can create Sage Intacct vendors from Expensify */
+        canCreateVendors?: boolean;
 
         approvalMode: ValueOf<typeof CONST.SAGE_INTACCT.APPROVAL_MODE.APPROVAL_MANUAL> | null;
 
@@ -2224,19 +2230,22 @@ type DualEntryAutoSync = {
     jobID?: string | null;
 };
 
+/** Accounting integrations that support UK/EU Expensify Card settlement streams. */
+type SettlementStreamConnectionName = typeof CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE | typeof CONST.POLICY.CONNECTIONS.NAME.DUALENTRY;
+
 /** Key the backend stores a UK/EU settlement stream under, made of the card program and the currency. */
-type DualEntrySettlementStreamKey = ValueOf<typeof CONST.DUALENTRY_SETTLEMENT_STREAM>;
+type SettlementStreamKey = ValueOf<typeof CONST.ACCOUNTING_SETTLEMENT_STREAM>;
 
 /** Currency a UK/EU settlement stream settles in. */
-type DualEntrySettlementStreamCurrency = keyof typeof CONST.DUALENTRY_SETTLEMENT_STREAM;
+type SettlementStreamCurrency = keyof typeof CONST.ACCOUNTING_SETTLEMENT_STREAM;
 
-/** The two account settings of a settlement stream that an admin picks from the DualEntry accounts. */
-type DualEntrySettlementStreamAccountSetting = typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID | typeof CONST.DUALENTRY_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID;
+/** The two account settings of a settlement stream that an admin picks from the connected accounts. */
+type SettlementStreamAccountSetting = typeof CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID | typeof CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID;
 
 /**
- * Settings of one UK/EU Expensify Card settlement stream in DualEntry.
+ * Settings of one UK/EU Expensify Card settlement stream.
  */
-type DualEntrySettlementStream = {
+type SettlementStream = {
     /** Whether the stream's settlements are synced. The backend only accepts true once both accounts are selected. */
     enabled?: boolean;
 
@@ -2273,11 +2282,11 @@ type DualEntrySync = {
     travelInvoicingSettlementsBankAccountID: string;
 
     /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
-    settlementStreams?: Partial<Record<DualEntrySettlementStreamKey, DualEntrySettlementStream>>;
+    settlementStreams?: Partial<Record<SettlementStreamKey, SettlementStream>>;
 };
 
 /** Offline feedback key for one setting of a settlement stream */
-type DualEntrySettlementStreamOfflineFeedbackKey = `${typeof CONST.DUALENTRY_CONFIG.SETTLEMENT_STREAM_PREFIX}${DualEntrySettlementStreamKey}_${keyof DualEntrySettlementStream}`;
+type SettlementStreamOfflineFeedbackKey = `${typeof CONST.ACCOUNTING_SETTLEMENT_STREAM_PREFIX}${SettlementStreamKey}_${keyof SettlementStream}`;
 
 /**
  * Connection config for DualEntry.
@@ -2310,11 +2319,7 @@ type DualEntryConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    | DualEntryCodingOfflineFeedbackKeys
-    | DualEntryExportOfflineFeedbackKeys
-    | keyof DualEntryAutoSync
-    | keyof Omit<DualEntrySync, 'settlementStreams'>
-    | DualEntrySettlementStreamOfflineFeedbackKey
+    DualEntryCodingOfflineFeedbackKeys | DualEntryExportOfflineFeedbackKeys | keyof DualEntryAutoSync | keyof Omit<DualEntrySync, 'settlementStreams'> | SettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -2591,6 +2596,9 @@ type CampfireSync = {
 
     /** Bank account used for travel billing settlements. */
     travelInvoicingSettlementsBankAccountID: string;
+
+    /** UK/EU Expensify Card settlement streams. US settlements use syncExpensifyCardSettlements and settlementsBankAccountID. */
+    settlementStreams?: Partial<Record<SettlementStreamKey, SettlementStream>>;
 };
 
 /**
@@ -2625,7 +2633,7 @@ type CampfireConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CampfireCodingOfflineFeedbackKeys | CampfireExportOfflineFeedbackKeys | keyof CampfireAutoSync | keyof CampfireSync
+    CampfireCodingOfflineFeedbackKeys | CampfireExportOfflineFeedbackKeys | keyof CampfireAutoSync | keyof Omit<CampfireSync, 'settlementStreams'> | SettlementStreamOfflineFeedbackKey
 >;
 
 /**
@@ -3088,6 +3096,9 @@ type ZohoBooksExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether reimbursable exports auto-create missing employee vendors. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
@@ -3499,6 +3510,9 @@ type MergeConnectionConfigBase<Integration> = HRConnectionConfigBase &
     OnyxCommon.OnyxValueWithOfflineFeedback<{
         /** Integration provider slug identifying which HR/ATS system is linked */
         integration: Integration;
+
+        /** ID of the Merge Linked Account, which several workspaces can share so Merge bills it once */
+        accountID?: string;
 
         /** Approval mode controlling how reports are routed for approval */
         approvalMode: MergeApprovalMode | null;
@@ -3958,6 +3972,21 @@ type CountAccount = {
 
     /** Whether the account is a real bank, cash or card account, as opposed to a ledger-only account */
     isPhysicalAccount?: boolean;
+
+    /** The account's class, like `Assets` or `Liabilities` */
+    type?: string;
+
+    /** The account's group within its class, like `Cash & Bank` */
+    subType?: string;
+
+    /** Hidden accounts aren't offered in COUNT, so the pickers leave them out */
+    isHidden?: boolean;
+
+    /** Whether transactions can be posted to the account. Payments can't go to an account that can't be posted to */
+    isPostable?: boolean;
+
+    /** ISO 4217 code of the account's currency, which can differ from the COUNT workspace's. Unset means the workspace's currency */
+    currency?: string;
 };
 
 /**
@@ -4036,6 +4065,38 @@ type CountExport = {
      * as expense receipts, and the rest as transactions. Off when unset.
      */
     cardHasFeed: Record<CardFeedWithNumber, boolean>;
+
+    /** Whether auto-sync exports reports when they're final approved (accrual) or paid (cash). Accrual when unset */
+    accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** The COUNT account Consolidated Travel Billing charges are payable to. The backend still calls it travel invoicing */
+    travelInvoicingPayableAccountID: string;
+};
+
+/**
+ * Settings that sync payments and settlements back to COUNT. The travel keys keep the backend's travel invoicing names.
+ */
+type CountSync = {
+    /** On when unset */
+    syncReimbursedReports: boolean;
+
+    /** The COUNT bank account that pays the bills of reports reimbursed in Expensify */
+    billPaymentAccountID: string;
+
+    /** Whether the bill payment account has a bank feed in COUNT. The payment then comes in through the feed, so it isn't created. Off when unset */
+    billPaymentAccountHasFeed: boolean;
+
+    /** Off when unset */
+    syncExpensifyCardSettlements: boolean;
+
+    /** The COUNT bank account that Expensify Card settlements are paid from */
+    settlementsBankAccountID: string;
+
+    /** Off when unset */
+    syncTravelInvoicingSettlements: boolean;
+
+    /** The COUNT bank account that Consolidated Travel Billing settlements are paid from */
+    travelInvoicingSettlementsBankAccountID: string;
 };
 
 /** Offline feedback key for a company card feed's bank feed toggle */
@@ -4062,7 +4123,9 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         export?: CountExport;
 
-        /** Auto-sync settings, which the Advanced page adds in a later release */
+        sync?: CountSync;
+
+        /** Auto-sync settings. Off when unset */
         autoSync?: CountAutoSync;
 
         /** Collection of errors coming from BE */
@@ -4070,7 +4133,7 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport
+    CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport | keyof CountSync
 >;
 
 /** State of integration connection */
@@ -4399,7 +4462,7 @@ type ExpenseRule = {
     /** Object containing information about the tax field id and its external identifier */
     tax: {
         /** Object wrapping the external tax id */
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         field_id_TAX: {
             /** The external id of the tax field. */
             externalID: string;
@@ -4427,7 +4490,7 @@ type CodingRuleFilter = {
 /** Tax configuration for coding rule */
 type CodingRuleTax = {
     /** Object wrapping the tax field - field_id_TAX matches the backend API format */
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     field_id_TAX: {
         /** The external ID of the tax rate */
         externalID: string;
@@ -4954,6 +5017,9 @@ type PolicyConnectionSyncProgress = {
     result?: MergeSyncResult;
 };
 
+/** Lets connection helpers accept the partial workspace rows returned by the exported-to selector. */
+type PolicyConnectionsFields = Pick<Policy, 'connections'>;
+
 /** Workspace types a user can create directly (Team/Corporate/Submit), e.g. when creating a draft workspace on the fly. */
 type CreatableWorkspaceType = typeof CONST.POLICY.TYPE.TEAM | typeof CONST.POLICY.TYPE.CORPORATE | typeof CONST.POLICY.TYPE.SUBMIT;
 
@@ -4961,6 +5027,7 @@ export default Policy;
 
 export type {
     CreatableWorkspaceType,
+    PolicyConnectionsFields,
     AutoReportingOffset,
     PolicyReportField,
     PolicyReportFieldType,
@@ -5060,11 +5127,12 @@ export type {
     DualEntryVendor,
     DualEntryAccount,
     DualEntryConnectionData,
-    DualEntrySettlementStream,
-    DualEntrySettlementStreamAccountSetting,
-    DualEntrySettlementStreamCurrency,
-    DualEntrySettlementStreamKey,
-    DualEntrySettlementStreamOfflineFeedbackKey,
+    SettlementStream,
+    SettlementStreamAccountSetting,
+    SettlementStreamConnectionName,
+    SettlementStreamCurrency,
+    SettlementStreamKey,
+    SettlementStreamOfflineFeedbackKey,
     DualEntryExport,
     DualEntryAutoSync,
     DualEntrySync,
@@ -5075,6 +5143,7 @@ export type {
     CampfireExportDate,
     CampfireVendor,
     CampfireAccount,
+    CampfireConnectionData,
     CampfireExport,
     CampfireAutoSync,
     CampfireSync,
@@ -5100,6 +5169,8 @@ export type {
     CountExportDate,
     CountAccount,
     CountVendor,
+    CountSync,
+    CountAutoSync,
 };
 
 /**
