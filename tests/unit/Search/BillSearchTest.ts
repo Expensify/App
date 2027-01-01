@@ -278,4 +278,94 @@ describe('Bill Search', () => {
         const rows = getBillRows(snapshot?.data ?? {});
         expect(rows).toEqual([expect.objectContaining({reportID: approvedBill.reportID, action: CONST.SEARCH.ACTION_TYPES.VIEW})]);
     });
+
+    it('keeps the Pay action on an unpaid invoice whose invoice room has a business receiver policy the user administers', () => {
+        // Given an unpaid received invoice whose invoice room has a business receiver policy and no invoiceReceiver on the invoice itself
+        const invoiceRoomID = '400';
+        const invoiceReportID = '401';
+        const senderPolicyID = 'senderPolicy';
+        const receiverPolicyID = 'receiverPolicy';
+        const invoiceReport: Report = {
+            reportID: invoiceReportID,
+            chatReportID: invoiceRoomID,
+            parentReportID: invoiceRoomID,
+            type: CONST.REPORT.TYPE.INVOICE,
+            policyID: senderPolicyID,
+            ownerAccountID: vendorAccountID,
+            managerID: accountID,
+            total: -2500,
+            currency: CONST.CURRENCY.USD,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            transactionCount: 1,
+        };
+        const invoiceRoom: Report = {
+            reportID: invoiceRoomID,
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+            policyID: senderPolicyID,
+            invoiceReceiver: {
+                type: CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS,
+                policyID: receiverPolicyID,
+            },
+        };
+        const receiverPolicy: Policy = {
+            ...policy,
+            id: receiverPolicyID,
+            role: CONST.POLICY.ROLE.ADMIN,
+        };
+        const data = buildBillSearchData([invoiceReport, invoiceRoom]);
+        data[`${ONYXKEYS.COLLECTION.POLICY}${receiverPolicyID}`] = receiverPolicy;
+
+        // When a type:bill search builds its rows
+        const rows = getBillRows(data);
+
+        // Then the invoice resolves its receiver policy from the invoice room and keeps Pay
+        expect(rows).toEqual([expect.objectContaining({reportID: invoiceReportID, action: CONST.SEARCH.ACTION_TYPES.PAY, canPay: true})]);
+    });
+
+    it('shows View instead of Pay on an unpaid business invoice when the user is not an admin of the receiver policy', () => {
+        // Given an unpaid received invoice in a business invoice room where the current user is only a policy member
+        const invoiceRoomID = '410';
+        const invoiceReportID = '411';
+        const senderPolicyID = 'senderPolicy';
+        const receiverPolicyID = 'memberReceiverPolicy';
+        const invoiceReport: Report = {
+            reportID: invoiceReportID,
+            chatReportID: invoiceRoomID,
+            parentReportID: invoiceRoomID,
+            type: CONST.REPORT.TYPE.INVOICE,
+            policyID: senderPolicyID,
+            ownerAccountID: vendorAccountID,
+            managerID: accountID,
+            total: -2500,
+            currency: CONST.CURRENCY.USD,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            transactionCount: 1,
+        };
+        const invoiceRoom: Report = {
+            reportID: invoiceRoomID,
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.INVOICE,
+            policyID: senderPolicyID,
+            invoiceReceiver: {
+                type: CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS,
+                policyID: receiverPolicyID,
+            },
+        };
+        const receiverPolicy: Policy = {
+            ...policy,
+            id: receiverPolicyID,
+            role: CONST.POLICY.ROLE.USER,
+        };
+        const data = buildBillSearchData([invoiceReport, invoiceRoom]);
+        data[`${ONYXKEYS.COLLECTION.POLICY}${receiverPolicyID}`] = receiverPolicy;
+
+        // When a type:bill search builds its rows
+        const rows = getBillRows(data);
+
+        // Then the invoice hides Pay because only an admin of the receiver policy can pay it
+        expect(rows).toEqual([expect.objectContaining({reportID: invoiceReportID, action: CONST.SEARCH.ACTION_TYPES.VIEW, canPay: false})]);
+    });
 });

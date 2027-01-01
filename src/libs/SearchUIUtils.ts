@@ -207,6 +207,7 @@ import {
     findSelfDMReportID,
     generateReportID,
     getIcons,
+    getInvoiceReceiverPolicyID,
     getMoneyRequestSpendBreakdown,
     getPendingDeleteMemberAccountIDs,
     getPersonalDetailsForAccountID,
@@ -2545,12 +2546,9 @@ function getActions(
         return allActions.length > 0 ? allActions : [CONST.SEARCH.ACTION_TYPES.VIEW];
     }
 
-    const invoiceReceiverPolicy: OnyxTypes.Policy | undefined =
-        isInvoiceReport(report) && report?.invoiceReceiver?.type === CONST.REPORT.INVOICE_RECEIVER_TYPE.BUSINESS
-            ? data[`${ONYXKEYS.COLLECTION.POLICY}${report?.invoiceReceiver?.policyID}`]
-            : undefined;
-
     const chatReport = getChatReport(data, report);
+    const invoiceReceiverPolicyID = isInvoiceReport(report) ? getInvoiceReceiverPolicyID(data[`${ONYXKEYS.COLLECTION.REPORT}${report.chatReportID}`]) : undefined;
+    const invoiceReceiverPolicy: OnyxTypes.Policy | undefined = invoiceReceiverPolicyID ? data[`${ONYXKEYS.COLLECTION.POLICY}${invoiceReceiverPolicyID}`] : undefined;
     const canBePaid = canIOUBePaid(
         report,
         chatReport,
