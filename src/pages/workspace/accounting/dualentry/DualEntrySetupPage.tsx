@@ -9,6 +9,7 @@ import TextInput from '@components/TextInput';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isAuthenticationError} from '@libs/actions/connections';
@@ -36,9 +37,10 @@ function DualEntrySetupPage({route}: DualEntrySetupPageProps) {
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const config = policy?.connections?.dualEntry?.config;
     const shouldBeBlocked = !!config?.isConfigured && !isAuthenticationError(policy, CONST.POLICY.CONNECTIONS.NAME.DUALENTRY);
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const confirmCredentials = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.DUALENTRY_CREDENTIALS_FORM>) => {
-        connectToDualEntry(policyID, values[INPUT_IDS.API_KEY]);
+        connectToDualEntry(policyID, values[INPUT_IDS.API_KEY], getReviewWorkspaceSettingsTaskCompletion());
         Navigation.dismissModal();
     };
 

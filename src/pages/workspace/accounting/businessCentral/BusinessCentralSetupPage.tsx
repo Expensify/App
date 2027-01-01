@@ -9,6 +9,7 @@ import TextInput from '@components/TextInput';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isAuthenticationError} from '@libs/actions/connections';
@@ -36,9 +37,10 @@ function BusinessCentralSetupPage({route}: BusinessCentralSetupPageProps) {
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const config = policy?.connections?.businessCentral?.config;
     const shouldBeBlocked = !!config?.isConfigured && !isAuthenticationError(policy, CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL);
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const confirmCredentials = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.BUSINESS_CENTRAL_CREDENTIALS_FORM>) => {
-        connectToBusinessCentral(policyID, values);
+        connectToBusinessCentral(policyID, values, getReviewWorkspaceSettingsTaskCompletion());
         Navigation.dismissModal();
     };
 

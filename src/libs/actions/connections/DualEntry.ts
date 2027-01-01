@@ -29,6 +29,9 @@ import type {
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
+import withReviewWorkspaceSettingsTaskData from '@userActions/withReviewWorkspaceSettingsTaskData';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {DualEntryAccount, DualEntryAutoSync, DualEntryCoding, DualEntryConnectionsConfig, DualEntryExport, DualEntrySync, SettlementStreamKey} from '@src/types/onyx/Policy';
@@ -40,7 +43,7 @@ import Onyx from 'react-native-onyx';
 
 import prepareSettlementStreamOnyxData from './prepareSettlementStreamOnyxData';
 
-function connectToDualEntry(policyID: string, apiKey: string) {
+function connectToDualEntry(policyID: string, apiKey: string, reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -55,10 +58,9 @@ function connectToDualEntry(policyID: string, apiKey: string) {
     const parameters: ConnectPolicyToDualEntryParams = {
         policyID,
         apiKey,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
-    write(WRITE_COMMANDS.CONNECT_POLICY_TO_DUALENTRY, parameters, {
-        optimisticData,
-    });
+    write(WRITE_COMMANDS.CONNECT_POLICY_TO_DUALENTRY, parameters, withReviewWorkspaceSettingsTaskData({optimisticData}, reviewWorkspaceSettingsTaskData));
 }
 
 function clearDualEntryErrorField(policyID: string, fieldName: string) {

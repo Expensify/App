@@ -4,6 +4,9 @@ import type UpdateSageIntacctAccountingMethodParams from '@libs/API/parameters/U
 import {WRITE_COMMANDS} from '@libs/API/types';
 import * as ErrorUtils from '@libs/ErrorUtils';
 
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
+import withReviewWorkspaceSettingsTaskData from '@userActions/withReviewWorkspaceSettingsTaskData';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
@@ -26,14 +29,15 @@ import Onyx from 'react-native-onyx';
 
 type SageIntacctCredentials = {companyID: string; userID: string; password: string};
 
-function connectToSageIntacct(policyID: string, credentials: SageIntacctCredentials) {
+function connectToSageIntacct(policyID: string, credentials: SageIntacctCredentials, reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {}) {
     const parameters: ConnectPolicyToSageIntacctParams = {
         policyID,
         intacctCompanyID: credentials.companyID,
         intacctUserID: credentials.userID,
         intacctPassword: credentials.password,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
-    API.write(WRITE_COMMANDS.CONNECT_POLICY_TO_SAGE_INTACCT, parameters, {});
+    API.write(WRITE_COMMANDS.CONNECT_POLICY_TO_SAGE_INTACCT, parameters, withReviewWorkspaceSettingsTaskData({}, reviewWorkspaceSettingsTaskData));
 }
 
 function prepareOnyxDataForMappingUpdate(

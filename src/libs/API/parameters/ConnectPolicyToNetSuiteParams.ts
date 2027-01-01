@@ -3,6 +3,7 @@ type ConnectPolicyToNetSuiteParams = {
     netSuiteAccountID: string;
     netSuiteTokenID: string;
     netSuiteTokenSecret: string;
+    completedTaskReportActionID?: string;
 };
 
 export default ConnectPolicyToNetSuiteParams;

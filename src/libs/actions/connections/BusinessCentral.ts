@@ -30,6 +30,9 @@ import type {
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
+import withReviewWorkspaceSettingsTaskData from '@userActions/withReviewWorkspaceSettingsTaskData';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
@@ -57,7 +60,11 @@ type BusinessCentralConfigSections = {
     sync: BusinessCentralSync;
 };
 
-function connectToBusinessCentral(policyID: string, credentials: Omit<ConnectPolicyToBusinessCentralParams, 'policyID'>) {
+function connectToBusinessCentral(
+    policyID: string,
+    credentials: Omit<ConnectPolicyToBusinessCentralParams, 'policyID' | 'completedTaskReportActionID'>,
+    reviewWorkspaceSettingsTaskData: OnboardingTaskCompletionOnyxData = {},
+) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -82,8 +89,9 @@ function connectToBusinessCentral(policyID: string, credentials: Omit<ConnectPol
         environmentName: credentials.environmentName,
         clientID: credentials.clientID,
         clientSecret: credentials.clientSecret,
+        completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
     };
-    write(WRITE_COMMANDS.CONNECT_POLICY_TO_BUSINESS_CENTRAL, parameters, {optimisticData, failureData});
+    write(WRITE_COMMANDS.CONNECT_POLICY_TO_BUSINESS_CENTRAL, parameters, withReviewWorkspaceSettingsTaskData({optimisticData, failureData}, reviewWorkspaceSettingsTaskData));
 }
 
 function clearBusinessCentralErrorField(policyID: string, fieldName: string) {

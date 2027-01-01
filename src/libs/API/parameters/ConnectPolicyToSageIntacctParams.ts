@@ -3,6 +3,7 @@ type ConnectPolicyToSageIntacctParams = {
     intacctCompanyID: string;
     intacctUserID: string;
     intacctPassword: string;
+    completedTaskReportActionID?: string;
 };
 
 export default ConnectPolicyToSageIntacctParams;

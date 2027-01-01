@@ -9,6 +9,7 @@ import TextInput from '@components/TextInput';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {isAuthenticationError} from '@libs/actions/connections';
@@ -36,9 +37,10 @@ function CampfireSetupPage({route}: CampfireSetupPageProps) {
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const config = policy?.connections?.campfire?.config;
     const shouldBeBlocked = !!config?.isConfigured && !isAuthenticationError(policy, CONST.POLICY.CONNECTIONS.NAME.CAMPFIRE);
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const confirmCredentials = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CAMPFIRE_CREDENTIALS_FORM>) => {
-        connectToCampfire(policyID, values[INPUT_IDS.API_KEY]);
+        connectToCampfire(policyID, values[INPUT_IDS.API_KEY], getReviewWorkspaceSettingsTaskCompletion());
         Navigation.dismissModal();
     };
 
