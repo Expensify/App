@@ -675,7 +675,9 @@ describe('SearchActions', () => {
         });
 
         it('rejects each selected expense with its own request when a copilot rejects them', () => {
-            // Given two selected expenses, when a copilot rejects them
+            // Given two selected expenses
+
+            // When a copilot rejects them
             reject(undefined, {}, {tx1: {reportID}, tx2: {reportID}}, 77);
 
             // Then nothing is queued in bulk, because each expense's history has to say that the copilot rejected it
@@ -773,7 +775,9 @@ describe('SearchActions', () => {
         }
 
         it('rejects several selected reports in one request', () => {
-            // Given two selected reports, when they are rejected
+            // Given two selected reports
+
+            // When they are rejected
             rejectReports([LIVE_REPORT_ID, SNAPSHOT_ONLY_REPORT_ID]);
 
             // Then one request carries both reports with the reason
