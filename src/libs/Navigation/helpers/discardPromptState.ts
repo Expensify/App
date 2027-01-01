@@ -22,7 +22,7 @@ function releaseFlowDiscardPromptSuppression() {
     suppressionTimeoutID = undefined;
 }
 
-/** Mutes the prompt of every flow's first screen, for code that closes the flow on purpose, such as a submit. */
+/** Mutes the prompt of every screen, for code that closes the flow on purpose, such as a submit. */
 function suppressFlowDiscardPrompt() {
     isSuppressed = true;
     clearTimeout(suppressionTimeoutID);

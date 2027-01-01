@@ -8,6 +8,8 @@ import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation/index.web';
+
 import type * as SendInvoice from '@libs/actions/IOU/SendInvoice';
 import {sendInvoice} from '@libs/actions/IOU/SendInvoice';
 import {completeSplitBill, splitBill} from '@libs/actions/IOU/Split';
@@ -119,6 +121,14 @@ const MoneyRequestStack = createPlatformStackNavigator<MoneyRequestNavigatorPara
 const ReportStack = createPlatformStackNavigator<Record<string, {reportID: string}>>();
 const SplitDetailsStack = createPlatformStackNavigator<SplitDetailsNavigatorParamList>();
 
+/** Whether the user typed something in the first step of the create flow, which asks before it is closed with unsaved input */
+let hasInputInFirstStep = false;
+
+function FirstStep() {
+    useDiscardChangesConfirmation({getHasUnsavedChanges: () => hasInputInFirstStep});
+    return null;
+}
+
 function EmptyScreen() {
     return null;
 }
@@ -165,7 +175,7 @@ function MoneyRequestFlow() {
         <MoneyRequestStack.Navigator>
             <MoneyRequestStack.Screen
                 name={SCREENS.MONEY_REQUEST.CREATE}
-                component={EmptyScreen}
+                component={FirstStep}
             />
             <MoneyRequestStack.Screen
                 name={SCREENS.MONEY_REQUEST.STEP_CONFIRMATION}
@@ -473,6 +483,16 @@ const CONFIRMATION_CASES: SubmitCase[] = [
     },
 ];
 
+/** Started from the Create menu, where the panel closes a few frames after the invoice is sent */
+const GLOBAL_CREATE_INVOICE_CASE: SubmitCase = {
+    name: 'Send invoice from the Create menu',
+    button: 'Send $10.00 invoice',
+    start: jest.mocked(startTracking),
+    work: jest.mocked(sendInvoice),
+    command: WRITE_COMMANDS.SEND_INVOICE,
+    openPage: () => openConfirmation(CONST.IOU.TYPE.INVOICE, {...invoiceDraft, isFromGlobalCreate: true}),
+};
+
 const SPLIT_BILL_CASE: SubmitCase = {
     name: 'Finishing a split bill',
     button: 'Split expense',
@@ -599,6 +619,7 @@ describe('Creating an expense', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
+        hasInputInFirstStep = false;
         jest.mocked(getIsNarrowLayout).mockReturnValue(false);
         jest.mocked(check).mockResolvedValue(RESULTS.GRANTED);
         await act(async () => {
@@ -1262,6 +1283,102 @@ describe('Creating an expense', () => {
         expect(getOpenScreens()).toEqual(ONLY_TABS);
         await settle();
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.REQUEST_MONEY, 1);
+    });
+
+    it.each([...CONFIRMATION_CASES, GLOBAL_CREATE_INVOICE_CASE])(
+        '$name does not ask about discarding what was just sent when the user goes back to the step they typed it in',
+        async ({button, command, openPage}) => {
+            // Given a first step that holds the typed amount, with the confirmation on top of it
+            await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+            hasInputInFirstStep = true;
+            await openPage();
+
+            // When the user presses the button and goes back before the update has started
+            stopTimers();
+            pressButton(button);
+            act(() => navigationRef.goBack());
+            await flushPromises();
+            await settle();
+
+            // Then the expense is saved and the flow closes without a question, because Discard couldn't take the expense back anymore
+            TestHelper.expectAPICommandToHaveBeenCalled(command, 1);
+            expect(getOpenScreens()).toEqual(ONLY_TABS);
+        },
+    );
+
+    it('protects unsaved input in a new flow immediately after submitting the previous expense', async () => {
+        // Given an expense whose confirmation closes after the user goes back
+        await renderApp(NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR);
+        hasInputInFirstStep = true;
+        await openConfirmation(CONST.IOU.TYPE.SUBMIT, workspaceDraft);
+
+        stopTimers();
+        try {
+            pressButton('Create expense');
+            act(() => navigationRef.goBack());
+            await flushPromises();
+            await act(async () => jest.advanceTimersByTimeAsync(2000));
+
+            expect(getOpenScreens()).toEqual(ONLY_TABS);
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.REQUEST_MONEY, 1);
+
+            // When the user opens a new flow, enters an amount and tries to leave
+            openPanel(SCREENS.RIGHT_MODAL.MONEY_REQUEST, {
+                screen: SCREENS.MONEY_REQUEST.CREATE,
+            });
+            await flushPromises();
+            const newFlow = getOpenScreens();
+            expect(newFlow).not.toEqual(ONLY_TABS);
+
+            act(() => navigationRef.goBack());
+            await flushPromises();
+
+            // Then the new flow must wait for discard confirmation because its input was never submitted
+            expect(getOpenScreens()).toEqual(newFlow);
+        } finally {
+            await settle();
+        }
+    });
+
+    it('restores discard protection when a covered split is refused because its receipt is missing', async () => {
+        // Given a split that cannot be submitted and an earlier step with unsaved input
+        await renderApp();
+        hasInputInFirstStep = true;
+        await openConfirmation(CONST.IOU.TYPE.SPLIT, {
+            ...scanDraft,
+            receipt: undefined,
+            reportID: '995900',
+            participants: [{accountID: FRIEND_ACCOUNT_ID, login: FRIEND_EMAIL, selected: true}],
+        });
+
+        stopTimers();
+        try {
+            // When another panel covers the confirmation before the refused submission starts
+            pressButton('Split expense');
+            await flushPromises();
+            openPanel(SCREENS.RIGHT_MODAL.SETTINGS, {});
+            await flushPromises();
+            await act(async () => jest.advanceTimersByTimeAsync(500));
+
+            expect(splitBill).not.toHaveBeenCalled();
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SPLIT_BILL, 0);
+
+            act(() => navigationRef.goBack());
+            await flushPromises();
+            expect(navigationRef.getCurrentRoute()?.name).toBe(SCREENS.MONEY_REQUEST.STEP_CONFIRMATION);
+
+            act(() => navigationRef.goBack());
+            await flushPromises();
+            expect(navigationRef.getCurrentRoute()?.name).toBe(SCREENS.MONEY_REQUEST.CREATE);
+            const firstStep = getOpenScreens();
+
+            // Then leaving the first step must still ask because nothing was submitted
+            act(() => navigationRef.goBack());
+            await flushPromises();
+            expect(getOpenScreens()).toEqual(firstStep);
+        } finally {
+            await settle();
+        }
     });
 
     it('Create keeps the receipt preview open that the user opened right after the press', async () => {

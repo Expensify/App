@@ -641,6 +641,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
         isFromFloatingActionButtonOnTransaction: !!transaction?.isFromFloatingActionButton,
         revealPreMountDestination,
         hasLeftFlow: () => navigation.getParent()?.isFocused() === false,
+        hasLeftConfirmation: () => !navigation.isFocused(),
         finishCoveredFlow: () => {
             // A submission that was refused, for example because the receipt can't be read, gives the lock back and the user still needs the page
             if (!formHasBeenSubmitted.current) {

@@ -5,6 +5,7 @@ import usePressLoading from '@hooks/usePressLoading';
 import {armTransitionBarrier} from '@libs/API';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
+import {releaseFlowDiscardPromptSuppression, suppressFlowDiscardPrompt} from '@libs/Navigation/helpers/discardPromptState';
 import isReportOpenInRHP from '@libs/Navigation/helpers/isReportOpenInRHP';
 import isReportOpenInSuperWideRHP from '@libs/Navigation/helpers/isReportOpenInSuperWideRHP';
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
@@ -125,6 +126,9 @@ type SubmitExpenseOrchestratorProps = {
     /** Whether the user has closed the create flow. Going back one step inside it doesn't count. */
     hasLeftFlow: () => boolean;
 
+    /** Whether another screen is open instead of the confirmation, also when the user only went back one step. */
+    hasLeftConfirmation: () => boolean;
+
     /** Ends a submitted flow that another panel covers: removes the pre-mounted destination and closes the flow once the user comes back to it. */
     finishCoveredFlow: () => void;
 };
@@ -161,6 +165,7 @@ function SubmitExpenseOrchestrator({
     isFromFloatingActionButtonOnTransaction,
     revealPreMountDestination,
     hasLeftFlow,
+    hasLeftConfirmation,
     finishCoveredFlow,
     children,
 }: SubmitExpenseOrchestratorProps) {
@@ -504,9 +509,15 @@ function SubmitExpenseOrchestrator({
         // The submit work would block the spinner that isConfirming turns on, so it waits until the spinner can be drawn.
         // This also covers the Ctrl+Enter shortcut, which confirms without pressing the button.
         startWithLoading(() => {
+            // The user can be back on an earlier step by now. What they typed there is being sent, so closing the flow must not ask about discarding it.
+            // A flow that another panel covers is closed by finishCoveredFlow, which doesn't ask.
+            if (hasLeftConfirmation() && !hasLeftFlow()) {
+                suppressFlowDiscardPrompt();
+            }
             try {
                 dispatchSubmitHandler(false);
             } catch (error) {
+                releaseFlowDiscardPromptSuppression();
                 setIsConfirming(false);
                 throw error;
             }

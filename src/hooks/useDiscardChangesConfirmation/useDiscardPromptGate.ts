@@ -35,17 +35,17 @@ function useDiscardPromptGate({getHasUnsavedChanges, shouldCloseRHPOnDiscard = f
         };
     });
     useEffect(() => {
+        // Turn the prompt back on when a screen opens, so a submit that muted the previous flow can't mute this one.
+        releaseFlowDiscardPromptSuppression();
         if (!shouldPromptWhenUnfocused) {
             return undefined;
         }
-        // Turn the prompt back on when a flow opens or closes, so a submit that muted the previous flow can't mute this one.
-        releaseFlowDiscardPromptSuppression();
         return () => releaseFlowDiscardPromptSuppression();
     }, [shouldPromptWhenUnfocused]);
 
     // The first screen of a flow still stays quiet when the whole flow is covered, such as by another RHP or a fullscreen
     const isGuardActive = () => (shouldPromptWhenUnfocused ? (navigation.getParent()?.isFocused() ?? true) : isFocused);
-    const isMuted = () => isSavingRef.current || (shouldPromptWhenUnfocused && isFlowDiscardPromptSuppressed());
+    const isMuted = () => isSavingRef.current || isFlowDiscardPromptSuppressed();
     const hasUnsavedChanges = () => isGuardActive() && !isMuted() && getHasUnsavedChanges();
 
     // Some navigations remove the flow's first screen but keep the user in the flow, so they don't prompt
