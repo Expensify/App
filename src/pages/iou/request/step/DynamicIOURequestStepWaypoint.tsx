@@ -21,6 +21,7 @@ import {isSafari} from '@libs/Browser';
 import {addErrorMessage} from '@libs/ErrorUtils';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import {getSelectedRouteKey, hasManualDistanceOverride, hasRoute, isMapDistanceRequest, isWaypointNullIsland, waypointHasValidAddress} from '@libs/TransactionUtils';
 import {isValidAddress} from '@libs/ValidationUtils';
 
 import {removeWaypoint, saveWaypoint} from '@userActions/Transaction';
@@ -92,7 +93,8 @@ function DynamicIOURequestStepWaypoint({
     const [splitDraftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${transactionID}`);
 
     const isEditing = action === CONST.IOU.ACTION.EDIT;
-    const isEditingSplit = (iouType === CONST.IOU.TYPE.SPLIT || iouType === CONST.IOU.TYPE.SPLIT_EXPENSE) && isEditing;
+    const isSplit = iouType === CONST.IOU.TYPE.SPLIT || iouType === CONST.IOU.TYPE.SPLIT_EXPENSE;
+    const isEditingSplit = isSplit && isEditing;
     const currentTransaction = isEditingSplit && !lodashIsEmpty(splitDraftTransaction) ? splitDraftTransaction : transaction;
     const shouldPassSplitDraft = isEditingSplit && !lodashIsEmpty(splitDraftTransaction);
 
@@ -170,6 +172,26 @@ function DynamicIOURequestStepWaypoint({
     };
 
     const selectWaypoint = async (values: Waypoint) => {
+        const isSameWaypoint = values.address === currentWaypoint.address && values.name === currentWaypoint.name && values.lat === currentWaypoint.lat && values.lng === currentWaypoint.lng;
+        const isCreatingMapExpense = action === CONST.IOU.ACTION.CREATE && !isSplit && isMapDistanceRequest(transaction);
+
+        // Saving an unchanged stop clears the draft's routes, including any alternate the user picked.
+        if (isCreatingMapExpense && isSameWaypoint && !isOffline && transaction && !transaction.isReusedRoute) {
+            const hasFixedLocation =
+                waypointHasValidAddress(values) && values.address !== CONST.YOUR_LOCATION_TEXT && Number.isFinite(values.lat) && Number.isFinite(values.lng) && !isWaypointNullIsland(values);
+            const selectedRoute = transaction.routes?.[transaction.comment?.selectedRouteKey ?? getSelectedRouteKey(transaction)];
+            const isRouteReady =
+                !transaction.comment?.isLoading &&
+                !transaction.errorFields?.route &&
+                hasRoute(transaction) &&
+                !!selectedRoute?.geometry?.coordinates?.length &&
+                (selectedRoute.distance ?? 0) > 0;
+            if (hasFixedLocation && isRouteReady && !hasManualDistanceOverride(transaction)) {
+                goBack();
+                return;
+            }
+        }
+
         const allRecentWaypoints = await Onyx.get(ONYXKEYS.NVP_RECENT_WAYPOINTS);
         const waypoint = {
             lat: values.lat,
