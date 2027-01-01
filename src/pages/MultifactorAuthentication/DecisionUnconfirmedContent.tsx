@@ -22,7 +22,7 @@ import {View} from 'react-native';
 function DecisionUnconfirmedContent() {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const {asset: icon} = useMemoizedLazyAsset(() => loadIllustration('LaptopWithSecondScreenSync'));
+    const {asset: icon} = useMemoizedLazyAsset(() => loadIllustration('LaptopWithSecondScreenQuestionMark'));
     const {requestCancel, retryWithNewChallenge, state} = useMultifactorAuthenticationInternal();
     const {canRetryUnconfirmed} = state;
 
@@ -35,8 +35,8 @@ function DecisionUnconfirmedContent() {
                 <BlockingView
                     icon={icon}
                     contentFitImage="fill"
-                    iconWidth={variables.laptopWithSecondScreenSyncWidth}
-                    iconHeight={variables.laptopWithSecondScreenSyncHeight}
+                    iconWidth={variables.laptopWithSecondScreenQuestionMarkWidth}
+                    iconHeight={variables.laptopWithSecondScreenQuestionMarkHeight}
                     title={translate('multifactorAuthentication.unconfirmed.title')}
                     subtitle={translate(canRetryUnconfirmed ? 'multifactorAuthentication.unconfirmed.retrySubtitle' : 'multifactorAuthentication.unconfirmed.checkSubtitle')}
                     subtitleStyle={styles.textSupporting}

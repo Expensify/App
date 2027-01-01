@@ -42,6 +42,7 @@ import Hand from '@assets/images/hand.svg';
 import LaptopWithMembers from '@assets/images/illustration-laptop-members.svg';
 import LaptopOnDeskWithCoffeeAndKey from '@assets/images/laptop-on-desk-with-coffee-and-key.svg';
 import LaptopWithSecondScreenAndHourglass from '@assets/images/laptop-with-second-screen-and-hourglass.svg';
+import LaptopWithSecondScreenQuestionMark from '@assets/images/laptop-with-second-screen-question-mark.svg';
 import LaptopWithSecondScreenSync from '@assets/images/laptop-with-second-screen-sync.svg';
 import LaptopWithSecondScreenX from '@assets/images/laptop-with-second-screen-x.svg';
 // Multifactor Authentication Illustrations
@@ -290,6 +291,7 @@ const Illustrations = {
     Computer,
     ExpensifyCardImage,
     LaptopWithSecondScreenAndHourglass,
+    LaptopWithSecondScreenQuestionMark,
     LaptopWithSecondScreenSync,
     LaptopWithSecondScreenX,
     LaptopOnDeskWithCoffeeAndKey,
