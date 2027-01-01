@@ -161,6 +161,7 @@ const keepSelectedLabel = () => TestHelper.translateLocal('iou.keepSelected');
 const unavailableMessage = () => TestHelper.translateLocal('iou.someDuplicatesAreUnavailable');
 const cardDuplicatesMessage = () => TestHelper.translateLocal('iou.cardDuplicatesCannotBeMerged');
 const keepCardMessage = () => TestHelper.translateLocal('iou.keepCardDuplicate');
+const archivedDuplicatesMessage = () => TestHelper.translateLocal('iou.archivedDuplicatesCannotBeMerged');
 
 // Loads both duplicates on open reports, so the card rule is the only thing that can hide Keep selected
 const loadDuplicatePair = async ({
@@ -229,6 +230,32 @@ describe('Reviewing duplicates that load late', () => {
             ]);
         });
         await waitForBatchedUpdatesWithAct();
+    });
+
+    it.each([DRAFT_REPORT_ID, OTHER_REPORT_ID])('keeps Keep all available when report %s and its workspace become archived', async (archivedReportID) => {
+        // Given two fully loaded cash duplicates, with review open before the archive update
+        await loadDuplicatePair({draftExpense: {}, otherExpense: {}});
+        const archivedPolicyID = 'archivedWorkspace';
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${archivedReportID}`, {policyID: archivedPolicyID});
+        });
+        await renderPage();
+        expect(screen.getByText(keepSelectedLabel())).toBeOnTheScreen();
+
+        // When the report and its workspace are archived without changing report status
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedReportID}`, {private_isArchived: '2027-01-01'});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${archivedPolicyID}`, {id: archivedPolicyID, archivedDate: '2027-01-01'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then merging is unavailable, but dismissal still receives both transaction IDs
+        expect(screen.queryByText(keepSelectedLabel())).not.toBeOnTheScreen();
+        expect(screen.getByText(archivedDuplicatesMessage())).toBeOnTheScreen();
+        expect(screen.getByText(keepAllLabel())).toBeEnabled();
+        fireEvent.press(screen.getByText(keepAllLabel()));
+        await waitForBatchedUpdatesWithAct();
+        expect(dismissDuplicateTransactionViolation).toHaveBeenCalledWith(expect.objectContaining({transactionIDs: [DRAFT_TRANSACTION_ID, OTHER_TRANSACTION_ID]}));
     });
 
     it('shows a loader instead of a partial list while the other duplicate is loading', async () => {

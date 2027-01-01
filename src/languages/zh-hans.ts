@@ -2095,6 +2095,7 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: '此报销与另一笔报销的明细相似。请查看可能重复的报销后再继续。',
         someDuplicatesArePaid: '其中一些重复项已被批准或支付。',
         someDuplicatesAreUnavailable: '部分重复项无法加载，因此只能全部保留。',
+        archivedDuplicatesCannotBeMerged: '部分费用位于已归档工作区的已归档报告中，无法合并。您可以选择全部保留。',
         cardDuplicatesCannotBeMerged: '卡片报销之间无法合并，因此只能全部保留。',
         keepCardDuplicate: '卡片报销无法删除，因此请保留卡片报销。',
         reviewDuplicates: '审核重复项',

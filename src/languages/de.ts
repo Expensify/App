@@ -2185,6 +2185,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'Diese Ausgabe hat ähnliche Details wie eine andere. Bitte überprüfe die Duplikate, um fortzufahren.',
         someDuplicatesArePaid: 'Einige dieser Duplikate wurden bereits genehmigt oder bezahlt.',
         someDuplicatesAreUnavailable: 'Einige dieser Duplikate konnten nicht geladen werden, daher kannst du nur alle behalten.',
+        archivedDuplicatesCannotBeMerged:
+            'Einige Ausgaben befinden sich in archivierten Berichten in archivierten Workspaces und können nicht zusammengeführt werden. Du kannst stattdessen alle behalten.',
         cardDuplicatesCannotBeMerged: 'Kartenausgaben können nicht miteinander zusammengeführt werden, daher kannst du nur alle behalten.',
         keepCardDuplicate: 'Kartenausgaben können nicht entfernt werden, behalte daher die Kartenausgabe.',
         reviewDuplicates: 'Duplikate prüfen',

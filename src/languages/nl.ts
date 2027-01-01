@@ -2174,6 +2174,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'Deze uitgave heeft vergelijkbare details als een andere. Controleer de doublures om door te gaan.',
         someDuplicatesArePaid: 'Sommige van deze duplicaten zijn al goedgekeurd of betaald.',
         someDuplicatesAreUnavailable: 'Sommige van deze duplicaten konden niet worden geladen, dus je kunt ze alleen allemaal behouden.',
+        archivedDuplicatesCannotBeMerged:
+            'Sommige uitgaven staan in gearchiveerde rapporten in gearchiveerde werkruimten en kunnen niet worden samengevoegd. Je kunt ze in plaats daarvan allemaal behouden.',
         cardDuplicatesCannotBeMerged: 'Kaartuitgaven kunnen niet met elkaar worden samengevoegd, dus je kunt ze alleen allemaal behouden.',
         keepCardDuplicate: 'Kaartuitgaven kunnen niet worden verwijderd, dus behoud de kaartuitgave.',
         reviewDuplicates: 'Dubbele items controleren',

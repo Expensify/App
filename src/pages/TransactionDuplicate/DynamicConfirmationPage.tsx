@@ -13,6 +13,7 @@ import {useWideRHPState} from '@components/WideRHPContextProvider';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
+import useDuplicateReportsStatus from '@hooks/useDuplicateReportsStatus';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -90,11 +91,11 @@ function DynamicConfirmationPage() {
     const superWideRHPReportTransactions = useReportTransactionsCollection(superWideRHPReportID);
 
     const [duplicates] = useTransactionsByID(reviewDuplicates?.duplicates);
-    const transactionsMergeParams = useMemo(
-        () => buildMergeDuplicatesParams(reviewDuplicates, duplicates ?? [], newTransaction, duplicatedTransaction),
-        [duplicates, reviewDuplicates, newTransaction, duplicatedTransaction],
-    );
+    const {hasArchivedReport} = useDuplicateReportsStatus(duplicates ?? [], duplicatedTransaction);
+    const transactionsMergeParams = buildMergeDuplicatesParams(reviewDuplicates, duplicates ?? [], newTransaction, duplicatedTransaction);
     const transactionIDList = transactionsMergeParams.transactionList.map((transaction) => transaction.transactionID);
+    const expectedDuplicateIDs = new Set(reviewDuplicates?.duplicates);
+    const hasCompleteDuplicateSelection = expectedDuplicateIDs.size === transactionIDList.length && transactionIDList.every((id) => expectedDuplicateIDs.has(id));
     const transactionThreadReportIDMap = useTransactionThreadReportIDs(transactionIDList);
     const reviewDuplicatesTaxCode = reviewDuplicates?.taxCode;
     const reviewDuplicatesTaxAmount = reviewDuplicates?.taxAmount;
@@ -281,11 +282,13 @@ function DynamicConfirmationPage() {
                             sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.CONFIRM_BUTTON}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             onPress={(event, startWithLoading) => {
-                                // With every duplicate filtered out (e.g. all on approved/closed/reimbursed reports) there
-                                // is nothing to act on: merging would be rejected by Auth and resolving would only clear
-                                // the kept transaction, leaving the duplicate violation one-sided. Guard both paths.
-                                if (transactionsMergeParams.transactionList.length === 0) {
+                                // Missing or ineligible peers must not silently turn the reviewed selection into a partial merge or resolution.
+                                if (transactionsMergeParams.transactionList.length === 0 || !hasCompleteDuplicateSelection) {
                                     setMergeErrorMessage(translate('violations.cannotMergeDuplicates'));
+                                    return;
+                                }
+                                if (isReportOwner && hasArchivedReport) {
+                                    setMergeErrorMessage(translate('iou.archivedDuplicatesCannotBeMerged'));
                                     return;
                                 }
                                 // The review page already blocks this merge, but a deep link can open this page directly.

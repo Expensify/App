@@ -91,11 +91,17 @@ function MoneyRequestHeaderPrimaryAction({reportID}: MoneyRequestHeaderPrimaryAc
     );
     // The violation can list this expense or the same ID twice, while the loaded duplicates are keyed and exclude this expense.
     const expectedDuplicateIDs = new Set(duplicateTransactionIDs.filter((id) => id !== transaction?.transactionID));
-    const {hasUnloadedReport: hasUnloadedDuplicateReport, hasSettledOrApprovedReport: hasSettledOrApprovedDuplicate} = useDuplicateReportsStatus(loadedDuplicateTransactions);
+    const {
+        hasUnloadedReport: hasUnloadedDuplicateReport,
+        hasSettledOrApprovedReport: hasSettledOrApprovedDuplicate,
+        hasArchivedReport,
+    } = useDuplicateReportsStatus(loadedDuplicateTransactions, transaction);
     // Same rule as Keep selected on the review page: a duplicate that is missing, approved or paid is left out of the merge and
     // Confirm fails, and Auth rejects an owner's merge that deletes a card expense, so a card expense can only be kept
     const isCardMergeBlocked = isReportOwner(parentReport, accountID) && wouldDeleteCardExpense(transaction?.transactionID, [transaction, ...loadedDuplicateTransactions]);
-    const canKeepThisOne = !hasUnloadedDuplicateReport && !hasSettledOrApprovedDuplicate && loadedDuplicateTransactions.length >= expectedDuplicateIDs.size && !isCardMergeBlocked;
+    const isArchivedMergeBlocked = isReportOwner(transactionReport, accountID) && hasArchivedReport;
+    const canKeepThisOne =
+        !hasUnloadedDuplicateReport && !hasSettledOrApprovedDuplicate && loadedDuplicateTransactions.length >= expectedDuplicateIDs.size && !isCardMergeBlocked && !isArchivedMergeBlocked;
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 

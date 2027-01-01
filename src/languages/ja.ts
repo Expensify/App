@@ -2153,6 +2153,7 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'この経費は別の経費と詳細がよく似ています。続行するには重複しているものを確認してください。',
         someDuplicatesArePaid: 'これらの重複の一部は、すでに承認または支払い済みです。',
         someDuplicatesAreUnavailable: 'これらの重複の一部を読み込めなかったため、すべてを保持することしかできません。',
+        archivedDuplicatesCannotBeMerged: '一部の経費はアーカイブ済みワークスペースのアーカイブ済みレポートにあるため、統合できません。代わりにすべての経費を保持できます。',
         cardDuplicatesCannotBeMerged: 'カード経費同士は統合できないため、すべてを保持することしかできません。',
         keepCardDuplicate: 'カード経費は削除できないため、カード経費を保持してください。',
         reviewDuplicates: '重複を確認',
