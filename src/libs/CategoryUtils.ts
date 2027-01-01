@@ -11,7 +11,7 @@ import {Str} from 'expensify-common';
 
 import type {VisibleToPatches} from './MemberVisibilityUtils';
 
-import {getMemberVisibilityPatches, getMemberVisibleNames, isVisibleToMember} from './MemberVisibilityUtils';
+import {getMemberVisibilityPatches, getMembersWithoutVisibleItems, getMemberVisibleNames, isVisibleToMember} from './MemberVisibilityUtils';
 import StringUtils from './StringUtils';
 import {containsHtmlTag} from './ValidationUtils';
 
@@ -86,37 +86,7 @@ function getUnavailableCategories(policyCategories: PolicyCategories, accountID:
  * disabling them would leave these members with nothing to choose from.
  */
 function getMembersWithoutVisibleCategories(policyCategories: PolicyCategories | undefined, categoryNamesToDisable: string[], memberAccountIDs: number[]): number[] {
-    const categoriesToDisable = new Set(categoryNamesToDisable);
-    // Members who can use a category that stays enabled, and members who can use one being disabled. A category open
-    // to everyone covers every member, so it's tracked as a flag rather than by adding every member to a set.
-    const membersKeepingACategory = new Set<string>();
-    const membersLosingACategory = new Set<string>();
-    let isEveryoneLosingACategory = false;
-
-    for (const category of Object.values(policyCategories ?? {})) {
-        if (!category.enabled) {
-            continue;
-        }
-        const isBeingDisabled = categoriesToDisable.has(category.name);
-        if (!category.visibleTo) {
-            if (!isBeingDisabled) {
-                return [];
-            }
-            isEveryoneLosingACategory = true;
-            continue;
-        }
-        const members = isBeingDisabled ? membersLosingACategory : membersKeepingACategory;
-        for (const [accountID, isVisible] of Object.entries(category.visibleTo)) {
-            if (isVisible) {
-                members.add(accountID);
-            }
-        }
-    }
-
-    return memberAccountIDs.filter((accountID) => {
-        const key = String(accountID);
-        return !membersKeepingACategory.has(key) && (isEveryoneLosingACategory || membersLosingACategory.has(key));
-    });
+    return getMembersWithoutVisibleItems(policyCategories, categoryNamesToDisable, memberAccountIDs);
 }
 
 type CategoryVisibleToPatches = VisibleToPatches;

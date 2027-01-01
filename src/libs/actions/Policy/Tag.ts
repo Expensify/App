@@ -1542,6 +1542,16 @@ function downloadMultiLevelTagsCSV(policyID: string, onDownloadFailed: () => voi
     fileDownload(translate, ApiUtils.getCommandURL({command}), fileName, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }
 
+/** Signals the "Cannot disable tag" modal for members the backend refused to leave without a tag. */
+function setMembersNeedTagModal(policyID: string, accountIDs: number[], tagNames: string[], tagListIndex: number, isRemovingAccess = false) {
+    Onyx.set(ONYXKEYS.RAM_ONLY_MEMBERS_NEED_TAG_MODAL, {policyID, accountIDs, tagNames, tagListIndex, isRemovingAccess});
+}
+
+/** Clears the signal for the "Cannot disable tag" modal once it has been shown. */
+function clearMembersNeedTagModal() {
+    Onyx.set(ONYXKEYS.RAM_ONLY_MEMBERS_NEED_TAG_MODAL, null);
+}
+
 export {
     buildOptimisticPolicyRecentlyUsedTags,
     setPolicyRequiresTag,
@@ -1558,6 +1568,8 @@ export {
     renamePolicyTag,
     renamePolicyTagList,
     setWorkspaceTagEnabled,
+    setMembersNeedTagModal,
+    clearMembersNeedTagModal,
     setPolicyTagGLCode,
     setPolicyTagApprover,
     setPolicyMemberTagVisibility,
