@@ -12,7 +12,7 @@ import type {SearchHeaderOptionValue} from '@hooks/useSearchBulkActions';
 
 import {payBill} from '@libs/actions/BillPay';
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
-import {payInvoice, payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
+import {payInvoice, payMoneyRequest, savePreferredPaymentMethod} from '@libs/actions/IOU/PayMoneyRequest';
 import type * as PayMoneyRequestActions from '@libs/actions/IOU/PayMoneyRequest';
 import {openPaymentMethods} from '@libs/actions/PaymentMethods';
 import {moveIOUReportToPolicy} from '@libs/actions/Report';
@@ -44,6 +44,7 @@ let mockBulkPayButtonOptions: Array<Record<string, unknown>> = [{text: 'Pay with
 jest.mock('@libs/actions/IOU/PayMoneyRequest', () => ({
     payMoneyRequest: jest.fn(),
     payInvoice: jest.fn(),
+    savePreferredPaymentMethod: jest.fn(),
     getBankAccountToSetUpBeforePaying: jest.requireActual<typeof PayMoneyRequestActions>('@libs/actions/IOU/PayMoneyRequest').getBankAccountToSetUpBeforePaying,
 }));
 
@@ -1916,6 +1917,21 @@ describe('useSearchBulkActions - Pay for selected reports', () => {
             {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, bankAccountID: PICKED_BANK_ACCOUNT_ID},
         );
         expect(payMoneyRequest).not.toHaveBeenCalled();
+    });
+
+    it('saves the payment method as the last used one of each workspace', async () => {
+        // Given two selected reports on different workspaces
+        await seedPolicy('policy2', WORKSPACE_BANK_ACCOUNT_ID);
+        await seedReport(SECOND_REPORT_ID, {policyID: 'policy2'});
+        mockSelectedReports = [makeSelectedReport({reportID: FIRST_REPORT_ID, chatReportID: '2'}), makeSelectedReport({reportID: SECOND_REPORT_ID, chatReportID: '4', policyID: 'policy2'})];
+
+        // When the user marks them as paid
+        await pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
+
+        // Then both workspaces remember it, because the backend doesn't send the last used payment method back
+        expect(queueBulkPaySelectedReports).toHaveBeenCalledTimes(1);
+        expect(savePreferredPaymentMethod).toHaveBeenCalledWith('policy1', CONST.IOU.PAYMENT_TYPE.ELSEWHERE, CONST.LAST_PAYMENT_METHOD.EXPENSE);
+        expect(savePreferredPaymentMethod).toHaveBeenCalledWith('policy2', CONST.IOU.PAYMENT_TYPE.ELSEWHERE, CONST.LAST_PAYMENT_METHOD.EXPENSE);
     });
 
     it('leaves the bank account out when each report is paid from its workspace bank account', async () => {
