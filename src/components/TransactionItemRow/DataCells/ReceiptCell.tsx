@@ -15,7 +15,7 @@ import {isLocalFile} from '@libs/fileDownload/FileUtils';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import {getLastReceiptError, getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
 import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
-import {hasReceiptSource, isPerDiemRequest, isScanning} from '@libs/TransactionUtils';
+import {hasReceiptSource, isPerDiemRequest, isReceiptBeingScanned} from '@libs/TransactionUtils';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
 import variables from '@styles/variables';
@@ -81,8 +81,10 @@ function ReceiptCell({
     // Use 320px thumbnail for the receipt cell image
     const serverThumbnail = receiptURIs.thumbnail320 ?? receiptURIs.thumbnail;
     const localImageUri = typeof receiptURIs.image === 'string' ? receiptURIs.image : undefined;
-    // The photo on this device wins over the server thumbnail, which may not be ready yet. A receipt error has its own file to show instead.
-    const preservedLocalUri = !isMissingReceiptSource && !getLastReceiptError(transactionItem) ? ReceiptStorage.resolve(liveLocalSource) : undefined;
+    // The server thumbnail may not be ready during a scan, so the photo on this device wins then. After the scan it may be out of date,
+    // ie when the receipt was replaced on another device. A receipt error has its own file to show instead.
+    const preservedLocalUri =
+        isReceiptBeingScanned(transactionItem) && !isMissingReceiptSource && !getLastReceiptError(transactionItem) ? ReceiptStorage.resolve(liveLocalSource) : undefined;
     let localPreviewUri = receiptURIs.isLocalFile ? localImageUri : undefined;
     if (preservedLocalUri && isLocalFile(preservedLocalUri)) {
         localPreviewUri = preservedLocalUri;
@@ -96,8 +98,8 @@ function ReceiptCell({
     let source = tryResolveUrlFromApiRoot(serverThumbnail ?? receiptURIs.image ?? '');
     if (shouldUseLocalThumbnail) {
         source = localThumbnail;
-    } else if (isLocalReceipt && isGenerating && (!serverThumbnail || isScanning(transactionItem))) {
-        // The server has nothing to show before the scan ends. After that, keep its thumbnail while the local one is generated.
+    } else if (isLocalReceipt && isGenerating) {
+        // A local receipt is either not uploaded or still being scanned, so the server has nothing to show yet.
         source = '';
     }
 

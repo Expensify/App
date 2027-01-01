@@ -30,6 +30,7 @@ const LOCAL_RECEIPT_URI = 'blob:https://new.expensify.com/receipt';
 const OTHER_LOCAL_RECEIPT_URI = 'blob:https://new.expensify.com/other-receipt';
 const mockLocalThumbnailURI = 'blob:https://new.expensify.com/thumbnail';
 const TRANSACTION_KEY = `${ONYXKEYS.COLLECTION.TRANSACTION}1` as const;
+const SEARCH_HASH = 42;
 
 // Jest resolves the native preview, which renders nothing, so the web one is loaded by its file name.
 jest.mock('@components/TransactionItemRow/ReceiptPreview', () => jest.requireActual<Record<string, unknown>>('@components/TransactionItemRow/ReceiptPreview/index.web.tsx'));
@@ -94,9 +95,14 @@ function buildReceipt(source: string, filename: string): Transaction['receipt'] 
     return {source, filename, state: CONST.IOU.RECEIPT_STATE.OPEN};
 }
 
+/** A receipt still being scanned, when the row may use the photo on this device. */
+function buildScanningReceipt(source: string, filename: string): Transaction['receipt'] {
+    return {source, filename, state: CONST.IOU.RECEIPT_STATE.SCANNING};
+}
+
 function SearchScreen({children}: ChildrenProps) {
     const queryContext = use(SearchQueryContext);
-    const value = useMemo(() => ({...queryContext, currentSearchHash: 42}), [queryContext]);
+    const value = useMemo(() => ({...queryContext, currentSearchHash: SEARCH_HASH}), [queryContext]);
     return (
         <SearchScopeProvider>
             <SearchQueryContext.Provider value={value}>{children}</SearchQueryContext.Provider>
@@ -315,11 +321,11 @@ describe('ReceiptCell hover preview', () => {
 
     it('keeps the live local thumbnail when Search refreshes without localSource', async () => {
         // Given a Search snapshot without the device-local source, while the live transaction preserves it
-        const transaction = buildTransaction({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg')});
+        const transaction = buildTransaction({receipt: buildScanningReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg')});
         ReceiptStorage.retain(LOCAL_RECEIPT_URI);
         await act(async () => {
             await Onyx.set(TRANSACTION_KEY, {...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URI}});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}42`, {data: {[TRANSACTION_KEY]: transaction}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {[TRANSACTION_KEY]: transaction}});
         });
 
         // When the row renders and Search replaces its snapshot with a server result
@@ -331,7 +337,7 @@ describe('ReceiptCell hover preview', () => {
             {wrapper: SearchScreen},
         );
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}42`, {data: {[TRANSACTION_KEY]: {...transaction, merchant: 'Scanned merchant'}}});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${SEARCH_HASH}`, {data: {[TRANSACTION_KEY]: {...transaction, merchant: 'Scanned merchant'}}});
         });
         rerender(
             <ReceiptCell
@@ -347,7 +353,7 @@ describe('ReceiptCell hover preview', () => {
 
     it('follows live-only localSource updates and respects a cleared source instead of the stale snapshot', async () => {
         // Given a snapshot with a stale localSource that must not be restored after live data clears it
-        const transaction = buildTransaction({receipt: {...buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'), localSource: LOCAL_RECEIPT_URI}});
+        const transaction = buildTransaction({receipt: {...buildScanningReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'), localSource: LOCAL_RECEIPT_URI}});
         ReceiptStorage.retain(LOCAL_RECEIPT_URI);
         render(
             <ReceiptCell
@@ -433,7 +439,7 @@ describe('ReceiptCell hover preview', () => {
 
     it('falls back to the server when the local thumbnail cannot load, and tries again for a new local source', async () => {
         // Given a row showing the local thumbnail of a remote receipt
-        const transaction = buildTransaction({receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg')});
+        const transaction = buildTransaction({receipt: buildScanningReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg')});
         ReceiptStorage.retain(LOCAL_RECEIPT_URI);
         ReceiptStorage.retain(OTHER_LOCAL_RECEIPT_URI);
         await act(async () => {
@@ -466,14 +472,14 @@ describe('ReceiptCell hover preview', () => {
         // Given a live local photo from a previous receipt
         ReceiptStorage.retain(LOCAL_RECEIPT_URI);
         await act(async () => {
-            await Onyx.set(TRANSACTION_KEY, buildTransaction({receipt: {...buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'), localSource: LOCAL_RECEIPT_URI}}));
+            await Onyx.set(TRANSACTION_KEY, buildTransaction({receipt: {...buildScanningReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'), localSource: LOCAL_RECEIPT_URI}}));
         });
 
         // When the row shows a failed replacement receipt
         const {rerender} = render(
             <ReceiptCell
                 transactionItem={buildTransaction({
-                    receipt: buildReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'),
+                    receipt: buildScanningReceipt(`${RECEIPT_URL}.jpg`, 'receipt.jpg'),
                     errors: {receiptUpload: {error: CONST.IOU.RECEIPT_ERROR, source: `${OTHER_RECEIPT_URL}.jpg`, filename: 'other.jpg'}},
                 })}
                 isSelected={false}
@@ -486,13 +492,34 @@ describe('ReceiptCell hover preview', () => {
         // When a PDF replaces the receipt
         rerender(
             <ReceiptCell
-                transactionItem={buildTransaction({receipt: buildReceipt(`${RECEIPT_URL}.pdf`, 'receipt.pdf')})}
+                transactionItem={buildTransaction({receipt: buildScanningReceipt(`${RECEIPT_URL}.pdf`, 'receipt.pdf')})}
                 isSelected={false}
             />,
         );
 
         // Then PDF preview behavior is unchanged
         expect(screen.getByTestId('row-image')).toHaveProp('source', `${RECEIPT_URL}.jpg.320.jpg`);
+    });
+
+    it('shows the server thumbnail after the scan, because the device photo may be of a replaced receipt', async () => {
+        // Given a device photo of a receipt that another device has since replaced
+        const transaction = buildTransaction({receipt: {...buildReceipt(`${OTHER_RECEIPT_URL}.jpg`, 'other.jpg'), state: CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE}});
+        ReceiptStorage.retain(LOCAL_RECEIPT_URI);
+        await act(async () => {
+            await Onyx.set(TRANSACTION_KEY, {...transaction, receipt: {...transaction.receipt, localSource: LOCAL_RECEIPT_URI}});
+        });
+
+        // When the row renders
+        render(
+            <ReceiptCell
+                transactionItem={transaction}
+                isSelected={false}
+            />,
+        );
+
+        // Then it shows the new receipt and does not make a thumbnail of the old photo
+        expect(screen.getByTestId('row-image')).toHaveProp('source', `${OTHER_RECEIPT_URL}.jpg.320.jpg`);
+        expect(useLocalReceiptThumbnail).toHaveBeenLastCalledWith(undefined, false);
     });
 
     it('shows the small image until the large one has loaded', () => {
