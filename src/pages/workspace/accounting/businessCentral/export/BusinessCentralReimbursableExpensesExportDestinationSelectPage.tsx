@@ -1,6 +1,7 @@
 import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -44,6 +45,8 @@ function BusinessCentralReimbursableExpensesExportDestinationSelectPage({policy}
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(data, selectDestination);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -51,9 +54,9 @@ function BusinessCentralReimbursableExpensesExportDestinationSelectPage({policy}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="BusinessCentralReimbursableExpensesExportDestinationSelectPage"
             title="workspace.businessCentral.exportReimbursable"
-            data={data}
-            onSelectRow={selectDestination}
-            shouldSingleExecuteRowSelect
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={reimbursable}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL}

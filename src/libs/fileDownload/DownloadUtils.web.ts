@@ -1,4 +1,8 @@
+import alert from '@components/Alert';
+
 import * as ApiUtils from '@libs/ApiUtils';
+import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
+import {getAuthToken} from '@libs/Network/NetworkStore';
 import openExternalLink from '@libs/openExternalLink';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
@@ -16,14 +20,12 @@ const fetchFileDownload: FileDownload = (
     translate,
     url,
     fileName,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     successMessage = '',
     shouldOpenExternalLink = false,
     formData = undefined,
     requestType = 'get',
     onDownloadFailed?: () => void,
     // `shouldUnlink` is part of the cross-platform FileDownload signature but has no meaning on web, so it is intentionally unused here.
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
     shouldUnlink = false,
     appendTimestamp = true,
 ) => {
@@ -43,16 +45,18 @@ const fetchFileDownload: FileDownload = (
         return Promise.resolve();
     }
 
+    const authorizationHeader = getAPIAuthorizationHeader(url, getAuthToken());
     const fetchOptions: RequestInit = {
         method: requestType,
         body: formData,
         credentials: 'same-origin',
+        headers: authorizationHeader,
     };
 
     return fetch(url, fetchOptions)
         .then((response) => {
             const contentType = response.headers.get('content-type');
-            if (isErrorResponseForFileDownload(contentType, fileName)) {
+            if (!response.ok || isErrorResponseForFileDownload(contentType, fileName)) {
                 throw new Error();
             }
             return response.blob();
@@ -67,6 +71,9 @@ const fetchFileDownload: FileDownload = (
         .catch(() => {
             if (onDownloadFailed) {
                 onDownloadFailed();
+            } else if (authorizationHeader) {
+                // A new tab can't send the header, so it would fail the same way
+                alert(translate('fileDownload.generalError.title'), translate('fileDownload.generalError.message'));
             } else {
                 // file could not be downloaded, open sourceURL in new tab
                 openExternalLink(url);

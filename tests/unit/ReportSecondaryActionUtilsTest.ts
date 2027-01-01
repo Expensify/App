@@ -11,6 +11,7 @@ import {
 import CONST from '@src/CONST';
 import {getValidConnectedIntegration, isPolicyAdmin, isPreferredExporter} from '@src/libs/PolicyUtils';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
+import * as ReportTransactions from '@src/libs/ReportTransactions';
 import * as ReportUtils from '@src/libs/ReportUtils';
 import * as TransactionUtils from '@src/libs/TransactionUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -299,6 +300,39 @@ describe('getSecondaryAction', () => {
                 cardList: undefined,
             }),
         ).toEqual(result);
+    });
+
+    it.each([
+        [CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.TYPE.TEAM, true],
+        [CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.TYPE.SUBMIT, true],
+        [CONST.REPORT.TYPE.BILL, CONST.POLICY.TYPE.CORPORATE, true],
+        [CONST.REPORT.TYPE.EXPENSE, CONST.POLICY.TYPE.PERSONAL, false],
+        [CONST.REPORT.TYPE.IOU, CONST.POLICY.TYPE.TEAM, false],
+    ])('offers REPORT_HISTORY for a %s report on a %s policy: %s', (reportType, policyType, expected) => {
+        // Given a report of that type on a policy of that type
+        const report = createMock<Report>({reportID: REPORT_ID, policyID: POLICY_ID, type: reportType});
+        const policy = createMock<Policy>({id: POLICY_ID, type: policyType});
+
+        // When the More menu actions are computed
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: '',
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then Report history is offered only on the reports whose Next steps status bar also opens it
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.REPORT_HISTORY)).toBe(expected);
     });
 
     it('includes DOWNLOAD_RECEIPTS when at least one transaction has a receipt', () => {
@@ -1291,6 +1325,117 @@ describe('getSecondaryAction', () => {
             expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
         },
     );
+
+    it('excludes SUBMIT option for an approved report without scanning approval rules', async () => {
+        // Given an approved expense report that someone else owns, viewed by a member who is not an admin, so only the approver check could allow SUBMIT
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: MANAGER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            total: 10,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            role: CONST.POLICY.ROLE.USER,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            employeeList: {
+                [MANAGER_EMAIL]: {email: MANAGER_EMAIL, submitsTo: EMPLOYEE_EMAIL},
+            },
+        });
+        const rules: OnyxCollection<Rule> = {};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        // And spies on the two approval rules scans that the Submit check runs. Other actions may read the rules too, so
+        // the test checks these two scans instead of failing on any read of the rules.
+        const policyUtils = jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils');
+        const isWorkflowApproverSpy = jest.spyOn(policyUtils, 'isWorkflowApprover');
+        const isSubmittingToSelfSpy = jest.spyOn(policyUtils, 'isSubmittingToSelf');
+
+        try {
+            // When the secondary actions are resolved
+            const result = getSecondaryReportActions({
+                currentUserLogin: EMPLOYEE_EMAIL,
+                currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                submitterLogin: MANAGER_EMAIL,
+                managerLogin: undefined,
+                report,
+                chatReport,
+                reportTransactions: [],
+                originalTransaction: createMock<Transaction>({}),
+                violations: {},
+                bankAccountList: {},
+                policy,
+                rules,
+                policyApprovalRules: rules,
+                cardList: undefined,
+            });
+
+            // Then SUBMIT is excluded without scanning the approval rules, because only an open report can be submitted
+            expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
+            expect(isWorkflowApproverSpy).not.toHaveBeenCalled();
+            expect(isSubmittingToSelfSpy).not.toHaveBeenCalled();
+        } finally {
+            isWorkflowApproverSpy.mockRestore();
+            isSubmittingToSelfSpy.mockRestore();
+        }
+    });
+
+    it('includes SUBMIT option for the next approver of an open report after scanning approval rules', async () => {
+        // Given an open expense report that someone else owns, and that submits to the current member, who is not an admin
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: MANAGER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            total: 10,
+        });
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            role: CONST.POLICY.ROLE.USER,
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+            employeeList: {
+                [MANAGER_EMAIL]: {email: MANAGER_EMAIL, submitsTo: EMPLOYEE_EMAIL},
+            },
+        });
+        let ruleScans = 0;
+        const rules = new Proxy<NonNullable<OnyxCollection<Rule>>>(
+            {},
+            {
+                ownKeys: (target) => {
+                    ruleScans++;
+                    return Reflect.ownKeys(target);
+                },
+            },
+        );
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        // When the secondary actions are resolved
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: MANAGER_EMAIL,
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {},
+            bankAccountList: {},
+            policy,
+            rules,
+            policyApprovalRules: rules,
+            cardList: undefined,
+        });
+
+        // Then the approval rules are still scanned to find the approver of an open report, and SUBMIT is included for them
+        expect(ruleScans).toBeGreaterThan(0);
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(true);
+    });
 
     it('excludes SUBMIT option for an approve-only member', async () => {
         // Given an open expense report owned by the current user, who has the approve-only role on the policy
@@ -2730,6 +2875,54 @@ describe('getSecondaryAction', () => {
             policyApprovalRules: undefined,
             cardList: undefined,
         });
+        expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
+    });
+
+    it('does not include APPROVE option when policy approval mode is OPTIONAL even with duplicate violations', async () => {
+        // Given a submitted expense report with a duplicate violation on a policy that has approvals turned off
+        const TRANSACTION_ID = 'TRANSACTION_ID_OPTIONAL_APPROVAL';
+        const report = createMock<Report>({
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.EXPENSE,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            managerID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const policy = createMock<Policy>({
+            type: CONST.POLICY.TYPE.CORPORATE,
+            approver: EMPLOYEE_EMAIL,
+            approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+        });
+        const transaction = createMock<Transaction>({
+            transactionID: TRANSACTION_ID,
+        });
+        const violation = createMock<TransactionViolation>({
+            name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION,
+        });
+
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TRANSACTION_ID}`, transaction);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+
+        // When the manager opens the More menu
+        const result = getSecondaryReportActions({
+            currentUserLogin: EMPLOYEE_EMAIL,
+            currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+            submitterLogin: '',
+            managerLogin: undefined,
+            report,
+            chatReport,
+            reportTransactions: [transaction],
+            originalTransaction: createMock<Transaction>({}),
+            violations: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${TRANSACTION_ID}`]: [violation]},
+            bankAccountList: {},
+            policy,
+            rules: undefined,
+            policyApprovalRules: undefined,
+            cardList: undefined,
+        });
+
+        // Then Approve is not shown because the policy does not use approvals
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(false);
     });
 
@@ -6680,6 +6873,132 @@ describe('getReportAccountingExportActions', () => {
         expect(result.includes(CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED)).toBe(false);
     });
 
+    it.each([
+        {name: 'approved', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+        {name: 'closed', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.CLOSED},
+        {name: 'reimbursed', stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED},
+    ])('includes EXPORT_TO_INTEGRATION and MARK_AS_EXPORTED options for a $name bill report when the user can export', ({stateNum, statusNum}) => {
+        // Given a finished bill report on a corporate policy with Xero connected and a policy admin
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.XERO);
+        jest.mocked(isPreferredExporter).mockReturnValue(false);
+        const report: Report = {
+            reportID: `${REPORT_ID}`,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum,
+            statusNum,
+        };
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            name: 'Bill policy',
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            owner: ADMIN_EMAIL,
+            outputCurrency: CONST.CURRENCY.USD,
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.XERO]: {
+                    config: {
+                        export: {exporter: ADMIN_EMAIL},
+                        autoSync: {enabled: false},
+                    },
+                },
+            },
+        });
+
+        // When computing accounting export actions for the policy admin
+        const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
+
+        // Then both connected accounting export actions are offered on the bill report
+        expect(result).toEqual([CONST.REPORT.EXPORT_OPTIONS.EXPORT_TO_INTEGRATION, CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED]);
+    });
+
+    it('includes only MARK_AS_EXPORTED for a bill report in SUBMITTED state with CLOSED status', () => {
+        // Given a bill report left in SUBMITTED state with CLOSED status after canceling a payment on an optional approval policy
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.XERO);
+        jest.mocked(isPreferredExporter).mockReturnValue(false);
+        const report: Report = {
+            reportID: `${REPORT_ID}`,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+        };
+        const policy = createMock<Policy>({
+            id: POLICY_ID,
+            name: 'Bill policy',
+            type: CONST.POLICY.TYPE.CORPORATE,
+            role: CONST.POLICY.ROLE.ADMIN,
+            owner: ADMIN_EMAIL,
+            outputCurrency: CONST.CURRENCY.USD,
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.XERO]: {
+                    config: {
+                        export: {exporter: ADMIN_EMAIL},
+                        autoSync: {enabled: false},
+                    },
+                },
+            },
+        });
+
+        // When computing accounting export actions for the policy admin
+        const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
+
+        // Then only Mark as exported is offered because Auth rejects QueueReportExport below APPROVED state
+        expect(result).toEqual([CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED]);
+    });
+
+    it('returns no accounting export options for an unapproved bill report', () => {
+        // Given a submitted bill report that has not been approved yet on a policy with Xero connected
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.XERO);
+        const report: Report = {
+            reportID: `${REPORT_ID}`,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        };
+        const policy: Policy = {
+            ...createQBOPolicy(CONST.POLICY.ROLE.ADMIN, false, ADMIN_EMAIL),
+            type: CONST.POLICY.TYPE.CORPORATE,
+        };
+
+        // When computing accounting export actions for the policy admin
+        const result = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policy);
+
+        // Then no accounting export options are shown until the bill is finished
+        expect(result).toEqual([]);
+    });
+
+    it('offers MARK_AS_EXPORTED to a bill payments admin only when payments are enabled on the policy', () => {
+        // Given an approved bill report on a corporate policy with QBO connected and a payments admin who is not the preferred exporter
+        jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.QBO);
+        jest.mocked(isPreferredExporter).mockReturnValue(false);
+        const report: Report = {
+            reportID: `${REPORT_ID}`,
+            type: CONST.REPORT.TYPE.BILL,
+            ownerAccountID: EMPLOYEE_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+        const policyWithPaymentsDisabled: Policy = {
+            ...createQBOPolicy(CONST.POLICY.ROLE.PAYMENTS_ADMIN, false, ADMIN_EMAIL),
+            type: CONST.POLICY.TYPE.CORPORATE,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+        };
+        const policyWithPaymentsEnabled: Policy = {
+            ...policyWithPaymentsDisabled,
+            reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_YES,
+        };
+
+        // When computing accounting export actions with payments disabled and then enabled
+        const resultWithoutPayments = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policyWithPaymentsDisabled);
+        const resultWithPayments = getReportAccountingExportActions(ADMIN_ACCOUNT_ID, ADMIN_EMAIL, report, {}, policyWithPaymentsEnabled);
+
+        // Then only the enabled payments policy lets the bill payer mark the bill as exported, while export to integration stays hidden
+        expect(resultWithoutPayments).toEqual([]);
+        expect(resultWithPayments).toEqual([CONST.REPORT.EXPORT_OPTIONS.MARK_AS_EXPORTED]);
+    });
+
     it('includes REMOVE HOLD option for admin if he is not the holder', () => {
         const report = createMock<Report>({});
         const policy = createMock<Policy>({
@@ -8455,7 +8774,7 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         const setupMocks = (mocks: MockConfig = {}) => {
             jest.spyOn(ReportUtils, 'isIOUReport').mockReturnValue(mocks.isIOUReport ?? false);
-            jest.spyOn(ReportUtils, 'doesReportContainRequestsFromMultipleUsers').mockReturnValue(mocks.doesReportContainRequestsFromMultipleUsers ?? false);
+            jest.spyOn(ReportTransactions, 'doesReportContainRequestsFromMultipleUsers').mockReturnValue(mocks.doesReportContainRequestsFromMultipleUsers ?? false);
             jest.spyOn(ReportUtils, 'isCurrentUserSubmitter').mockReturnValue(mocks.isCurrentUserSubmitter ?? false);
             jest.spyOn(ReportUtils, 'isReportManager').mockReturnValue(mocks.isReportManager ?? false);
             jest.spyOn(ReportUtils, 'canEditReportPolicy').mockReturnValue(mocks.canEditReportPolicy ?? true);
@@ -8592,13 +8911,13 @@ describe('getSecondaryTransactionThreadActions', () => {
 
         it('should filter policies by admin role using currentUserLogin when report is settled', () => {
             setupMocks({isSettled: true});
-            const mockedIsPolicyAdmin = jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin);
-            mockedIsPolicyAdmin.mockImplementation((policy, login) => {
-                return login === ADMIN_EMAIL && policy?.id === POLICY_ID;
-            });
-
             const report = createReport({policyID: OLD_POLICY_ID});
             const policies = createPolicies(POLICY_ID, OLD_POLICY_ID);
+            const adminPolicy = policies[`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`];
+            const mockedIsPolicyAdmin = jest.mocked(jest.requireMock<typeof PolicyUtils>('@libs/PolicyUtils').isPolicyAdmin);
+            mockedIsPolicyAdmin.mockImplementation((policy, login) => {
+                return login === ADMIN_EMAIL && policy === adminPolicy;
+            });
 
             // Admin user sees the one eligible policy (POLICY_ID) which differs from report's OLD_POLICY_ID
             expect(isChangeWorkspaceAction(report, policies, ADMIN_EMAIL, '')).toBe(true);
@@ -8631,6 +8950,34 @@ describe('getSecondaryTransactionThreadActions', () => {
 
             const callsWithLogin = mockedIsPolicyAdmin.mock.calls.filter((call: unknown[]) => call.at(1) === testLogin);
             expect(callsWithLogin.length).toBeGreaterThan(0);
+        });
+
+        it('should not check any workspace when the user cannot edit the report policy', () => {
+            // Given a user who cannot edit the report's workspace, and two other workspaces the report could move to
+            setupMocks({canEditReportPolicy: false});
+            const report = createReport({policyID: OLD_POLICY_ID});
+            const policies = createPolicies(POLICY_ID, OLD_POLICY_ID);
+
+            // When we check whether the report can change workspace
+            const result = isChangeWorkspaceAction(report, policies, EMPLOYEE_EMAIL, '');
+
+            // Then it returns false without checking any workspace, because only someone who can edit the report's workspace can move the report
+            expect(result).toBe(false);
+            expect(ReportUtils.isWorkspaceEligibleForReportChange).not.toHaveBeenCalled();
+        });
+
+        it('should check the workspaces when the user can edit the report policy', () => {
+            // Given a user who can edit the report's workspace, and two other workspaces the report could move to
+            setupMocks({canEditReportPolicy: true});
+            const report = createReport({policyID: OLD_POLICY_ID});
+            const policies = createPolicies(POLICY_ID, OLD_POLICY_ID);
+
+            // When we check whether the report can change workspace
+            const result = isChangeWorkspaceAction(report, policies, EMPLOYEE_EMAIL, '');
+
+            // Then the workspaces are checked to find one the report can move to, and it returns true
+            expect(result).toBe(true);
+            expect(ReportUtils.isWorkspaceEligibleForReportChange).toHaveBeenCalled();
         });
     });
 });

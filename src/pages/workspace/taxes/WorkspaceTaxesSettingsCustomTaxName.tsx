@@ -1,13 +1,7 @@
-import FormProvider from '@components/Form/FormProvider';
-import InputWrapper from '@components/Form/InputWrapper';
-import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import ScreenWrapper from '@components/ScreenWrapper';
-import TextInput from '@components/TextInput';
+import EditFieldScreen from '@components/EditFieldScreen';
+import TextFieldForm from '@components/Form/TextFieldForm';
 
-import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
-import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -25,10 +19,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/WorkspaceTaxCustomName';
-import type {WorkspaceTaxCustomName} from '@src/types/form/WorkspaceTaxCustomName';
 
 import React from 'react';
-import {View} from 'react-native';
 
 type WorkspaceTaxesSettingsCustomTaxNameProps = WithPolicyAndFullscreenLoadingProps &
     PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.TAXES_SETTINGS_CUSTOM_TAX_NAME>;
@@ -39,27 +31,8 @@ function WorkspaceTaxesSettingsCustomTaxName({
     },
     policy,
 }: WorkspaceTaxesSettingsCustomTaxNameProps) {
-    const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {inputCallbackRef} = useAutoFocusInput();
-
-    const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_CUSTOM_NAME>) => {
-        const errors: FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_TAX_CUSTOM_NAME> = {};
-        const customTaxName = values[INPUT_IDS.NAME];
-
-        if (!isRequiredFulfilled(customTaxName)) {
-            errors.name = translate('workspace.taxes.error.customNameRequired');
-        } else if (customTaxName.length > CONST.TAX_RATES.CUSTOM_NAME_MAX_LENGTH) {
-            errors.name = translate('common.error.characterLimitExceedCounter', customTaxName.length, CONST.TAX_RATES.CUSTOM_NAME_MAX_LENGTH);
-        }
-
-        return errors;
-    };
-
-    const submit = ({name}: WorkspaceTaxCustomName) => {
-        setPolicyCustomTaxName(policyID, name, policy?.taxRates?.name);
-        Navigation.goBack(ROUTES.WORKSPACE_TAXES_SETTINGS.getRoute(policyID));
-    };
+    const currentName = policy?.taxRates?.name;
 
     return (
         <AccessOrNotFoundWrapper
@@ -67,39 +40,21 @@ function WorkspaceTaxesSettingsCustomTaxName({
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_TAXES_ENABLED}
         >
-            <ScreenWrapper
-                enableEdgeToEdgeBottomSafeAreaPadding
-                shouldEnableMaxHeight
+            <EditFieldScreen
+                title={translate('workspace.taxes.customTaxName')}
                 testID="WorkspaceTaxesSettingsCustomTaxName"
-                style={styles.defaultModalContainer}
             >
-                <HeaderWithBackButtonAndTitle title={translate('workspace.taxes.customTaxName')} />
-
-                <FormProvider
+                <TextFieldForm
                     formID={ONYXKEYS.FORMS.WORKSPACE_TAX_CUSTOM_NAME}
-                    submitButtonText={translate('workspace.editor.save')}
-                    style={[styles.flexGrow1, styles.ph5]}
-                    scrollContextEnabled
-                    enabledWhenOffline
-                    validate={validate}
-                    onSubmit={submit}
-                    shouldHideFixErrorsAlert
-                    addBottomSafeAreaPadding
-                >
-                    <View style={styles.mb4}>
-                        <InputWrapper
-                            InputComponent={TextInput}
-                            role={CONST.ROLE.PRESENTATION}
-                            inputID={INPUT_IDS.NAME}
-                            label={translate('workspace.editor.nameInputLabel')}
-                            accessibilityLabel={translate('workspace.editor.nameInputLabel')}
-                            defaultValue={policy?.taxRates?.name}
-                            multiline={false}
-                            ref={inputCallbackRef}
-                        />
-                    </View>
-                </FormProvider>
-            </ScreenWrapper>
+                    inputID={INPUT_IDS.NAME}
+                    label={translate('workspace.editor.nameInputLabel')}
+                    defaultValue={currentName}
+                    characterLimit={CONST.TAX_RATES.CUSTOM_NAME_MAX_LENGTH}
+                    validate={(name) => (isRequiredFulfilled(name) ? undefined : translate('workspace.taxes.error.customNameRequired'))}
+                    onSave={(name) => setPolicyCustomTaxName(policyID, name, currentName)}
+                    onClose={() => Navigation.goBack(ROUTES.WORKSPACE_TAXES_SETTINGS.getRoute(policyID))}
+                />
+            </EditFieldScreen>
         </AccessOrNotFoundWrapper>
     );
 }

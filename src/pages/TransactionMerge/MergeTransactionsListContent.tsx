@@ -24,7 +24,6 @@ import {getAmount, getCreated, getCurrency, getDescription, getMerchant, isExpen
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {MergeTransaction, Policy, Report} from '@src/types/onyx';
-import type {Errors} from '@src/types/onyx/OnyxCommon';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -91,7 +90,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
     });
     const [personalDetails] = useAllPersonalDetails();
     const {isOffline} = useNetwork();
-    const {convertToDisplayString, getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const {convertToDisplayString, getCurrencyDecimals} = useCurrencyListActions();
 
     const eligibleTransactions = mergeTransaction?.eligibleTransactions;
     const {targetTransaction, sourceTransaction, targetTransactionReport, sourceTransactionReport, targetTransactionPolicy, sourceTransactionPolicy} = useMergeTransactions({
@@ -143,20 +142,19 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
 
                   return !isIOUReport(transaction?.reportID);
               })
-              .map((eligibleTransaction) => ({
-                  ...fillMissingReceiptSource(eligibleTransaction),
+              .map((eligibleTransaction): MergeTransactionListItemType => ({
+                  transaction: fillMissingReceiptSource(eligibleTransaction),
                   keyForList: eligibleTransaction.transactionID,
                   isSelected: eligibleTransaction.transactionID === mergeTransaction?.sourceTransactionID,
-                  errors: eligibleTransaction.errors as Errors | undefined,
               }))
-              .sort((a, b) => localeCompare(getCreated(b), getCreated(a)));
+              .sort((a, b) => localeCompare(getCreated(b.transaction), getCreated(a.transaction)));
 
     const shouldShowTextInput = data.length >= CONST.STANDARD_LIST_ITEM_LIMIT;
 
     const filteredData =
         !debouncedSearchValue.trim() || !shouldShowTextInput
             ? data
-            : tokenizedSearch(data, debouncedSearchValue, (transaction) => {
+            : tokenizedSearch(data, debouncedSearchValue, ({transaction}) => {
                   const searchableFields: string[] = [];
                   const merchant = getMerchant(transaction);
                   if (merchant !== CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT && merchant !== CONST.TRANSACTION.DEFAULT_MERCHANT) {
@@ -186,7 +184,7 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         // Clear the merge transaction data when select a new source transaction to merge
         setupMergeTransactionData(transactionID, {
             targetTransactionID: transactionID,
-            sourceTransactionID: item.transactionID,
+            sourceTransactionID: item.transaction.transactionID,
             eligibleTransactions: mergeTransaction?.eligibleTransactions,
         });
     };
@@ -195,7 +193,6 @@ function MergeTransactionsListContent({transactionID, mergeTransaction}: MergeTr
         ? getTransactionReportName({
               translate,
               convertToDisplayString,
-              getCurrencySymbol,
               reportAction: undefined,
               linkedTransaction: targetTransaction,
               // Only chats of a workspace being created are ever drafts, so an expense report has none to resolve

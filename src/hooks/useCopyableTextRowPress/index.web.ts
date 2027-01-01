@@ -4,24 +4,9 @@ import CONST from '@src/CONST';
 
 import {useRef, useState} from 'react';
 
+import type {HandleCopyableTextRowPressInOptions, HandleCopyableTextRowPressOptions, IsPressStartOnCopyableText, MarkCopyableTextMouseDownOptions, UseCopyableTextRowPress} from './types';
+
 const COPYABLE_TEXT_SELECTOR = `[data-${CONST.COPYABLE_TEXT_ELEMENT}=true]`;
-
-type MarkCopyableTextMouseDownOptions = {
-    shouldSuppressNextPress?: boolean;
-};
-
-type HandleCopyableTextRowPressOptions = {
-    shouldCheck?: boolean;
-};
-
-type HandleCopyableTextRowPressInOptions = {
-    shouldEnableTextSelection?: boolean;
-    shouldBlockSelection?: boolean;
-};
-
-type UseCopyableTextRowPressOptions = {
-    shouldTrackTouchStart?: boolean;
-};
 
 type PressStartOnCopyableTextCache = {
     clientX: number | undefined;
@@ -107,7 +92,7 @@ function getPressStartTarget(event: unknown): EventTarget | null {
     return event.target;
 }
 
-function isPressStartOnCopyableText(event: unknown): boolean {
+const isPressStartOnCopyableText: IsPressStartOnCopyableText = (event) => {
     const position = getPressStartPosition(event);
     const copyableElement = getCopyableTextElement(getPressStartTarget(event));
     if (!position || !copyableElement || typeof document === 'undefined' || typeof NodeFilter === 'undefined') {
@@ -133,7 +118,7 @@ function isPressStartOnCopyableText(event: unknown): boolean {
     }
 
     return false;
-}
+};
 
 // Row press handlers use this after mouseup/click to suppress navigation only for the drag-select gesture that started on copyable text.
 function shouldSuppressCopyableTextPress(didMouseDownStartOnCopyableText: boolean): boolean {
@@ -155,7 +140,7 @@ function shouldSuppressCopyableTextPress(didMouseDownStartOnCopyableText: boolea
     return !!anchorCopyableElement || !!focusCopyableElement;
 }
 
-function useCopyableTextRowPress({shouldTrackTouchStart = false}: UseCopyableTextRowPressOptions = {}) {
+const useCopyableTextRowPress: UseCopyableTextRowPress = ({shouldTrackTouchStart = false} = {}) => {
     const wasMouseDownOnCopyableTextRef = useRef(false);
     const wasTouchStartOnCopyableTextRef = useRef(false);
     const didTouchStartOnCopyableTextRef = useRef(false);
@@ -260,7 +245,7 @@ function useCopyableTextRowPress({shouldTrackTouchStart = false}: UseCopyableTex
         shouldSuppressCopyableTextRowLongPress,
         shouldSuppressCopyableTextRowPress,
     };
-}
+};
 
 export {isPressStartOnCopyableText};
 export default useCopyableTextRowPress;

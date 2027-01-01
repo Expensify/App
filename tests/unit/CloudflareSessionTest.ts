@@ -1,5 +1,5 @@
 import type * as ConfigModule from '@libs/CloudflareAccess/Config';
-import type * as PKCEModule from '@libs/CloudflareAccess/generatePKCE.web';
+import type * as PKCEModule from '@libs/CloudflareAccess/generatePKCE';
 import type WebCryptoProvider from '@libs/CloudflareAccess/getWebCrypto/types';
 import type * as OAuthClientModule from '@libs/CloudflareAccess/OAuthClient.web';
 import type * as PendingAuthFlowStorageModule from '@libs/CloudflareAccess/PendingAuthFlowStorage.web';
@@ -49,7 +49,7 @@ jest.mock('@libs/Log', () => ({
     default: {alert: mockLogAlert, warn: jest.fn(), info: jest.fn(), hmmm: jest.fn()},
 }));
 
-jest.mock('@libs/CloudflareAccess/generatePKCE.web', () => ({
+jest.mock('@libs/CloudflareAccess/generatePKCE', () => ({
     __esModule: true,
     generatePKCEPair: jest.fn(),
     generateState: jest.fn(),
@@ -92,7 +92,7 @@ beforeEach(() => {
     ONYXKEYS = require<typeof OnyxKeysModule>('@src/ONYXKEYS').default;
     Onyx.init({keys: ONYXKEYS});
     oAuthClient = require<typeof OAuthClientModule>('@libs/CloudflareAccess/OAuthClient.web');
-    pkce = require<typeof PKCEModule>('@libs/CloudflareAccess/generatePKCE.web');
+    pkce = require<typeof PKCEModule>('@libs/CloudflareAccess/generatePKCE');
     jest.mocked(pkce.generateState).mockReturnValue(OAUTH_STATE);
     pendingAuthFlowStorage = require<typeof PendingAuthFlowStorageModule>('@libs/CloudflareAccess/PendingAuthFlowStorage.web');
     sessionCleanup = require<typeof SessionCleanupModule>('@libs/SessionCleanup');

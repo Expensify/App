@@ -18,11 +18,13 @@ import TextLink from '@components/TextLink';
 
 import type {accountingConnectionIconNames} from '@libs/accountingIntegrationIconNames';
 import accountingIntegrationIconNames from '@libs/accountingIntegrationIconNames';
+import {getSettlementStreamFeedbackKey, getSettlementStreamKey} from '@libs/AccountingSettlementStreamUtils';
 import {getAccountingIntegrationDisplayName, getQuickbooksOnlineIntegrationName, isAccountingConnectionAvailable, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {isAuthenticationError} from '@libs/actions/connections';
 import {getCardsCustomExportPendingAction, areCardsCustomExportInErrorFields} from '@libs/CardFeedUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {canUseTaxNetSuite} from '@libs/NetSuiteUtils';
+import {hasKey} from '@libs/ObjectUtils';
 import {getConnectedIntegration, getCurrentConnectionName} from '@libs/PolicyUtils';
 import {getRilletSettlementStreamFeedbackKey, getRilletSettlementStreamKey} from '@libs/RilletUtils';
 
@@ -343,6 +345,7 @@ function getAccountingIntegrationData(
                         : []),
                     CONST.NETSUITE_CONFIG.SYNC_OPTIONS.SYNC_PEOPLE,
                     CONST.NETSUITE_CONFIG.AUTO_CREATE_ENTITIES,
+                    CONST.NETSUITE_CONFIG.CAN_CREATE_VENDORS,
                     CONST.NETSUITE_CONFIG.SYNC_OPTIONS.ENABLE_NEW_CATEGORIES,
                     ...(!shouldHideReportsExportTo(netsuiteConfig) ? [CONST.NETSUITE_CONFIG.SYNC_OPTIONS.EXPORT_REPORTS_TO] : []),
                     ...(!shouldHideExportVendorBillsTo(netsuiteConfig) ? [CONST.NETSUITE_CONFIG.SYNC_OPTIONS.EXPORT_VENDOR_BILLS_TO] : []),
@@ -685,6 +688,12 @@ function getAccountingIntegrationData(
                     CONST.CAMPFIRE_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
                     CONST.CAMPFIRE_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
                     CONST.CAMPFIRE_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.GBP), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.GBP), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.GBP), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.EUR), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.ENABLED),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.EUR), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.BANK_ACCOUNT_ID),
+                    getSettlementStreamFeedbackKey(getSettlementStreamKey(CONST.CURRENCY.EUR), CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID),
                     CONST.CAMPFIRE_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
                     CONST.CAMPFIRE_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
                     CONST.CAMPFIRE_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
@@ -792,6 +801,7 @@ function getAccountingIntegrationData(
                 subscribedAdvancedSettings: [
                     CONST.ZOHO_BOOKS_CONFIG.AUTO_SYNC,
                     CONST.ZOHO_BOOKS_CONFIG.ACCOUNTING_METHOD,
+                    CONST.ZOHO_BOOKS_CONFIG.AUTO_CREATE_VENDOR,
                     CONST.ZOHO_BOOKS_CONFIG.SYNC_REIMBURSED_REPORTS,
                     CONST.ZOHO_BOOKS_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
                     CONST.ZOHO_BOOKS_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
@@ -892,9 +902,18 @@ function getAccountingIntegrationData(
                     CONST.ODOO_CONFIG.DEFAULT_VENDOR_ID,
                     CONST.ODOO_CONFIG.CREDIT_CARD_ACCOUNT_ID,
                 ],
-                // The Advanced page is added in a later release.
-                onAdvancedPagePress: () => null,
-                subscribedAdvancedSettings: [],
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_ODOO_ADVANCED.getRoute(policyID)),
+                subscribedAdvancedSettings: [
+                    CONST.ODOO_CONFIG.AUTO_SYNC,
+                    CONST.ODOO_CONFIG.ACCOUNTING_METHOD,
+                    CONST.ODOO_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.ODOO_CONFIG.BILL_PAYMENT_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                    CONST.ODOO_CONFIG.SETTLEMENTS_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.SYNC_TRAVEL_INVOICING_SETTLEMENTS,
+                    CONST.ODOO_CONFIG.TRAVEL_INVOICING_SETTLEMENTS_JOURNAL_ID,
+                    CONST.ODOO_CONFIG.TRAVEL_INVOICING_PAYABLE_ACCOUNT_ID,
+                ],
                 pendingFields: policy?.connections?.odoo?.config?.pendingFields,
                 errorFields: policy?.connections?.odoo?.config?.errorFields,
             };
@@ -924,9 +943,19 @@ function getAccountingIntegrationData(
                         settingName.startsWith(CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX),
                     ),
                 ],
-                // The Advanced page is added in a later release.
-                onAdvancedPagePress: () => null,
-                subscribedAdvancedSettings: [],
+                onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_ADVANCED.getRoute(policyID)),
+                subscribedAdvancedSettings: [
+                    CONST.COUNT_CONFIG.ACCOUNTING_METHOD,
+                    CONST.COUNT_CONFIG.AUTO_SYNC,
+                    CONST.COUNT_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_ID,
+                    CONST.COUNT_CONFIG.BILL_PAYMENT_ACCOUNT_HAS_FEED,
+                    CONST.COUNT_CONFIG.SYNC_EXPENSIFY_CARD_SETTLEMENTS,
+                    CONST.COUNT_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                    CONST.COUNT_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
+                    CONST.COUNT_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
+                    CONST.COUNT_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
+                ],
                 pendingFields: policy?.connections?.count?.config?.pendingFields,
                 errorFields: policy?.connections?.count?.config?.errorFields,
             };
@@ -947,12 +976,12 @@ function getSynchronizationErrorMessage(
         return (
             <Text style={[styles?.formError]}>
                 <Text style={[styles?.formError]}>{translate('workspace.common.authenticationError', connectionDisplayName)} </Text>
-                {connectionName in CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS && (
+                {hasKey(CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS, connectionName) && (
                     <>
                         <TextLink
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.AUTHENTICATION_ERROR_LEARN_MORE_LINK}
                             style={[styles?.link, styles?.fontSizeLabel]}
-                            href={CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS[connectionName as keyof typeof CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS]}
+                            href={CONST.POLICY.CONNECTIONS.AUTH_HELP_LINKS[connectionName]}
                         >
                             {translate('workspace.common.learnMore')}
                         </TextLink>

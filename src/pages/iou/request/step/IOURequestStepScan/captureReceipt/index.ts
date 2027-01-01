@@ -1,15 +1,15 @@
 import {capturePhotoToPath, captureSnapshotToPath} from '@libs/cameraCapture';
 
-import type {CaptureReceipt, CaptureReceiptOptions} from './types';
+import type {CaptureReceipt, ShouldTakePhoto} from './types';
 
 import getReceiptFilePath from './getReceiptFilePath';
 
 /**
  * Whether `captureReceipt` will take a full photo (as opposed to a preview snapshot) for the given options.
  */
-function shouldTakePhoto({flash, hasFlash, isInLandscapeMode, isTorchOn = false}: Pick<CaptureReceiptOptions, 'flash' | 'hasFlash' | 'isInLandscapeMode' | 'isTorchOn'>): boolean {
+const shouldTakePhoto: ShouldTakePhoto = ({flash, hasFlash, isInLandscapeMode, isTorchOn = false}) => {
     return (flash && hasFlash && !isTorchOn) || isInLandscapeMode;
-}
+};
 
 const captureReceipt: CaptureReceipt = (camera, photoOutput, {flash, hasFlash, isPlatformMuted, path, isInLandscapeMode, isTorchOn = false, onWillCapturePhoto, transformImage}) => {
     const filePath = getReceiptFilePath(path);

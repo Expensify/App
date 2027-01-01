@@ -15,5 +15,8 @@
     "type": "turbo-module",
     "languages": "kotlin-objc",
     "version": "0.48.1"
+  },
+  "swiftpmConfig": {
+    "name": "ReactNativeHybridApp"
   }
 }

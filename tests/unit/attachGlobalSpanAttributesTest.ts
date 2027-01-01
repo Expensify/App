@@ -9,14 +9,14 @@ type SpanData = Record<string, string | number | boolean>;
 function buildTransaction(data?: SpanData, spans?: ChildSpan[]): TransactionEvent {
     return {
         type: 'transaction',
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry protocol field names
+        // eslint-disable-next-line hosted/naming-convention -- Sentry protocol field names
         contexts: {trace: {span_id: 'a', trace_id: 'b', data}},
         spans,
     };
 }
 
 function buildChildSpan(data?: SpanData, parentSpanID = 'a'): ChildSpan {
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- Sentry protocol field names
+    // eslint-disable-next-line hosted/naming-convention -- Sentry protocol field names
     return {span_id: 'c', trace_id: 'b', parent_span_id: parentSpanID, start_timestamp: 0, timestamp: 1, data: data ?? {}};
 }
 

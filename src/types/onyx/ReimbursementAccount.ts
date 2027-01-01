@@ -292,6 +292,9 @@ type WiseBusinessOnboarding = {
      * intake pre-collects; after Submit it is Wise's live review list.
      */
     kycRequirements?: WiseKYCRequirement[];
+
+    /** True when the saved business page picks an industry that cannot be onboarded. Built by the server on every send and never stored. */
+    hasRestrictedIndustry?: boolean;
 };
 
 /** The step in an reimbursement account's ach data */

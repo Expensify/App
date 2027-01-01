@@ -110,6 +110,29 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
+  - ExpensifyBootSplash (0.0.0):
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - ExpensifyNitroUtils (0.0.1):
     - hermes-engine
     - NitroImage
@@ -2817,7 +2840,7 @@ PODS:
     - React-perflogger (= 0.88.1)
     - React-utils (= 0.88.1)
     - ReactNativeDependencies
-  - ReactNativeBiometrics (0.15.0):
+  - ReactNativeBiometrics (1.0.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2970,8 +2993,6 @@ PODS:
     - RNFBApp
   - RNFBApp (22.2.1):
     - Firebase/CoreOnly (= 11.13.0)
-    - React-Core
-  - RNFS (2.20.0):
     - React-Core
   - RNGestureHandler (3.5.0):
     - hermes-engine
@@ -3575,6 +3596,7 @@ DEPENDENCIES:
   - DoubleConversion (from `build/rndeps-facades/DoubleConversion`)
   - EXConstants (from `../node_modules/expo-constants/ios`)
   - "expensify-react-native-background-task (from `../node_modules/@expensify/react-native-background-task`)"
+  - "ExpensifyBootSplash (from `../node_modules/@expensify/react-native-bootsplash`)"
   - "ExpensifyNitroUtils (from `../node_modules/@expensify/nitro-utils`)"
   - Expo (from `../node_modules/expo`)
   - ExpoAsset (from `../node_modules/expo-asset/ios`)
@@ -3720,7 +3742,6 @@ DEPENDENCIES:
   - "RNEntrustIDVWelcome (from `../node_modules/@entrust.corporation/idvsdk-reactnative-welcome`)"
   - "RNFBAnalytics (from `../node_modules/@react-native-firebase/analytics`)"
   - "RNFBApp (from `../node_modules/@react-native-firebase/app`)"
-  - RNFS (from `../node_modules/react-native-fs`)
   - RNGestureHandler (from `../node_modules/react-native-gesture-handler`)
   - "RNGoogleSignin (from `../node_modules/@react-native-google-signin/google-signin`)"
   - "RNLiveMarkdown (from `../node_modules/@expensify/react-native-live-markdown`)"
@@ -3801,6 +3822,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-constants/ios"
   expensify-react-native-background-task:
     :path: "../node_modules/@expensify/react-native-background-task"
+  ExpensifyBootSplash:
+    :path: "../node_modules/@expensify/react-native-bootsplash"
   ExpensifyNitroUtils:
     :path: "../node_modules/@expensify/nitro-utils"
   Expo:
@@ -4086,8 +4109,6 @@ EXTERNAL SOURCES:
     :path: "../node_modules/@react-native-firebase/analytics"
   RNFBApp:
     :path: "../node_modules/@react-native-firebase/app"
-  RNFS:
-    :path: "../node_modules/react-native-fs"
   RNGestureHandler:
     :path: "../node_modules/react-native-gesture-handler"
   RNGoogleSignin:
@@ -4144,6 +4165,7 @@ SPEC CHECKSUMS:
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
   EXConstants: ff5c226215048137ea31d39fa460027a6daeeadc
   expensify-react-native-background-task: 80a396d787da554e3ad3d5eecf85f5c0a46993a5
+  ExpensifyBootSplash: 5c6a66756461e84e0796e5b57586b994eff85306
   ExpensifyNitroUtils: 6b08ef1e2254e567a89e0c5129b4a13042abf6ef
   Expo: 5bcab06812bd25b7818f0d0b01382a5bfc18158e
   ExpoAsset: 7c69bf16ddb143a238c9d6a55b9f699cc60b72cf
@@ -4299,7 +4321,7 @@ SPEC CHECKSUMS:
   ReactAppDependencyProvider: 2dbb2d65f3a487b8a69449f5b1b12b44656d2204
   ReactCodegen: f86c7174727b80d18803561bbdfff9f91c098607
   ReactCommon: b63ce798b898ed77c6cfdeb80b18080161f52ed5
-  ReactNativeBiometrics: 7414b468fef3ce6408e1da424a19074cb21ae80d
+  ReactNativeBiometrics: 2c53ffbf84fd94db645528635c74b4836deb4d0c
   ReactNativeDependencies: a5164c3ebbe90d992022b5d9cbabbf770a6d7d05
   ReactNativeHybridApp: 3f53484d576a04f776d11ac1d21c164e793960b2
   RecaptchaInterop: 11e0b637842dfb48308d242afc3f448062325aba
@@ -4313,7 +4335,6 @@ SPEC CHECKSUMS:
   RNEntrustIDVWelcome: 616eeb7c8969ca8061fb7cad7467ed240fc188bc
   RNFBAnalytics: 2f451df50833a890974d55a93557da878a85b29e
   RNFBApp: db9c2e6d36fe579ab19b82c0a4a417ff7569db7e
-  RNFS: 89de7d7f4c0f6bafa05343c578f61118c8282ed8
   RNGestureHandler: e11840399a9e42f90b6a69699a5b232bddb417d5
   RNGoogleSignin: e51f34000941d6fca9fd14734d36a7846cfa18a9
   RNLiveMarkdown: a72dd059e492e6fcc0f3bac536497f8f40101c4a
