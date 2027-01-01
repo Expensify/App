@@ -1,8 +1,12 @@
 import Log from '@libs/Log';
+import * as NetworkState from '@libs/NetworkState';
 import Pusher from '@libs/Pusher';
 
 import CONFIG from '@src/CONFIG';
+import CONST from '@src/CONST';
 import PusherConnectionManager from '@src/libs/PusherConnectionManager';
+
+import {AppState, NativeModules, Platform} from 'react-native';
 
 import {Pusher as MockedPusher} from '../../__mocks__/@pusher/pusher-websocket-react-native/index';
 
@@ -443,5 +447,159 @@ describe('Per-callback subscription handles', () => {
         // Event should not reach the callback
         triggerEvent(CHANNEL, EVENT);
         expect(callback).not.toHaveBeenCalled();
+    });
+});
+
+describe('Android Pusher recovery', () => {
+    const client = MockedPusher.getInstance();
+    const sync = jest.fn();
+
+    const privateChannel = `${CONST.PUSHER.PRIVATE_USER_CHANNEL_PREFIX}123`;
+
+    async function openSocket() {
+        const init = jest.spyOn(client, 'init');
+        await Pusher.init({appKey: CONFIG.PUSHER.APP_KEY, cluster: CONFIG.PUSHER.CLUSTER, onConnectionUnavailable: sync});
+        const handle = Pusher.subscribe(privateChannel, 'multipleEvents');
+        await jest.advanceTimersByTimeAsync(50);
+        await handle;
+        const {onConnectionStateChange} = init.mock.calls[0][0];
+        return (state: string) => {
+            const previous = client.connectionState;
+            client.connectionState = state;
+            onConnectionStateChange(state, previous);
+        };
+    }
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.replaceProperty(Platform, 'OS', 'android');
+        jest.spyOn(AppState, 'currentState', 'get').mockReturnValue('active');
+        jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
+        sync.mockClear();
+    });
+
+    afterEach(() => {
+        Pusher.disconnect();
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+    });
+
+    it('requests native restoration only until the private subscription succeeds', async () => {
+        // Given a private channel that was working before the connection dropped.
+        const change = await openSocket();
+        const restorePrivateChannel = jest.fn().mockResolvedValue(undefined);
+        const previousBridge: unknown = NativeModules.PusherWebsocketReactNative;
+        NativeModules.PusherWebsocketReactNative = {restorePrivateChannel};
+        try {
+            // When only the transport reconnects.
+            change('RECONNECTING');
+            await jest.advanceTimersByTimeAsync(5000);
+            expect(restorePrivateChannel).not.toHaveBeenCalled();
+            change('CONNECTED');
+            await jest.advanceTimersByTimeAsync(10000);
+            expect(restorePrivateChannel).toHaveBeenCalledWith(privateChannel);
+
+            // Then a confirmed subscription stops all subsequent recovery work.
+            client.getChannel(privateChannel)?.onSubscriptionSucceeded();
+            await jest.advanceTimersByTimeAsync(60000);
+            expect(restorePrivateChannel).toHaveBeenCalledTimes(1);
+            expect(sync).toHaveBeenCalledTimes(2);
+        } finally {
+            NativeModules.PusherWebsocketReactNative = previousBridge;
+        }
+    });
+
+    it('resumes the pending retry once when an offline wake becomes reachable', async () => {
+        const previousBridge: unknown = NativeModules.PusherWebsocketReactNative;
+        const resumePendingRetry = jest.fn().mockResolvedValue(undefined);
+        NativeModules.PusherWebsocketReactNative = {resumePendingRetry};
+        try {
+            // Given Android lost the connection while asleep and has no network yet.
+            const change = await openSocket();
+            const listener = jest.spyOn(AppState, 'addEventListener');
+            const network = jest.spyOn(NetworkState, 'subscribe');
+            const appState = jest.spyOn(AppState, 'currentState', 'get').mockReturnValue('background');
+            const disconnect = jest.spyOn(client, 'disconnect');
+            const connect = jest.spyOn(client, 'connect');
+            jest.mocked(NetworkState.getIsOffline).mockReturnValue(true);
+            change('RECONNECTING');
+            appState.mockReturnValue('active');
+            listener.mock.calls[0][1]('active');
+            expect(resumePendingRetry).not.toHaveBeenCalled();
+
+            // When connectivity returns and repeated notifications arrive during the same wake.
+            jest.mocked(NetworkState.getIsOffline).mockReturnValue(false);
+            network.mock.calls[0][0]();
+            listener.mock.calls[0][1]('active');
+            await jest.advanceTimersByTimeAsync(4999);
+            expect(resumePendingRetry).not.toHaveBeenCalled();
+            await jest.advanceTimersByTimeAsync(1);
+            expect(sync).toHaveBeenCalledTimes(1);
+            expect(sync.mock.invocationCallOrder[0]).toBeLessThan(resumePendingRetry.mock.invocationCallOrder[0]);
+            jest.mocked(NetworkState.getIsOffline).mockReturnValue(true);
+            network.mock.calls[0][0]();
+            jest.mocked(NetworkState.getIsOffline).mockReturnValue(false);
+            network.mock.calls[0][0]();
+
+            await jest.advanceTimersByTimeAsync(5000);
+            expect(sync).toHaveBeenCalledTimes(2);
+
+            // Then the SDK keeps its socket and a normal private subscription stops fallback sync.
+            expect(resumePendingRetry).toHaveBeenCalledTimes(1);
+            expect(disconnect).not.toHaveBeenCalled();
+            expect(connect).not.toHaveBeenCalled();
+            change('CONNECTED');
+            client.getChannel(privateChannel)?.onSubscriptionSucceeded();
+            await jest.advanceTimersByTimeAsync(60000);
+            expect(sync).toHaveBeenCalledTimes(2);
+        } finally {
+            NativeModules.PusherWebsocketReactNative = previousBridge;
+        }
+    });
+
+    it.each(['CONNECTED', 'CONNECTING', 'DISCONNECTED'])('leaves a %s socket alone on wake', async (state) => {
+        const previousBridge: unknown = NativeModules.PusherWebsocketReactNative;
+        const resumePendingRetry = jest.fn().mockResolvedValue(undefined);
+        NativeModules.PusherWebsocketReactNative = {resumePendingRetry};
+        try {
+            const change = await openSocket();
+            const listener = jest.spyOn(AppState, 'addEventListener');
+            const appState = jest.spyOn(AppState, 'currentState', 'get').mockReturnValue('background');
+            change('RECONNECTING');
+            change(state);
+
+            appState.mockReturnValue('active');
+            listener.mock.calls[0][1]('active');
+            await jest.advanceTimersByTimeAsync(5000);
+            expect(resumePendingRetry).not.toHaveBeenCalled();
+        } finally {
+            NativeModules.PusherWebsocketReactNative = previousBridge;
+        }
+    });
+
+    it('fetches updates sent after wake while the SDK is still trying to connect', async () => {
+        // Given Android is asleep when a working socket drops.
+        const change = await openSocket();
+        const connect = jest.spyOn(client, 'connect');
+        const listener = jest.spyOn(AppState, 'addEventListener');
+        const appState = jest.spyOn(AppState, 'currentState', 'get').mockReturnValue('background');
+        change('RECONNECTING');
+        await jest.advanceTimersByTimeAsync(65000);
+        expect(sync).not.toHaveBeenCalled();
+
+        // When Android wakes and the SDK remains stuck across multiple attempts.
+        appState.mockReturnValue('active');
+        listener.mock.calls[0][1]('active');
+        await jest.advanceTimersByTimeAsync(4000);
+        change('CONNECTING');
+        await jest.advanceTimersByTimeAsync(11000);
+
+        // Then sync continues with backoff without interrupting the pending connection.
+        expect(sync).toHaveBeenCalledTimes(2);
+        expect(connect).not.toHaveBeenCalled();
+        change('CONNECTED');
+        client.getChannel(privateChannel)?.onSubscriptionSucceeded();
+        await jest.advanceTimersByTimeAsync(60000);
+        expect(sync).toHaveBeenCalledTimes(2);
     });
 });

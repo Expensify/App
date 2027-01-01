@@ -41,6 +41,7 @@ import * as App from '@userActions/App';
 import * as Download from '@userActions/Download';
 import {clearStaleExportDownloads} from '@userActions/Export';
 import {setUpPoliciesAndNavigate} from '@userActions/Policy/CreateWorkspaceFlow';
+import {reconnect} from '@userActions/Reconnect';
 import * as Report from '@userActions/Report';
 import * as Session from '@userActions/Session';
 import * as User from '@userActions/User';
@@ -86,6 +87,7 @@ function initializePusher(
     return Pusher.init({
         appKey,
         cluster: CONFIG.PUSHER.CLUSTER,
+        onConnectionUnavailable: reconnect,
     }).then(() => {
         User.subscribeToUserEvents(currentUserAccountID ?? CONST.DEFAULT_NUMBER_ID, currentUserEmail ?? '', getTopmostOneTransactionThreadReportID, formatPhoneNumber, getReportAttributes);
     });

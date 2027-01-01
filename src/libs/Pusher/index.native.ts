@@ -1,5 +1,6 @@
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {getIsOffline, subscribe as subscribeToNetwork} from '@libs/NetworkState';
 
 import {authenticatePusher} from '@userActions/Session';
 
@@ -12,6 +13,7 @@ import type {ValueOf} from 'type-fest';
 import {Pusher} from '@pusher/pusher-websocket-react-native';
 import * as Sentry from '@sentry/react-native';
 import isObject from 'lodash/isObject';
+import {AppState, NativeModules, Platform} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import type {Args, ChunkedDataEvents, EventCallbackError, EventData, PusherEventName, PusherSubscription, SocketEventCallback, SocketEventName, States} from './types';
@@ -32,6 +34,10 @@ Onyx.connectWithoutView({
     },
 });
 
+// Cover messages sent after the first wake sync, then wait for a new foreground or network transition.
+const RECOVERY_DELAYS_MS = [5000, 10000, 20000, 40000, 80000, 160000];
+
+let recovery: ReturnType<typeof startRecovery> | undefined;
 let socket: Pusher | null;
 let pusherSocketID: string | undefined;
 const socketEventCallbacks: SocketEventCallback[] = [];
@@ -57,11 +63,139 @@ function callSocketEventCallbacks(eventName: SocketEventName, data?: EventCallba
     }
 }
 
+function canRestorePrivateChannel(bridge: unknown): bridge is {restorePrivateChannel: (channelName: string) => Promise<void>} {
+    return isObject(bridge) && 'restorePrivateChannel' in bridge && typeof bridge.restorePrivateChannel === 'function';
+}
+
+function restorePrivateChannel(client: Pusher) {
+    const name = Object.keys(channels).find((key) => key.startsWith(CONST.PUSHER.PRIVATE_USER_CHANNEL_PREFIX));
+    const bridge: unknown = NativeModules.PusherWebsocketReactNative;
+    if (!name || !client.getChannel(name) || !canRestorePrivateChannel(bridge)) {
+        return;
+    }
+
+    bridge.restorePrivateChannel(name).catch((error: unknown) => {
+        Log.warn('[Pusher] Failed to restore private channel', {error});
+    });
+}
+
+function canResumePendingRetry(bridge: unknown): bridge is {resumePendingRetry: () => Promise<void>} {
+    return isObject(bridge) && 'resumePendingRetry' in bridge && typeof bridge.resumePendingRetry === 'function';
+}
+
+function resumePendingRetry(client: Pusher) {
+    const bridge: unknown = NativeModules.PusherWebsocketReactNative;
+    // Older native builds can still rely on the regular retry and recovery sync.
+    if (client.connectionState !== 'RECONNECTING' || !canResumePendingRetry(bridge)) {
+        return;
+    }
+
+    bridge.resumePendingRetry().catch((error: unknown) => {
+        Log.warn('[Pusher] Failed to resume the pending retry', {error});
+    });
+}
+
+function startRecovery(client: Pusher, sync: () => void, initializing: boolean) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let attempt = 0;
+    let restartPending = initializing;
+    let stopped = false;
+    let offline = getIsOffline();
+    let active = AppState.currentState === CONST.APP_STATE.ACTIVE;
+
+    let resumeAfterSync = !active;
+
+    function schedule(delay: number | undefined) {
+        if (stopped || timer !== undefined || delay === undefined || AppState.currentState !== CONST.APP_STATE.ACTIVE || getIsOffline()) {
+            return;
+        }
+
+        timer = setTimeout(() => {
+            timer = undefined;
+            if (stopped || AppState.currentState !== CONST.APP_STATE.ACTIVE || getIsOffline()) {
+                return;
+            }
+
+            // The SDK retries on its own until it reaches DISCONNECTED.
+            if (client.connectionState === CONST.PUSHER.STATE.DISCONNECTED && !restartPending) {
+                restartPending = true;
+                client.connect().catch((error: unknown) => {
+                    restartPending = false;
+                    Log.warn('[Pusher] Failed to restart connection', {error});
+                });
+            } else if (client.connectionState === CONST.PUSHER.STATE.CONNECTED) {
+                restorePrivateChannel(client);
+            }
+            if (attempt < RECOVERY_DELAYS_MS.length) {
+                attempt++;
+                sync();
+                // Give messages sent during wake the first recovery sync before resuming the socket.
+                if (resumeAfterSync) {
+                    resumeAfterSync = false;
+                    resumePendingRetry(client);
+                }
+                schedule(RECOVERY_DELAYS_MS[attempt]);
+            }
+        }, delay);
+    }
+
+    function restart() {
+        if (stopped) {
+            return;
+        }
+        if (!active) {
+            resumeAfterSync = true;
+        }
+
+        clearTimeout(timer);
+        timer = undefined;
+        attempt = 0;
+        schedule(RECOVERY_DELAYS_MS[0]);
+    }
+
+    const subscription = AppState.addEventListener('change', (state) => {
+        const nextActive = state === CONST.APP_STATE.ACTIVE;
+        if (active !== nextActive) {
+            active = nextActive;
+            restart();
+        }
+    });
+    const unsubscribeNetwork = subscribeToNetwork(() => {
+        const nextOffline = getIsOffline();
+        if (offline === nextOffline) {
+            return;
+        }
+        offline = nextOffline;
+        restart();
+    });
+    // Give a normal launch a full activity timeout, even if the SDK never emits a connection event.
+    schedule(initializing ? CONST.PUSHER.ACTIVITY_TIMEOUT_MS : RECOVERY_DELAYS_MS[0]);
+
+    return {
+        onStateChange(connected: boolean) {
+            restartPending = false;
+            // A late connection still needs a channel check even after HTTP retries have stopped.
+            if (connected && attempt > 0) {
+                clearTimeout(timer);
+                timer = undefined;
+                schedule(RECOVERY_DELAYS_MS[0]);
+            }
+        },
+        stop() {
+            stopped = true;
+            clearTimeout(timer);
+            subscription.remove();
+            unsubscribeNetwork();
+        },
+    };
+}
+
 /**
  * Initialize our pusher lib
  * @returns resolves when Pusher has connected
  */
 function init(args: Args): Promise<void> {
+    const session = initPromise;
     return new Promise<void>((resolve) => {
         if (socket) {
             resolve();
@@ -69,18 +203,31 @@ function init(args: Args): Promise<void> {
         }
 
         socket = Pusher.getInstance();
+        const sync = Platform.OS === CONST.PLATFORM.ANDROID ? args.onConnectionUnavailable : undefined;
+        if (sync) {
+            recovery = startRecovery(socket, sync, true);
+        }
         socket.init({
             apiKey: args.appKey,
             cluster: args.cluster,
             activityTimeout: CONST.PUSHER.ACTIVITY_TIMEOUT_MS,
             pongTimeout: CONST.PUSHER.PONG_TIMEOUT_MS,
             onConnectionStateChange: (currentState: string, previousState: string) => {
+                if (!socket || session !== initPromise) {
+                    return;
+                }
+                recovery?.onStateChange(currentState === CONST.PUSHER.STATE.CONNECTED);
                 if (currentState === CONST.PUSHER.STATE.CONNECTED) {
-                    socket?.getSocketId().then((id: string) => {
+                    socket.getSocketId().then((id: string) => {
+                        if (session !== initPromise) {
+                            return;
+                        }
                         pusherSocketID = id;
                         callSocketEventCallbacks('connected');
                         resolve();
                     });
+                } else if (sync && previousState === CONST.PUSHER.STATE.CONNECTED) {
+                    recovery ??= startRecovery(socket, sync, false);
                 }
                 if (currentState === CONST.PUSHER.STATE.DISCONNECTED) {
                     callSocketEventCallbacks('disconnected');
@@ -245,12 +392,13 @@ function subscribe<EventName extends PusherEventName>(channelName: string, event
     let wrappedCb: BoundCallback | undefined;
     let disposed = false;
 
-    const promise = initPromise.then(
+    const session = initPromise;
+    const promise = session.then(
         () =>
             new Promise<void>((resolve, reject) => {
                 TransitionTracker.runAfterTransitions({
                     callback: () => {
-                        if (disposed) {
+                        if (disposed || (socket && session !== initPromise)) {
                             resolve();
                             return;
                         }
@@ -285,6 +433,9 @@ function subscribe<EventName extends PusherEventName>(channelName: string, event
                             socket.subscribe({
                                 channelName,
                                 onEvent: (event) => {
+                                    if (session !== initPromise) {
+                                        return;
+                                    }
                                     const callbacks = eventsBoundToChannels.get(event.channelName)?.get(event.eventName);
                                     if (callbacks) {
                                         for (const cb of callbacks) {
@@ -293,6 +444,14 @@ function subscribe<EventName extends PusherEventName>(channelName: string, event
                                     }
                                 },
                                 onSubscriptionSucceeded: () => {
+                                    if (session !== initPromise) {
+                                        resolve();
+                                        return;
+                                    }
+                                    if (channelName.startsWith(CONST.PUSHER.PRIVATE_USER_CHANNEL_PREFIX)) {
+                                        recovery?.stop();
+                                        recovery = undefined;
+                                    }
                                     const wasSubscribed = channels[channelName] === CONST.PUSHER.CHANNEL_STATUS.SUBSCRIBED;
                                     channels[channelName] = CONST.PUSHER.CHANNEL_STATUS.SUBSCRIBED;
                                     if (!disposed) {
@@ -316,6 +475,10 @@ function subscribe<EventName extends PusherEventName>(channelName: string, event
                                     }
                                 },
                                 onSubscriptionError: (name: string, message: string) => {
+                                    if (session !== initPromise) {
+                                        resolve();
+                                        return;
+                                    }
                                     delete channels[channelName];
                                     Log.hmmm('[Pusher] Issue authenticating with Pusher during subscribe attempt.', {
                                         channelName,
@@ -338,7 +501,7 @@ function subscribe<EventName extends PusherEventName>(channelName: string, event
     return Object.assign(promise, {
         unsubscribe: () => {
             disposed = true;
-            if (!wrappedCb || !eventName) {
+            if (session !== initPromise || !wrappedCb || !eventName) {
                 return;
             }
 
@@ -465,8 +628,11 @@ function disconnect() {
         return;
     }
 
-    socket.disconnect();
+    recovery?.stop();
+    recovery = undefined;
+    const client = socket;
     socket = null;
+    client.disconnect();
     pusherSocketID = '';
     channels = {};
     eventsBoundToChannels.clear();

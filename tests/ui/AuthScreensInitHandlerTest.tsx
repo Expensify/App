@@ -16,6 +16,7 @@ import {didUserLogInDuringSession, isLoggingInAsNewUser} from '@libs/SessionUtil
 import {cancelSpan} from '@libs/telemetry/activeSpans';
 
 import {openApp, openAppOnceOnline, reconnectApp} from '@userActions/App';
+import {reconnect} from '@userActions/Reconnect';
 import {signOutAndRedirectToSignIn} from '@userActions/Session';
 import {subscribeToUserEvents} from '@userActions/User';
 import {canDecideOnboarding, isWaitingForRequiredOpenApp, resetAppDataSync} from '@userActions/Welcome/AppDataSync';
@@ -295,7 +296,7 @@ describe('AuthScreensInitHandler', () => {
         renderAuthScreensInitHandler();
         await waitForBatchedUpdatesWithAct();
 
-        expect(mockedPusherInit).toHaveBeenCalledWith({appKey: expectedAppKey, cluster: CONFIG.PUSHER.CLUSTER});
+        expect(mockedPusherInit).toHaveBeenCalledWith({appKey: expectedAppKey, cluster: CONFIG.PUSHER.CLUSTER, onConnectionUnavailable: reconnect});
     });
 
     it('skips Pusher init when the active server has no app key configured', async () => {
