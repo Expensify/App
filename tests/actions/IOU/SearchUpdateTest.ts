@@ -423,6 +423,70 @@ describe('actions/IOU', () => {
             expect(shouldUpdate).toBe(expected);
         });
 
+        it.each([
+            ['2026-12-31T16:30:00Z', '2026-12-31 16:30:00', 'date:this-year', true],
+            ['2026-12-31T16:30:00Z', '2026-12-31 16:30:00', 'date:last-year', false],
+            ['2026-12-31T16:30:00Z', '2026-12-31 16:30:00', 'date!=this-year', false],
+            ['2026-12-31T16:30:00Z', '2026-12-31 16:30:00', 'date!=last-year', true],
+            ['2026-12-31T16:30:00Z', '2026-12-31 16:30:00', 'date:year-to-date', true],
+            ['2026-12-31T16:30:00Z', '2026-12-31 16:30:00', 'date:this-year date<2027-01-01', true],
+            ['2026-12-31T16:30:00Z', '2026-12-31 16:30:00', 'date:this-year date>=2027-01-01', false],
+            ['2026-12-31T16:30:00Z', '2026-12-02 00:00:00', 'date:last-30-days', true],
+            ['2026-12-31T16:30:00Z', '2026-01-01 00:00:00', 'date:last-12-months', true],
+            ['2027-01-01T00:30:00Z', '2027-01-01 00:30:00', 'date:this-year', true],
+            ['2027-01-01T00:30:00Z', '2026-12-31 23:30:00', 'date:last-year', true],
+            ['2026-03-31T16:30:00Z', '2026-03-31 16:30:00', 'date:this-month', true],
+            ['2026-03-31T16:30:00Z', '2026-03-31 16:30:00', 'date:this-quarter', true],
+            ['2027-01-03T00:30:00Z', '2027-01-03 00:30:00', 'date:this-week', true],
+            ['2027-01-03T00:30:00Z', '2027-01-03 00:30:00', 'date:last-week', false],
+            ['2026-12-31T16:30:00Z', '2026-12-31 16:30:00', 'date:2026-12-31', true],
+            ['2026-12-31T16:30:00Z', '2026-12-31 16:30:00', 'date:2027-01-01', false],
+        ])('matches report UTC dates across device calendar boundaries: %s, %s, %s', (now, created, filter, expected) => {
+            // Given report dates are stored in UTC, even when the device has crossed a week, month, quarter or year boundary.
+            jest.useFakeTimers({now: new Date(now)});
+            try {
+                const report = {
+                    ...createRandomReport(2),
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                    created,
+                };
+                const query = buildSearchQueryJSON(`type:expense-report ${filter}`);
+                if (!query) {
+                    throw new Error('Expected a valid report date query');
+                }
+
+                // When the report is matched for an optimistic offline update.
+                const matches = shouldOptimisticallyUpdateSearch(query, report, false, RORY_ACCOUNT_ID);
+
+                // Then presets and explicit dates use the same calendar as the report timestamp.
+                expect(matches).toBe(expected);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        it.each(['2026-12-31T16:30:00Z', '2027-01-01T00:30:00Z'])('keeps other Search date ranges in the device calendar at %s', (now) => {
+            // Given the shared helper also serves Search views whose calendar must remain local.
+            jest.useFakeTimers({now: new Date(now)});
+            try {
+                const query = buildSearchQueryJSON('type:expense date:this-year');
+                if (!query) {
+                    throw new Error('Expected a valid expense date query');
+                }
+
+                // When no report-specific reference date is passed.
+                const range = jest.requireActual<typeof SearchQueryUtils>('@src/libs/SearchQueryUtils').getDateFilterRange(query);
+
+                // Then the existing default behavior is unchanged even when local and UTC years differ.
+                const localYear = new Date().getFullYear();
+                expect(range).toEqual({start: `${localYear}-01-01`, end: `${localYear}-12-31`});
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
         it.each(['date!=2026-12-30', 'to!=400'])('does not admit incomplete reports through a negative %s filter', (filter) => {
             // Given a report whose date and recipient have not loaded yet.
             const report = {

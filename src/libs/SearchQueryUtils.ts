@@ -2085,8 +2085,9 @@ type DateFilterRange = {
 
 /**
  * Extracts the effective start and end dates from a search query's filters on the given date, the expense date by default.
+ * @param now - Reference date for presets, so UTC report timestamps can use UTC boundaries without changing other Search calendars.
  */
-function getDateFilterRange(queryJSON: SearchQueryJSON, dateFilterKey: SearchDateFilterKeys = CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE): DateFilterRange {
+function getDateFilterRange(queryJSON: SearchQueryJSON, dateFilterKey: SearchDateFilterKeys = CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, now?: Date): DateFilterRange {
     const dateFilters = queryJSON.flatFilters.filter((filter) => filter.key === dateFilterKey).flatMap((filter) => filter.filters);
     let start: string | undefined;
     let end: string | undefined;
@@ -2095,7 +2096,7 @@ function getDateFilterRange(queryJSON: SearchQueryJSON, dateFilterKey: SearchDat
     if (equalToFilter) {
         const equalToValue = equalToFilter.value.toString();
         if (isSearchDatePreset(equalToValue)) {
-            const presetRange = getDateRangeForPreset(equalToValue);
+            const presetRange = getDateRangeForPreset(equalToValue, now);
             start = presetRange.start;
             end = presetRange.end;
         } else {

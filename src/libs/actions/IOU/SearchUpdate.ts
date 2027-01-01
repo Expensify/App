@@ -21,6 +21,7 @@ import type {SearchMemberGroup, SearchResultDataType} from '@src/types/onyx/Sear
 
 import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
+import {toZonedTime} from 'date-fns-tz';
 import Onyx from 'react-native-onyx';
 
 import {getAllReportActionsFromIOU, getAllReports, getAllSnapshots, getAllTransactions, getCurrentUserPersonalDetails} from './index';
@@ -137,11 +138,17 @@ function shouldOptimisticallyUpdateSearch(
         // Reports use their creation date, not an expense date. Reuse Search's date boundaries for presets and comparisons.
         const dateFilters = currentSearchQueryJSON.flatFilters.filter(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE);
         const created = iouReport?.created ? DateUtils.formatMachineDateWithUTCTimeZone(iouReport.created) : undefined;
+        // Report creation dates are UTC, so relative ranges must not cross calendar boundaries in the device's timezone.
+        const now = dateFilters.length > 0 ? toZonedTime(new Date(), 'UTC') : undefined;
         if (
             dateFilters.length > 0 &&
             (!created ||
                 !matchesSearchFilterClauses(dateFilters, (value, operator) => {
-                    const {start, end} = getDateFilterRange({...currentSearchQueryJSON, flatFilters: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, filters: [{value, operator}]}]});
+                    const {start, end} = getDateFilterRange(
+                        {...currentSearchQueryJSON, flatFilters: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, filters: [{value, operator}]}]},
+                        CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+                        now,
+                    );
                     return !!created && !!(start || end) && (!start || created >= start) && (!end || created <= end);
                 }))
         ) {
