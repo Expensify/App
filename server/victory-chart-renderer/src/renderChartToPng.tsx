@@ -35,11 +35,7 @@ async function renderChartToPng(tnode: TNode, fonts: ChartFontsValue, {width, he
     using surface = makeOffscreenSurface(width, height);
     surface.getCanvas().clear(Skia.Color(resolveHeadlessChartBackgroundColor(tnode)));
     using image = await drawOffscreen(surface, chartElement);
-    const pngBytes = image.encodeToBytes();
-
-    if (!pngBytes) {
-        throw new Error('Skia failed to encode the rendered chart to PNG bytes');
-    }
+    const pngBytes = await image.encodeToBytes();
 
     await Bun.write(outPath, pngBytes);
 }

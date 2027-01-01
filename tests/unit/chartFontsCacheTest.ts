@@ -17,7 +17,7 @@ import createMock from '../utils/createMock';
 
 const mockLogHmmm = jest.fn<ReturnType<typeof Log.hmmm>, Parameters<typeof Log.hmmm>>();
 const mockFromURI = jest.fn<ReturnType<typeof Skia.Data.fromURI>, Parameters<typeof Skia.Data.fromURI>>();
-const mockMakeFreeTypeFaceFromData = jest.fn<ReturnType<typeof Skia.Typeface.MakeFreeTypeFaceFromData>, Parameters<typeof Skia.Typeface.MakeFreeTypeFaceFromData>>();
+const mockMakeTypefaceFromData = jest.fn<ReturnType<typeof Skia.Typeface.MakeFromData>, Parameters<typeof Skia.Typeface.MakeFromData>>();
 const mockRegisterFont = jest.fn<ReturnType<SkTypefaceFontProvider['registerFont']>, Parameters<SkTypefaceFontProvider['registerFont']>>();
 const mockFontProviderMake = jest.fn<ReturnType<typeof Skia.TypefaceFontProvider.Make>, Parameters<typeof Skia.TypefaceFontProvider.Make>>(() =>
     createMock<SkTypefaceFontProvider>({registerFont: mockRegisterFont}),
@@ -28,7 +28,7 @@ jest.mock('react-native-skia', () => ({
     unwrapModule: jest.requireActual<typeof SkiaDataModule>('react-native-skia/src/skia/types/Data/Data').unwrapModule,
     Skia: {
         Data: {fromURI: (...args: Parameters<typeof Skia.Data.fromURI>) => mockFromURI(...args)},
-        Typeface: {MakeFreeTypeFaceFromData: (...args: Parameters<typeof Skia.Typeface.MakeFreeTypeFaceFromData>) => mockMakeFreeTypeFaceFromData(...args)},
+        Typeface: {MakeFromData: (...args: Parameters<typeof Skia.Typeface.MakeFromData>) => mockMakeTypefaceFromData(...args)},
         TypefaceFontProvider: {Make: (...args: Parameters<typeof Skia.TypefaceFontProvider.Make>) => mockFontProviderMake(...args)},
     },
 }));
@@ -81,7 +81,7 @@ function setupSuccessfulFontLoading(failingKey?: ChartSkiaTypefaceKey) {
         return Promise.resolve(data);
     });
 
-    mockMakeFreeTypeFaceFromData.mockImplementation(() => createMock<SkTypeface>({}));
+    mockMakeTypefaceFromData.mockImplementation(() => createMock<SkTypeface>({}));
 }
 
 describe('chartFontsCache', () => {
@@ -127,7 +127,9 @@ describe('chartFontsCache', () => {
     it('should return empty chart fonts when every asset fails to load', async () => {
         // Given no usable primary exists after all asset reads fail.
         mockFromURI.mockRejectedValue(new Error('Failed to load font'));
-        mockMakeFreeTypeFaceFromData.mockReturnValue(null);
+        mockMakeTypefaceFromData.mockImplementation(() => {
+            throw new Error('Could not decode the typeface');
+        });
 
         // When every primary load rejects before a manager can be built.
         const fonts = await loadChartFontsOnce();
@@ -140,7 +142,9 @@ describe('chartFontsCache', () => {
     it('should retry loading when every font-mgr typeface fails to load', async () => {
         // Given an unsuccessful attempt must permit another load.
         mockFromURI.mockRejectedValue(new Error('Failed to load font'));
-        mockMakeFreeTypeFaceFromData.mockReturnValue(null);
+        mockMakeTypefaceFromData.mockImplementation(() => {
+            throw new Error('Could not decode the typeface');
+        });
 
         // When the initial failure leaves no usable result to cache.
         await loadChartFontsOnce();
@@ -163,7 +167,7 @@ describe('chartFontsCache', () => {
 
             return Promise.reject(new Error(`Failed to load ${key}`));
         });
-        mockMakeFreeTypeFaceFromData.mockImplementation(() => createMock<SkTypeface>({}));
+        mockMakeTypefaceFromData.mockImplementation(() => createMock<SkTypeface>({}));
 
         // When the only successful asset cannot supply a registered primary family.
         const fonts = await loadChartFontsOnce();

@@ -36,7 +36,7 @@ function resolveBundledAssetPath(source: DataModule | string): string {
 async function loadTypefaceFromAsset(source: DataModule | string): Promise<SkTypeface | null> {
     const path = resolveBundledAssetPath(source);
     const bytes = await Bun.file(path).bytes();
-    return Skia.Typeface.MakeFreeTypeFaceFromData(Skia.Data.fromBytes(bytes));
+    return Skia.Typeface.MakeFromData(Skia.Data.fromBytes(bytes));
 }
 
 function logChartFontLoadError(assetKey: string, error: unknown): void {

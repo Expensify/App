@@ -1,10 +1,44 @@
-import {getAccessoryWidth, getTabIconFrame} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
+import getTabBarIcon, {
+    getAccessoryWidth,
+    getTabIcon,
+    getTabIconFrame,
+    getTabIconsSnapshot,
+    subscribeToTabIcons,
+} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {TabIconLayout} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 
 import variables from '@styles/variables';
 
+import SCREENS from '@src/SCREENS';
+
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
 // jest/setup.ts mocks the rasterizer for every hook that draws tab icons, and the frame maths needs the real module.
 jest.unmock('@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer');
+
+const mockEncodeToBase64 = jest.fn<Promise<string>, []>();
+
+jest.mock('react-native-skia/lib/module/skia/Skia', () => {
+    const canvas = new Proxy({}, {get: () => () => undefined});
+    const chainable: unknown = new Proxy(() => chainable, {get: () => () => chainable});
+    return {
+        Skia: {
+            Surface: {
+                MakeRaster: () => ({
+                    getCanvas: () => canvas,
+                    flush: () => {},
+                    makeImageSnapshot: () => ({encodeToBase64: mockEncodeToBase64, dispose: () => {}}),
+                    dispose: () => {},
+                }),
+            },
+            Path: {MakeFromSVGString: () => chainable},
+            PathBuilder: {MakeFromPath: () => chainable},
+            ImageFilter: {MakeDilate: () => chainable, MakeErode: () => chainable},
+            Paint: () => chainable,
+            Color: (color: string) => color,
+        },
+    };
+});
 
 const GLYPH_SIZE = 24;
 const ICON_BOX_SIZE = 28;
@@ -78,5 +112,71 @@ describe('getTabIconFrame', () => {
         // Then the icon spans the pill with the glyph in its middle, so the glyph stays where every other item draws its own
         expect(frame.canvasWidth).toBe(pillWidth);
         expect(frame.contentLeft + GLYPH_SIZE / 2).toBe(pillWidth / 2);
+    });
+});
+
+describe('getTabBarIcon', () => {
+    const readIconSources = (tabBarIcon: ReturnType<typeof getTabBarIcon>) =>
+        [false, true].map((focused) => {
+            const icon = typeof tabBarIcon === 'function' ? tabBarIcon({focused}) : undefined;
+            return icon?.type === 'image' ? icon.source : undefined;
+        });
+    const drawHomeIcon = (dotColor?: string) =>
+        getTabBarIcon(getTabIconsSnapshot(), SCREENS.HOME, STACKED_LAYOUT, (isSelected) => ({name: SCREENS.HOME, color: isSelected ? '#ffffff' : '#888888', dotColor}));
+
+    it('should keep the icons of a tab until both of its new ones are drawn', async () => {
+        // Given a Home tab whose two icons are drawn, which Skia only finishes asynchronously
+        const listener = jest.fn();
+        const unsubscribe = subscribeToTabIcons(listener);
+        mockEncodeToBase64.mockResolvedValue('plain');
+        expect(drawHomeIcon()).toBeUndefined();
+        await waitForBatchedUpdates();
+        expect(listener).toHaveBeenCalledTimes(1);
+        const plainIcons = readIconSources(drawHomeIcon());
+        expect(plainIcons).toEqual([expect.objectContaining({uri: 'data:image/png;base64,plain'}), expect.objectContaining({uri: 'data:image/png;base64,plain'})]);
+
+        // When a status dot appears, and only one of the two new icons is encoded
+        const finishEncoding: Array<(base64: string) => void> = [];
+        mockEncodeToBase64.mockImplementation(
+            () =>
+                new Promise((resolve) => {
+                    finishEncoding.push(resolve);
+                }),
+        );
+        expect(readIconSources(drawHomeIcon('#ff0000'))).toEqual(plainIcons);
+        finishEncoding.at(0)?.('dotted');
+        await waitForBatchedUpdates();
+
+        // Then the tab still shows its old icons rather than a blank or a mismatched pair
+        expect(listener).toHaveBeenCalledTimes(1);
+        expect(readIconSources(drawHomeIcon('#ff0000'))).toEqual(plainIcons);
+
+        // And once the second one is encoded, both change in a single update, without being drawn again
+        finishEncoding.at(1)?.('dotted');
+        await waitForBatchedUpdates();
+        expect(listener).toHaveBeenCalledTimes(2);
+        expect(readIconSources(drawHomeIcon('#ff0000'))).toEqual([
+            expect.objectContaining({uri: 'data:image/png;base64,dotted'}),
+            expect.objectContaining({uri: 'data:image/png;base64,dotted'}),
+        ]);
+        expect(finishEncoding).toHaveLength(2);
+        unsubscribe();
+    });
+
+    it('should not draw a failed icon again on every render', async () => {
+        // Given an icon Skia cannot encode
+        mockEncodeToBase64.mockReset();
+        mockEncodeToBase64.mockRejectedValue(new Error('Could not encode the image'));
+        const drawIcon = () => getTabIcon(getTabIconsSnapshot(), STACKED_LAYOUT, {name: SCREENS.INSIGHTS, color: '#123456'});
+        drawIcon();
+        await waitForBatchedUpdates();
+
+        // When the component that asked for it renders again
+        const icon = drawIcon();
+        await waitForBatchedUpdates();
+
+        // Then it gets no icon and Skia is not asked again, which would render the component in a loop
+        expect(icon).toBeUndefined();
+        expect(mockEncodeToBase64).toHaveBeenCalledTimes(1);
     });
 });

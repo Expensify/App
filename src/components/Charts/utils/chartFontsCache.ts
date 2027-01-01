@@ -57,7 +57,7 @@ async function loadTypefaceFromAsset(source: DataModule | string): Promise<SkTyp
     const uri = resolveChartFontAsset(source);
     const data = await Skia.Data.fromURI(uri);
 
-    return Skia.Typeface.MakeFreeTypeFaceFromData(data);
+    return Skia.Typeface.MakeFromData(data);
 }
 
 async function loadChartSkiaTypefaces(): Promise<ChartDefaultTypeface> {

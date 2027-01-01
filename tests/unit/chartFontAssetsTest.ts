@@ -35,7 +35,7 @@ const TOTAL_FONT_COUNT = PRIMARY_FONT_COUNT + SUPPLEMENTAL_FONT_COUNT;
 const PRIMARY_REGISTRATION_COUNT = Object.values(CHART_FONT_MGR_FROM_TYPEFACES).flat().length;
 const mockLogHmmm = jest.fn<ReturnType<typeof Log.hmmm>, Parameters<typeof Log.hmmm>>();
 const mockFromURI = jest.fn<ReturnType<typeof Skia.Data.fromURI>, Parameters<typeof Skia.Data.fromURI>>();
-const mockMakeTypeface = jest.fn<ReturnType<typeof Skia.Typeface.MakeFreeTypeFaceFromData>, Parameters<typeof Skia.Typeface.MakeFreeTypeFaceFromData>>();
+const mockMakeTypeface = jest.fn<ReturnType<typeof Skia.Typeface.MakeFromData>, Parameters<typeof Skia.Typeface.MakeFromData>>();
 const mockRegisterFont = jest.fn<ReturnType<SkTypefaceFontProvider['registerFont']>, Parameters<SkTypefaceFontProvider['registerFont']>>();
 const mockFontProviderMake = jest.fn<ReturnType<typeof Skia.TypefaceFontProvider.Make>, Parameters<typeof Skia.TypefaceFontProvider.Make>>(() =>
     createMock<SkTypefaceFontProvider>({registerFont: mockRegisterFont}),
@@ -48,7 +48,7 @@ jest.mock('react-native-skia', () => ({
     unwrapModule: jest.requireActual<typeof SkiaDataModule>('react-native-skia/src/skia/types/Data/Data').unwrapModule,
     Skia: {
         Data: {fromURI: (...args: Parameters<typeof Skia.Data.fromURI>) => mockFromURI(...args)},
-        Typeface: {MakeFreeTypeFaceFromData: (...args: Parameters<typeof Skia.Typeface.MakeFreeTypeFaceFromData>) => mockMakeTypeface(...args)},
+        Typeface: {MakeFromData: (...args: Parameters<typeof Skia.Typeface.MakeFromData>) => mockMakeTypeface(...args)},
         TypefaceFontProvider: {Make: (...args: Parameters<typeof Skia.TypefaceFontProvider.Make>) => mockFontProviderMake(...args)},
     },
 }));

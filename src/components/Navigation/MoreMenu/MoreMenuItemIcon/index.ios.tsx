@@ -9,6 +9,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import {MORE_TAB_ITEM_GLYPH_NAMES} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/getNativeTabIconGlyphs';
 import {getTabIcon} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {TabIconLayout} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
+import useTabIcons from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useTabIcons';
 
 import variables from '@styles/variables';
 
@@ -27,7 +28,9 @@ const ICON_LAYOUT: TabIconLayout = {
 
 function MoreMenuItemIcon({itemID, src, fill, indicatorColor, backgroundColor, testID}: MoreMenuItemIconProps) {
     const StyleUtils = useStyleUtils();
-    const icon = isFloatingButtonGlassAvailable && indicatorColor ? getTabIcon(ICON_LAYOUT, {name: MORE_TAB_ITEM_GLYPH_NAMES[itemID], color: fill, dotColor: indicatorColor}) : undefined;
+    const tabIcons = useTabIcons();
+    const icon =
+        isFloatingButtonGlassAvailable && indicatorColor ? getTabIcon(tabIcons, ICON_LAYOUT, {name: MORE_TAB_ITEM_GLYPH_NAMES[itemID], color: fill, dotColor: indicatorColor}) : undefined;
 
     if (icon?.type !== 'image') {
         return (
