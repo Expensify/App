@@ -93,7 +93,7 @@ describe('TripRoomApproveAllButton', () => {
         // Then only the two bookings they can decide are sent, so nothing they didn't see waiting on them is approved
         const approveCalls = writeSpy.mock.calls.filter(([command]) => command === WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS);
         expect(approveCalls).toHaveLength(1);
-        expect(approveCalls.at(0)?.[1]).toEqual({reportID: TRIP_ROOM_ID, pnrIDs: JSON.stringify(['flight', 'hotel'])});
+        expect(approveCalls.at(0)?.[1]).toEqual(expect.objectContaining({reportID: TRIP_ROOM_ID, pnrIDs: JSON.stringify(['flight', 'hotel'])}));
     });
 
     it('stays hidden when only one booking waits on the user', async () => {

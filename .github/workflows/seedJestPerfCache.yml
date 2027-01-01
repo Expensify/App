@@ -49,15 +49,17 @@ jobs:
           path: .jest-cache
           key: ${{ format('{0}-{1}-jest-perf-{2}', runner.os, runner.arch, hashFiles('normalized-package-lock.json', 'patches/**', 'babel.config.js', 'config/babel/**', 'jest.config.js', '.nvmrc')) }}
 
-      # Must be the invocation the perf jobs run: Jest hashes the serialized project config into every
-      # entry's key, so a different testMatch populates a key space they never read. Left to fail the
+      # Must use the config and testMatch of the perf jobs: Jest hashes the serialized project config into
+      # every entry's key, so a different testMatch populates a key space they never read. Left to fail the
       # job - the saves below imply success(), so no partial entry is written. Also runs when only the
       # transform entry is missing, since the measure is the only thing that fills .jest-cache.
       - name: Measure the baseline
         id: measureBaseline
         if: steps.lookupBaseline.outputs.cache-hit != 'true' || steps.restoreJestCache.outputs.cache-hit != 'true'
         shell: bash
-        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --baseline
+        # One worker instead of Reassure's --runInBand, so `workerIdleMemoryLimit` in jest.config.js applies and restarts it
+        # between files. In a single process, all files together run out of memory.
+        run: NODE_OPTIONS=--experimental-vm-modules npx reassure --mode render-count --baseline -- --runInBand=false --maxWorkers=1
 
       - name: Save this commit's baseline
         if: steps.lookupBaseline.outputs.cache-hit != 'true'
