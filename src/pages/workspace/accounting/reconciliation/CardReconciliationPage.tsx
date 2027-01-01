@@ -1,5 +1,6 @@
 import CardFeedIcon from '@components/CardFeedIcon';
 import FeedSelector from '@components/FeedSelector';
+import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
@@ -16,6 +17,7 @@ import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 
 import {getAccountingIntegrationDisplayName, getConnectionNameFromRouteParam} from '@libs/AccountingUtils';
 import {openPolicyAccountingPage} from '@libs/actions/PolicyConnections';
+import {getConnectionLiabilityAccountsForReconciliation, isLiabilityAccountPickerConnection} from '@libs/CardReconciliationUtils';
 import {getCardSettings, getConnectionBankAccountsForReconciliation, isExpensifyCardFullySetUp} from '@libs/CardUtils';
 import {getExpensifyCardFeedDescription} from '@libs/ExpensifyCardFeedSelectorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -76,24 +78,38 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
     });
     const [continuousReconciliationPendingAction] = useOnyx(`${ONYXKEYS.COLLECTION.EXPENSIFY_CARD_USE_CONTINUOUS_RECONCILIATION_PENDING_ACTION}${effectiveDomainID}`);
     const [reconciliationBankAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.EXPENSIFY_CARD_RECONCILIATION_BANK_ACCOUNT_ID}${effectiveDomainID}`);
+    const [reconciliationLiabilityAccountID] = useOnyx(`${ONYXKEYS.COLLECTION.EXPENSIFY_CARD_RECONCILIATION_LIABILITY_ACCOUNT_ID}${effectiveDomainID}`);
 
     const resolvedCardSettings = getCardSettings(cardSettings);
     const paymentBankAccountID = resolvedCardSettings?.paymentBankAccountID ?? CONST.DEFAULT_NUMBER_ID;
 
     const {connection} = route.params;
     const connectionName = getConnectionNameFromRouteParam(connection);
+    const isLiabilityAccountSupported = isLiabilityAccountPickerConnection(connectionName);
     const autoSync = !!hasIntegrationAutoSync(policy, connectionName);
     const shouldShow = isExpensifyCardFullySetUp(policy, cardSettings);
 
     const connectionBankAccounts = getConnectionBankAccountsForReconciliation(policy?.connections, connectionName);
     const bankAccountTitle = connectionBankAccounts.find((account) => account.id === reconciliationBankAccountID)?.name ?? '';
 
+    const connectionLiabilityAccounts = getConnectionLiabilityAccountsForReconciliation(policy?.connections, connectionName);
+    const resolvedLiabilityAccount = connectionLiabilityAccounts.find((account) => account.id === reconciliationLiabilityAccountID);
+    const isMissingRequiredLiabilityAccount = isLiabilityAccountSupported && !resolvedLiabilityAccount;
+
     const toggleReconciliation = async (value: boolean) => {
         if (!policyID) {
             return;
         }
         const currentConnectionName = await Onyx.get(`${ONYXKEYS.COLLECTION.EXPENSIFY_CARD_CONTINUOUS_RECONCILIATION_CONNECTION}${effectiveDomainID}`);
-        toggleContinuousReconciliation(effectiveDomainID, policyID, value, connectionName, currentConnectionName);
+        toggleContinuousReconciliation(
+            effectiveDomainID,
+            policyID,
+            value,
+            connectionName,
+            currentConnectionName,
+            value && isLiabilityAccountSupported ? resolvedLiabilityAccount?.id : undefined,
+            reconciliationLiabilityAccountID,
+        );
         if (value) {
             Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_ACCOUNTING_RECONCILIATION_ACCOUNT_SETTINGS.path));
         }
@@ -183,7 +199,7 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
                         shouldPlaceSubtitleBelowSwitch
                         switchAccessibilityLabel={translate('workspace.accounting.continuousReconciliation')}
                         switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CONTINUOUS_RECONCILIATION_SWITCH}
-                        disabled={!autoSync}
+                        disabled={!autoSync || (!continuousReconciliation && isMissingRequiredLiabilityAccount)}
                         isActive={!!continuousReconciliation}
                         onToggle={toggleReconciliation}
                         wrapperStyle={styles.ph5}
@@ -200,9 +216,33 @@ function CardReconciliationPage({policy, route}: CardReconciliationPageProps) {
                             />
                         </View>
                     )}
+                    {isLiabilityAccountSupported && (
+                        <View style={styles.mt5}>
+                            {!!policy?.name && (
+                                <MenuItemField
+                                    name={translate('workspace.accounting.referenceWorkspace')}
+                                    value={policy.name}
+                                />
+                            )}
+                            <MenuItemField
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CARD_RECONCILIATION_LIABILITY_ACCOUNT}
+                                name={translate('workspace.accounting.liabilityAccount')}
+                                value={resolvedLiabilityAccount?.name}
+                                onPress={() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_ACCOUNTING_RECONCILIATION_LIABILITY_ACCOUNT_SELECT.path))}
+                            />
+                            {isMissingRequiredLiabilityAccount && !continuousReconciliation && (
+                                <FormHelpMessage
+                                    isError={false}
+                                    shouldShowRedDotIndicator={false}
+                                    message={translate('workspace.accounting.requireLiabilityAccount')}
+                                    style={[styles.mt1, styles.mb0, styles.ph5, styles.pb2]}
+                                />
+                            )}
+                        </View>
+                    )}
                     <OfflineWithFeedback pendingAction={continuousReconciliationPendingAction}>
                         {!!paymentBankAccountID && !!continuousReconciliation && (
-                            <View style={styles.mt5}>
+                            <View style={isLiabilityAccountSupported ? undefined : styles.mt5}>
                                 <MenuItemField
                                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CARD_RECONCILIATION_ACCOUNT}
                                     name={translate('workspace.accounting.reconciliationAccount')}

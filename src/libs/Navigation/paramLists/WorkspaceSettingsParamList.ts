@@ -1575,6 +1575,11 @@ type WorkspaceSettingsParamList = {
         connection: ValueOf<typeof CONST.POLICY.CONNECTIONS.ROUTE>;
         fundID?: string;
     };
+    [SCREENS.WORKSPACE.ACCOUNTING.DYNAMIC_RECONCILIATION_LIABILITY_ACCOUNT_SELECT]: {
+        policyID: string;
+        connection: ValueOf<typeof CONST.POLICY.CONNECTIONS.ROUTE>;
+        fundID?: string;
+    };
     [SCREENS.WORKSPACE.TAX_CREATE]: {
         policyID: string;
     };

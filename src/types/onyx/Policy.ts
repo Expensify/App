@@ -520,6 +520,12 @@ type QBOConnectionData = {
     employees: Employee[];
 
     vendors: Vendor[];
+
+    /** Count of settlements waiting to post across all streams */
+    pendingSettlementCount?: number;
+
+    /** Count of settlements waiting to post keyed by stream */
+    pendingSettlementCounts?: Record<string, number>;
 };
 
 /** Sync entity names */
@@ -733,6 +739,12 @@ type XeroConnectionData = {
     /** Supplier contacts keyed by their Xero contact ID. Undefined until Integration-Server has synced suppliers for the workspace. */
     contacts?: Record<string, XeroContact>;
 
+    /** Count of settlements waiting to post across all streams */
+    pendingSettlementCount?: number;
+
+    /** Count of settlements waiting to post keyed by stream */
+    pendingSettlementCounts?: Record<string, number>;
+
     /** TODO: Will be handled in another issue */
     countryCode: string;
 
@@ -912,6 +924,9 @@ type NetSuiteAccount = {
 
     /** Type of the financial account */
     type: AccountTypeValues;
+
+    /** Currency of the financial account when provided by NetSuite */
+    currency?: string;
 };
 
 /** NetSuite Tax account */
@@ -988,6 +1003,12 @@ type NetSuiteConnectionData = {
 
     /** Collection of tax accounts */
     taxAccountsList?: NetSuiteTaxAccount[];
+
+    /** Count of settlements waiting to post across all streams */
+    pendingSettlementCount?: number;
+
+    /** Count of settlements waiting to post keyed by stream */
+    pendingSettlementCounts?: Record<string, number>;
 };
 
 /** NetSuite mapping values */
@@ -1270,6 +1291,12 @@ type NetSuiteConnection = {
         data: NetSuiteConnectionData;
 
         config: NetSuiteConnectionConfig;
+    };
+
+    /** Top-level connection metadata written by settlement sync */
+    data?: {
+        pendingSettlementCount?: number;
+        pendingSettlementCounts?: Record<string, number>;
     };
 
     /** Whether the sync connection has been successful */

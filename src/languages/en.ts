@@ -10082,6 +10082,17 @@ const translations = {
             reimbursedReports: 'Sync reimbursed reports',
             cardReconciliation: 'Card reconciliation',
             reconciliationAccount: 'Reconciliation account',
+            liabilityAccount: 'Liability account',
+            referenceWorkspace: 'Reference workspace',
+            requireLiabilityAccount: 'Choose a liability account before turning on Continuous Reconciliation.',
+            waitingSettlementsBlock: ({count, oldAccountName}: {count: number; oldAccountName: string}) => ({
+                one: `1 settlement has not posted yet. Click Sync now so that it posts to ${oldAccountName}, then change the account.`,
+                other: `${count} settlements have not posted yet. Click Sync now so that they post to ${oldAccountName}, then change the account.`,
+            }),
+            liabilityAccountChangeWarning: (oldAccountName: string) =>
+                `This change applies to new entries only. Entries already posted stay in ${oldAccountName}. Card expenses and settlements still in progress split between the two accounts. Reconcile ${oldAccountName} first, or post a journal to move its balance.`,
+            noLiabilityAccountsFound: 'No accounts found',
+            noLiabilityAccountsFoundDescription: 'Add an eligible USD account in your accounting software and sync again.',
             continuousReconciliation: 'Continuous Reconciliation',
             syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
             syncTravelBillingSettlementsNoAccountTooltip: 'To unlock, set an account for your exports.',
