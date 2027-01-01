@@ -4,6 +4,7 @@ import '@shopify/flash-list/jestSetup';
 import type * as NodeCrypto from 'node:crypto';
 import type {ReactNode} from 'react';
 import type React from 'react';
+import type {NativeEventEmitter} from 'react-native';
 import type * as RNAppLogs from 'react-native-app-logs';
 import type * as RNKeyboardController from 'react-native-keyboard-controller';
 
@@ -65,8 +66,12 @@ jest.mock('react-native-gesture-handler/lib/module/GestureHandlerRootViewContext
 // and we only want to mock the storage layer, not the whole Onyx module.
 jest.mock('react-native-onyx/dist/storage', () => mockStorage);
 
-// Mock NativeEventEmitter as it is needed to provide mocks of libraries which include it
-jest.mock('react-native/Libraries/EventEmitter/NativeEventEmitter');
+// Animated removes its native event subscriptions during cleanup.
+jest.mock('react-native/Libraries/EventEmitter/NativeEventEmitter', () => {
+    const mock = jest.createMockFromModule<{default: typeof NativeEventEmitter}>('react-native/Libraries/EventEmitter/NativeEventEmitter');
+    jest.mocked(mock.default.prototype).addListener.mockImplementation(() => ({remove: jest.fn()}));
+    return mock;
+});
 
 // Mock expo-task-manager
 jest.mock('expo-task-manager', () => ({
