@@ -35,6 +35,7 @@ type UseReportActionsOpeningPositionParams = Pick<
     | 'hasScrolledOverThreshold'
     | 'unreadMarkerReportActionID'
     | 'hasNewerActions'
+    | 'hasJumpedToNewestActions'
 > &
     Pick<ReportsSplitNavigatorParamList[typeof SCREENS.REPORT], 'shouldScrollToLatest'> & {
         linkedReportActionID: string | undefined;
@@ -57,6 +58,7 @@ function useReportActionsOpeningPosition({
     hasScrolledOverThreshold,
     unreadMarkerReportActionID,
     hasNewerActions,
+    hasJumpedToNewestActions,
     shouldScrollToLatest,
     linkedReportActionID,
 }: UseReportActionsOpeningPositionParams): UseReportActionsOpeningPositionResult {
@@ -72,9 +74,11 @@ function useReportActionsOpeningPosition({
     // back to the top while the user is reading.
     const [shouldScrollToLatestOnOpen] = useState(() => shouldScrollToLatest === 'true');
 
+    const isShowingNewestActions = hasJumpedToNewestActions && !linkedReportActionID;
+
     // A direct link takes priority. Only reports that normally open in the conversation fall back to the unread marker.
     let initialScrollKey = linkedReportActionID;
-    if (shouldOpenAtOldestUnread && linkedReportActionID === undefined && unreadMarkerReportActionID) {
+    if (shouldOpenAtOldestUnread && linkedReportActionID === undefined && !isShowingNewestActions && unreadMarkerReportActionID) {
         initialScrollKey = unreadMarkerReportActionID;
     }
 
@@ -87,11 +91,13 @@ function useReportActionsOpeningPosition({
         initialScrollKey = undefined;
     }
 
-    const shouldFocusToTopOnMount = !shouldOpenAtOldestUnread && !initialScrollKey && !shouldScrollToLatestOnOpen;
+    const shouldFocusToTopOnMount = !shouldOpenAtOldestUnread && !initialScrollKey && !shouldScrollToLatestOnOpen && !isShowingNewestActions;
     // While newer messages are still on the server, the bottom isn't the live tail, so keep the view in place and let each newer page load below it.
     // The last page arrives in the same update that turns hasNewerActions off, so the previous value keeps the position for that page too.
     const hadNewerActions = usePrevious(hasNewerActions);
-    const shouldMaintainVisibleContentPosition = hasScrolledOverThreshold || shouldFocusToTopOnMount || hasNewerActions || hadNewerActions;
+    // After a jump to the newest messages the list stays at the bottom instead, so a newest page that lands late still comes into view.
+    const isWaitingAboveNewerActions = (hasNewerActions || hadNewerActions) && !isShowingNewestActions;
+    const shouldMaintainVisibleContentPosition = hasScrolledOverThreshold || shouldFocusToTopOnMount || isWaitingAboveNewerActions;
     const [shouldAutoscrollToBottom, setShouldAutoscrollToBottom] = useState(shouldFocusToTopOnMount);
     const releaseFrameRef = useRef<number | undefined>(undefined);
 

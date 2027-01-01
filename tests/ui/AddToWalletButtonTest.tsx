@@ -78,7 +78,7 @@ const card: Card = {
     ...createRandomExpensifyCard(1234, {state: CONST.EXPENSIFY_CARD.STATE.OPEN}),
     lastFourPAN: '3845',
     token: 'token',
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     nameValuePairs: createMock<NonNullable<Card['nameValuePairs']>>({expensifyCard_panReferenceID: 'panReferenceID'}),
 };
 

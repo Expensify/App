@@ -152,9 +152,9 @@ const setHtml: SetHtml = (html: string, text: string) => {
     try {
         const writeResult = navigator.clipboard.write([
             new ClipboardItem({
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Clipboard MIME types are the required keys.
+                // eslint-disable-next-line hosted/naming-convention -- Clipboard MIME types are the required keys.
                 'text/html': new Blob([htmlNonClosingTags], {type: 'text/html'}),
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Clipboard MIME types are the required keys.
+                // eslint-disable-next-line hosted/naming-convention -- Clipboard MIME types are the required keys.
                 'text/plain': new Blob([text], {type: 'text/plain'}),
             }),
         ]);

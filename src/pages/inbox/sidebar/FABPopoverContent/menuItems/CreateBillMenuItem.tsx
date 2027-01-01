@@ -20,7 +20,7 @@ import Onyx from 'react-native-onyx';
 
 function CreateBillMenuItem() {
     const {translate} = useLocalize();
-    const icons = useMemoizedLazyExpensifyIcons(['InvoiceGeneric']);
+    const icons = useMemoizedLazyExpensifyIcons(['Paycheck']);
     const billReceiverEmail = useBillReceiverEmail();
 
     const openCreateBill = async (menuHidden?: Promise<void>) => {
@@ -38,7 +38,7 @@ function CreateBillMenuItem() {
             shouldPassMenuHidden
         >
             <MenuItem.Leading>
-                <FABMenuItemIcon src={icons.InvoiceGeneric} />
+                <FABMenuItemIcon src={icons.Paycheck} />
             </MenuItem.Leading>
             <MenuItem.Content>
                 <MenuItem.Title>{translate('billPay.createBill')}</MenuItem.Title>
