@@ -117,6 +117,7 @@ import {
     getTagListNameUpdatedMessage,
     getTagListUpdatedMessage,
     getTagListUpdatedRequiredMessage,
+    getTravelBookingDecisionMessage,
     getTravelUpdateMessage,
     getUnassignedCompanyCardMessage,
     getUpdateACHAccountMessage,
@@ -433,8 +434,6 @@ type ContextMenuActionPayload = {
     introSelected: OnyxEntry<IntroSelected>;
     isSelfTourViewed: boolean | undefined;
     hasCompletedGuidedSetupFlow: boolean | undefined;
-    /** The stored onboarding flag (`undefined` when the NVP has no flag), for actions that pass it to openReport instead of the selector value */
-    storedHasCompletedGuidedSetupFlow: boolean | undefined;
     personalDetails: OnyxEntry<PersonalDetailsList>;
     isDelegateAccessRestricted?: boolean;
     showDelegateNoAccessModal?: () => void;
@@ -613,7 +612,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 currentUserAccountID,
                 introSelected,
                 isSelfTourViewed,
-                storedHasCompletedGuidedSetupFlow,
+                hasCompletedGuidedSetupFlow,
                 personalDetails,
                 conciergeChat,
                 isInSidePanel,
@@ -631,7 +630,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     participantsPersonalDetails,
                     isSelfTourViewed,
                     conciergeChat,
-                    storedHasCompletedGuidedSetupFlow,
+                    hasCompletedGuidedSetupFlow,
                     undefined,
                     isInSidePanel && openSidePanel ? (threadReportID) => openSidePanel({reportID: threadReportID}) : undefined,
                 );
@@ -686,7 +685,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 currentUserPersonalDetails,
                 introSelected,
                 isSelfTourViewed,
-                storedHasCompletedGuidedSetupFlow,
+                hasCompletedGuidedSetupFlow,
                 delegateAccountID,
                 personalDetails,
                 conciergeChat,
@@ -709,7 +708,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     introSelected,
                     conciergeChat,
                     isSelfTourViewed,
-                    hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
+                    hasCompletedGuidedSetupFlow,
                     delegateAccountID,
                     participantsPersonalDetails,
                     timezone: currentUserPersonalDetails?.timezone,
@@ -780,7 +779,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportAction,
                 moneyRequestAction,
                 introSelected,
-                storedHasCompletedGuidedSetupFlow,
+                hasCompletedGuidedSetupFlow,
                 childReportActions,
                 currentUserAccountID,
                 conciergeChat,
@@ -804,8 +803,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         hasReportActions: !!childReportActions,
                         currentUserAccountID,
                         conciergeChat,
-                        // The stored flag, not the selector value, which answers `true` for an NVP with no flag and would skip the guided setup
-                        hasCompletedGuidedSetupFlow: storedHasCompletedGuidedSetupFlow,
+                        hasCompletedGuidedSetupFlow,
                         fullPolicySnapshot,
                     });
                     Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(childReportID));
@@ -1648,6 +1646,8 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardMessage(getUpdatedCardFeedReimbursableMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_UPDATE)) {
                     setClipboardMessage(getTravelUpdateMessage(translate, reportAction));
+                } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION)) {
+                    setClipboardText(getTravelBookingDecisionMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE)) {
                     setClipboardText(getConciergeAutoSelectDistanceRateMessage(translate, reportAction));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUDIT_RATE)) {

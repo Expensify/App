@@ -54,6 +54,7 @@ function init() {
 
         // Create an array to hold the current values for each dependency.
         // We cast its type to match the tuple expected by config.compute.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- new Array(totalConnections) is typed as any[] and filled dynamically by index, so TypeScript cannot match it to compute's heterogeneous dependency tuple.
         const dependencyValues = new Array(totalConnections) as Parameters<typeof compute>[0];
 
         // Hydrate the last stored derived value from disk before wiring up the dependency subscriptions.

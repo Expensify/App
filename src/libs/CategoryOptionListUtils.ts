@@ -302,6 +302,7 @@ function sortCategories(categories: Record<string, Category>, localeCompare: Loc
      */
     for (const category of sortedCategories) {
         const path = processCategoryNameSegments(category.name);
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- lodashGet with a dynamic path array returns any, so TypeScript cannot infer the nested Hierarchy node shape.
         const existedValue = lodashGet(hierarchy, path, {}) as Hierarchy;
         lodashSet(hierarchy, path, {
             ...existedValue,

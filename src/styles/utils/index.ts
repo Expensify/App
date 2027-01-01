@@ -13,7 +13,6 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {Transaction} from '@src/types/onyx';
 import type {Dimensions} from '@src/types/utils/Layout';
-import type Nullable from '@src/types/utils/Nullable';
 
 // eslint-disable-next-line no-restricted-imports
 import type {Animated, ColorValue, ImageStyle, PressableStateCallbackType, StyleProp, TextStyle, ViewStyle} from 'react-native';
@@ -1698,7 +1697,8 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
             columnWidth = {...getWidthStyle(isPaidColumnWide ? variables.w102 : variables.w62)};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.FIRST_APPROVED:
-            // Fixed width: wide enough for both the long "First approved" header and a past-year date, so no year-based widening is needed.
+        case CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED:
+            // These columns use a fixed width that fits the long header and a date from a past year. Therefore the width does not change for the year.
             columnWidth = {...getWidthStyle(variables.w102)};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.POSTED:
@@ -2418,12 +2418,6 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         isTaskCompleted ? [styles.textSupporting, styles.textLineThrough] : [],
         {marginTop: (iconHeight - variables.fontSizeNormalHeight) / 2},
     ],
-    getResetStyle: <K extends TextStyle | ViewStyle>(keys: Array<keyof K>) =>
-        keys.reduce((styleObj: Nullable<K>, key) => {
-            // eslint-disable-next-line no-param-reassign
-            styleObj[key] = null;
-            return styleObj;
-        }, {} as Nullable<K>) as K,
     getScrollableFeatureTrainingModalStyles: (
         insets: EdgeInsets,
         isKeyboardOpen = false,

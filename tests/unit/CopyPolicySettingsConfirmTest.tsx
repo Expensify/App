@@ -132,7 +132,7 @@ function createTestPolicy(id: string, name: string, type: 'team' | 'corporate'):
         employeeList: {
             [TEST_USER_EMAIL]: {email: TEST_USER_EMAIL, role: 'admin'},
         },
-    } as Policy;
+    };
 }
 
 function renderConfirmPage() {
@@ -159,6 +159,29 @@ describe('CopyPolicySettingsConfirmPage', () => {
     afterEach(async () => {
         await Onyx.clear();
         await waitForBatchedUpdates();
+    });
+
+    it('routes to the Upgrade step when only a setting inside a selected part needs Control', async () => {
+        // Given a Control source with a category GL code, a Collect target, and only Categories selected
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${SOURCE_POLICY_ID}`, {areCategoriesEnabled: true, connections: null});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${SOURCE_POLICY_ID}`, {
+            // eslint-disable-next-line hosted/naming-convention -- 'GL Code' is the key the server uses
+            Travel: {name: 'Travel', enabled: true, 'GL Code': '6000', areCommentsRequired: false, externalID: '', origin: '', unencodedName: 'Travel'},
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${TARGET_POLICY_ID}`, createTestPolicy(TARGET_POLICY_ID, 'Target Workspace', CONST.POLICY.TYPE.TEAM));
+        await Onyx.set(ONYXKEYS.COPY_POLICY_SETTINGS, {sourcePolicyID: SOURCE_POLICY_ID, targetPolicyIDs: [TARGET_POLICY_ID], parts: [CONST.POLICY.POLICY_FEATURE.CATEGORIES]});
+        renderConfirmPage();
+        await waitForBatchedUpdates();
+
+        // When the copy is confirmed
+        act(() => {
+            mockOnPressHolder.current?.();
+        });
+        await waitForBatchedUpdates();
+
+        // Then the user is sent to the upgrade step, because the server would reject the copy
+        expect(mockNavigate).toHaveBeenCalledWith(ROUTES.POLICY_COPY_SETTINGS_UPGRADE.getRoute(SOURCE_POLICY_ID));
+        expect(mockCopyPolicySettings).not.toHaveBeenCalled();
     });
 
     it('routes to the Upgrade step instead of copying when a Collect target still needs an upgrade', async () => {
