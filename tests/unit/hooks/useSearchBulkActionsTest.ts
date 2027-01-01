@@ -1866,7 +1866,9 @@ describe('useSearchBulkActions - Submit for selected reports', () => {
     }
 
     it('submits several selected reports in one request', async () => {
-        // Given two selected reports of the user, when they select Submit
+        // Given two selected reports of the user
+
+        // When they select Submit
         await submitSelectedReports([CURRENT_USER_ACCOUNT_ID, CURRENT_USER_ACCOUNT_ID]);
 
         // Then one request carries both reports
@@ -1877,7 +1879,9 @@ describe('useSearchBulkActions - Submit for selected reports', () => {
     });
 
     it('submits a single selected report with its own request', async () => {
-        // Given one selected report, when the user selects Submit
+        // Given one selected report
+
+        // When the user selects Submit
         await submitSelectedReports([CURRENT_USER_ACCOUNT_ID]);
 
         // Then it is submitted right away, without the status modal of a bulk action
@@ -1886,7 +1890,9 @@ describe('useSearchBulkActions - Submit for selected reports', () => {
     });
 
     it("submits each report with its own request when one is another member's", async () => {
-        // Given a selected report of the user and one of another member, when the user selects Submit
+        // Given a selected report of the user and one of another member
+
+        // When the user selects Submit
         await submitSelectedReports([CURRENT_USER_ACCOUNT_ID, 2]);
 
         // Then nothing is queued in bulk, because the backend would skip the other member's report
@@ -1937,8 +1943,10 @@ describe('useSearchBulkActions - Submit for selected reports', () => {
     });
 
     it('submits each report with its own request when the user went offline after opening the menu', async () => {
-        // Given two selected reports and a connection that dropped after Submit was shown, when the user submits them
+        // Given two selected reports and a connection that dropped after Submit was shown
         mockIsNetworkOffline = true;
+
+        // When the user submits them
         await submitSelectedReports([CURRENT_USER_ACCOUNT_ID, CURRENT_USER_ACCOUNT_ID]);
 
         // Then nothing is queued in bulk, because the status modal can't finish until the user is back online
