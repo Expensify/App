@@ -22,6 +22,13 @@ import type PlatformSpecificUpdater from './types';
 
 import pkg from '../../../package.json';
 
+type WindowWithDataLayer = Window & {
+    // eslint-disable-next-line @typescript-eslint/naming-convention -- `gtm.element` is the key Google's tag script writes
+    dataLayer?: Array<{'gtm.element'?: Element} | undefined>;
+};
+
+declare const window: WindowWithDataLayer;
+
 /**
  * Download the latest app version from the server, and if it is different than the current one,
  * then refresh. If the page is visible, prompt the user to refresh.
@@ -99,6 +106,20 @@ async function registerServiceWorker(): Promise<void> {
     await navigator.serviceWorker.register('/service-worker.js', {updateViaCache: 'none'});
 }
 
+/**
+ * Google's tag script saves each clicked button in the dataLayer and keeps a long history of events. A saved button that has left the page
+ * keeps its whole closed screen in memory. The tags handle an event as it is added, so the button can be released once it is off the page.
+ * Each click releases the buttons saved before it, so at most the screens closed since the last click stay in memory.
+ */
+function releaseRemovedElements() {
+    for (const event of window.dataLayer ?? []) {
+        // Other scripts write to this list too, so an entry is not always an event
+        if (event?.['gtm.element']?.isConnected === false) {
+            delete event['gtm.element'];
+        }
+    }
+}
+
 export default function () {
     const rootTag = document.getElementById('root');
     if (!rootTag) {
@@ -126,6 +147,9 @@ export default function () {
 
     // dotlottie-web loads its WASM binary from a third-party CDN that our Content Security Policy blocks, so it must point at the Expensify CDN proxy before the app renders
     setWasmUrl(CONST.DOTLOTTIE_WASM_URL);
+
+    // Capturing also catches the clicks that a component stops from bubbling
+    document.addEventListener('click', releaseRemovedElements, {capture: true});
 
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- on web `react-native` resolves to react-native-web, whose AppRegistry takes a DOM node
     (AppRegistry.runApplication as unknown as (typeof WebAppRegistry)['runApplication'])(Config.APP_NAME, {
