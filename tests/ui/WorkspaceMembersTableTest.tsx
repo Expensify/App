@@ -188,12 +188,24 @@ describe('WorkspaceMembersTable', () => {
     });
 
     describe('bank account column', () => {
-        it('shows the last four when sent, otherwise whether the member has a bank account', async () => {
-            // Given a member with the last four of their bank account, one with a bank account but no last four, and one without a bank account
+        it('shows the last four when sent, otherwise whether the member has a bank account, and marks collect-only ones', async () => {
+            // Given a member with the last four of their bank account, one with a bank account but no last four, one without a bank account,
+            // and two with a collect-only bank account, which Expensify can't pay into
             const members: WorkspaceMemberRowData[] = [
                 buildMember({keyForList: 'nina', login: 'nina@example.com', email: 'nina@example.com', name: 'Nina', accountID: 1, hasBankAccount: true, bankAccountLastFour: '5382'}),
                 buildMember({keyForList: 'dana', login: 'dana@example.com', email: 'dana@example.com', name: 'Dana', accountID: 2, hasBankAccount: true}),
                 buildMember({keyForList: 'carol', login: 'carol@example.com', email: 'carol@example.com', name: 'Carol', accountID: 3, hasBankAccount: false}),
+                buildMember({keyForList: 'omar', login: 'omar@example.com', email: 'omar@example.com', name: 'Omar', accountID: 4, hasBankAccount: true, isCollectOnly: true}),
+                buildMember({
+                    keyForList: 'rhea',
+                    login: 'rhea@example.com',
+                    email: 'rhea@example.com',
+                    name: 'Rhea',
+                    accountID: 5,
+                    hasBankAccount: true,
+                    isCollectOnly: true,
+                    bankAccountLastFour: '4321',
+                }),
             ];
 
             // When the table is rendered
@@ -205,6 +217,12 @@ describe('WorkspaceMembersTable', () => {
             expect(screen.getByText(`${TestHelper.translateLocal('paymentMethodList.accountLastFour')} 5382`)).toBeOnTheScreen();
             expect(screen.getByText(TestHelper.translateLocal('common.yes'))).toBeOnTheScreen();
             expect(screen.getByText(TestHelper.translateLocal('common.no'))).toBeOnTheScreen();
+
+            // And the collect-only ones say so, so admins know the member needs another bank account before they can be paid
+            expect(screen.getByText(TestHelper.translateLocal('workspace.people.collectOnlyBankAccount', TestHelper.translateLocal('common.yes')))).toBeOnTheScreen();
+            expect(
+                screen.getByText(TestHelper.translateLocal('workspace.people.collectOnlyBankAccount', `${TestHelper.translateLocal('paymentMethodList.accountLastFour')} 4321`)),
+            ).toBeOnTheScreen();
         });
     });
 

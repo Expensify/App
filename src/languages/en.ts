@@ -9496,6 +9496,7 @@ const translations = {
                 other: 'Remove members',
             }),
             findMember: 'Find member',
+            collectOnlyBankAccount: (bankAccountLabel: string) => `${bankAccountLabel} (collect only)`,
             workArrangement: 'Work arrangement',
             officeBased: 'Office-based',
             noRegularWorkspace: 'Remote or mobile',
