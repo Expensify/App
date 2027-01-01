@@ -165,17 +165,38 @@ describe('maskOnyxState', () => {
         }
     });
 
-    it.each([false, true])('removes sensitive dynamic form answers entirely when masking is %s', (isMaskingEnabled) => {
-        // Given the per-form sensitive values written by saveSensitiveAnswers instead of persisted drafts
-        const sensitiveAnswers: DynamicFormSensitiveAnswers = {[ONYXKEYS.FORMS.DYNAMIC_FORM_LIST_ITEM_FORM]: {ssn: 'private-social-security-number'}};
-        const input = {[ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS]: sensitiveAnswers, [ONYXKEYS.CURRENT_DATE]: '2024-01-01'};
+    it('removes updates to nvp_whatsAppPhones from queued and in-flight requests', () => {
+        // Given an offline WhatsApp disconnect, whose queued copies of the Onyx updates use the phone number as an object key
+        const phone = '+16475551234';
+        const loadingUpdate = {onyxMethod: 'merge', key: ONYXKEYS.IS_LOADING_REPORT_DATA, value: false};
+        const phoneUpdate = {onyxMethod: 'merge', key: ONYXKEYS.NVP_WHATSAPP_PHONES, value: {[phone]: true}};
+        const request = {command: 'SetContactMethodWhatsAppPreference', successData: [phoneUpdate, loadingUpdate], failureData: [phoneUpdate, loadingUpdate]};
+
+        // When the state is exported with masking on
+        const result = maskOnyxState({[ONYXKEYS.PERSISTED_REQUESTS]: [request], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: request}, true);
+
+        // Then the phone number is gone, while the request and its other updates stay useful for debugging
+        const exportedRequest = {...request, successData: [loadingUpdate], failureData: [loadingUpdate]};
+        expect(result).toEqual({[ONYXKEYS.PERSISTED_REQUESTS]: [exportedRequest], [ONYXKEYS.PERSISTED_ONGOING_REQUESTS]: exportedRequest});
+    });
+
+    const sensitiveAnswers: DynamicFormSensitiveAnswers = {[ONYXKEYS.FORMS.DYNAMIC_FORM_LIST_ITEM_FORM]: {ssn: 'private-social-security-number'}};
+    const whatsAppPhone = '+16475551234';
+    it.each([
+        ['dynamic form sensitive answers', ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS, sensitiveAnswers, 'private-social-security-number', false],
+        ['dynamic form sensitive answers', ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS, sensitiveAnswers, 'private-social-security-number', true],
+        ['nvp_whatsAppPhones', ONYXKEYS.NVP_WHATSAPP_PHONES, {[whatsAppPhone]: true}, whatsAppPhone, false],
+        ['nvp_whatsAppPhones', ONYXKEYS.NVP_WHATSAPP_PHONES, {[whatsAppPhone]: true}, whatsAppPhone, true],
+    ])('removes %s entirely when masking is %s', (_label, key, value, sensitiveFragment, isMaskingEnabled) => {
+        // Given a key holding sensitive values or raw E.164 phone keys that must never appear in exports
+        const input = {[key]: value, [ONYXKEYS.CURRENT_DATE]: '2024-01-01'};
 
         // When the export runs with either toggle state, since removal must precede optional redaction
         const result = maskOnyxState(input, isMaskingEnabled);
 
-        // Then the sensitive key is absent rather than present with masked or undefined answers
-        expect(result).not.toHaveProperty(ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS);
-        expect(JSON.stringify(result)).not.toContain('private-social-security-number');
+        // Then the sensitive key is absent rather than present with masked or raw values
+        expect(result).not.toHaveProperty(key);
+        expect(JSON.stringify(result)).not.toContain(sensitiveFragment);
         expect(result[ONYXKEYS.CURRENT_DATE]).toBe(input[ONYXKEYS.CURRENT_DATE]);
     });
 
@@ -914,6 +935,7 @@ describe('Onyx key export coverage', () => {
             ONYXKEYS.MAPBOX_ACCESS_TOKEN,
             ONYXKEYS.NVP_PRIVATE_STRIPE_CUSTOMER_ID,
             ONYXKEYS.NVP_PRIVATE_PUSH_NOTIFICATION_ID,
+            ONYXKEYS.NVP_WHATSAPP_PHONES,
             ONYXKEYS.RAM_ONLY_PLAID_LINK_TOKEN,
             ONYXKEYS.ONFIDO_TOKEN,
             ONYXKEYS.ONFIDO_APPLICANT_ID,

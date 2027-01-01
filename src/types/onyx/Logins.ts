@@ -56,11 +56,14 @@ type Login = OnyxValueWithOfflineFeedback<
 
             /** Whether this login gets the account's time-sensitive alerts instead of the default contact method */
             isAlertLogin?: boolean;
+
+            /** Whether this phone login gets its time-sensitive alerts over WhatsApp instead of SMS */
+            isWhatsAppAlert?: boolean;
         };
 
-        errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'alertLogin' | 'deletedLogin'>;
+        errorFields?: ErrorFields<'revoke' | 'validateCodeSent' | 'addedLogin' | 'validateLogin' | 'defaultLogin' | 'alertLogin' | 'deletedLogin' | 'whatsAppPreference'>;
     },
-    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'validateCodeSent'
+    'defaultLogin' | 'alertLogin' | 'validateLogin' | 'addedLogin' | 'deletedLogin' | 'validateCodeSent' | 'whatsAppPreference'
 >;
 
 /** Record of user login data, indexed by partnerID_partnerUserID */

@@ -192,6 +192,7 @@ describe('UserUtils', () => {
                         osVersion: '',
                         timestamp: '',
                         isAlertLogin: true,
+                        isWhatsAppAlert: true,
                     },
                 },
             };
@@ -199,8 +200,9 @@ describe('UserUtils', () => {
             // When the contact methods list reads the logins
             const loginList = UserUtils.expensifyLoginsSelector(logins);
 
-            // Then it sees the phone as the alert login
+            // Then it sees the phone as the alert login that uses WhatsApp
             expect(loginList?.[phone]?.isAlertLogin).toBe(true);
+            expect(loginList?.[phone]?.isWhatsAppAlert).toBe(true);
         });
 
         it('ignores the alert flag on logins that are not Expensify logins', () => {
@@ -302,6 +304,82 @@ describe('UserUtils', () => {
             expect(options.at(1)?.isAlert).toBe(true);
             expect(options.at(1)?.description).toBe(translateLocal('contacts.usedForAlerts'));
             expect(options.slice(2).map((option) => option.partnerUserID)).toEqual(expect.arrayContaining([otherEmail, unverifiedEmail]));
+        });
+
+        it('emits a separate Alerts-only WhatsApp row and moves the Alerts badge to it when WhatsApp alerts are active', () => {
+            // Given a validated phone connected to WhatsApp with active WhatsApp alerts
+            const e164Phone = '+15555551234';
+            const whatsAppPhones = {[e164Phone]: true};
+            const loginListWithWhatsAppAlerts: LoginList = {...loginListWithPhoneAlerts, [phone]: {...loginListWithPhoneAlerts[phone], isWhatsAppAlert: true}};
+
+            // When the contact methods list is built
+            const whatsAppAlertOptions = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithWhatsAppAlerts, defaultEmail, whatsAppPhones);
+
+            // Then Default is first, the separate WhatsApp row (without the phone number) is second with Alerts, and the plain phone row has no Alerts badge
+            expect(whatsAppAlertOptions.at(0)?.partnerUserID).toBe(defaultEmail);
+            expect(whatsAppAlertOptions.at(1)).toMatchObject({
+                partnerUserID: phone,
+                menuItemTitle: translateLocal('contacts.whatsApp'),
+                description: translateLocal('contacts.usedForAlerts'),
+                isDefault: false,
+                isAlert: true,
+                isWhatsApp: true,
+            });
+            const plainPhoneRow = whatsAppAlertOptions.find((option) => option.partnerUserID === phone && !option.isWhatsApp);
+            expect(plainPhoneRow?.isAlert).toBe(false);
+            expect(plainPhoneRow?.description).toBe('');
+
+            // When the phone is connected to WhatsApp but isWhatsAppAlert is not set, so its alerts go by SMS
+            const smsAlertOptions = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithPhoneAlerts, defaultEmail, whatsAppPhones);
+
+            // Then the plain phone row keeps Alerts right after Default and the WhatsApp row still appears without Alerts
+            expect(smsAlertOptions.at(1)).toMatchObject({partnerUserID: phone, isAlert: true});
+            expect(smsAlertOptions.at(1)?.isWhatsApp).toBeUndefined();
+            const inactiveWhatsAppRow = smsAlertOptions.find((option) => option.isWhatsApp);
+            expect(inactiveWhatsAppRow).toMatchObject({
+                partnerUserID: phone,
+                menuItemTitle: translateLocal('contacts.whatsApp'),
+                description: '',
+                isDefault: false,
+                isAlert: false,
+                isWhatsApp: true,
+            });
+        });
+
+        it.each([
+            [
+                'deleted, even while WhatsApp is also changing',
+                {deletedLogin: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                true,
+                2,
+                'delete',
+            ],
+            ['disconnected from WhatsApp', {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, false, 1, 'update'],
+            ['connected to WhatsApp', {whatsAppPreference: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE}, true, 2, 'update'],
+        ] as const)('marks every row of a phone as pending while it is being %s', (_label, pendingFields, isConnected, expectedRowCount, expectedPendingAction) => {
+            // Given a phone with a queued change, which the plain and WhatsApp rows share because they use the same login
+            const loginListWithPendingPhone: LoginList = {...loginListWithPhoneAlerts, [phone]: {...loginListWithPhoneAlerts[phone], pendingFields}};
+            const whatsAppPhones: Record<string, boolean> = isConnected ? {[phone.replace(CONST.SMS.DOMAIN, '')]: true} : {};
+
+            // When the contact methods list is built
+            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, loginListWithPendingPhone, defaultEmail, whatsAppPhones);
+
+            // Then every row of the phone has the same pending action, so no second change can be queued from either row
+            const phonePendingActions = options.filter((option) => option.partnerUserID === phone).map((option) => option.pendingAction);
+            expect(phonePendingActions).toEqual(Array(expectedRowCount).fill(expectedPendingAction));
+        });
+
+        it('puts Alerts on the WhatsApp row of a default phone that is not flagged with isAlertLogin', () => {
+            // Given a default phone with isWhatsAppAlert only, because the default login is never flagged with isAlertLogin
+            const primaryPhoneLoginList: LoginList = {[phone]: {partnerUserID: phone, validatedDate: '2024-01-01', isWhatsAppAlert: true}};
+
+            // When the contact methods list is built
+            const options = UserUtils.getContactMethodListOptions(translateLocal, formatPhoneNumber, primaryPhoneLoginList, phone, {[phone.replace(CONST.SMS.DOMAIN, '')]: true});
+
+            // Then the plain row stays the default and the WhatsApp row gets the alerts
+            expect(options).toHaveLength(2);
+            expect(options.at(0)).toMatchObject({isDefault: true, isAlert: false, description: translateLocal('contacts.usedForNotifications')});
+            expect(options.at(1)).toMatchObject({isWhatsApp: true, isDefault: false, isAlert: true, description: translateLocal('contacts.usedForAlerts')});
         });
     });
 
@@ -626,6 +704,7 @@ describe('UserUtils', () => {
                         addedLogin: undefined,
                         deletedLogin: undefined,
                         validateCodeSent: undefined,
+                        whatsAppPreference: undefined,
                     },
                 },
             };

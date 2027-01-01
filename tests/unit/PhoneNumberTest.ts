@@ -1,4 +1,4 @@
-import {addSMSDomainIfPhoneNumber, parsePhoneNumber} from '@libs/PhoneNumber';
+import {addSMSDomainIfPhoneNumber, isSMSSupportedPhoneNumber, parsePhoneNumber} from '@libs/PhoneNumber';
 
 describe('PhoneNumber', () => {
     describe('parsePhoneNumber', () => {
@@ -233,6 +233,21 @@ describe('PhoneNumber', () => {
 
             // Then the SMS domain is added so the login lookup finds the phone number
             expect(contactMethod).toBe('+15005550006@expensify.sms');
+        });
+    });
+
+    describe('isSMSSupportedPhoneNumber', () => {
+        it('returns true only for US numbers in E.164 or SMS login format', () => {
+            // Given US and non-US phone numbers plus non-phone inputs
+            // When checking SMS support against the allowlist
+            // Then only valid US numbers are supported for SMS
+            expect(isSMSSupportedPhoneNumber('+14155550199')).toBe(true);
+            expect(isSMSSupportedPhoneNumber('+14155550199@expensify.sms')).toBe(true);
+            expect(isSMSSupportedPhoneNumber('+16475551234')).toBe(false);
+            expect(isSMSSupportedPhoneNumber('+16475551234@expensify.sms')).toBe(false);
+            expect(isSMSSupportedPhoneNumber('+442087599036')).toBe(false);
+            expect(isSMSSupportedPhoneNumber('+34606499599')).toBe(false);
+            expect(isSMSSupportedPhoneNumber('user@example.com')).toBe(false);
         });
     });
 });

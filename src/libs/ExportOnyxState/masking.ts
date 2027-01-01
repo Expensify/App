@@ -33,6 +33,8 @@ const onyxKeysToRemove = new Set<ValueOf<typeof ONYXKEYS> | ValueOf<typeof ONYXK
     ONYXKEYS.RAM_ONLY_TRIAL_REMINDER_FIRST_SESSION_ACCOUNT_IDS,
     // Holds SSNs and bank account numbers
     ONYXKEYS.RAM_ONLY_DYNAMIC_FORM_SENSITIVE_ANSWERS,
+    // Holds E.164 phone numbers as object keys, which maskFragileData does not redact
+    ONYXKEYS.NVP_WHATSAPP_PHONES,
     ONYXKEYS.ONFIDO_TOKEN,
     ONYXKEYS.ONFIDO_APPLICANT_ID,
     // maskFragileData only runs when masking is on, and this secret must stay out of every export
@@ -894,6 +896,14 @@ const maskEmail = (email: string, emailMap: Map<string, string>) => {
 const isMaskableNode = (value: unknown): value is Record<string, unknown> | readonly unknown[] | null => value === null || Array.isArray(value) || isRecord(value);
 
 /**
+ * Queued requests carry copies of Onyx updates, so an update to a key we never export has to be dropped from them too.
+ */
+function isUpdateToRemovedKey(item: unknown): boolean {
+    const removedKeys: ReadonlySet<unknown> = onyxKeysToRemove;
+    return isRecord(item) && 'onyxMethod' in item && removedKeys.has(item.key);
+}
+
+/**
  * Beneficial owner form fields are stored as `beneficialOwner_<ownerID>_<fieldName>`, so they only match keysToMask by their field name.
  */
 function getFieldNameToMask(key: string): string {
@@ -911,12 +921,14 @@ function maskFragileData(data: Record<string, unknown> | readonly unknown[] | nu
     }
 
     if (!isRecord(data)) {
-        return data.map((item): unknown => {
-            if (typeof item === 'string' && Str.isValidEmail(item)) {
-                return maskEmail(item, emailMap);
-            }
-            return isMaskableNode(item) ? maskFragileData(item, emailMap, parentKey) : item;
-        });
+        return data
+            .filter((item) => !isUpdateToRemovedKey(item))
+            .map((item): unknown => {
+                if (typeof item === 'string' && Str.isValidEmail(item)) {
+                    return maskEmail(item, emailMap);
+                }
+                return isMaskableNode(item) ? maskFragileData(item, emailMap, parentKey) : item;
+            });
     }
 
     const maskedData: OnyxState = {};
