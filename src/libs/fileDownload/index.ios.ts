@@ -12,17 +12,18 @@ import {CameraRoll} from '@react-native-camera-roll/camera-roll';
 import RNFetchBlob from 'react-native-blob-util';
 import Share from 'react-native-share';
 
-import type {FileDownload} from './types';
+import type {FileDownload, OnDownloadFailed} from './types';
 
 import {
     appendTimeToFileName,
+    getDownloadErrorMetadata,
     getFileName,
     getFileType,
-    isErrorResponseForFileDownload,
     readBlobAsBase64,
     showGeneralErrorAlert,
     showPermissionErrorAlert,
     showSuccessAlert,
+    throwIfErrorResponseForFileDownload,
 } from './FileUtils';
 import saveLocalFileToGallery from './saveLocalFileToGallery';
 
@@ -55,7 +56,7 @@ function downloadFile(fileUrl: string, fileName: string, directory: string) {
     }).fetch('GET', fileUrl);
 }
 
-const postDownloadFile = async (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: () => void, appendTimestamp = true) => {
+const postDownloadFile = async (translate: LocalizedTranslate, url: string, fileName?: string, formData?: FormData, onDownloadFailed?: OnDownloadFailed, appendTimestamp = true) => {
     const fetchOptions: RequestInit = {
         method: 'POST',
         body: formData,
@@ -64,13 +65,7 @@ const postDownloadFile = async (translate: LocalizedTranslate, url: string, file
 
     try {
         const response = await fetch(url, fetchOptions);
-        if (!response.ok) {
-            throw new Error('Failed to download file');
-        }
-        const contentType = response.headers.get('content-type');
-        if (isErrorResponseForFileDownload(contentType, fileName)) {
-            throw new Error();
-        }
+        await throwIfErrorResponseForFileDownload(response, fileName);
         const fileData = await readBlobAsBase64(await response.blob());
 
         const resolvedFileName = fileName ?? 'Expensify';
@@ -92,7 +87,7 @@ const postDownloadFile = async (translate: LocalizedTranslate, url: string, file
         if (!onDownloadFailed) {
             showGeneralErrorAlert(translate);
         }
-        onDownloadFailed?.();
+        onDownloadFailed?.(getDownloadErrorMetadata(error));
     }
 };
 

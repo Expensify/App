@@ -1,3 +1,7 @@
+import type {DownloadError} from '@libs/fileDownload/types';
+
+import CONST from '@src/CONST';
+
 import useDecisionModal from './useDecisionModal';
 import useLocalize from './useLocalize';
 
@@ -25,7 +29,21 @@ function useDownloadErrorModals() {
         });
     };
 
-    return {showOfflineModal, showDownloadErrorModal};
+    // The backend caps a CSV export, and reports it either way: a web download gets the code in the JSON body with
+    // HTTP 200, while a native download gets a real 413 status.
+    const showExportDownloadErrorModal = (error?: DownloadError) => {
+        if (error?.jsonCode !== CONST.JSON_CODE.REQUEST_ENTITY_TOO_LARGE && error?.httpStatus !== CONST.HTTP_STATUS.REQUEST_ENTITY_TOO_LARGE) {
+            showDownloadErrorModal();
+            return;
+        }
+        showDecisionModal({
+            title: translate('exportDownload.failedTitle'),
+            prompt: translate('exportDownload.tooLargeBody'),
+            secondOptionText: translate('common.buttonConfirm'),
+        });
+    };
+
+    return {showOfflineModal, showDownloadErrorModal, showExportDownloadErrorModal};
 }
 
 export default useDownloadErrorModals;
