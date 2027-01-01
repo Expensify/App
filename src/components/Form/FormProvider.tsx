@@ -40,6 +40,7 @@ import type {FormInputErrors, FormOnyxValues, FormProps, FormRef, FormWrapperRef
 import FormContext from './FormContext';
 import FormWrapper from './FormWrapper';
 import isNumericKeyboard from './isNumericKeyboard';
+import isTabbingToInput from './isTabbingToInput';
 
 // In order to prevent Checkbox focus loss when the user are focusing a TextInput and proceeds to toggle a CheckBox in web and mobile web.
 // 200ms delay was chosen as a result of empirical testing.
@@ -532,6 +533,10 @@ function FormProvider({
                         // We delay the validation in order to prevent Checkbox loss of focus when
                         // the user is focusing a TextInput and proceeds to toggle a CheckBox in
                         // web and mobile web platforms.
+                        // Tabbing between text fields has no pending click to disrupt, so we can validate as soon as focus moves.
+                        // Only inputs with shouldSetTouchedOnBlurOnly can skip the delay because other inputs use the same
+                        // delay in onPress and onPressOut to mark them as touched after validation.
+                        const validationDelay = inputProps.shouldSetTouchedOnBlurOnly && relatedTarget && isTabbingToInput(relatedTarget) ? 0 : VALIDATE_DELAY;
 
                         setTimeout(() => {
                             if (relatedTargetId === CONST.OVERLAY_BUTTON_NATIVE_ID || relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID) {
@@ -549,7 +554,7 @@ function FormProvider({
                                     return latestValues;
                                 });
                             }
-                        }, VALIDATE_DELAY);
+                        }, validationDelay);
                     }
                     inputProps.onBlur?.(event);
                     if (isSafari()) {

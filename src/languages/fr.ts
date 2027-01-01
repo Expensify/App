@@ -1042,6 +1042,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: 'en tant que copilote pour',
         assistedBy: (agentName: string) => `assisté par ${agentName}`,
         humanSupportAgent: 'un agent humain',
+        viaExpensifySupport: 'via le support Expensify',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `a créé cette note de frais pour regrouper toutes les dépenses de <a href="${reportUrl}">${reportName}</a> qui n'ont pas pu être soumises à la fréquence que vous avez choisie`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -8517,6 +8518,20 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
 Pour apporter ces fonctionnalités à vos autres espaces de travail, mettez-les à niveau pour continuer.
 
 Le forfait Control commence à 9 $ par Membre actif et par mois.`,
+                controlOnlySettings: {
+                    customRoles: 'rôles personnalisés des membres',
+                    advancedApproval: 'flux d’approbation avancés',
+                    autoApproval: 'plafonds d’auto-approbation',
+                    autoPay: 'plafonds de remboursement automatique',
+                    categoryCodes: 'codes de grand livre et de paie des catégories',
+                    categoryLimits: 'limites et exigences des catégories',
+                    tagGLCodes: 'codes de grand livre des tags',
+                    multiLevelTags: 'tags à plusieurs niveaux',
+                    customTaxCodes: 'codes fiscaux renommés',
+                    controlConnection: 'connexions comptables réservées au plan Control',
+                    reportFields: 'champs de note de frais',
+                    lockedReportTitles: 'titres de notes de frais verrouillés',
+                },
             },
         },
         emptyWorkspace: {

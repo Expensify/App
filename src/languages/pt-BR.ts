@@ -1040,6 +1040,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: 'como copiloto de',
         assistedBy: (agentName: string) => `assistido por ${agentName}`,
         humanSupportAgent: 'um agente de suporte humano',
+        viaExpensifySupport: 'pelo Suporte da Expensify',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `criou este relatório para manter todas as despesas de <a href="${reportUrl}">${reportName}</a> que não puderam ser enviadas na frequência escolhida por você`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -8435,6 +8436,20 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
 Para levar esses recursos para seus outros espaços de trabalho, faça o upgrade deles para continuar.
 
 O plano Control começa em US$ 9 por membro ativo por mês.`,
+                controlOnlySettings: {
+                    customRoles: 'funções de membro personalizadas',
+                    advancedApproval: 'fluxos de aprovação avançados',
+                    autoApproval: 'limites de aprovação automática',
+                    autoPay: 'limites de reembolso automático',
+                    categoryCodes: 'códigos de razão contábil e de folha de pagamento da categoria',
+                    categoryLimits: 'limites e requisitos de categoria',
+                    tagGLCodes: 'códigos de razão nas tags',
+                    multiLevelTags: 'etiquetas em vários níveis',
+                    customTaxCodes: 'códigos de imposto renomeados',
+                    controlConnection: 'conexões contábeis exclusivas do plano Control',
+                    reportFields: 'campos de relatório',
+                    lockedReportTitles: 'títulos de relatório bloqueados',
+                },
             },
         },
         emptyWorkspace: {

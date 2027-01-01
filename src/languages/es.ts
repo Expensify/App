@@ -1019,6 +1019,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: 'como copiloto de',
         assistedBy: (agentName: string) => `asistido por ${agentName}`,
         humanSupportAgent: 'un agente de soporte humano',
+        viaExpensifySupport: 'a través del Soporte de Expensify',
         harvestCreatedExpenseReport: (reportUrl, reportName) =>
             `creó este informe para contener todos los gastos de <a href="${reportUrl}">${reportName}</a> que no se pudieron enviar con la frecuencia que elegiste`,
         createdReportForUnapprovedTransactions: (reportUrl, reportName, reportID, isReportDeleted) =>
@@ -8415,6 +8416,20 @@ ${amount} para ${merchant} - ${date}`,
 Para llevar estas funciones a tus otros espacios de trabajo, mejóralos para continuar.
 
 El plan Controlar empieza en 9 $ por miembro activo al mes.`,
+                controlOnlySettings: {
+                    customRoles: 'roles personalizados de miembros',
+                    advancedApproval: 'flujos de aprobación avanzados',
+                    autoApproval: 'límites de aprobación automática',
+                    autoPay: 'límites de reembolso automático',
+                    categoryCodes: 'códigos GL y de nómina de la categoría',
+                    categoryLimits: 'límites y requisitos de categoría',
+                    tagGLCodes: 'códigos GL de etiqueta',
+                    multiLevelTags: 'etiquetas multinivel',
+                    customTaxCodes: 'códigos de impuestos renombrados',
+                    controlConnection: 'conexiones de contabilidad exclusivas del plan Control',
+                    reportFields: 'campos de informe',
+                    lockedReportTitles: 'títulos de informe bloqueados',
+                },
             },
         },
         emptyWorkspace: {

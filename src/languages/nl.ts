@@ -1039,6 +1039,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: 'als copiloot voor',
         assistedBy: (agentName: string) => `bijgestaan door ${agentName}`,
         humanSupportAgent: 'een menselijke medewerker',
+        viaExpensifySupport: 'via Expensify Support',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `heeft dit rapport gemaakt om alle uitgaven van <a href="${reportUrl}">${reportName}</a> te bewaren die niet konden worden ingediend op de door jou gekozen frequentie`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -8426,6 +8427,20 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
 Wil je deze functies ook in je andere werkruimtes gebruiken, upgrade die dan om door te gaan.
 
 Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
+                controlOnlySettings: {
+                    customRoles: 'aangepaste ledrollen',
+                    advancedApproval: 'geavanceerde goedkeuringsworkflows',
+                    autoApproval: 'automatische goedkeuringslimieten',
+                    autoPay: 'limieten voor automatische terugbetaling',
+                    categoryCodes: 'grootboek- en loonadministratiecodes voor categorieën',
+                    categoryLimits: 'categorielimieten en vereisten',
+                    tagGLCodes: 'grootboekcodes op tags',
+                    multiLevelTags: 'tags op meerdere niveaus',
+                    customTaxCodes: 'hernoemde belastingcodes',
+                    controlConnection: 'boekhoudkoppelingen exclusief voor Control',
+                    reportFields: 'rapportvelden',
+                    lockedReportTitles: 'vergrendelde rapporttitels',
+                },
             },
         },
         emptyWorkspace: {

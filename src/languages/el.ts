@@ -1055,6 +1055,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: 'ως βοηθός για',
         assistedBy: (agentName: string) => `με τη βοήθεια του/της ${agentName}`,
         humanSupportAgent: 'έναν ανθρώπινο εκπρόσωπο υποστήριξης',
+        viaExpensifySupport: 'μέσω της Υποστήριξης Expensify',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `δημιούργησε αυτήν την αναφορά για να συγκεντρώσει όλες τις δαπάνες από την αναφορά <a href="${reportUrl}">${reportName}</a> που δεν ήταν δυνατό να υποβληθούν στη συχνότητα που επιλέξατε`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -8581,6 +8582,20 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
 Για να φέρετε αυτές τις λειτουργίες και στους άλλους χώρους εργασίας σας, αναβαθμίστε τους για να συνεχίσετε.
 
 Το πρόγραμμα Control ξεκινά από $9 ανά ενεργό μέλος τον μήνα.`,
+                controlOnlySettings: {
+                    customRoles: 'προσαρμοσμένοι ρόλοι μελών',
+                    advancedApproval: 'σύνθετες ροές έγκρισης',
+                    autoApproval: 'όρια αυτόματης έγκρισης',
+                    autoPay: 'όρια αυτόματης αποζημίωσης',
+                    categoryCodes: 'κωδικοί Γενικής Λογιστικής και μισθοδοσίας κατηγορίας',
+                    categoryLimits: 'όρια και απαιτήσεις κατηγοριών',
+                    tagGLCodes: 'κωδικοί καθολικού σε ετικέτες',
+                    multiLevelTags: 'ετικέτες πολλαπλών επιπέδων',
+                    customTaxCodes: 'μετονομασμένοι κωδικοί φόρου',
+                    controlConnection: 'συνδέσεις λογιστικής διαθέσιμες μόνο στο πρόγραμμα Control',
+                    reportFields: 'πεδία αναφοράς',
+                    lockedReportTitles: 'κλειδωμένοι τίτλοι αναφορών',
+                },
             },
             progress: {
                 copyInProgressTitle: 'Αντιγραφή σε εξέλιξη...',

@@ -1029,6 +1029,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: '共同操縦者として',
         assistedBy: (agentName: string) => `${agentName}がアシスト`,
         humanSupportAgent: 'サポート担当者',
+        viaExpensifySupport: 'Expensify サポート経由',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `選択した頻度で提出できなかった、<a href="${reportUrl}">${reportName}</a> のすべての経費を保持するためにこのレポートを作成しました`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -8322,6 +8323,20 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
 これらの機能を他のワークスペースでも利用するには、アップグレードして続行してください。
 
 Control プランは、アクティブメンバー1人あたり月額 $9 からご利用いただけます。`,
+                controlOnlySettings: {
+                    customRoles: 'カスタムメンバー権限',
+                    advancedApproval: '高度な承認ワークフロー',
+                    autoApproval: '自動承認の上限額',
+                    autoPay: '自動払い戻し上限額',
+                    categoryCodes: 'カテゴリの総勘定元帳コードと給与コード',
+                    categoryLimits: 'カテゴリの上限と必須項目',
+                    tagGLCodes: 'タグの総勘定元帳コード',
+                    multiLevelTags: '多階層タグ',
+                    customTaxCodes: '名称変更された税コード',
+                    controlConnection: 'Control プラン専用の会計連携',
+                    reportFields: 'レポート項目',
+                    lockedReportTitles: 'ロックされたレポートタイトル',
+                },
             },
         },
         emptyWorkspace: {

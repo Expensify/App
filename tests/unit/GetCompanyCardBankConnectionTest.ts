@@ -1,6 +1,7 @@
-import {getCompanyCardBankConnection, getPersonalCardBankConnection} from '@libs/actions/getCompanyCardBankConnection';
+import {getCompanyCardBankConnection, getPersonalCardBankConnection, openBankConnectionURLInWindow} from '@libs/actions/getCompanyCardBankConnection';
 import type * as ApiUtilsModule from '@libs/ApiUtils';
 import {getApiRoot} from '@libs/ApiUtils';
+import {waitForReauthentication} from '@libs/Middleware/Reauthentication';
 import * as NetworkStore from '@libs/Network/NetworkStore';
 
 import CONST from '@src/CONST';
@@ -10,6 +11,7 @@ jest.mock('@libs/ApiUtils', () => ({
     getApiRoot: jest.fn(() => 'https://www.expensify.com/'),
 }));
 jest.mock('@libs/Network/NetworkStore', () => ({getAuthToken: jest.fn(() => 'test-token')}));
+jest.mock('@libs/Middleware/Reauthentication', () => ({waitForReauthentication: jest.fn(() => Promise.resolve())}));
 
 describe('getCompanyCardBankConnection', () => {
     it('preserves the selected Amex feed suffix and its originating domain', () => {
@@ -54,5 +56,45 @@ describe('getCompanyCardBankConnection', () => {
         expect(parsedURL.searchParams.has('feed')).toBe(false);
         expect(parsedURL.searchParams.has('domainAccountID')).toBe(false);
         expect(parsedURL.searchParams.has('isCorporate')).toBe(false);
+    });
+});
+
+describe('openBankConnectionURLInWindow', () => {
+    it('sends the window to the bank with the token from the re-authentication that was in progress', async () => {
+        // Given a bank connection URL built with a token that expired, and a re-authentication in progress that replaces it
+        const expiredTokenURL = 'https://www.expensify.com/partners/banks/capitalone/oauth_callback.php?authToken=expired-token&isNewDot=true&scrapeMinDate=';
+        jest.mocked(NetworkStore.getAuthToken).mockReturnValue('expired-token');
+        jest.mocked(waitForReauthentication).mockImplementationOnce(() => {
+            jest.mocked(NetworkStore.getAuthToken).mockReturnValue('new-token');
+            return Promise.resolve();
+        });
+        const bankWindow = {closed: false, close: jest.fn(), location: {href: 'about:blank'}};
+
+        // When the blank window is sent to the bank
+        await openBankConnectionURLInWindow(bankWindow, expiredTokenURL);
+
+        // Then the bank callback gets the new token and the other parameters as they were
+        const parsedURL = new URL(bankWindow.location.href);
+        expect(parsedURL.pathname).toBe('/partners/banks/capitalone/oauth_callback.php');
+        expect(parsedURL.searchParams.get('authToken')).toBe('new-token');
+        expect(parsedURL.searchParams.get('isNewDot')).toBe('true');
+        expect(parsedURL.searchParams.get('scrapeMinDate')).toBe('');
+    });
+
+    it('closes the window when the re-authentication ends without a token', async () => {
+        // Given a re-authentication in progress that signs the user out
+        jest.mocked(waitForReauthentication).mockImplementationOnce(() => {
+            jest.mocked(NetworkStore.getAuthToken).mockReturnValue(null);
+            return Promise.resolve();
+        });
+        const closeWindow = jest.fn();
+        const bankWindow = {closed: false, close: closeWindow, location: {href: 'about:blank'}};
+
+        // When the blank window is sent to the bank
+        await openBankConnectionURLInWindow(bankWindow, 'https://www.expensify.com/partners/banks/capitalone/oauth_callback.php?authToken=expired-token');
+
+        // Then the window closes instead of opening the bank callback with no token
+        expect(closeWindow).toHaveBeenCalled();
+        expect(bankWindow.location.href).toBe('about:blank');
     });
 });
