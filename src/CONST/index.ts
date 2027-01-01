@@ -18,7 +18,7 @@ import type PlaidBankAccount from '@src/types/onyx/PlaidBankAccount';
 
 import type {TupleToUnion, ValueOf} from 'type-fest';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {add as dateAdd} from 'date-fns';
 import {sub as dateSubtract} from 'date-fns/sub';
 
@@ -43,7 +43,8 @@ const EMOJIS_REGEX =
 
 // Creating a default array and object this way because objects ({}) and arrays ([]) are not stable types.
 // Freezing the array ensures that it cannot be unintentionally modified.
-const EMPTY_ARRAY = Object.freeze([]);
+const EMPTY_ARRAY: never[] = [];
+Object.freeze(EMPTY_ARRAY);
 const EMPTY_OBJECT = Object.freeze({});
 // Shared immutable map used in hot paths that only read from the instance.
 const EMPTY_MAP = new Map<string, string>();
@@ -1732,6 +1733,7 @@ const CONST = {
         US_GOOGLE_WALLET_UPP: 'usGoogleWalletUPP',
         UK_GOOGLE_WALLET_UPP: 'ukGoogleWalletUPP',
         SMS_CARD_ALERTS: 'smsCardAlerts',
+        AGENT_SCRIPTS: 'agentScripts',
         TABLE_EDIT_MODE: 'tableEditMode',
         TAG_VISIBILITY: 'tagVisibility',
         VIOLATIONS_FIXER: 'violationsFixer',
@@ -2346,6 +2348,7 @@ const CONST = {
             PENDING_CARD: 'pendingCard',
             ALL_HELD: 'allHeld',
             HELD_CORPORATE_CARD_ON_STATEMENT: 'heldCorporateCardOnStatement',
+            PENDING_CORPORATE_CARD_ON_STATEMENT: 'pendingCorporateCardOnStatement',
         },
         TRANSACTION_PRIMARY_ACTIONS: {
             REMOVE_HOLD: 'removeHold',
@@ -2537,6 +2540,7 @@ const CONST = {
                 TASK_REOPENED: 'TASKREOPENED',
                 TRAVEL_NUDGE: 'TRAVELNUDGE',
                 TRAVEL_UPDATE: 'TRAVEL_TRIP_ROOM_UPDATE',
+                TRAVEL_BOOKING_DECISION: 'TRAVEL_BOOKING_DECISION',
                 TRIP_PREVIEW: 'TRIPPREVIEW',
                 UNAPPROVED: 'UNAPPROVED',
                 UNHOLD: 'UNHOLD',
@@ -3705,7 +3709,9 @@ const CONST = {
         SUCCESS: 200,
         BAD_REQUEST: 400,
         INVALID_SEARCH_QUERY: 401,
+        PAYMENT_REQUIRED: 402,
         NOT_AUTHENTICATED: 407,
+        CONFLICT: 409,
         SUPPORT_NOT_AUTHORIZED: 411,
         EXP_ERROR: 666,
         UNABLE_TO_RETRY: 'unableToRetry',
@@ -4395,6 +4401,7 @@ const CONST = {
         AUTO_SYNC: 'autoSync',
         AUTO_SYNC_ENABLED: 'enabled',
         IMPORT_EMPLOYEES: 'importEmployees',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
         APPROVAL_MODE: 'approvalMode',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         REIMBURSEMENT_ACCOUNT_ID: 'reimbursementAccountID',
@@ -4537,6 +4544,7 @@ const CONST = {
         REIMBURSEMENT_ACCOUNT_ID: 'reimbursementAccountID',
         COLLECTION_ACCOUNT: 'collectionAccount',
         AUTO_CREATE_ENTITIES: 'autoCreateEntities',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
         APPROVAL_ACCOUNT: 'approvalAccount',
         FX_EXPENSE_ACCOUNT: 'fxExpenseAccount',
         CUSTOM_FORM_ID_OPTIONS: 'customFormIDOptions',
@@ -5266,6 +5274,7 @@ const CONST = {
         DEFAULT_VENDORID: 'defaultVendorID',
         TRAVEL_BILLING_PAYABLE_ACCOUNT_ID: 'travelInvoicingPayableAccountID',
         ACCOUNTING_METHOD: 'accountingMethod',
+        AUTO_CREATE_VENDOR: 'autoCreateVendor',
         AUTO_SYNC: 'autoSync',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
         BILL_PAYMENT_ACCOUNT_ID: 'billPaymentAccountID',
@@ -6817,6 +6826,10 @@ const CONST = {
         OFFLINE_PIN_MARKETS: ['GB', 'IE', 'FR', 'FI', 'IL', 'IS'] as string[],
         CARD_PROGRAM: {
             CURRENT: 'CURRENT',
+        },
+        SETTLEMENT_TYPE: {
+            FULL: 'full',
+            PARTIAL: 'partial',
         },
         FRAUD_TYPES: {
             DOMAIN: 'domain',
@@ -8707,14 +8720,8 @@ const CONST = {
         },
     },
 
-    /**
-     * native IDs for close buttons in Overlay component
-     */
-    OVERLAY: {
-        TOP_BUTTON_NATIVE_ID: 'overLayTopButton',
-        BOTTOM_BUTTON_NATIVE_ID: 'overLayBottomButton',
-    },
-
+    /** The form does not validate a field that loses focus to this button, so that no error flashes while a pane closes. */
+    OVERLAY_BUTTON_NATIVE_ID: 'overlayButton',
     BACK_BUTTON_NATIVE_ID: 'backButton',
     EMOJI_PICKER_BUTTON_NATIVE_ID: 'emojiPickerButton',
 
@@ -9168,6 +9175,10 @@ const CONST = {
         MAX_CACHED_PINNED_SNAPSHOTS: 25,
         // Keep in sync with FilterUtils::MAX_KEYWORD_TOKENS in Auth.
         MAX_KEYWORD_TOKENS: 50,
+        // Matches Auth's FilterUtils::isShortReportIDKeyword. Keep in sync with SHORT_REPORT_REFERENCE_REGEX in searchParser.peggy.
+        SHORT_REPORT_REFERENCE_REGEX: /^R00[0-9A-Za-z]{9}$/,
+        // Decodes to reportID 0, which means unreported expenses, so the parser keeps it a keyword. Keep in sync with searchParser.peggy.
+        UNREPORTED_SHORT_REPORT_REFERENCE: 'R00000000000',
         QUERY_ERROR_UUID: {
             TOO_MANY_KEYWORDS: '0e6765b2-f874-4750-b437-0a9b02ecf1d7',
             INVALID_REPORT_ID: '4a98efa5-a7f8-4413-9b52-8dbee6aaa651',
@@ -9218,6 +9229,7 @@ const CONST = {
             EXPORT_TO_ACCOUNTING: 'exportToAccounting',
             PAID: 'paid',
             UNDELETE: 'undelete',
+            REVIEW: 'review',
         },
         HAS_VALUES: {
             RECEIPT: 'receipt',
@@ -9307,6 +9319,12 @@ const CONST = {
             MARKED_AS_PAID: 'markedAsPaid',
             WITHDRAWING: 'withdrawing',
             CONFIRMED: 'confirmed',
+        },
+        APPROVAL_CHANGE: {
+            BYPASS: 'bypass',
+            ADD: 'add',
+            REASSIGN: 'reassign',
+            NONE: 'none',
         },
         IS_VALUES: {
             READ: 'read',
@@ -9398,6 +9416,11 @@ const CONST = {
                 },
                 EXPORTED: {
                     column: this.TABLE_COLUMNS.EXPORTED,
+                    search: true,
+                    reportView: false,
+                },
+                EXPORT_FAILED: {
+                    column: this.TABLE_COLUMNS.EXPORT_FAILED,
                     search: true,
                     reportView: false,
                 },
@@ -9600,12 +9623,14 @@ const CONST = {
                     PAID: this.TABLE_COLUMNS.PAID,
                     PAID_BY: this.TABLE_COLUMNS.PAID_BY,
                     EXPORTED: this.TABLE_COLUMNS.EXPORTED,
+                    EXPORT_FAILED: this.TABLE_COLUMNS.EXPORT_FAILED,
                     STATUS: this.TABLE_COLUMNS.STATUS,
                     PAID_STATUS: this.TABLE_COLUMNS.PAID_STATUS,
                     DECLINED: this.TABLE_COLUMNS.DECLINED,
                     TITLE: this.TABLE_COLUMNS.TITLE,
                     FROM: this.TABLE_COLUMNS.FROM,
                     TO: this.TABLE_COLUMNS.TO,
+                    APPROVAL_CHANGE: this.TABLE_COLUMNS.APPROVAL_CHANGE,
                     POLICY_NAME: this.TABLE_COLUMNS.POLICY_NAME,
                     REIMBURSABLE_TOTAL: this.TABLE_COLUMNS.REIMBURSABLE_TOTAL,
                     NON_REIMBURSABLE_TOTAL: this.TABLE_COLUMNS.NON_REIMBURSABLE_TOTAL,
@@ -9629,6 +9654,7 @@ const CONST = {
                     STATUS: this.TABLE_COLUMNS.STATUS,
                     TRIP_NAME: this.TABLE_COLUMNS.TRIP_NAME,
                     TRAVELER: this.TABLE_COLUMNS.TRAVELER,
+                    APPROVER: this.TABLE_COLUMNS.APPROVER,
                     TOTAL: this.TABLE_COLUMNS.TOTAL,
                     ACTION: this.TABLE_COLUMNS.ACTION,
                 },
@@ -9764,6 +9790,7 @@ const CONST = {
                     this.TABLE_COLUMNS.STATUS,
                     this.TABLE_COLUMNS.TRIP_NAME,
                     this.TABLE_COLUMNS.TRAVELER,
+                    this.TABLE_COLUMNS.APPROVER,
                     this.TABLE_COLUMNS.TOTAL,
                     this.TABLE_COLUMNS.ACTION,
                 ],
@@ -9849,8 +9876,7 @@ const CONST = {
             REJECTED: 'rejected',
         },
         get TRIP_FILTER_STATUSES() {
-            // Approval statuses only show as badges, so the Status filter keeps to where the trip is in time
-            return [this.TRIP_STATUS.UPCOMING, this.TRIP_STATUS.DONE, this.TRIP_STATUS.CANCELED] as const;
+            return [this.TRIP_STATUS.UPCOMING, this.TRIP_STATUS.OUTSTANDING, this.TRIP_STATUS.REJECTED, this.TRIP_STATUS.DONE, this.TRIP_STATUS.CANCELED] as const;
         },
         TABLE_COLUMN_ALIGNMENT: {
             START: 'start',
@@ -9878,6 +9904,7 @@ const CONST = {
             PAID_BY: 'paidBy',
             POSTED: 'posted',
             EXPORTED: 'exported',
+            EXPORT_FAILED: 'exportFailed',
             MERCHANT: 'merchant',
             VENDOR: 'vendor',
             DESCRIPTION: 'description',
@@ -9914,6 +9941,7 @@ const CONST = {
             SUBMITTER_USER_ID: 'submitterUserID',
             SUBMITTER_PAYROLL_ID: 'submitterPayrollID',
             ORDER_DEAL_NUMBERS: 'orderDealNumbers',
+            APPROVAL_CHANGE: 'approvalChange',
             AMOUNT_DEBITED: 'amountDebited',
             AMOUNT_REIMBURSED: 'amountReimbursed',
             AVATAR: 'avatar',
@@ -9955,6 +9983,7 @@ const CONST = {
             END_DATE: 'endDate',
             TRIP_NAME: 'tripName',
             TRAVELER: 'traveler',
+            APPROVER: 'approver',
         },
         EXPORT_CURRENCY_COLUMNS: {
             CURRENCY: 'currency',
@@ -10077,6 +10106,7 @@ const CONST = {
             WITHDRAWAL_TYPE: 'withdrawalType',
             WITHDRAWAL_STATUS: 'withdrawalStatus',
             PAID_STATUS: 'paidStatus',
+            APPROVAL_CHANGE: 'approvalChange',
             WITHDRAWN: 'withdrawn',
             TOTAL: 'total',
             AMOUNT_DEBITED: 'amountDebited',
@@ -10186,6 +10216,7 @@ const CONST = {
             WITHDRAWAL_TYPE: 'withdrawal-type',
             WITHDRAWAL_STATUS: 'withdrawal-status',
             PAID_STATUS: 'paid-status',
+            APPROVAL_CHANGE: 'approval-change',
             WITHDRAWN: 'withdrawn',
             TITLE: 'title',
             ASSIGNEE: 'assignee',
@@ -10227,6 +10258,7 @@ const CONST = {
                 [this.TABLE_COLUMNS.APPROVED]: 'approved',
                 [this.TABLE_COLUMNS.POSTED]: 'posted',
                 [this.TABLE_COLUMNS.EXPORTED]: 'exported',
+                [this.TABLE_COLUMNS.EXPORT_FAILED]: 'export-failed',
                 [this.TABLE_COLUMNS.MERCHANT]: 'merchant',
                 [this.TABLE_COLUMNS.VENDOR]: 'vendor',
                 [this.TABLE_COLUMNS.DESCRIPTION]: 'description',
@@ -10362,6 +10394,7 @@ const CONST = {
             UNAPPROVED_CARD: 'unapprovedCard',
             RECONCILIATION: 'reconciliation',
             MISSING_RECEIPT: 'missingReceipt',
+            MISSING_CODING: 'missingCoding',
             OUT_OF_POLICY: 'outOfPolicy',
             TOP_SPENDERS: 'topSpenders',
             TOP_CATEGORIES: 'topCategories',
@@ -10875,6 +10908,11 @@ const CONST = {
             FAILED: 'failed',
         },
         TRIGGERS: RULE_TRIGGERS,
+        /**
+         * The vendorID a rule saves for "None". An empty vendorID means the rule doesn't set a vendor, so clearing it needs
+         * its own value. The server saves it as an empty vendor, which keeps vendor auto-matching off the expense.
+         */
+        VENDOR_ID_NONE: '__none__',
         /** Every action a rule can perform, across all rule kinds. */
         ACTIONS: {
             FORWARD_TO: 'ForwardTo',
@@ -11004,6 +11042,9 @@ const CONST = {
         // How many approvers the members import reads for each member
         MAX_APPROVERS: 10,
 
+        // Enough characters to fill the two preview lines on a large tablet, even with the narrowest letters
+        COLUMN_PREVIEW_MAX_LENGTH: 1000,
+
         // What an approver's approval type column holds in the members import and export. Over limit approvers only get the
         // reports over their limit, and an empty approval type means Always.
         APPROVER_APPROVAL_TYPE: {
@@ -11041,6 +11082,7 @@ const CONST = {
         HAS_POLICY_ADMIN_CARD_FEED_ERRORS: 'hasPolicyAdminCardFeedErrors',
         HAS_DOMAIN_ERRORS: 'hasDomainErrors',
         HAS_PENDING_DOMAIN_ADMIN_REQUESTS: 'hasPendingDomainAdminRequests',
+        HAS_PENDING_DOMAIN_ACCOUNT_MERGE_REQUESTS: 'hasPendingDomainAccountMergeRequests',
         HAS_LOCKED_BANK_ACCOUNT: 'hasLockedBankAccount',
         HAS_DEVICE_MANAGEMENT_ERROR: 'hasDeviceManagementError',
         HAS_MERGE_HR_SETUP_NEEDED: 'hasMergeHRSetupNeeded',
@@ -11293,6 +11335,12 @@ const CONST = {
                 SOFT: 'SOFT_APPROVAL',
                 PASSIVE: 'PASSIVE_APPROVAL',
                 PRE: 'PRE_APPROVAL',
+            },
+            DECISION: {
+                APPROVED: 'approved',
+                REJECTED: 'rejected',
+                AUTO_APPROVED: 'autoApproved',
+                CANCELED: 'canceled',
             },
             DEADLINE_REFRESH_INTERVAL_MS: 60 * 1000,
         },

@@ -16,7 +16,6 @@ import AttachmentModalContainer from '@pages/media/AttachmentModalScreen/Attachm
 import AttachmentModalContext from '@pages/media/AttachmentModalScreen/AttachmentModalContext';
 import useDownloadAttachment from '@pages/media/AttachmentModalScreen/routes/hooks/useDownloadAttachment';
 import useNavigateToReportOnRefresh from '@pages/media/AttachmentModalScreen/routes/hooks/useNavigateToReportOnRefresh';
-import useReportAttachmentModalType from '@pages/media/AttachmentModalScreen/routes/hooks/useReportAttachmentModalType';
 import type {AttachmentModalScreenProps} from '@pages/media/AttachmentModalScreen/types';
 
 import CONST from '@src/CONST';
@@ -129,7 +128,6 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
 
     const source = validFiles ? validFiles.at(0)?.uri : getValidatedImageSource(sourceParam);
 
-    const modalType = useReportAttachmentModalType(source, validFiles);
     useNavigateToReportOnRefresh({source: sourceParam, file: validFiles, reportID});
 
     let isLoading;
@@ -200,7 +198,6 @@ function ReportAddAttachmentModalContent({route, navigation}: AttachmentModalScr
         <AttachmentModalContainer
             navigation={navigation}
             contentProps={contentProps}
-            modalType={modalType}
             onShow={onShow}
             onClose={onClose}
         />

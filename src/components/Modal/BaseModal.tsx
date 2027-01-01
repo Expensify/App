@@ -35,7 +35,7 @@ import suppressFocusRing from '@libs/suppressFocusRing';
 
 import variables from '@styles/variables';
 
-import {areAllModalsHidden, closeTop, onModalDidClose, setCloseModal, setModalCovering, setModalVisibility, willAlertModalBecomeVisible} from '@userActions/Modal';
+import {areAllModalsHidden, closeTop, onModalDidClose, setCloseModal, setModalComponentHidden, setModalCovering, setModalVisibility, willAlertModalBecomeVisible} from '@userActions/Modal';
 
 import CONST from '@src/CONST';
 import type {PressEvent} from '@src/types/utils/PlatformTypes';
@@ -62,6 +62,7 @@ function BaseModal({
     type,
     popoverAnchorPosition = {},
     innerContainerStyle = {},
+    containerAnimatedStyle,
     outerStyle,
     onModalShow = () => {},
     onModalWillShow,
@@ -70,6 +71,7 @@ function BaseModal({
     animationOut,
     animationInTiming,
     animationOutTiming,
+    accessibilityLabel,
     avoidKeyboard = false,
     children,
     shouldUseCustomBackdrop = false,
@@ -145,8 +147,13 @@ function BaseModal({
         shouldCallHideModalOnUnmount.current = false;
         willAlertModalBecomeVisible(false);
         if (areAllModalsHidden()) {
-            if (shouldSetModalVisibility && !Navigation.isTopmostRouteModalScreen()) {
-                setModalVisibility(false);
+            if (shouldSetModalVisibility) {
+                // A focused RHP screen keeps the modal visible for the rest of the app, but this modal itself is gone.
+                if (Navigation.isTopmostRouteModalScreen()) {
+                    setModalComponentHidden();
+                } else {
+                    setModalVisibility(false);
+                }
             }
         }
         if (callHideCallback) {
@@ -335,8 +342,6 @@ function BaseModal({
             ? 0
             : rightDockedBackdropOpacity;
 
-    const dragArea = type === CONST.MODAL.MODAL_TYPE.CENTERED || type === CONST.MODAL.MODAL_TYPE.CENTERED_UNSWIPEABLE ? undefined : false;
-
     const isBottomDockedModalInLandscapeMode = type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && isInLandscapeMode;
 
     const shouldWrapChildrenInScrollView = shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode && isBottomDockedModalInLandscapeMode;
@@ -349,9 +354,7 @@ function BaseModal({
 
     const shouldShowBottomDockedDismissButton = isSmallScreenWidth && type === CONST.MODAL.MODAL_TYPE.BOTTOM_DOCKED && !!(onBackdropPress ?? onClose);
 
-    // `bottomDockedDismissButtonRef.current` can be `null` by the time focus-trap reads `initialFocus` (the read is
-    // deferred via setTimeout) — e.g. the sheet was dismissed quickly, or a layout change flipped `shouldShowBottomDockedDismissButton`
-    // and unmounted the button. focus-trap throws on a `null` (vs `false`) initial focus, so coerce it to `false` ("no initial focus").
+    // When a modal on top closes while this sheet animates out, the button is already gone. focus-trap throws on `null`, and `false` means no first focus.
     const modalInitialFocus = shouldShowBottomDockedDismissButton
         ? () => {
               const dismissButton = bottomDockedDismissButtonRef.current;
@@ -375,7 +378,6 @@ function BaseModal({
                     style={[styles.pAbsolute, {zIndex: 1}]}
                 >
                     <ReanimatedModal
-                        dataSet={{dragArea}}
                         // Prevent the parent element to capture a click. This is useful when the modal component is put inside a pressable.
                         onClick={(e) => e.stopPropagation()}
                         onBackdropPress={handleBackdropPress}
@@ -419,6 +421,7 @@ function BaseModal({
                         animationOutTiming={animationOutTiming}
                         statusBarTranslucent
                         navigationBarTranslucent
+                        accessibilityLabel={accessibilityLabel}
                         avoidKeyboard={avoidKeyboard}
                         customBackdrop={shouldUseCustomBackdrop ? <Overlay onPress={handleBackdropPress} /> : undefined}
                         type={type}
@@ -436,6 +439,7 @@ function BaseModal({
                                 modalPaddingStyles,
                                 !isVisible && styles.pointerEventsNone,
                                 sidePanelAnimatedStyle,
+                                containerAnimatedStyle,
                                 isBottomDockedModalInLandscapeMode &&
                                     shouldLimitHeightIfBottomDockedInLandscapeMode && {maxHeight: windowHeight * CONST.MODAL_MAX_HEIGHT_TO_WINDOW_HEIGHT_RATIO_LANDSCAPE_MODE},
                             ]}

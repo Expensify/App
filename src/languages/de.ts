@@ -44,6 +44,8 @@ const translations: TranslationDeepObject<typeof en> = {
         paymentFailed: 'Diese Rechnung konnte nicht bezahlt werden. Bitte versuche es erneut.',
         createBill: 'Eingangsrechnung erstellen',
         vendorEmail: 'E-Mail des Lieferanten',
+        attachPDF: 'PDF anhängen',
+        replacePDF: 'PDF ersetzen',
         createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
     },
     common: {
@@ -141,6 +143,7 @@ const translations: TranslationDeepObject<typeof en> = {
         wallet: 'Brieftasche',
         preferences: 'Einstellungen',
         view: 'Anzeigen',
+        viewReports: 'Berichte anzeigen',
         review: (amount?: string) => `Prüfen${amount ? ` ${amount}` : ''}`,
         not: 'Nicht',
         signIn: 'Anmelden',
@@ -1040,6 +1043,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: 'als Copilot für',
         assistedBy: (agentName: string) => `unterstützt von ${agentName}`,
         humanSupportAgent: 'einem menschlichen Support-Mitarbeiter',
+        viaExpensifySupport: 'über den Expensify-Support',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `hat diesen Bericht erstellt, um alle Ausgaben aus <a href="${reportUrl}">${reportName}</a> aufzunehmen, die nicht mit der von dir gewählten Häufigkeit eingereicht werden konnten`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -2113,6 +2117,16 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Sie können diesen Bericht nicht als erledigt markieren, weil alle Transaktionen ausstehen. Es kann einige Tage dauern, bis sie gebucht werden.',
             allExpensesOnHoldDescription: 'Sie können diesen Bericht nicht einreichen, da alle Ausgaben angehalten wurden. Entfernen Sie die Sperre, um ihn einzureichen.',
             allExpensesOnHoldMarkAsDoneDescription: 'Sie können diesen Bericht nicht als erledigt markieren, da alle Ausgaben angehalten wurden. Entfernen Sie die Sperre, um fortzufahren.',
+            pendingStatementCardExpensesDescription: 'Warte, bis ausstehende Kartentransaktionen gebucht wurden, und reiche dann die Abrechnung erneut ein.',
+            pendingStatementCardExpensesMarkAsDoneDescription: 'Warte, bis ausstehende Kartentransaktionen gebucht wurden, und markiere die Abrechnung dann als erledigt.',
+            pendingStatementCardExpensesAskAdminMarkAsDoneDescription:
+                'Bitte einen Workspace-Admin, die Kartenverbindung zu reparieren, damit ausstehende Transaktionen aktualisiert werden können, bevor du die Abrechnung als erledigt markierst.',
+            pendingStatementCardExpensesFixConnectionMarkAsDoneDescription: (companyCardsRoute: string) =>
+                `Repariere die Kartenverbindung unter <a href="${companyCardsRoute}">Firmenkarten</a>, damit ausstehende Transaktionen aktualisiert werden können, bevor du die Abrechnung als erledigt markierst.`,
+            pendingStatementCardExpensesAskAdminDescription:
+                'Bitte einen Workspace-Admin, die Kartenverbindung zu reparieren, damit ausstehende Transaktionen vor dem erneuten Einreichen aktualisiert werden können.',
+            pendingStatementCardExpensesFixConnectionDescription: (companyCardsRoute: string) =>
+                `Repariere die Kartenverbindung unter <a href="${companyCardsRoute}">Firmenkarten</a>, damit ausstehende Transaktionen vor dem erneuten Einreichen aktualisiert werden können.`,
             heldCorporateCardExpensesDescription:
                 'Sie können diesen Bericht nicht einreichen, da seine angehaltenen Firmenkartenausgaben nicht aus dieser Kartenabrechnung entfernt werden können. Entfernen Sie die Sperre, um ihn einzureichen.',
             heldCorporateCardExpensesMarkAsDoneDescription:
@@ -3978,6 +3992,7 @@ ${amount} für ${merchant} – ${date}`,
         companyPays: 'Unternehmen zahlt',
         employeePays: 'Mitarbeitende zahlen',
         errorMessage: 'Die Einstellung für Währungsumrechnungsgebühren konnte nicht geändert werden. Bitte versuche es erneut oder kontaktiere den Support.',
+        employeePaysDisabledDescription: 'Der Workspace muss Umrechnungsgebühren zahlen, wenn das Bankkonto eine andere Währung verwendet.',
     },
     workflowsCreateApprovalsPage: {
         title: 'Bestätigen',
@@ -5861,6 +5876,15 @@ ${amount} für ${merchant} – ${date}`,
                 'Sie sind Mitglied eines Reise-fähigen Arbeitsbereichs, aber er ist nicht Ihr Standardarbeitsbereich. Um zu buchen, aktivieren Sie bitte Reisen in Ihrem Standardarbeitsbereich oder ändern Sie Ihren Standardarbeitsbereich auf einen, der Reisen aktiviert hat.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `hat ${bookingTitle} genehmigt` : `hat eine Buchung genehmigt`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `hat ${bookingTitle} abgelehnt` : `hat eine Buchung abgelehnt`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} wurde genehmigt` : `Eine Buchung wurde genehmigt`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} wurde abgelehnt` : `Eine Buchung wurde abgelehnt`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} wurde automatisch genehmigt` : `Eine Buchung wurde automatisch genehmigt`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} wurde storniert, da keine rechtzeitige Genehmigung erfolgte` : `Eine Buchung wurde storniert, weil sie nicht rechtzeitig genehmigt wurde`,
+            },
             status: {outstanding: 'Ausstehend', approved: 'Genehmigt', rejected: 'Abgelehnt', canceled: 'Storniert'},
             deadline: {
                 softApproval: (time: string) => `Wird in ${time} automatisch genehmigt. Kostenlose Stornierung bis dahin.`,
@@ -6424,9 +6448,6 @@ ${amount} für ${merchant} – ${date}`,
                 createEntities: 'Entitäten automatisch erstellen',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Lieferantendatensätze für Mitarbeitende automatisch in ${integrationName} erstellen, wenn sie noch nicht vorhanden sind, und beim Export von Rechnungen automatisch Kunden erstellen.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName}-Lieferanten erstellen`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Erlauben Sie Arbeitsbereichs-Admins, neue ${integrationName}-Lieferanten aus Expensify zu erstellen. Wir synchronisieren sie sofort.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Jedes Mal, wenn ein Bericht über Expensify ACH bezahlt wird, wird die entsprechende Rechnungszahlung im untenstehenden ${integrationName}-Konto erstellt.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-Rechnungskonto`,
@@ -6879,6 +6900,7 @@ ${amount} für ${merchant} – ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'NetSuite-Mitarbeitendendaten importieren und Mitarbeitende zu diesem Arbeitsbereich einladen. NetSuite legt ihre Genehmigenden fest, daher werden Ihre Genehmigungs-Workflows in NetSuite verwaltet.',
                 autoCreateEntities: 'Mitarbeitende/Lieferanten automatisch erstellen',
+                autoCreateEntitiesDescription: 'Lieferantendatensätze für Mitarbeitende automatisch in NetSuite erstellen, wenn sie noch nicht vorhanden sind.',
                 enableCategories: 'Neu importierte Kategorien aktivieren',
                 customFormID: 'Benutzerdefinierte Formular-ID',
                 customFormIDDescription:
@@ -7708,7 +7730,6 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             currentBalanceDescription: 'Der aktuelle Saldo ist die Summe aller verbuchten Expensify Karte-Transaktionen, die seit dem letzten Abrechnungsdatum erfolgt sind.',
             balanceWillBeSettledOn: (settlementDate: string) => `Der Saldo wird am ${settlementDate} ausgeglichen.`,
             settleBalance: 'Saldo ausgleichen',
-            settleBalanceConfirmationTitle: 'Saldo ausgleichen?',
             settleBalanceConfirmationPrompt:
                 'Dadurch wird dein aktueller Saldo am nächsten Werktag ausgeglichen. Nach erfolgreicher Abwicklung wird der Betrag deinem verbleibenden Limit wieder gutgeschrieben.',
             cardLimit: 'Kartenlimit',
@@ -7783,8 +7804,30 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
             csvColumnLimit: 'Limit',
             noCardFeedsAvailable: 'Keine Kartenfeeds verfügbar',
             noCardFeedsAvailableDescription: 'Für diesen Workspace sind keine Kartenfeeds verfügbar.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} wird am ${settlementDate} ausgeglichen`,
+            settleBalanceDescription: 'Wählen Sie aus, wie Sie Ihren Saldo der Expensify Karte ausgleichen möchten.',
+            settleCurrentBalance: 'Aktuellen Saldo ausgleichen',
+            settlePartialBalance: 'Teilbetrag ausgleichen',
+            settlePartialBalanceAmount: 'Betrag',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Geben Sie einen Betrag bis zu ${maximum} ein`,
+            settleBalanceError: 'Wir konnten die Abrechnung nicht in die Warteschlange stellen. Bitte versuchen Sie es erneut.',
+            settleBalanceFailedSettlementError: 'Sie können einen Teilbetrag nicht ausgleichen, solange eine vorherige Abrechnung fehlgeschlagen ist.',
+            settleBalanceAlreadyQueuedError: 'Für diesen Workspace ist bereits eine Abrechnung in der Warteschlange.',
+            settlementFrequencyPartialWarningTitle: 'Aktuellen Saldo ausgleichen?',
+            settlementFrequencyPartialWarningPrompt:
+                'Wenn Sie Ihre Auszahlungsfrequenz ändern, wird Ihr aktueller Saldo am nächsten Geschäftstag vollständig ausgezahlt. Alle geplanten Teilzahlungen werden verworfen.',
+            settlePartialBalanceAmountHint: 'Teilbeträge werden auf den nächstgelegenen Betrag aufgerundet, der einer ganzen Anzahl abgeglichener Transaktionen entspricht.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Der Teilbetrag muss größer als ${zeroAmount} sein`,
+            settlePartialBalanceAmountAboveBalance: 'Der Teilbetrag darf das aktuelle Guthaben nicht überschreiten',
+            settlePartialBalanceExplanation:
+                'Dies wird einen Teil Ihres aktuellen Saldos am nächsten Geschäftstag ausgleichen. Sobald dies erfolgreich war, wird der Betrag wieder zu Ihrem verbleibenden Limit hinzugefügt.',
             addCardFeed: 'Kartendatenfeed hinzufügen',
             shareCardFeedPrompt: 'Bestätigen Sie, dass Sie diesen Kartenfeed und die Transaktionen mit den Administratoren dieses Workspace teilen möchten.',
+            settlePartialBalanceConfirmTitle: 'Betrag bestätigen',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Ihr eingegebener Betrag von ${requestedAmount} wurde aufgerundet, um einer ganzen Anzahl abgeschlossener Transaktionen zu entsprechen.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Ihr Teilausgleichsbetrag beträgt <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Es gibt noch keine gebuchten Transaktionen zum Abrechnen.',
         },
         categories: {
             deleteCategories: 'Kategorien löschen',
@@ -8454,6 +8497,20 @@ _Für ausführlichere Anweisungen [besuchen Sie unsere Hilfeseite](${CONST.NETSU
 Um diese Funktionen in Ihre anderen Arbeitsbereiche zu übernehmen, upgraden Sie diese bitte, um fortzufahren.
 
 Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
+                controlOnlySettings: {
+                    customRoles: 'benutzerdefinierte Mitgliedsrollen',
+                    advancedApproval: 'erweiterte Genehmigungsworkflows',
+                    autoApproval: 'Grenzwerte für automatische Genehmigung',
+                    autoPay: 'Grenzwerte für automatische Rückerstattung',
+                    categoryCodes: 'Kategorie-Hauptbuch- und Lohnabrechnungscodes',
+                    categoryLimits: 'Kategorienlimits und -anforderungen',
+                    tagGLCodes: 'Sachkonten für Tags',
+                    multiLevelTags: 'mehrstufige Tags',
+                    customTaxCodes: 'umbenannte Steuercodes',
+                    controlConnection: 'ausschließlich im Control-Tarif verfügbare Buchhaltungsanbindungen',
+                    reportFields: 'Berichtsfelder',
+                    lockedReportTitles: 'gesperrte Berichtstitel',
+                },
             },
         },
         emptyWorkspace: {
@@ -9053,6 +9110,9 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             defaultAccount: 'Standardkonto',
             autoSync: 'Automatische Synchronisierung',
             autoSyncDescription: 'NetSuite und Expensify automatisch jeden Tag synchronisieren. Finalisierte Berichte in Echtzeit exportieren',
+            createVendors: (integrationName: string) => `${integrationName}-Lieferanten erstellen`,
+            createVendorsDescription: (integrationName: string) =>
+                `Erlauben Sie Arbeitsbereichs-Admins, neue ${integrationName}-Lieferanten aus Expensify zu erstellen. Wir synchronisieren sie sofort.`,
             reimbursedReports: 'Erstattete Berichte synchronisieren',
             cardReconciliation: 'Kartenabstimmung',
             reconciliationAccount: 'Abstimkonto',
@@ -9218,6 +9278,10 @@ Der Control-Tarif beginnt bei 9 $ pro aktivem Mitglied und Monat.`,
             areYouSureDelete: () => ({
                 one: 'Sind Sie sicher, dass Sie diesen Satz löschen möchten?',
                 other: 'Möchten Sie diese Tarife wirklich löschen?',
+            }),
+            areYouSureDeleteGovernmentRate: () => ({
+                one: 'Wenn Sie diesen Satz löschen, wird die automatische Aktualisierung für amtliche Sätze deaktiviert. Sind Sie sicher?',
+                other: 'Wenn Sie diese Sätze löschen, wird die automatische Aktualisierung der amtlichen Sätze deaktiviert. Sind Sie sicher?',
             }),
             errors: {
                 rateNameRequired: 'Ratenname ist erforderlich',
@@ -10325,6 +10389,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 findSuggestion: 'Regel finden',
                 emptySuggestionsTitle: 'Keine Vorschläge verfügbar',
                 emptySuggestionsSubtitle: 'Versuchen Sie, Ihre eigene Regel zu schreiben.',
+                noMatchingSuggestions: '<muted-text-label>Wir konnten keine passende Regel finden. <a>Erstellen Sie Ihre eigene</a>.</muted-text-label>',
                 revampSubtitle: 'Beschreiben Sie flexible Regeln, die bei Bedarf ausgeführt werden.',
                 describeRuleForConcierge: 'Beschreiben Sie Ihre Regel und Concierge erstellt sie',
                 gotIt: 'Verstanden',
@@ -10337,6 +10402,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     'Dies ist keine Standardregel, daher haben wir eine Agentenregel erstellt. Agentenregeln werden ausgeführt, wenn eine Ausgabe oder ein Bericht erstellt oder aktualisiert wird.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `Dies ist keine Standardregel, daher haben wir eine Agentenregel erstellt. Agentenregeln werden ausgeführt, wenn eine Ausgabe oder ein Bericht erstellt oder aktualisiert wird. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Auf bestehende nicht eingereichte Ausgaben anwenden',
             },
             tabs: {
                 general: 'Allgemein',
@@ -11045,6 +11111,8 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Auslagen aus eigener Tasche werden beim Bezahlen exportiert',
                 },
             },
+            autoCreateVendor: 'Lieferanten automatisch erstellen',
+            autoCreateVendorDescription: 'Lieferantendatensätze für Mitarbeitende automatisch in Zoho Books erstellen, wenn sie noch nicht vorhanden sind.',
             syncReimbursedReports: 'Erstattete Berichte synchronisieren',
             syncReimbursedReportsDescription: 'Wenn ein Bericht per ACH bezahlt wird, wird in diesem Konto eine Rechnungsauszahlung erzeugt.',
             billPaymentAccount: {label: 'Rechnungskonto', description: 'Wählen Sie das Verrechnungskonto, das Zoho Books gutschreibt, wenn Expensify eine Rechnung als bezahlt markiert.'},
@@ -12162,6 +12230,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 title: 'Keine zu bezahlenden Ausgaben',
                 subtitle: 'Glückwunsch! Du hast die Ziellinie überquert.',
             },
+            emptyBillsApproveResults: {
+                title: 'Keine Eingangsrechnungen zum Genehmigen',
+                subtitle: 'Null Eingangsrechnungen. Maximale Entspannung. Gut gemacht!',
+            },
+            emptyBillsPayResults: {
+                title: 'Keine zu bezahlenden Eingangsrechnungen',
+            },
             emptyExportResults: {
                 title: 'Keine Spesen zum Exportieren',
                 subtitle: 'Zeit, es ruhig angehen zu lassen – gute Arbeit.',
@@ -12180,6 +12255,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             staleResults: {title: 'Aktualisierung erforderlich', subtitle: 'Diese Seite ist veraltet, aktualisieren Sie sie, um die neuesten Inhalte zu sehen', buttonText: 'Aktualisieren'},
             emptyMissingReceiptResults: {title: 'Keine fehlenden Belege', subtitle: 'Jeder Entwurf und jede ausstehende Kartenausgabe hat eine Quittung.'},
             emptyOutOfPolicyResults: {title: 'Keine Ausgaben außerhalb der Richtlinie', subtitle: 'In den letzten 30 Tagen wurden keine Spesen mit einem Richtlinienverstoß genehmigt.'},
+            emptyMissingCodingResults: {title: 'Kein fehlender Code', subtitle: 'Jede nicht gemeldete, Entwurf- und ausstehende Ausgabe hat eine Kategorie.'},
         },
         columns: 'Spalten',
         editColumns: 'Spalten bearbeiten',
@@ -12408,6 +12484,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 [CONST.SEARCH.TRAVEL_PLATFORM.PERK]: 'Perk',
                 [CONST.SEARCH.TRAVEL_PLATFORM.OTHER]: 'Sonstiges',
             },
+            approvalChange: {
+                label: 'Genehmigungsänderung',
+                [CONST.SEARCH.APPROVAL_CHANGE.BYPASS]: 'Umgehen',
+                [CONST.SEARCH.APPROVAL_CHANGE.ADD]: 'Hinzufügen',
+                [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Neu zuweisen',
+                [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Keine',
+            },
         },
         display: {
             label: 'Anzeige',
@@ -12543,6 +12626,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
             missingReceipt: 'Quittung fehlt',
             audit: 'Prüfung',
             outOfPolicy: 'Außerhalb der Richtlinie',
+            missingCoding: 'Fehlende Codierung',
         },
         mergeReports: {
             title: 'Berichte zusammenführen',
@@ -14312,6 +14396,7 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         members: {
             title: 'Mitglieder',
             accountMergeRequestDenied: 'Kontenzusammenführung abgelehnt.',
+            accountMergeRequestApproved: 'Kontozusammenführung genehmigt.',
             findMember: 'Mitglied finden',
             addMember: 'Mitglied hinzufügen',
             allMembers: 'Alle Mitglieder',
@@ -14504,7 +14589,6 @@ Hier ist ein *Testbeleg*, um dir zu zeigen, wie es funktioniert:`,
         }),
         noReportsTitle: 'Keine übereinstimmenden Berichte',
         noReportsBody: 'Keiner der von Ihnen ausgewählten Berichte benötigte diese Aktion.',
-        viewFailedReports: 'Berichte anzeigen',
         viewUnreportedExpenses: 'Nicht gemeldete Ausgaben anzeigen',
         failedTitle: 'Es ist ein Fehler aufgetreten',
         failedBody: 'Diese Aktion konnte nicht gestartet werden. Bitte versuchen Sie es später noch einmal.',

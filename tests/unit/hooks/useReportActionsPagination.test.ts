@@ -53,7 +53,7 @@ beforeEach(async () => {
     await waitForBatchedUpdates();
 });
 
-it('keeps the newest page after releasing an unread anchor and pruning older pages', async () => {
+it('shows the newest page, not the unread page from mount, once the unread anchor is released', async () => {
     // Given a chat last read before its second action, so the list opens on that unread action's page.
     const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
     const actions = Object.fromEntries(
@@ -77,16 +77,48 @@ it('keeps the newest page after releasing an unread anchor and pruning older pag
     const {result} = renderHook(() => useReportActionsPagination(reportID, undefined));
     await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['2', '1']));
 
-    // When posting jumps to the newest window, the older unread page is pruned before the temporary override ends.
-    act(() => result.current.setTreatAsNoPaginationAnchor(true));
-    await act(async () => {
-        await Onyx.set(pagesKey, [['4', '3']]);
-    });
-    act(() => result.current.setTreatAsNoPaginationAnchor(false));
+    // When the chat jumps to the newest messages, which keeps every cached page
+    act(() => result.current.releaseUnreadAnchor());
 
-    // Then the mounted chat must stay on the newest page instead of isolating the stale unread action.
+    // Then the mounted chat shows the newest page instead of going back to the unread page it opened at
     await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['4', '3']));
     expect(result.current.oldestUnreadReportAction).toBeUndefined();
+});
+
+it('shows the newest cached page, not the unread page from mount, after leaving a link without pruning', async () => {
+    // Given a chat opened at an old message, whose unread anchor from mount points to a page between it and the newest one,
+    // for example because the chat was marked read after it opened
+    const pagesKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}` as const;
+    const actions = Object.fromEntries(
+        ['1', '2', '3', '4', '5', '6'].map((id) => [
+            id,
+            {
+                reportActionID: id,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                created: `2026-11-01 12:00:0${id}.000`,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: id, text: id}],
+            } satisfies ReportAction,
+        ]),
+    );
+    await Onyx.set(reportKey, {reportID, type: CONST.REPORT.TYPE.CHAT, lastReadTime: '2026-11-01 12:00:03.500'});
+    await Onyx.set(actionsKey, actions);
+    await Onyx.set(pagesKey, [
+        ['6', '5'],
+        ['4', '3'],
+        ['2', '1'],
+    ]);
+    await waitForBatchedUpdates();
+    const {result, rerender} = renderHook(({linkedReportActionID}: {linkedReportActionID: string}) => useReportActionsPagination(reportID, linkedReportActionID), {
+        initialProps: {linkedReportActionID: '1'},
+    });
+    await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['2', '1']));
+
+    // When the "Latest messages" pill or a send leaves the link, which keeps every cached page
+    act(() => result.current.releaseUnreadAnchor());
+    rerender({linkedReportActionID: ''});
+
+    // Then the list shows the newest cached page, which the reader asked for, instead of the stale unread page
+    await waitFor(() => expect(result.current.reportActions.map((action) => action.reportActionID)).toEqual(['6', '5']));
 });
 
 it('keeps the placeholder identity through unrelated writes and newer actions', async () => {

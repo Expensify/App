@@ -1955,7 +1955,7 @@ describe('actions/Policy', () => {
             });
 
             expect(result).toEqual({
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '': ['Engineering'],
             });
         });
@@ -2459,9 +2459,9 @@ describe('actions/Policy', () => {
         // Their Onyx keys and orderWeights stay unique.
         const buildTagListsWithDuplicateNames = (): PolicyTagLists => ({
             Clients: {name: 'Clients', required: false, orderWeight: 0, tags: {Engineering: {name: 'Engineering', enabled: true}}},
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'Sub-projects': {name: 'Sub-projects', required: false, orderWeight: 1, tags: {'North America': {name: 'North America', enabled: true}}},
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'Sub-projects_2': {name: 'Sub-projects', required: false, orderWeight: 2, tags: {'Project Apollo': {name: 'Project Apollo', enabled: true}}},
         });
 
@@ -2499,7 +2499,7 @@ describe('actions/Policy', () => {
             const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
 
             // When a tag of the list at index 2 is disabled
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             setWorkspaceTagEnabled(policyData.current, {'Project Apollo': {name: 'Project Apollo', enabled: false}}, 2, false);
             await waitForBatchedUpdates();
 
@@ -2538,7 +2538,7 @@ describe('actions/Policy', () => {
             const {result: policyData} = renderHook(() => usePolicyData(fakePolicy.id), {wrapper: OnyxListItemProvider});
 
             // When the list at orderWeight 2 is made required and the list at orderWeight 1 stays optional in one save
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             setPolicyTagLevelsRequired(policyData.current, {1: false, 2: true}, false);
             await waitForBatchedUpdates();
 
@@ -2580,7 +2580,7 @@ describe('actions/Policy', () => {
             // Set initial GL Code
             fakePolicyTags[tagListName].tags[tagName] = {
                 ...fakePolicyTags[tagListName].tags[tagName],
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'GL Code': 'OLD_GL_CODE_456',
             };
 
@@ -2621,7 +2621,7 @@ describe('actions/Policy', () => {
 
             fakePolicyTags[tagListName].tags[tagName] = {
                 ...fakePolicyTags[tagListName].tags[tagName],
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'GL Code': 'EXISTING_GL_CODE',
             };
 
@@ -2654,7 +2654,7 @@ describe('actions/Policy', () => {
 
             fakePolicyTags[tagListName].tags[tagName] = {
                 ...fakePolicyTags[tagListName].tags[tagName],
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'GL Code': originalGLCode,
             };
 
@@ -2687,7 +2687,7 @@ describe('actions/Policy', () => {
 
             fakePolicyTags[tagListName].tags[tagName] = {
                 ...fakePolicyTags[tagListName].tags[tagName],
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'GL Code': 'OLD_GL_CODE',
             };
 

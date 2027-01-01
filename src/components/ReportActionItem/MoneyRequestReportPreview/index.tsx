@@ -43,6 +43,7 @@ import {contextMenuRef} from '@pages/inbox/report/ContextMenu/ReportActionContex
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import {guidedSetupAndTourStatusSelector} from '@src/selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedSelector, reportPreviewPolicySelector} from '@src/selectors/Policy';
 import {hasOnceLoadedReportActionsSelector, isLoadingInitialReportActionsSelector, pendingNewTransactionsSelector} from '@src/selectors/ReportMetaData';
 import type {PersonalDetailsList, Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
@@ -121,9 +122,12 @@ function MoneyRequestReportPreview({
     const [hasIOUReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(iouReportID)}`, {
         selector: hasReportActionsSelector,
     });
-    const pendingExpenseTransactionRef = useRef<{transaction: Transaction; originRoute: string; conciergeChat: OnyxEntry<Report>; hasCompletedGuidedSetupFlow: boolean | undefined} | null>(
-        null,
-    );
+    const pendingExpenseTransactionRef = useRef<{
+        transaction: Transaction;
+        originRoute: string;
+        conciergeChat: OnyxEntry<Report>;
+        guidedSetupAndTourStatus: ReturnType<typeof guidedSetupAndTourStatusSelector>;
+    } | null>(null);
     // Subscribing to the whole action list re-rendered every card on each write, and a split writes a burst of
     // them. Narrow it to the one action a deferred press is waiting for, so nothing pending means nothing changes.
     const pendingPressActionCountSelector = (reportActions: OnyxEntry<ReportActions>) => {
@@ -264,7 +268,7 @@ function MoneyRequestReportPreview({
         transaction: Transaction,
         conciergeChat: OnyxEntry<Report>,
         personalDetails: OnyxEntry<PersonalDetailsList>,
-        hasCompletedGuidedSetupFlow: boolean | undefined,
+        guidedSetupAndTourStatus: ReturnType<typeof guidedSetupAndTourStatusSelector>,
     ) => {
         let transactionIOUAction = getExpenseIOUAction(transaction);
         if (transactionIOUAction && !isLiveIOUAction(transactionIOUAction)) {
@@ -295,7 +299,8 @@ function MoneyRequestReportPreview({
                     iouReport,
                     iouReportAction: transactionIOUAction,
                     personalDetails,
-                    hasCompletedGuidedSetupFlow,
+                    isSelfTourViewed: guidedSetupAndTourStatus.isSelfTourViewed,
+                    hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus.hasCompletedGuidedSetupFlow,
                     fullPolicySnapshotLastModified,
                 })?.reportID;
             }
@@ -399,18 +404,17 @@ function MoneyRequestReportPreview({
 
         // Read once per press and carry it to the deferred continuation below, which runs in an effect and must not read Onyx itself.
         // The onboarding flag rides along in the same multiGet, so a press costs no extra round trip, and resolveChildReportID needs
-        // it even when the report actions are already cached. The stored flag is passed as-is, not the selector value, which answers
-        // `true` for an NVP with no flag and would skip the guided setup.
+        // it even when the report actions are already cached.
         const [conciergeReportID, onboarding] = await Onyx.multiGet([ONYXKEYS.CONCIERGE_REPORT_ID, ONYXKEYS.NVP_ONBOARDING]);
         const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-        const hasCompletedGuidedSetupFlow = onboarding?.hasCompletedGuidedSetupFlow;
+        const guidedSetupAndTourStatus = guidedSetupAndTourStatusSelector(onboarding);
         const personalDetails = getAllPersonalDetails();
         const isIOUActionLoaded = !!getExpenseIOUAction(transaction);
         // A lone expense gets here only in the table view, where a sent-money report still opens itself. Only an IOU report
         // can be a sent-money report, and only its pay action shows that, so leave the expense's thread unresolved, because
         // resolving it can create a thread. The press then waits for the report actions to load below, or opens the report offline.
         const shouldWaitForSentMoneyCheck = !isIOUActionLoaded && !!iouReportID && transactions.length <= 1 && isIOUReport(iouReport);
-        const childReportID = shouldWaitForSentMoneyCheck ? undefined : resolveChildReportID(transaction, conciergeChat, personalDetails, hasCompletedGuidedSetupFlow);
+        const childReportID = shouldWaitForSentMoneyCheck ? undefined : resolveChildReportID(transaction, conciergeChat, personalDetails, guidedSetupAndTourStatus);
         const fullPolicySnapshot = policyID && fullPolicySnapshotLastModified ? {policyID, lastModified: fullPolicySnapshotLastModified} : undefined;
         if (childReportID) {
             if (!isIOUActionLoaded && iouReportID) {
@@ -423,7 +427,8 @@ function MoneyRequestReportPreview({
                     introSelected,
                     conciergeChat,
                     currentUserAccountID,
-                    hasCompletedGuidedSetupFlow,
+                    isSelfTourViewed: guidedSetupAndTourStatus.isSelfTourViewed,
+                    hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus.hasCompletedGuidedSetupFlow,
                     hasReportActions: !!hasIOUReportActions,
                     fullPolicySnapshot,
                 });
@@ -433,13 +438,14 @@ function MoneyRequestReportPreview({
         }
 
         if (!isIOUActionLoaded && iouReportID && !isOffline) {
-            pendingExpenseTransactionRef.current = {transaction, originRoute: routeAtPress, conciergeChat, hasCompletedGuidedSetupFlow};
+            pendingExpenseTransactionRef.current = {transaction, originRoute: routeAtPress, conciergeChat, guidedSetupAndTourStatus};
             openReport({
                 reportID: iouReportID,
                 introSelected,
                 conciergeChat,
                 currentUserAccountID,
-                hasCompletedGuidedSetupFlow,
+                isSelfTourViewed: guidedSetupAndTourStatus.isSelfTourViewed,
+                hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus.hasCompletedGuidedSetupFlow,
                 hasReportActions: !!hasIOUReportActions,
                 fullPolicySnapshot,
             });
@@ -466,7 +472,7 @@ function MoneyRequestReportPreview({
             openReportFromPreview();
             return;
         }
-        const childReportID = resolveChildReportID(pendingPress.transaction, pendingPress.conciergeChat, getAllPersonalDetails(), pendingPress.hasCompletedGuidedSetupFlow);
+        const childReportID = resolveChildReportID(pendingPress.transaction, pendingPress.conciergeChat, getAllPersonalDetails(), pendingPress.guidedSetupAndTourStatus);
         if (childReportID) {
             pendingExpenseTransactionRef.current = null;
             navigateToExpense(childReportID, pendingPress.originRoute);
