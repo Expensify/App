@@ -60,7 +60,7 @@ function useEditMessage({
     const {stopEditing, submitEdit} = useReportActionActiveEditActions();
 
     function deleteDraft(): void {
-        if (!reportAction) {
+        if (!reportAction && !actionOwnerReportID) {
             return;
         }
 

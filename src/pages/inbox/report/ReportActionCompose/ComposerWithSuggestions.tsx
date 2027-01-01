@@ -238,7 +238,7 @@ function ComposerWithSuggestions({
     const {setEditingMessage, setCurrentEditMessageSelection} = useReportActionActiveEditActions();
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
 
-    const isEditing = editingState !== CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF;
+    const isEditingInComposer = shouldEditInComposer && editingState !== CONST.REPORT_ACTION_EDIT_MESSAGE_STATE.OFF;
     const text = useComposerText();
     const {setText} = useComposerActions();
     // Snapshot of provider text at mount — used for one-time selection cursor + emoji baseline + autofocus decision.
@@ -262,7 +262,7 @@ function ComposerWithSuggestions({
 
     useDraftMessageVideoAttributeCache({
         draftMessage: text,
-        isEditing,
+        isEditing: isEditingInComposer,
         editingReportAction,
         updateDraftMessage: setText,
         isEditInProgressRef: isDraftSavePending,
@@ -284,7 +284,14 @@ function ComposerWithSuggestions({
         cancelSaveReportActionDraft();
     }, [editingReportID, editingReportAction?.reportActionID, cancelSaveReportActionDraft]);
 
-    const [selection, setSelection] = useState<TextSelection>(() => currentEditMessageSelection ?? {start: initialText.length, end: initialText.length});
+    const [selection, setSelection] = useState<TextSelection>(() => (isEditingInComposer ? currentEditMessageSelection : null) ?? {start: initialText.length, end: initialText.length});
+
+    const updateEditSelection = (nextSelection: TextSelection) => {
+        if (!isEditingInComposer) {
+            return;
+        }
+        setCurrentEditMessageSelection((previous) => ({...previous, ...nextSelection}));
+    };
 
     const {measureParentContainerAndReportCursor, onSaveScrollAndHideSuggestionMenu, resetScrollPosition, raiseIsScrollLayoutTriggered} = useComposerSuggestions({
         composerRef,
@@ -549,7 +556,7 @@ function ComposerWithSuggestions({
                 start: position,
                 end: position,
             }));
-            setCurrentEditMessageSelection((prevSelection) => ({...prevSelection, start: position, end: position}));
+            updateEditSelection({start: position, end: position});
         }
 
         commentRef.current = newCommentConverted;
@@ -646,7 +653,7 @@ function ComposerWithSuggestions({
                     end: newEnd,
                 }));
 
-                setCurrentEditMessageSelection((prevSelection) => ({...prevSelection, start: newStart, end: newEnd}));
+                updateEditSelection({start: newStart, end: newEnd});
 
                 updateComment(newText, true);
             }
@@ -698,10 +705,7 @@ function ComposerWithSuggestions({
         }
 
         setSelection(newSelection);
-        setCurrentEditMessageSelection((prevSelection) => ({
-            ...prevSelection,
-            ...newSelection,
-        }));
+        updateEditSelection(newSelection);
 
         if (!composerRef.current?.isFocused()) {
             return;
@@ -998,11 +1002,7 @@ function ComposerWithSuggestions({
     const onSuggestionSelected = (suggestionSelection: TextSelection) => {
         const endOfSuggestionSelection = suggestionSelection.end;
         setSelection(suggestionSelection);
-        setCurrentEditMessageSelection((prevSelection) => ({
-            ...prevSelection,
-            start: suggestionSelection.start,
-            end: suggestionSelection.end,
-        }));
+        updateEditSelection(suggestionSelection);
 
         if (endOfSuggestionSelection === undefined) {
             return;
@@ -1086,7 +1086,13 @@ function ComposerWithSuggestions({
                 <SilentCommentUpdater
                     reportID={reportID}
                     value={text}
-                    updateComment={updateComment}
+                    updateComment={(comment) => {
+                        // A pending save or another tab can update the normal draft while this input holds an edit.
+                        if (isEditingInComposer) {
+                            return;
+                        }
+                        updateComment(comment);
+                    }}
                     commentRef={commentRef}
                     isCommentPendingSaved={isCommentSavePending}
                     isTransitioningToPreExistingReport={isTransitioningToPreExistingReport}
