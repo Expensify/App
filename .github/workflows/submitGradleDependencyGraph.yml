@@ -1,0 +1,90 @@
+# cspell:ignore blocklist nvmrc temurin
+name: Submit Gradle Dependency Graph
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/submitGradleDependencyGraph.yml'
+      - '.github/actions/composite/getJavaVersion/**'
+      - '.github/actions/composite/setupNode/**'
+      - '.java-version'
+      - '.nvmrc'
+      - 'android/**'
+      - 'modules/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'patches/**'
+      - 'react-native.config.js'
+      - 'rock.config.mjs'
+      - 'scripts/artifacts-utils/**'
+  schedule:
+    # Refresh after patched React Native artifacts publish independently of this workflow.
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  submit:
+    # GitHub uses snapshots from the default branch for Dependabot alerts.
+    if: github.ref == 'refs/heads/main'
+    runs-on: blacksmith-4vcpu-ubuntu-2404
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: read
+    concurrency:
+      group: ${{ github.workflow }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - name: Checkout
+        uses: useblacksmith/checkout@75c49b6ed30ce59336e9252425796cfcfac155f8 # v1.8.3
+        with:
+          persist-credentials: false
+
+      # Gradle loads React Native plugins and autolinked projects from node_modules.
+      - name: Setup Node
+        uses: $/.github/actions/composite/setupNode
+
+      - name: Setup Bun for patched React Native artifact resolution
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Get Java version
+        id: get-java-version
+        uses: $/.github/actions/composite/getJavaVersion
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: ${{ steps.get-java-version.outputs.version }}
+
+      - name: Block compromised Java certificates
+        uses: Expensify/GitHub-Actions/block-compromised-java-certificates@b70c378d6cfae84f6844379eef3568cb33ea9680
+        with:
+          restrict-gradle: 'true'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          # Match compileSdkVersion, buildToolsVersion, and ndkVersion in android/build.gradle.
+          packages: 'platforms;android-37.0 build-tools;37.0.0 ndk;27.1.12297006'
+
+      - name: Match the SDK platform path expected by Gradle
+        # The SDK manager installs API 37 as android-37.0, while the build requests android-37.
+        run: |
+          if [[ ! -e "$ANDROID_HOME/platforms/android-37" ]]; then
+            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
+          fi
+
+      - name: Generate and submit dependency graph
+        uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          build-root-directory: android
+          dependency-graph: generate-and-submit
+          # Cache only the caches and wrapper directories so the certificate blocklist settings stay in place.
+          cache-provider: basic
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          ORG_GRADLE_PROJECT_MAPBOX_DOWNLOADS_TOKEN: ${{ secrets.MAPBOX_SDK_DOWNLOAD_TOKEN }}
