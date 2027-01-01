@@ -356,6 +356,28 @@ describe('AttachmentPicker document picker DNG transcoding', () => {
         expect(onClosed).toHaveBeenCalledTimes(2);
     });
 
+    it('keeps the menu closed if reopened while a document launch is queued', async () => {
+        // Given the menu has finished dismissing and the document picker is about to launch.
+        jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.ANDROID);
+        jest.useFakeTimers();
+        mockPick.mockRejectedValueOnce({code: 'OPERATION_CANCELED'});
+        const {onClosed} = renderPicker(false);
+        const openButton = screen.getByRole('button', {name: 'Open picker'});
+        fireEvent.press(openButton, {nativeEvent: {}});
+        fireEvent.press(screen.getByRole('button', {name: translateLocal('attachmentPicker.chooseDocument')}), {nativeEvent: {}});
+        fireEvent(screen.UNSAFE_getByType(Popover), 'modalHide');
+
+        // When another open arrives before the queued launch and the user cancels the system picker.
+        fireEvent.press(openButton, {nativeEvent: {}});
+        await act(async () => {
+            jest.advanceTimersByTime(0);
+        });
+
+        // Then the user returns to the original screen without a second attachment menu.
+        expect(onClosed).toHaveBeenCalledTimes(1);
+        expect(screen.UNSAFE_getByType(Popover).props.isVisible).toBe(false);
+    });
+
     it('cancels the pending Android document launch when the picker unmounts', () => {
         // Given Choose file has been pressed and the menu is closing.
         jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.ANDROID);
