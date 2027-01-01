@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemAction from '@components/MenuItem/presets/MenuItemAction';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -8,6 +8,7 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -21,6 +22,7 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {deleteReportFields} from '@userActions/Policy/ReportField';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route as Routes} from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 
@@ -30,6 +32,7 @@ import type {ValueOf} from 'type-fest';
 import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type FieldsSettingsPageProps = {
     policy: OnyxEntry<Policy>;
@@ -63,6 +66,7 @@ function FieldsSettingsPage({
     const icons = useMemoizedLazyExpensifyIcons(['Trashcan']);
     const {showConfirmModal} = useConfirmModal();
     const {canWrite} = usePolicyFeatureWriteAccess(policy, policyFeature);
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const reportFieldKey = getReportFieldKey(reportFieldID);
     const reportField = policy?.fieldList?.[reportFieldKey] ?? null;
@@ -78,8 +82,14 @@ function FieldsSettingsPage({
     const isListFieldEmpty = isListFieldType && !hasEnabledListValue(reportField);
     const listValues = Object.values(policy?.fieldList?.[reportFieldKey]?.values ?? {})?.sort(localeCompare);
 
-    const deleteReportFieldAndHideModal = () => {
-        deleteReportFields({policy, reportFieldsToUpdate: [reportFieldKey]});
+    const deleteReportFieldAndHideModal = async () => {
+        // Only an expense list field's deletion updates the report snapshots, so skip the read for text and invoice fields.
+        const reports =
+            isListFieldType && expectedTarget === CONST.REPORT_FIELD_TARGETS.EXPENSE
+                ? // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Workspace settings never render inside a Search scope; deletion updates live report snapshots.
+                  await Onyx.get(ONYXKEYS.COLLECTION.REPORT)
+                : undefined;
+        deleteReportFields({policy, reports, reportFieldsToUpdate: [reportFieldKey], reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion()});
         Navigation.goBack();
     };
 
@@ -111,10 +121,7 @@ function FieldsSettingsPage({
                 style={[styles.defaultModalContainer]}
                 testID={testID}
             >
-                <HeaderWithBackButton
-                    title={reportField.name}
-                    shouldSetModalVisibility={false}
-                />
+                <HeaderWithBackButtonAndTitle title={reportField.name} />
                 <View style={styles.flexGrow1}>
                     <MenuItemField
                         value={reportField.name}
@@ -126,22 +133,27 @@ function FieldsSettingsPage({
                     />
                     {isListFieldType && (
                         <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.SETTINGS_LIST_VALUES}
                             name={translate('workspace.reportFields.listValues')}
                             onPress={canWrite ? () => Navigation.navigate(getListValuesRoute(policyID, reportFieldID)) : undefined}
+                            linkRoute={getListValuesRoute(policyID, reportFieldID)}
                             value={listValues.join(', ')}
                             numberOfLinesValue={5}
                         />
                     )}
                     {!isListFieldEmpty && (
                         <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.SETTINGS_INITIAL_VALUE}
                             value={getReportFieldInitialValue(reportField, translate)}
                             name={translate('common.initialValue')}
                             onPress={canWrite && !isDateFieldType ? () => Navigation.navigate(getInitialValueRoute(policyID, reportFieldID)) : undefined}
+                            linkRoute={getInitialValueRoute(policyID, reportFieldID)}
                         />
                     )}
                     {canWrite && !isImportedReportField && (
                         <View style={styles.flexGrow1}>
                             <MenuItemAction
+                                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.SETTINGS_DELETE}
                                 icon={icons.Trashcan}
                                 title={translate('common.delete')}
                                 onPress={showDeleteModal}

@@ -66,6 +66,7 @@ function createRequest(): PaginatedRequest<ReportActionsKey> {
         command: WRITE_COMMANDS.OPEN_REPORT,
         isPaginated: true,
         resourceID: REPORT_ID,
+        data: {apiRequestType: CONST.API_REQUEST_TYPE.WRITE},
     };
 }
 
@@ -95,8 +96,8 @@ function registerReportActionsPagination({registerPaginationConfig}: PaginationM
     });
 }
 
-function expectPageMetadata(response: Response<ReportActionsKey> | void) {
-    expect(response?.onyxData).toEqual(
+function expectPageMetadata(updates: unknown) {
+    expect(updates).toEqual(
         expect.arrayContaining([
             {
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`,
@@ -121,11 +122,15 @@ describe('Pagination middleware registration readiness', () => {
     });
 
     it('registers the report actions pagination config only once', async () => {
+        // Given module imports may register subscriptions unrelated to pagination readiness.
         const {default: registerReportActionsPaginationConfig} = await import('@libs/registerReportActionsPagination');
+        mockConnectWithoutView.mockClear();
 
+        // When registration is requested twice, both callers must share the same initialization.
         const firstReadyPromise = registerReportActionsPaginationConfig();
         const secondReadyPromise = registerReportActionsPaginationConfig();
 
+        // Then only the four pagination subscriptions are created.
         expect(secondReadyPromise).toBe(firstReadyPromise);
         await firstReadyPromise;
         expect(mockConnectWithoutView).toHaveBeenCalledTimes(4);
@@ -154,8 +159,7 @@ describe('Pagination middleware registration readiness', () => {
             [routedAction, forwardedAction, REPORT_ACTION].filter((reportAction) => Object.hasOwn(reportActions, reportAction.reportActionID.replace('DEW', ''))),
         );
         const {default: registerReportActionsPaginationConfig} = await import('@libs/registerReportActionsPagination');
-        const {Pagination} = await loadPaginationModule();
-        await registerReportActionsPaginationConfig();
+        const {Pagination, buildReadPaginationUpdates} = await loadPaginationModule();
         const response: Response<ReportActionsKey> = {
             hasNewerActions,
             hasOlderActions: false,
@@ -168,11 +172,20 @@ describe('Pagination middleware registration readiness', () => {
             ],
         };
 
-        // When the pagination middleware processes the response
-        const result = await Pagination(Promise.resolve(response), {...createRequest(), command}, false);
+        // The updates of a READ are built once its actions are stored
+        mockConnectWithoutView.mockImplementation(({key, callback}) =>
+            callback(key === ONYXKEYS.COLLECTION.REPORT_ACTIONS && command !== WRITE_COMMANDS.OPEN_REPORT ? {[`${key}${REPORT_ID}`]: response.onyxData?.at(0)?.value} : {}),
+        );
+        await registerReportActionsPaginationConfig();
+
+        // When the pagination middleware processes the response, and a READ's updates are built after that
+        const apiRequestType = command === WRITE_COMMANDS.OPEN_REPORT ? CONST.API_REQUEST_TYPE.WRITE : CONST.API_REQUEST_TYPE.READ;
+        const request = {...createRequest(), command, data: {apiRequestType}};
+        const result = await Pagination(Promise.resolve(response), request, false);
+        const updates = command === WRITE_COMMANDS.OPEN_REPORT ? result?.onyxData : buildReadPaginationUpdates(request, response).updates;
 
         // Then the page keeps the routed row for display, but only server IDs are saved for the requested direction
-        expect(result?.onyxData).toEqual(
+        expect(updates).toEqual(
             expect.arrayContaining([
                 {
                     key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`,
@@ -205,7 +218,52 @@ describe('Pagination middleware registration readiness', () => {
 
         const result = await paginationModule.Pagination(Promise.resolve(createResponse()), createRequest(), false);
 
-        expectPageMetadata(result);
+        expectPageMetadata(result?.onyxData);
+    });
+
+    it('keeps the page of a read response apart from its items', async () => {
+        // Given a read request for newer actions that has its own finallyData, and whose actions are stored
+        const paginationModule = await loadPaginationModule();
+        mockConnectWithoutView.mockImplementation(({key, callback}) =>
+            callback(key === ONYXKEYS.COLLECTION.REPORT_ACTIONS ? {[`${key}${REPORT_ID}`]: {[REPORT_ACTION.reportActionID]: REPORT_ACTION}} : {}),
+        );
+        await registerReportActionsPagination(paginationModule);
+        const requestUpdate = {key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, onyxMethod: 'merge', value: {}} as const;
+        const request: PaginatedRequest<ReportActionsKey> = {
+            ...createRequest(),
+            command: READ_COMMANDS.GET_NEWER_ACTIONS,
+            cursorID: REPORT_ACTION.reportActionID,
+            data: {apiRequestType: CONST.API_REQUEST_TYPE.READ},
+            finallyData: [requestUpdate],
+        };
+
+        // When the pagination middleware processes the response
+        const result = await paginationModule.Pagination(Promise.resolve(createResponse()), request, false);
+
+        // Then the page is not written in the same batch as the items, because Onyx can apply it first and lists would show a partial range.
+        // It isn't in finallyData either, because finallyData is applied even when an already-applied response skips its onyxData.
+        expect(result?.onyxData?.map((update) => update.key)).toEqual([`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]);
+        expect(request.finallyData).toEqual([requestUpdate]);
+        expectPageMetadata(paginationModule.buildReadPaginationUpdates(request, createResponse()).updates);
+    });
+
+    it('keeps the page in the response of a write request', async () => {
+        // Given an OpenReport write request
+        const paginationModule = await loadPaginationModule();
+        await registerReportActionsPagination(paginationModule);
+        const request = createRequest();
+
+        // When the pagination middleware processes the response
+        const result = await paginationModule.Pagination(Promise.resolve(createResponse()), request, false);
+
+        // Then the page stays in the response's onyxData, because a write flushes all its updates together and a later update
+        // can land long before the items, which makes the linked-message check give up on a link that is still loading
+        expect(result?.onyxData?.map((update) => update.key)).toEqual([
+            `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
+            `${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`,
+            `${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${REPORT_ID}`,
+        ]);
+        expect(request.finallyData).toBeUndefined();
     });
 
     it('observes a rejected response while the initial snapshots are pending', async () => {

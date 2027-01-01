@@ -5,12 +5,17 @@ import type {LintMessage, ProcessorContext} from '../types';
 
 // eslint-disable-next-line import/extensions
 import {shouldSkipReactCompiler} from '../../../config/reactCompiler/checkWithOxc.mjs';
-// eslint-disable-next-line import/extensions
-import {EXHAUSTIVE_DEPS_USECALLBACK_USEMEMO_PATTERN, RULES_SUPPRESSED_BY_REACT_COMPILER} from '../../../config/reactCompiler/suppressedRules.mjs';
 import WorkerPool from '../../utils/WorkerPool';
 import Processor from '../Processor';
 
 const MANUAL_MEMOIZATION_RULE = 'rulesdir/no-manual-memoization';
+
+/** Rules whose every report asks for manual memoization. */
+const RULES_SUPPRESSED_BY_REACT_COMPILER = new Set(['react/jsx-no-constructed-context-values', 'rulesdir/no-inline-useOnyx-selector']);
+
+/** Matches exhaustive-deps reports like "depends on `onChange`, which changes every render", whose fix is to memoize `onChange`. */
+const EXHAUSTIVE_DEPS_UNSTABLE_DEPENDENCY_PATTERN = /, which changes every render\b/;
+
 const CACHE_DIR = 'node_modules/.cache/react-compiler';
 const REACT_COMPILER_FINGERPRINT_FILES = [
     'config/babel/oxcReactCompilerConfig.js',
@@ -28,7 +33,7 @@ function isSuppressibleMessage(message: LintMessage): boolean {
     if (message.ruleID !== null && RULES_SUPPRESSED_BY_REACT_COMPILER.has(message.ruleID)) {
         return true;
     }
-    return message.ruleID === 'react-hooks/exhaustive-deps' && EXHAUSTIVE_DEPS_USECALLBACK_USEMEMO_PATTERN.test(message.message);
+    return message.ruleID === 'react-hooks/exhaustive-deps' && EXHAUSTIVE_DEPS_UNSTABLE_DEPENDENCY_PATTERN.test(message.message);
 }
 
 function cachePath(projectRoot: string, hash: string): string {
@@ -139,7 +144,7 @@ class ReactCompilerFilter extends Processor {
     }
 
     process(messages: LintMessage[], context: ProcessorContext): Promise<LintMessage[]> {
-        return filterReactCompilerMessages(messages, context.projectRoot, this.checkCompiler, this.workerCount);
+        return filterReactCompilerMessages(messages, context.projectRoot, this.checkCompiler, this.workerCount, context.sources);
     }
 }
 
@@ -148,6 +153,7 @@ async function filterReactCompilerMessages(
     projectRoot: string,
     checkCompiler?: CompilerCheck,
     workerCount = navigator.hardwareConcurrency || 4,
+    sources?: ReadonlyMap<string, string>,
 ): Promise<LintMessage[]> {
     const byFile = new Map<string, LintMessage[]>();
     for (const message of messages) {
@@ -176,10 +182,11 @@ async function filterReactCompilerMessages(
 
     await Promise.all(
         candidateNames.map(async (filename) => {
-            let source = '';
+            const unsavedSource = sources?.get(filename);
+            let source = unsavedSource ?? '';
             if (!checkCompiler) {
                 try {
-                    source = await file(filename).text();
+                    source = unsavedSource ?? (await file(filename).text());
                 } catch {
                     memoized.set(filename, false);
                     return;
@@ -226,5 +233,5 @@ async function filterReactCompilerMessages(
 }
 
 export default ReactCompilerFilter;
-export {EXHAUSTIVE_DEPS_USECALLBACK_USEMEMO_PATTERN, filterReactCompilerMessages, isSuppressibleMessage, RULES_SUPPRESSED_BY_REACT_COMPILER, shouldPersistCompilerCache};
+export {filterReactCompilerMessages, shouldPersistCompilerCache};
 export type {CompilerCheck};

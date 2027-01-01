@@ -1,19 +1,13 @@
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import TextLink from '@components/TextLink';
-import type ThreeDotsMenuProps from '@components/ThreeDotsMenu/types';
 
-import useConfirmModal from '@hooks/useConfirmModal';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {removePolicyConnection, syncConnection} from '@libs/actions/connections';
-import {showMergeManualSyncLimitModalIfReached} from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
-import type Policy from '@src/types/onyx/Policy';
 
 import type {ReactNode} from 'react';
 
@@ -23,22 +17,17 @@ import type {MergeProviderCardDescriptor} from './types';
 
 type UseMergeProviderCardDetailsParams = {
     card: MergeProviderCardDescriptor;
-    policy: Policy | undefined;
     handleConnect: () => void;
     canWriteMoreFeatures: boolean;
     showReadOnlyModal: () => void;
-
-    /** Runs once the user confirms disconnecting and takes over calling `disconnect`, so the panel can close before the connection is removed */
-    onDisconnect?: (disconnect: () => void) => void;
 };
 
-/** The status text, sync error and overflow menu of a Merge provider on the Connections HR and Recruiting panels */
-function useMergeProviderCardDetails({card, policy, handleConnect, canWriteMoreFeatures, showReadOnlyModal, onDisconnect}: UseMergeProviderCardDetailsParams) {
+/** The status text and sync error of a Merge provider on the Connections HR and Recruiting panels */
+function useMergeProviderCardDetails({card, handleConnect, canWriteMoreFeatures, showReadOnlyModal}: UseMergeProviderCardDetailsParams) {
     const {translate, datetimeToRelative} = useLocalize();
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
-    const icons = useMemoizedLazyExpensifyIcons(['Sync', 'Trashcan', 'Building', 'CheckCircle']);
-    const {showConfirmModal} = useConfirmModal();
+    const icons = useMemoizedLazyExpensifyIcons(['Building']);
 
     const fallbackIcon = icons.Building;
     const cardIcon = card.icon || fallbackIcon;
@@ -61,6 +50,7 @@ function useMergeProviderCardDetails({card, policy, handleConnect, canWriteMoreF
                 {`${translate('workspace.merge.authenticationError', card.displayName)} `}
                 {!isOffline && (
                     <TextLink
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_RECONNECT_LINK}
                         style={[styles.link, styles.fontSizeLabel]}
                         onPress={handleConnect}
                     >
@@ -75,6 +65,7 @@ function useMergeProviderCardDetails({card, policy, handleConnect, canWriteMoreF
             <>
                 {`${translate('workspace.hr.mergeHR.groups.staleSelectionError', card.displayName)} `}
                 <TextLink
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONNECTIONS.MERGE_UPDATE_GROUP_SELECTION_LINK}
                     style={[styles.link, styles.fontSizeLabel]}
                     onPress={() => {
                         if (!canWriteMoreFeatures) {
@@ -93,77 +84,10 @@ function useMergeProviderCardDetails({card, policy, handleConnect, canWriteMoreF
         lastSyncErrorMessage = card.lastSyncErrorMessage ? `${genericError} ("${card.lastSyncErrorMessage}")` : genericError;
     }
 
-    const getPrimaryMenuItem = (): ThreeDotsMenuProps['menuItems'][number] => {
-        if (card.needsReconnect) {
-            return {
-                icon: icons.Sync,
-                text: translate('workspace.merge.reconnect'),
-                onSelected: handleConnect,
-                disabled: isOffline,
-            };
-        }
-        if (card.completeSetupRoute) {
-            return {
-                icon: icons.CheckCircle,
-                text: translate('workspace.merge.completeSetup'),
-                onSelected: () => {
-                    if (!canWriteMoreFeatures) {
-                        showReadOnlyModal();
-                        return;
-                    }
-                    if (card.completeSetupRoute) {
-                        Navigation.navigate(card.completeSetupRoute);
-                    }
-                },
-                disabled: isOffline,
-            };
-        }
-        return {
-            icon: icons.Sync,
-            text: translate('workspace.merge.syncNow'),
-            onSelected: () => {
-                if (showMergeManualSyncLimitModalIfReached(policy, card.connectionName, translate, showConfirmModal)) {
-                    return;
-                }
-                syncConnection(policy, card.connectionName);
-            },
-            disabled: isOffline,
-            shouldCallAfterModalHide: true,
-        };
-    };
-
-    const overflowMenu: ThreeDotsMenuProps['menuItems'] = [
-        getPrimaryMenuItem(),
-        {
-            icon: icons.Trashcan,
-            text: translate('workspace.merge.disconnect'),
-            onSelected: () => {
-                showConfirmModal({
-                    title: translate('workspace.merge.disconnectTitle', card.displayName),
-                    prompt: translate('workspace.merge.disconnectPrompt', card.displayName),
-                    confirmText: translate('workspace.merge.disconnect'),
-                    cancelText: translate('common.cancel'),
-                    buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-                }).then((result) => {
-                    if (result?.action !== ModalActions.CONFIRM || !policy) {
-                        return;
-                    }
-                    const disconnect = () => removePolicyConnection(policy, card.connectionName);
-                    if (onDisconnect) {
-                        onDisconnect(disconnect);
-                        return;
-                    }
-                    disconnect();
-                });
-            },
-            shouldCallAfterModalHide: true,
-        },
-    ];
-
     // While the setup is incomplete only the rows that failed to save are shown, so the admin is steered to the setup flow first.
     const visibleConfigRows = card.isConnected && !card.isInitialSyncInProgress ? (card.configRows ?? []).filter((row) => !card.completeSetupRoute || !!row.errors) : [];
 
-    return {fallbackIcon, cardIcon, connectionDescription, lastSyncErrorMessage, overflowMenu, visibleConfigRows};
+    return {fallbackIcon, cardIcon, connectionDescription, lastSyncErrorMessage, visibleConfigRows};
 }
 
 export default useMergeProviderCardDetails;

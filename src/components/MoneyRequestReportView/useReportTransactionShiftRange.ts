@@ -51,6 +51,10 @@ function useReportTransactionShiftRange({
     // The last list this hook wrote. If the selection is a different list, something else changed it.
     const lastWrittenSelectionRef = useRef<string[] | null>(null);
     const writeSelection = (transactionIDs: string[]) => {
+        // An empty list written over an empty selection leaves the selection's own array in place, so recording this one would end the session on the next click.
+        if (!transactionIDs.length && !selectedTransactionIDs.length) {
+            return;
+        }
         lastWrittenSelectionRef.current = transactionIDs;
         setSelectedTransactions(transactionIDs);
     };

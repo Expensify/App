@@ -1,3 +1,5 @@
+import type {SearchColumnAlignment} from '@styles/utils';
+
 import type {FlashListProps, FlashListRef} from '@shopify/flash-list';
 import type {PropsWithChildren} from 'react';
 import type {StyleProp, TextStyle, ViewStyle} from 'react-native';
@@ -29,6 +31,9 @@ type TableColumnStyling = {
     /** Optional flex value to control the column's width relative to other columns. */
     flex?: number;
 
+    /** Where the heading's label sits. The column menu's caret takes the side away from it. Defaults to the start. */
+    alignment?: SearchColumnAlignment;
+
     /** Optional custom styles for the column container. */
     containerStyles?: StyleProp<ViewStyle>;
 
@@ -48,6 +53,9 @@ type MeasurableCellContent = {
 
     /** Font weight the text renders at. Defaults to the normal weight. */
     fontWeight?: string;
+
+    /** Width of non-text content rendered right after the text on this row only, e.g. a badge. */
+    trailingWidth?: number;
 };
 
 /**
@@ -67,7 +75,10 @@ type TableColumnDynamicSizing<DataType extends TableData = TableData> = {
     /** Whether this column's values come from a fixed set (a role, a status), so it always fits them in full and never truncates. */
     shouldFitContent?: boolean;
 
-    /** Smallest width this column may be squeezed to, capped at its content width. Defaults to a readable width. */
+    /**
+     * Narrowest width this column may be squeezed or dragged to, capped at its content width. Raises the usual readable
+     * floor, never lowers it. Omitted to use that floor alone.
+     */
     minWidth?: number;
 
     /**
@@ -139,15 +150,28 @@ type TableMethods<ColumnKey extends string = string, FilterKey extends string = 
     SelectionMethods &
     HighlightingMethods;
 
+/** The FlashList methods that the Table forwards through its ref. */
+type TableListMethodName = 'scrollToIndex' | 'scrollToItem' | 'scrollToOffset' | 'getLayout' | 'computeVisibleIndices' | 'getFirstVisibleIndex';
+
+/**
+ * FlashList methods forwarded through the Table's ref. Each one returns `undefined` while the list is not mounted,
+ * because the table shows its empty state instead of the list.
+ *
+ * @template DataType - The type of items in the table's data array.
+ */
+type TableListMethods<DataType extends TableData> = {
+    [Method in TableListMethodName]: (...args: Parameters<FlashListRef<DataType>[Method]>) => ReturnType<FlashListRef<DataType>[Method]> | undefined;
+};
+
 /**
  * The ref handle type for the Table component.
- * Provides access to both FlashList methods and custom table control methods.
+ * Provides access to the FlashList methods callers use and custom table control methods.
  *
  * @template DataType - The type of items in the table's data array.
  * @template ColumnKey - A string literal type representing the valid column keys.
  * @template FilterKey - A string literal type representing the valid filter keys.
  */
-type TableHandle<DataType extends TableData, ColumnKey extends string = string, FilterKey extends string = string> = FlashListRef<DataType> &
+type TableHandle<DataType extends TableData, ColumnKey extends string = string, FilterKey extends string = string> = TableListMethods<DataType> &
     TableMethods<ColumnKey, FilterKey> & {
         /** Method to get all of the processed data after filtering, searching, and sorting have been applied. */
         getProcessedData: () => Array<TableRow<DataType>>;
@@ -230,7 +254,7 @@ type TableProps<DataType extends TableData, ColumnKey extends string = string, F
         shouldUseDynamicColumns?: boolean;
 
         /**
-         * Enables column resizing and keys the stored widths. Requires `shouldUseDynamicColumns`, the `resizableTableColumns` beta, and works on web in the wide layout only.
+         * Enables column resizing and keys the stored widths. Requires `shouldUseDynamicColumns` and works on web in the wide layout only.
          * Name it after the column set, not the screen, so tables with the same columns share widths.
          */
         columnResizingID?: string;
@@ -246,9 +270,6 @@ type TableProps<DataType extends TableData, ColumnKey extends string = string, F
 
         /** Optional initial sort order to apply to `initialSortColumn` on mount. Defaults to ascending. */
         initialSortOrder?: SortOrder;
-
-        /** Optional column to force-sort by when the table switches to narrow layout. The wide-layout sorting is restored when leaving narrow layout. */
-        narrowLayoutSortColumn?: ColumnKey;
 
         /** Optional initial search string to apply on mount. */
         initialSearchString?: string;

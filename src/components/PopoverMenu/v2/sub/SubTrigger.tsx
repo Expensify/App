@@ -8,8 +8,8 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
-
-import type {GestureResponderEvent} from 'react-native';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import React from 'react';
 
@@ -22,13 +22,13 @@ type SubTriggerOwnProps = {
     rightIcon?: IconAsset;
     testID?: string;
     /** Call `event.preventDefault()` to gate drilling into the sub. */
-    onPress?: (event: GestureResponderEvent | KeyboardEvent | undefined) => void;
+    onPress?: (event: PressEvent | undefined) => void;
 };
 
-type SubTriggerProps = SubTriggerOwnProps & MenuItemForwardProps;
+type SubTriggerProps = SubTriggerOwnProps & MenuItemForwardProps & WithRequiredSentryLabel;
 
 /** For non-`MenuItem` shapes, call `useSubTrigger()` directly. */
-function SubTrigger({text, disabled = false, rightIcon, testID, iconWidth, iconHeight, onPress: consumerOnPress, ...rest}: SubTriggerProps): React.ReactElement | null {
+function SubTrigger({text, disabled = false, rightIcon, testID, iconWidth, iconHeight, onPress: consumerOnPress, sentryLabel, ...rest}: SubTriggerProps): React.ReactElement | null {
     useSubContext(SubTrigger.displayName);
     useContentSubActions(SubTrigger.displayName);
 
@@ -39,7 +39,7 @@ function SubTrigger({text, disabled = false, rightIcon, testID, iconWidth, iconH
         return null;
     }
 
-    const handlePress = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const handlePress = (event: PressEvent | undefined) => {
         consumerOnPress?.(event);
         if (event?.defaultPrevented) {
             return;
@@ -50,6 +50,7 @@ function SubTrigger({text, disabled = false, rightIcon, testID, iconWidth, iconH
     return (
         <MenuItem
             {...rest}
+            sentryLabel={sentryLabel}
             ref={ref}
             title={text}
             iconWidth={iconWidth ?? variables.iconSizeNormal}
@@ -71,4 +72,3 @@ function SubTrigger({text, disabled = false, rightIcon, testID, iconWidth, iconH
 SubTrigger.displayName = 'PopoverMenu.Sub.Trigger';
 
 export default SubTrigger;
-export type {SubTriggerProps};

@@ -32,11 +32,12 @@ function KeypadAmountMainSection({actions, amountTestID, children, isTwoColumn, 
     return (
         <View
             testID={testID}
-            style={isTwoColumn ? [styles.alignSelfCenter, styles.justifyContentCenter, styles.alignItemsCenter, styles.numberWithSymbolFormInputContainerLandscape] : styles.flexGrow1}
+            style={isTwoColumn ? [styles.justifyContentCenter, styles.alignItemsCenter, styles.numberWithSymbolFormInputContainerLandscape] : styles.flexGrow1}
         >
-            <View style={[styles.flexGrow1, styles.justifyContentCenter, styles.alignItemsCenter]}>
+            {/* In two columns the amount, actions and error are centered as one group, so the wrappers must not grow and push the error away */}
+            <View style={[!isTwoColumn && styles.flexGrow1, styles.justifyContentCenter, styles.alignItemsCenter]}>
                 <View
-                    style={[styles.flexGrow1, styles.w100, styles.alignItemsCenter, styles.justifyContentCenter]}
+                    style={[!isTwoColumn && styles.flexGrow1, styles.w100, styles.alignItemsCenter, styles.justifyContentCenter]}
                     testID={amountTestID}
                 >
                     <KeypadAmountFontSizeProvider>

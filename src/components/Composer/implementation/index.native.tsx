@@ -9,19 +9,23 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import transformPastedHTML from '@libs/Clipboard/transformPastedHTML';
 import getDeviceOrientationAwareImageSize from '@libs/cropOrRotateImage/getDeviceOrientationAwareImageSize';
-import {containsOnlyEmojis} from '@libs/EmojiUtils';
+import {containsOnlyEmojisInDraft} from '@libs/EmojiUtils';
 import {getExtensionFromMimeType, splitExtensionFromFileName} from '@libs/fileDownload/FileUtils';
 import getLandscapeTextInputRefProxy from '@libs/getLandscapeTextInputRefProxy';
-import Parser from '@libs/Parser';
+import {getLastComputedReportAttributes} from '@libs/ReportAttributesCache';
+import {buildReportIDToNameMapFromReportNames, getMentionedReportIDs} from '@libs/ReportIDToNameMapUtils';
+import {recordTyping} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import getFileSize from '@pages/Share/getFileSize';
 
 import CONST from '@src/CONST';
 import type {FileObject} from '@src/types/utils/Attachment';
 
-import type {MarkdownStyle, MarkdownTextInput} from '@expensify/react-native-live-markdown';
-import type {NativeSyntheticEvent, TextInputChangeEvent} from 'react-native';
+import type {MarkdownStyle} from '@expensify/react-native-live-markdown';
+import type {ComponentRef} from 'react';
+import type {NativeSyntheticEvent, TextInput, TextInputChangeEvent} from 'react-native';
 
 import React, {useEffect, useRef} from 'react';
 import {StyleSheet} from 'react-native';
@@ -66,11 +70,12 @@ function Composer({
     selection,
     value,
     isGroupPolicyReport = false,
+    onChangeText: onChangeTextProp,
     ref,
     ...props
 }: ComposerProps) {
-    const textInputRef = useRef<MarkdownTextInput | null>(null);
-    const textContainsOnlyEmojis = containsOnlyEmojis(Parser.htmlToText(Parser.replace(value ?? '')));
+    const textInputRef = useRef<ComponentRef<typeof TextInput> | null>(null);
+    const textContainsOnlyEmojis = containsOnlyEmojisInDraft(value ?? '');
     const theme = useTheme();
     const markdownStyle = useMarkdownStyle(textContainsOnlyEmojis, !isGroupPolicyReport ? excludeReportMentionStyle : excludeNoStyles);
     const styles = useThemeStyles();
@@ -140,6 +145,11 @@ function Composer({
             .finally(() => onPasteFile(file));
     };
 
+    const onChangeText = (text: string) => {
+        recordTyping();
+        onChangeTextProp?.(text);
+    };
+
     const maxHeightStyle = StyleUtils.getComposerMaxHeightStyle(isInLandscapeMode ? CONST.COMPOSER.MAX_LINES_LANDSCAPE_MODE : maxLines, isComposerFullSize);
     const composerStyle = StyleSheet.flatten([style, textContainsOnlyEmojis ? styles.onlyEmojisTextLineHeight : {}]);
 
@@ -159,7 +169,16 @@ function Composer({
             {...props}
             autoFocus={isInLandscapeMode ? false : props.autoFocus}
             readOnly={isDisabled}
+            onChangeText={onChangeText}
             onPaste={pasteFile}
+            transformPastedHTML={async (html, plainText) => {
+                const reportIDs = getMentionedReportIDs(html);
+                if (reportIDs.length === 0) {
+                    return transformPastedHTML(html, plainText);
+                }
+                // Room names come from the report attributes. COLLECTION.REPORT is a Search snapshot key, and the inline editor can render under Search.
+                return transformPastedHTML(html, plainText, buildReportIDToNameMapFromReportNames(getLastComputedReportAttributes().reports, reportIDs));
+            }}
             onClear={onClear}
             disableFullscreenUI
         />

@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
 import {loadIllustration} from '@components/Icon/IllustrationLoader';
@@ -35,25 +35,16 @@ type ConnectedVerifiedBankAccountProps = {
     reimbursementAccount: OnyxEntry<ReimbursementAccount>;
 
     /** Method to trigger when pressing back button of the header */
-    onBackButtonPress: () => void;
+    onBackButtonPress: () => void | Promise<void>;
 
     /** Method to set the state of shouldShowConnectedVerifiedBankAccount */
     setShouldShowConnectedVerifiedBankAccount?: (shouldShowConnectedVerifiedBankAccount: boolean) => void;
-
-    /** Method to set the state of USD bank account step */
-    setUSDBankAccountStep?: (step: string | null) => void;
 
     /** Whether the workspace currency is set to non USD currency */
     isNonUSDWorkspace: boolean;
 };
 
-function ConnectedVerifiedBankAccount({
-    reimbursementAccount,
-    onBackButtonPress,
-    setShouldShowConnectedVerifiedBankAccount,
-    setUSDBankAccountStep,
-    isNonUSDWorkspace,
-}: ConnectedVerifiedBankAccountProps) {
+function ConnectedVerifiedBankAccount({reimbursementAccount, onBackButtonPress, setShouldShowConnectedVerifiedBankAccount, isNonUSDWorkspace}: ConnectedVerifiedBankAccountProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
@@ -77,7 +68,6 @@ function ConnectedVerifiedBankAccount({
         reimbursementAccount,
         isNonUSDWorkspace,
         setShouldShowConnectedVerifiedBankAccount,
-        setUSDBankAccountStep,
     });
 
     return (
@@ -88,9 +78,12 @@ function ConnectedVerifiedBankAccount({
             shouldEnableMaxHeight
             style={[styles.flex1, styles.justifyContentBetween, styles.mh2]}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('bankAccount.addBankAccount')}
-                onBackButtonPress={onBackButtonPress}
+                // The header's back handler is synchronous, so the async handler's promise is intentionally not awaited
+                onBackButtonPress={() => {
+                    onBackButtonPress();
+                }}
             />
             <ScrollView style={[styles.flex1]}>
                 <Section
@@ -116,8 +109,8 @@ function ConnectedVerifiedBankAccount({
                                         </View>
                                     </MenuItem.Leading>
                                     <MenuItem.Content>
-                                        <MenuItem.Title>{bankAccountOwnerName ?? ''}</MenuItem.Title>
-                                        <MenuItem.Description>{formattedBankAccountNumber}</MenuItem.Description>
+                                        <MenuItem.Title forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{bankAccountOwnerName ?? ''}</MenuItem.Title>
+                                        <MenuItem.Description forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>{formattedBankAccountNumber}</MenuItem.Description>
                                     </MenuItem.Content>
                                 </MenuItem.Row>
                             </MenuItem.Root>
@@ -126,6 +119,7 @@ function ConnectedVerifiedBankAccount({
                         <View style={styles.mhn5}>
                             {shouldShowChangeBankAccount && (
                                 <MenuItemNavigation
+                                    sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.CONNECTED_CHANGE_BANK_ACCOUNT}
                                     title={translate('workspace.bankAccount.changeBankAccount')}
                                     icon={icons.Bank}
                                     onPress={handleChangeBankAccount}
@@ -133,6 +127,7 @@ function ConnectedVerifiedBankAccount({
                                 />
                             )}
                             <MenuItemAction
+                                sentryLabel={CONST.SENTRY_LABEL.REIMBURSEMENT_ACCOUNT.CONNECTED_DISCONNECT_BANK_ACCOUNT}
                                 title={translate('workspace.bankAccount.disconnectBankAccount')}
                                 icon={icons.Close}
                                 onPress={requestResetBankAccount}

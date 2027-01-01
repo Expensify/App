@@ -1,15 +1,17 @@
 import Log from '@libs/Log';
+import {recordWriteDuringReads, trackWritesDuringRead} from '@libs/Middleware/DiscardStaleReadUpdates';
 import {push as pushToSequentialQueue} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import Pusher from '@libs/Pusher';
 import {processWithMiddleware} from '@libs/Request';
-import sanitizeLogParams from '@libs/sanitizeLogParams';
+import {sanitizeLogRecord} from '@libs/sanitizeLogParams';
 
+import notifyBillReportWrites, {hasBillOrInvoiceReportUpdate} from '@userActions/notifyBillReportWrites';
 import {getAll} from '@userActions/PersistedRequests';
 
 import CONST from '@src/CONST';
 import type OnyxRequest from '@src/types/onyx/Request';
-import type {OnyxData, RequestConflictResolver} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData, RequestConflictResolver} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 
 import type {OnyxKey} from 'react-native-onyx';
@@ -25,7 +27,17 @@ import type {ApiCommand, ApiRequestCommandParameters, ApiRequestType} from './ty
 let requestIndex = Date.now();
 
 function buildLogParams(command: string, params: Record<string, unknown>): Record<string, unknown> {
-    return {command, ...Object.fromEntries(Object.entries(sanitizeLogParams(params)))};
+    return sanitizeLogRecord({command, ...params});
+}
+
+async function applyOptimisticDataAndNotifyBillWrites(optimisticData: AnyOnyxUpdate[]) {
+    try {
+        await Onyx.update(optimisticData);
+    } catch (error) {
+        Log.warn('[API] Failed to apply optimistic data', {error});
+        return;
+    }
+    notifyBillReportWrites(optimisticData);
 }
 
 /**
@@ -43,6 +55,7 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
     let shouldApplyOptimisticData = true;
     if (conflictResolver?.checkAndFixConflictingRequest) {
         const requests = getAll();
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The queue can contain different Onyx keys, but the resolver expects the new request's key. Filtering would change conflict indices.
         const {conflictAction} = conflictResolver.checkAndFixConflictingRequest(requests as Array<OnyxRequest<TKey>>);
         shouldApplyOptimisticData = conflictAction.type !== 'noAction';
     }
@@ -51,7 +64,11 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
 
     if (optimisticData && shouldApplyOptimisticData) {
         Log.info('[API] Applying optimistic data', false, {command, type}, undefined, optimisticData);
-        Onyx.update(optimisticData);
+        if (hasBillOrInvoiceReportUpdate(optimisticData)) {
+            applyOptimisticDataAndNotifyBillWrites(optimisticData);
+        } else {
+            Onyx.update(optimisticData);
+        }
     }
 
     const isWriteRequest = type === CONST.API_REQUEST_TYPE.WRITE;
@@ -84,6 +101,7 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
     };
 
     if (isWriteRequest) {
+        recordWriteDuringReads(command, onyxData);
         // This should be removed once we are no longer using deprecatedAPI https://github.com/Expensify/Expensify/issues/215650
         request.data.shouldRetry ??= true;
         request.data.canCancel = true;
@@ -107,6 +125,8 @@ async function processRequest<TKey extends OnyxKey>(request: OnyxRequest<TKey>, 
     // Read requests are processed right away, but don't return the response to the caller
     if (type === CONST.API_REQUEST_TYPE.READ) {
         Log.info('[API] Read command. Processing request with middleware', false, {command: request.command});
+        // Started here and not in prepareRequest, because API.read() can wait for the queue between the two and the READ then already includes those WRITEs
+        trackWritesDuringRead(request);
         processWithMiddleware(request);
         return Promise.resolve();
     }

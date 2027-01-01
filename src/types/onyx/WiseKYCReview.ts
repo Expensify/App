@@ -22,12 +22,15 @@ type WiseKYCRequirement = {
     attributes?: Record<string, unknown>;
 };
 
-/** A link to Wise's embedded KYC page. It carries a token, so the key is RAM only */
-type WiseKYCReviewEmbeddedLink = {
+/** A link to one of Wise's embedded pages, the KYC form or the direct-debit authorization. It carries a token, so its keys are RAM only */
+type WiseEmbeddedLink = {
     url?: string;
 
     /** When the link expires */
     expiresAt?: string;
+
+    /** The bank account the link was fetched for */
+    bankAccountID?: number;
 
     /** Whether the link is being fetched */
     isLoading?: boolean;
@@ -35,4 +38,4 @@ type WiseKYCReviewEmbeddedLink = {
     errors?: Errors;
 };
 
-export type {WiseKYCRequirement, WiseKYCReviewEmbeddedLink};
+export type {WiseEmbeddedLink, WiseKYCRequirement};

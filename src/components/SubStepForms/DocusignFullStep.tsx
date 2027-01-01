@@ -12,6 +12,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import mapCurrencyToCountry from '@libs/mapCurrencyToCountry';
+import {hasOwnKey} from '@libs/ObjectUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import {clearErrorFields, clearErrors, setDraftValues, setErrorFields} from '@userActions/FormActions';
@@ -30,7 +31,7 @@ type DocusignFullStepProps<TFormID extends keyof OnyxFormValuesMapping> = {
     defaultValue: FileObject[];
 
     formID: TFormID;
-    inputID: FormOnyxKeys<TFormID>;
+    inputID: Extract<FormOnyxKeys<TFormID>, string>;
 
     /** Indicates that action is being processed */
     isLoading: boolean;
@@ -49,13 +50,17 @@ type DocusignFullStepProps<TFormID extends keyof OnyxFormValuesMapping> = {
     startStepIndex: number;
 };
 
-type DocusignFullStepPropsWidened = Omit<DocusignFullStepProps<keyof OnyxFormValuesMapping>, never>;
-
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function DocusignFullStepImpl({defaultValue, formID, inputID, isLoading, onBackButtonPress, onSubmit, currency, startStepIndex, stepNames}: DocusignFullStepPropsWidened) {
+function DocusignFullStep<TFormID extends keyof OnyxFormValuesMapping>({
+    defaultValue,
+    formID,
+    inputID,
+    isLoading,
+    onBackButtonPress,
+    onSubmit,
+    currency,
+    startStepIndex,
+    stepNames,
+}: DocusignFullStepProps<TFormID>) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {environmentURL} = useEnvironment();
@@ -65,7 +70,7 @@ function DocusignFullStepImpl({defaultValue, formID, inputID, isLoading, onBackB
 
     const [uploadedFiles, setUploadedFiles] = useState<FileObject[]>(defaultValue);
 
-    const validate = (values: FormOnyxValues<keyof OnyxFormValuesMapping>): FormInputErrors<keyof OnyxFormValuesMapping> => {
+    const validate = (values: FormOnyxValues<TFormID>): FormInputErrors<TFormID> => {
         return getFieldRequiredErrors(values, [inputID], translate);
     };
 
@@ -86,7 +91,7 @@ function DocusignFullStepImpl({defaultValue, formID, inputID, isLoading, onBackB
             return;
         }
 
-        formRef.current?.resetFormFieldError(inputID as string);
+        formRef.current?.resetFormFieldError(inputID);
         clearErrors(formID);
         setErrorFields(formID, {[inputID]: {onUpload: error}});
     };
@@ -127,11 +132,15 @@ function DocusignFullStepImpl({defaultValue, formID, inputID, isLoading, onBackB
                     </>
                 )}
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.DOCUSIGN_FULL_STEP.OPEN_DOCUSIGN}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={CONST.BUTTON_SIZE.LARGE}
                     style={[styles.w100, styles.mb15]}
                     onPress={() => {
-                        openLink(CONST.DOCUSIGN_POWERFORM_LINK[country as 'CA' | 'AU' | 'US'], environmentURL, false, session);
+                        if (!hasOwnKey(CONST.DOCUSIGN_POWERFORM_LINK, country)) {
+                            return;
+                        }
+                        openLink(CONST.DOCUSIGN_POWERFORM_LINK[country], environmentURL, false, session);
                     }}
                 >
                     <Button.Text>{translate('docusignStep.takeMeTo')}</Button.Text>
@@ -153,7 +162,7 @@ function DocusignFullStepImpl({defaultValue, formID, inputID, isLoading, onBackB
                     }}
                     acceptedFileTypes={[...CONST.CORPAY_DOCUMENT.ALLOWED_FILE_TYPES]}
                     value={uploadedFiles}
-                    inputID={inputID as string}
+                    inputID={inputID}
                     setError={(error) => {
                         setUploadError(error);
                     }}
@@ -163,10 +172,6 @@ function DocusignFullStepImpl({defaultValue, formID, inputID, isLoading, onBackB
             </FormProvider>
         </InteractiveStepWrapper>
     );
-}
-
-function DocusignFullStep<TFormID extends keyof OnyxFormValuesMapping>(props: DocusignFullStepProps<TFormID>) {
-    return <DocusignFullStepImpl {...(props as unknown as DocusignFullStepPropsWidened)} />;
 }
 
 export default DocusignFullStep;

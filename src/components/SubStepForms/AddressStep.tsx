@@ -1,3 +1,4 @@
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormProvider from '@components/Form/FormProvider';
 import type {FormInputErrors, FormOnyxKeys, FormOnyxValues, FormRef} from '@components/Form/types';
 import PatriotActLink from '@components/PatriotActLink';
@@ -15,19 +16,23 @@ import HelpLinks from '@pages/ReimbursementAccount/USD/Requestor/PersonalInfo/He
 
 import {setDraftValues} from '@userActions/FormActions';
 
-import type {Country} from '@src/CONST';
+import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {OnyxFormValuesMapping} from '@src/ONYXKEYS';
 
 import React, {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
+import getStringFormValue from './getStringFormValue';
+
 type AddressValues = {
     street: string;
     city: string;
     state: string;
     zipCode: string;
-    country?: Country | '';
+
+    /** Read from a saved draft, which can hold any string, not only a country code */
+    country?: string;
 };
 
 type AddressInputIDs = {
@@ -37,15 +42,6 @@ type AddressInputIDs = {
     zipCode: string;
     country?: string;
 };
-
-function getStringFormValue<TFormID extends keyof OnyxFormValuesMapping>(values: FormOnyxValues<TFormID>, fieldID?: string): string {
-    if (!fieldID) {
-        return '';
-    }
-
-    const value = values[fieldID as keyof FormOnyxValues<TFormID>];
-    return typeof value === 'string' ? value : '';
-}
 
 type AddressStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPageProps &
     ForwardedFSClassProps & {
@@ -104,7 +100,7 @@ function AddressStepImpl({
     shouldAllowCountryChange = true,
     shouldValidateZipCodeFormat = true,
     shouldShowPatriotActLink = false,
-    forwardedFSClass,
+    forwardedFSClass = CONST.FULLSTORY.CLASS.MASK,
 }: AddressStepPropsWidened) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -136,7 +132,8 @@ function AddressStepImpl({
         }
 
         const zipCode = getStringFormValue(values, inputFieldsIDs.zipCode);
-        const selectedCountry = (inputFieldsIDs.country ? getStringFormValue(values, inputFieldsIDs.country) : defaultValues.country) as Country | '';
+        const countryValue = inputFieldsIDs.country ? getStringFormValue(values, inputFieldsIDs.country) : defaultValues.country;
+        const selectedCountry = countryValue && Object.hasOwn(CONST.ALL_COUNTRIES, countryValue) && isCountryCode(countryValue) ? countryValue : '';
         const shouldValidateSelectedCountryZip = shouldDisplayCountrySelector && !!inputFieldsIDs.country;
 
         if (zipCode && shouldValidateSelectedCountryZip && !isValidZipCodeForCountry(zipCode, selectedCountry)) {

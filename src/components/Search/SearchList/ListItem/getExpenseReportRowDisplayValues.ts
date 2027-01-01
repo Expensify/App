@@ -15,7 +15,8 @@ type ExpenseReportRowDisplayValuesDeps = {
 };
 
 // Only the fields this helper reads — keeps the API honest and makes it trivial to unit test.
-type ExpenseReportRowDisplayItem = Pick<ExpenseReportListItemType, 'isAllScanning' | 'totalDisplaySpend' | 'currency' | 'transactionCount' | 'created'> & {
+// Each one can be missing, as on the merge-reports rows built from a stored report, and the helper falls back for each.
+type ExpenseReportRowDisplayItem = Partial<Pick<ExpenseReportListItemType, 'isAllScanning' | 'totalDisplaySpend' | 'currency' | 'transactionCount' | 'created'>> & {
     transactions?: Array<Pick<TransactionListItemType, 'pendingAction'>>;
 };
 
@@ -30,15 +31,10 @@ function getExpenseReportRowDisplayValues(item: ExpenseReportRowDisplayItem, {tr
     const expenseCount = (filteredTransactions?.length ? filteredTransactions.length : undefined) ?? item.transactionCount ?? 0;
     const expenseCountText = translate('iou.expenseCount', {count: expenseCount});
 
-    const date = item.created
-        ? DateUtils.formatWithUTCTimeZone(
-              item.created,
-              DateUtils.doesDateBelongToAPastYear(item.created) ? CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT : CONST.DATE.MONTH_DAY_ABBR_FORMAT,
-              dateFnsLocale,
-          )
-        : '';
+    const date = item.created ? DateUtils.formatToMonthDayWithOptionalYearInUTC(item.created, dateFnsLocale) : '';
 
     return {amount, expenseCountText, date};
 }
 
 export default getExpenseReportRowDisplayValues;
+export type {ExpenseReportRowDisplayItem};

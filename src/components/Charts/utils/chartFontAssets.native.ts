@@ -11,10 +11,11 @@ import EXPENSIFY_NEW_KANSAS_MEDIUM from '@assets/fonts/native/ExpensifyNewKansas
 import EXPENSIFY_NEW_KANSAS_MEDIUM_ITALIC from '@assets/fonts/native/ExpensifyNewKansas-MediumItalic.otf';
 import SANS_SYMBOLS_FONT from '@assets/fonts/NotoSans-Symbols.ttf';
 import SANS_SC_MONTHS_FONT from '@assets/fonts/NotoSansSC-Months.ttf';
+import SANS_SC_TIMESTAMPS_FONT from '@assets/fonts/NotoSansSC-Timestamps.ttf';
 
 import type {ChartSkiaTypefaceKey} from '@components/Charts/types/chartSkiaTypefaceTypes';
 
-import type {DataModule} from '@shopify/react-native-skia';
+import type {DataModule} from 'react-native-skia';
 
 const CHART_SKIA_TYPEFACE_ASSETS: Record<ChartSkiaTypefaceKey, DataModule | string> = {
     MONOSPACE: EXPENSIFY_MONO_REGULAR,
@@ -30,9 +31,10 @@ const CHART_SKIA_TYPEFACE_ASSETS: Record<ChartSkiaTypefaceKey, DataModule | stri
     CUSTOM_EMOJI_FONT,
 };
 
-const CHART_FONT_MGR_SUPPLEMENTAL_ASSETS: Record<'NotoSansSymbols' | 'NotoSansSCMonths', DataModule | string> = {
+const CHART_FONT_MGR_SUPPLEMENTAL_ASSETS: Record<'NotoSansSymbols' | 'NotoSansSCMonths' | 'NotoSansSCTimestamps', DataModule | string> = {
     NotoSansSymbols: SANS_SYMBOLS_FONT,
     NotoSansSCMonths: SANS_SC_MONTHS_FONT,
+    NotoSansSCTimestamps: SANS_SC_TIMESTAMPS_FONT,
 };
 
 export {CHART_FONT_MGR_SUPPLEMENTAL_ASSETS, CHART_SKIA_TYPEFACE_ASSETS};

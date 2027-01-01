@@ -3,7 +3,7 @@ import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOffli
 import Button from '@components/Button';
 import CopyTextToClipboard from '@components/CopyTextToClipboard';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import ImageSVG from '@components/ImageSVG';
 import RenderHTML from '@components/RenderHTML';
@@ -65,7 +65,7 @@ function RequireQuickBooksDesktopModal({route}: RequireQuickBooksDesktopModalPro
 
     useEffect(() => {
         // Since QBD doesn't support Taxes, we should disable them from the LHN when connecting to QBD
-        enablePolicyTaxes(policyID, false, isVendorMatchingBetaEnabled);
+        enablePolicyTaxes(policyID, false, isVendorMatchingBetaEnabled, {});
 
         fetchSetupLink();
         // disabling this rule, as we want this to run only on the first render
@@ -125,6 +125,7 @@ function RequireQuickBooksDesktopModal({route}: RequireQuickBooksDesktopModalPro
                         addBottomSafeAreaPadding
                     >
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.QBD.SETUP_DONE}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             onPress={navigateToFirstSync}
                             size={CONST.BUTTON_SIZE.LARGE}
@@ -144,11 +145,7 @@ function RequireQuickBooksDesktopModal({route}: RequireQuickBooksDesktopModalPro
             shouldShowOfflineIndicatorInWideScreen
             testID="RequireQuickBooksDesktopModal"
         >
-            <HeaderWithBackButton
-                title={translate('workspace.qbd.qbdSetup')}
-                shouldShowBackButton
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('workspace.qbd.qbdSetup')} />
             {hasResultOfFetchingSetupLink ? children : <FullPageOfflineBlockingView addBottomSafeAreaPadding>{children}</FullPageOfflineBlockingView>}
         </ScreenWrapper>
     );

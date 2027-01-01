@@ -6,7 +6,10 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {PressableWithoutFeedback} from '@components/Pressable';
+import TextInput from '@components/TextInput';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
+
+import CONST from '@src/CONST';
 
 import * as NativeNavigation from '@react-navigation/native';
 import React from 'react';
@@ -53,6 +56,7 @@ function ToggleSignButton() {
             role="button"
             testID="toggle-sign-button"
             onPress={toggleSign}
+            sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
         />
     );
 }
@@ -417,6 +421,45 @@ describe('AmountFormField.Input', () => {
         expect(screen.getByTestId(INPUT_TEST_ID).props.submitBehavior).toBe('submit');
     });
 
+    it('uses the submit behavior its caller passes', async () => {
+        // Given an AmountFormField.Input on a page with no form to submit, which passes blurAndSubmit
+        renderAmountFormFieldInput({testID: INPUT_TEST_ID, submitBehavior: 'blurAndSubmit'}, {value: '10'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the keyboard's Done key blurs the input, which closes the keyboard
+        expect(screen.getByTestId(INPUT_TEST_ID).props.submitBehavior).toBe('blurAndSubmit');
+    });
+
+    it('keeps a disabled input locked when no readOnly is passed', async () => {
+        // Given a disabled AmountFormField.Input whose caller does not pass readOnly, since BaseTextInput reads readOnly over disabled
+        // When it renders
+        renderAmountFormFieldInput({testID: INPUT_TEST_ID, disabled: true}, {value: '10'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the native input stays read-only, so forwarding readOnly does not unlock disabled inputs
+        expect(screen.getByTestId(INPUT_TEST_ID).props.readOnly).toBe(true);
+    });
+
+    it('makes an enabled input read-only when its caller passes readOnly', async () => {
+        // Given an enabled AmountFormField.Input that a covering prompt makes read-only
+        // When it renders
+        renderAmountFormFieldInput({testID: INPUT_TEST_ID, readOnly: true}, {value: '10'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the native input does not take typing
+        expect(screen.getByTestId(INPUT_TEST_ID).props.readOnly).toBe(true);
+    });
+
+    it('labels the input for Sentry with its own label', async () => {
+        // Given an AmountFormField.Input
+        // When it renders
+        renderAmountFormFieldInput({testID: INPUT_TEST_ID}, {value: '10'});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it uses the AmountFormField Sentry label, not the generic text input one
+        expect(screen.UNSAFE_getByType(TextInput).props.sentryLabel).toBe(CONST.SENTRY_LABEL.AMOUNT_FORM_FIELD.INPUT);
+    });
+
     it('collapses the selection onto its end when clearSelection is called', async () => {
         const ref = React.createRef<AmountFormFieldRef>();
 
@@ -626,6 +669,7 @@ describe('AmountFormField.Input', () => {
                             accessibilityLabel="custom accessory"
                             role="button"
                             onPress={() => {}}
+                            sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                         />
                         <AmountFormField.CurrencyPickerButton
                             currency="EUR"

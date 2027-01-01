@@ -17,6 +17,7 @@ import {
     setMoneyRequestParticipants,
     setMoneyRequestParticipantsFromReport,
     setMoneyRequestTag,
+    setMoneyRequestVendor,
 } from '@userActions/IOU/MoneyRequest';
 import {setSplitShares} from '@userActions/IOU/Split';
 import {createDraftWorkspace, generateDefaultWorkspaceName} from '@userActions/Policy/Policy';
@@ -43,6 +44,7 @@ import useOnyx from './useOnyx';
 import useOptimisticDraftTransactions from './useOptimisticDraftTransactions';
 import usePersonalPolicy from './usePersonalPolicy';
 import usePolicyForMovingExpenses from './usePolicyForMovingExpenses';
+import useRestrictedPolicyCreationModal from './useRestrictedPolicyCreationModal';
 import useTransactionsByID from './useTransactionsByID';
 
 const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> =>
@@ -100,6 +102,7 @@ function useParticipantSubmission({
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
+    const {isRestrictedPolicyCreation, showRestrictedPolicyCreationModal} = useRestrictedPolicyCreationModal();
     const [draftTransactions] = useOptimisticDraftTransactions(initialTransaction);
     // React Compiler memoizes `transactionIDs` — it only gets a new reference when `draftTransactions`
     // changes (i.e. on actual Onyx writes to COLLECTION.TRANSACTION_DRAFT). The search hot-path updates
@@ -211,6 +214,7 @@ function useParticipantSubmission({
             const shouldSetParticipantAutoAssignment = iouType === CONST.IOU.TYPE.CREATE;
             setMoneyRequestParticipantsFromReport(transaction.transactionID, dmReport, userDetails.accountID, shouldSetParticipantAutoAssignment ? isActiveRequest : false);
             setTransactionReport(transaction.transactionID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
+            setMoneyRequestVendor(transaction.transactionID, '', '');
         }
         const iouConfirmationPageRoute = ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, CONST.IOU.TYPE.TRACK, initialTransactionID, dmReportID);
         KeyboardUtils.dismissKeyboardAndExecute(() => {
@@ -265,6 +269,10 @@ function useParticipantSubmission({
         // This handles the case where initialTransaction hasn't loaded yet but we still need to set participants
         if (drafts.length > 0) {
             for (const transaction of drafts) {
+                // Vendors belong to a specific workspace, so clear the draft vendor when switching to a different workspace.
+                if (transaction.participants?.at(0)?.policyID !== selectedPolicyID) {
+                    setMoneyRequestVendor(transaction.transactionID, '', '');
+                }
                 setMoneyRequestParticipants(transaction.transactionID, val);
             }
         } else {
@@ -373,6 +381,7 @@ function useParticipantSubmission({
 
         const isPolicyExpenseChat = effectiveParticipants?.some((participant) => participant.isPolicyExpenseChat);
         if (iouType === CONST.IOU.TYPE.SPLIT && !isPolicyExpenseChat && splitTransaction?.amount && splitTransaction?.currency) {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Participant.accountID is optional, and filtering missing IDs requires changing split share key handling together
             const participantAccountIDs = effectiveParticipants?.map((participant) => participant.accountID) as number[];
             setSplitShares(splitTransaction, splitTransaction.amount, splitTransaction.currency, participantAccountIDs, userDetails.accountID, getCurrencyDecimals);
         }
@@ -392,13 +401,7 @@ function useParticipantSubmission({
             const policyDistance = Object.values(policy?.customUnits ?? {}).find((customUnit) => customUnit.name === CONST.CUSTOM_UNITS.NAME_DISTANCE);
             const defaultCategory = isDistanceRequest(transaction) && policyDistance?.defaultCategory ? policyDistance?.defaultCategory : '';
             const category = isMovingTransactionFromTrackExpense ? (transaction?.category ?? '') : defaultCategory;
-            setMoneyRequestCategory(
-                transaction.transactionID,
-                category,
-                isMovingTransactionFromTrackExpense ? movingPolicy : undefined,
-                getCurrencyDecimals,
-                isMovingTransactionFromTrackExpense,
-            );
+            setMoneyRequestCategory(transaction.transactionID, category, isMovingTransactionFromTrackExpense ? movingPolicy : undefined, isMovingTransactionFromTrackExpense);
 
             if (shouldUpdateTransactionReportID) {
                 setTransactionReport(transaction.transactionID, {reportID: transactionReportID}, true);
@@ -406,6 +409,11 @@ function useParticipantSubmission({
         }
 
         if ((isCategorizing || isShareAction) && numberOfParticipants.current === 0) {
+            if (isRestrictedPolicyCreation) {
+                showRestrictedPolicyCreationModal();
+                return;
+            }
+
             const email = userDetails.email ?? '';
             const lastWorkspaceNumber = lastWorkspaceNumberSelector(policies, email, userDetails.displayName, translate);
             const {expenseChatReportID, policyID, policyName} = createDraftWorkspace({

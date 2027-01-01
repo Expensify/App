@@ -28,12 +28,12 @@ function ProfileAvatarModalContent({navigation, route}: AttachmentModalScreenPro
     const {formatPhoneNumber, translate} = useLocalize();
 
     const [personalDetail] = usePersonalDetail(accountID);
-    const [personalDetailsMetadata] = useOnyx(ONYXKEYS.PERSONAL_DETAILS_METADATA);
+    const [personalDetailLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_PERSONAL_DETAILS_LOADING_STATE}${accountID}`);
     const avatarURL = personalDetail?.avatar ?? '';
     const displayName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: personalDetail, translate, formatPhoneNumber});
 
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
-    const isLoading = personalDetailsMetadata?.[accountID]?.isLoading ?? (isLoadingApp && !Object.keys(personalDetail ?? {}).length);
+    const isLoading = personalDetailLoadingState?.isLoading ?? (isLoadingApp && !Object.keys(personalDetail ?? {}).length);
 
     useEffect(() => {
         if (!isValidAccountRoute(Number(accountID))) {
@@ -48,7 +48,7 @@ function ProfileAvatarModalContent({navigation, route}: AttachmentModalScreenPro
 
     const shouldShowNotFoundPage = !avatarURL;
 
-    const onDownloadAttachment = useDownloadAttachment();
+    const {downloadAttachment: onDownloadAttachment, downloadingSources} = useDownloadAttachment();
 
     const contentProps: AttachmentModalBaseContentProps = {
         source,
@@ -58,6 +58,7 @@ function ProfileAvatarModalContent({navigation, route}: AttachmentModalScreenPro
         shouldShowNotFoundPage,
         maybeIcon: true,
         onDownloadAttachment,
+        downloadingSources,
         shouldCloseOnSwipeDown: true,
     };
 

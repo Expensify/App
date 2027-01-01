@@ -1,10 +1,14 @@
 import {act, render} from '@testing-library/react-native';
 
+import Modal from '@components/Modal';
+import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import StateSelectorModal from '@components/StatePicker/StateSelectorModal';
 
 import searchOptions from '@libs/searchOptions';
 import StringUtils from '@libs/StringUtils';
+
+import CONST from '@src/CONST';
 
 import type * as ReactNavigation from '@react-navigation/native';
 
@@ -69,8 +73,28 @@ describe('StateSelectorModal', () => {
         mockedSelectionList.mockClear();
     });
 
-    it('pins the saved state to the top on reopen', () => {
+    it('renders every installed state with its translated name and ISO', () => {
+        // Given the production state list and translation-backed modal
         render(
+            <StateSelectorModal
+                isVisible
+                currentState=""
+                onStateSelected={jest.fn()}
+                onClose={jest.fn()}
+                label="State"
+            />,
+        );
+
+        // When the modal builds the unfiltered list
+        const options = mockedSelectionList.mock.lastCall?.[0].data;
+
+        // Then all 52 states appear in source order with translated names and codes
+        expect(options).toHaveLength(52);
+        expect(options?.map(({keyForList, text}) => ({keyForList, text}))).toEqual(Object.values(mockStates).map(({stateISO, stateName}) => ({keyForList: stateISO, text: stateName})));
+    });
+
+    it('pins the saved state to the top on reopen', () => {
+        const {rerender} = render(
             <StateSelectorModal
                 isVisible
                 currentState="NY"
@@ -89,6 +113,33 @@ describe('StateSelectorModal', () => {
             }),
         );
         expect(selectionListProps?.initiallyFocusedItemKey).toBe('NY');
+
+        // Given a newly saved selection while the modal is closed
+        rerender(
+            <StateSelectorModal
+                isVisible={false}
+                currentState="CA"
+                onStateSelected={jest.fn()}
+                onClose={jest.fn()}
+                label="State"
+            />,
+        );
+
+        // When the modal reopens
+        rerender(
+            <StateSelectorModal
+                isVisible
+                currentState="CA"
+                onStateSelected={jest.fn()}
+                onClose={jest.fn()}
+                label="State"
+            />,
+        );
+
+        // Then the changed selection is pinned and focused
+        const reopenedProps = mockedSelectionList.mock.lastCall?.[0];
+        expect(reopenedProps?.data.at(0)).toEqual(expect.objectContaining({keyForList: 'CA', isSelected: true}));
+        expect(reopenedProps?.initiallyFocusedItemKey).toBe('CA');
     });
 
     it('keeps natural filtered ordering while search is active', () => {
@@ -121,5 +172,23 @@ describe('StateSelectorModal', () => {
         );
 
         expect(searchedProps?.data.map((item) => item.keyForList)).toEqual(expectedSearchResults.map((item) => item.keyForList));
+    });
+
+    it('masks the picker in FullStory', () => {
+        // Given a saved state
+        // When the picker opens
+        render(
+            <StateSelectorModal
+                isVisible
+                currentState="NY"
+                onStateSelected={jest.fn()}
+                onClose={jest.fn()}
+                label="State"
+            />,
+        );
+
+        // Then both its modal and its screen are masked, since each defaults to unmasked and would record the list and the search
+        expect(jest.mocked(Modal).mock.lastCall?.[0].forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
+        expect(jest.mocked(ScreenWrapper).mock.lastCall?.[0].forwardedFSClass).toBe(CONST.FULLSTORY.CLASS.MASK);
     });
 });

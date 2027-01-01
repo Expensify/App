@@ -1,5 +1,6 @@
 import Button from '@components/Button';
 import Text from '@components/Text';
+import Tooltip from '@components/Tooltip';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -18,14 +19,18 @@ import type {ListFilterContentProps} from './ListFilterContent';
 
 type NegatableFilterProps = React.PropsWithChildren & {
     isNegated: boolean;
+
+    /** When set, disables the negative option and explains why on hover; the positive option stays available. */
+    negationDisabledTooltip?: string;
     baseFilterKey: ListFilterContentProps['baseFilterKey'] | TextInputFilterContentProps['baseFilterKey'];
     style?: StyleProp<ViewStyle>;
     onNegationChange: (isNegated: boolean) => void;
 };
 
-function NegatableFilter({baseFilterKey, isNegated, children, style, onNegationChange}: NegatableFilterProps) {
+function NegatableFilter({baseFilterKey, isNegated, negationDisabledTooltip, children, style, onNegationChange}: NegatableFilterProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const isNegationDisabled = !!negationDisabledTooltip;
 
     if (!isFilterNegatable(baseFilterKey)) {
         return children;
@@ -38,8 +43,12 @@ function NegatableFilter({baseFilterKey, isNegated, children, style, onNegationC
         <View style={[styles.gap3, style]}>
             <View style={[styles.flexRow, styles.alignItemsCenter, styles.justifyContentBetween, styles.ph5, styles.gap2]}>
                 <Text style={[styles.textLabelSupporting]}>{translate('search.filters.filterType.label')}</Text>
-                <View style={[styles.border, styles.negatableFilterButtons]}>
+                <View
+                    style={[styles.border, styles.negatableFilterButtons]}
+                    dataSet={{[CONST.ADVANCED_FILTERS_NEGATION_TOGGLE_ELEMENT]: true}}
+                >
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.SEARCH.NEGATABLE_FILTER_POSITIVE}
                         style={[styles.flex1]}
                         innerStyles={[isNegated ? styles.bgTransparent : undefined]}
                         size={CONST.BUTTON_SIZE.SMALL}
@@ -47,14 +56,23 @@ function NegatableFilter({baseFilterKey, isNegated, children, style, onNegationC
                     >
                         <Button.Text style={[isNegated ? styles.textMicroBoldSupporting : undefined]}>{positive}</Button.Text>
                     </Button>
-                    <Button
-                        style={[styles.flex1]}
-                        innerStyles={[isNegated ? undefined : styles.bgTransparent]}
-                        size={CONST.BUTTON_SIZE.SMALL}
-                        onPress={() => onNegationChange(true)}
+                    <Tooltip
+                        text={negationDisabledTooltip}
+                        shouldRender={isNegationDisabled}
                     >
-                        <Button.Text style={[isNegated ? undefined : styles.textMicroBoldSupporting]}>{negative}</Button.Text>
-                    </Button>
+                        <View style={styles.flex1}>
+                            <Button
+                                sentryLabel={CONST.SENTRY_LABEL.SEARCH.NEGATABLE_FILTER_NEGATIVE}
+                                style={[styles.flex1]}
+                                innerStyles={[isNegated ? undefined : styles.bgTransparent]}
+                                size={CONST.BUTTON_SIZE.SMALL}
+                                isDisabled={isNegationDisabled}
+                                onPress={() => onNegationChange(true)}
+                            >
+                                <Button.Text style={[isNegated ? undefined : styles.textMicroBoldSupporting]}>{negative}</Button.Text>
+                            </Button>
+                        </View>
+                    </Tooltip>
                 </View>
             </View>
             {children}

@@ -4,18 +4,17 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCompanyCardDescription} from '@libs/CardUtils';
-import {getDecodedCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
+import {getCategoryForDisplay} from '@libs/CategoryUtils';
+import getTransactionMissingFieldError from '@libs/getTransactionMissingFieldError';
 import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
-import {isExpenseReport, isSettled, shouldShowMarkAsDone} from '@libs/ReportUtils';
+import {isExpenseOrBillReport, shouldShowMarkAsDone} from '@libs/ReportUtils';
 import {
     getAmount,
     getDescription,
     getExchangeRate,
     getMerchantName,
+    getTransactionSelectionAccessibilityLabel,
     getCreated as getTransactionCreated,
-    hasMissingSmartscanFields,
-    isAmountMissing,
-    isMerchantMissing,
     shouldShowAttendees as shouldShowAttendeesUtils,
 } from '@libs/TransactionUtils';
 
@@ -54,7 +53,7 @@ function TransactionItemRow({
     amountColumnSize,
     taxAmountColumnSize,
     onCheckboxPress = () => {},
-    shouldShowCheckbox = false,
+    shouldShowCheckbox,
     columns,
     onButtonPress = () => {},
     style,
@@ -68,6 +67,7 @@ function TransactionItemRow({
     radioButtonContainerStyle,
     radioButtonWrapperStyle,
     shouldShowErrors = true,
+    shouldShowCategoryOnNarrowLayout = true,
     shouldHighlightItemWhenSelected = true,
     isDisabled = false,
     shouldDisableActionPointerEvents = false,
@@ -96,6 +96,7 @@ function TransactionItemRow({
     canEditCategory,
     canEditAmount,
     canEditTag,
+    draftTransactionID,
     shouldSkipDeferRBR = false,
 }: TransactionItemRowProps) {
     const shouldDeferRBR = !shouldSkipDeferRBR;
@@ -116,39 +117,19 @@ function TransactionItemRow({
 
     const bgActiveStyles = isSelected && shouldHighlightItemWhenSelected ? styles.activeComponentBG : EMPTY_ACTIVE_STYLE;
     const merchant = getMerchantName(transactionItem, translate);
+    const selectionAccessibilityLabel = getTransactionSelectionAccessibilityLabel(transactionItem, translate);
 
-    const getMissingFieldError = () => {
-        if (isSettled(report)) {
-            return '';
-        }
-
-        const hasFieldErrors = hasMissingSmartscanFields(transactionItem, report);
-        if (hasFieldErrors) {
-            const amountMissing = isAmountMissing(transactionItem);
-            const merchantMissing = isMerchantMissing(transactionItem);
-
-            if (amountMissing && merchantMissing) {
-                return translate('violations.reviewRequired');
-            }
-            if (amountMissing) {
-                return translate('iou.missingAmount');
-            }
-            if (merchantMissing) {
-                return translate('iou.missingMerchant');
-            }
-        }
-
-        return '';
-    };
-    const missingFieldError = getMissingFieldError();
+    const missingFieldError = getTransactionMissingFieldError(transactionItem, report, translate);
 
     if (shouldUseNarrowLayout) {
         const description = getDescription(transactionItem);
         const merchantOrDescription = merchant || description;
-        const categoryForDisplay = isCategoryMissing(transactionItem?.category) ? '' : getDecodedCategoryName(transactionItem?.category ?? '');
+        const categoryForDisplay = shouldShowCategoryOnNarrowLayout ? getCategoryForDisplay(transactionItem?.category) : '';
         const shouldRenderChatBubbleCell = columns?.includes(CONST.SEARCH.TABLE_COLUMNS.COMMENTS) ?? false;
 
         // TransactionItemRowNarrow intentionally omits column sizing, hover, action button, and related table-only props that only the wide layout consumes.
+        // A narrow row needs a checkbox label only when it shows the checkbox.
+        const checkboxProps = shouldShowCheckbox ? {shouldShowCheckbox, checkboxSentryLabel} : {};
         const narrowForwardedProps = {
             transactionItem,
             report,
@@ -156,7 +137,6 @@ function TransactionItemRow({
             isSelected,
             shouldShowTooltip,
             onCheckboxPress,
-            shouldShowCheckbox,
             style,
             dataSet,
             isInSingleTransactionReport,
@@ -171,15 +151,16 @@ function TransactionItemRow({
             shouldShowBottomBorder,
             onArrowRightPress,
             shouldShowArrowRightOnNarrowLayout,
-            checkboxSentryLabel,
         };
 
         return (
             <TransactionItemRowNarrow
                 {...narrowForwardedProps}
+                {...checkboxProps}
                 bgActiveStyles={bgActiveStyles}
                 merchant={merchant}
                 merchantOrDescription={merchantOrDescription}
+                selectionAccessibilityLabel={selectionAccessibilityLabel}
                 missingFieldError={missingFieldError}
                 categoryForDisplay={categoryForDisplay}
                 createdAt={createdAt}
@@ -247,6 +228,7 @@ function TransactionItemRow({
         canEditCategory,
         canEditAmount,
         canEditTag,
+        draftTransactionID,
     };
 
     const description = getDescription(transactionItem);
@@ -256,7 +238,7 @@ function TransactionItemRow({
     const shouldShowAttendees = (isUnreported ? !!isAttendeesEnabledForMovingPolicy : shouldShowAttendeesUtils(CONST.IOU.TYPE.SUBMIT, policy)) && transactionAttendees.length > 0;
 
     const attendeesCount = transactionAttendees.length ?? 0;
-    const totalAmount = getAmount(transactionItem, isExpenseReport(report));
+    const totalAmount = getAmount(transactionItem, isExpenseOrBillReport(report));
 
     return (
         <TransactionItemRowWide
@@ -264,6 +246,7 @@ function TransactionItemRow({
             bgActiveStyles={bgActiveStyles}
             merchant={merchant}
             description={description}
+            selectionAccessibilityLabel={selectionAccessibilityLabel}
             missingFieldError={missingFieldError}
             exchangeRateMessage={exchangeRateMessage}
             cardName={cardName}

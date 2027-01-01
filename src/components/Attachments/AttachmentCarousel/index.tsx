@@ -1,6 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import type {Attachment} from '@components/Attachments/types';
 
+import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -38,6 +39,7 @@ function AttachmentCarousel({
     const canUseTouchScreen = canUseTouchScreenUtil();
     const styles = useThemeStyles();
     const isReportArchived = useReportIsArchived(report.reportID);
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const [page, setPage] = useState<number>();
     const [attachments, setAttachments] = useState<Attachment[]>([]);
@@ -57,11 +59,23 @@ function AttachmentCarousel({
         const parentReportAction = report.parentReportActionID && parentReportActions ? parentReportActions[report.parentReportActionID] : undefined;
         let newAttachments: Attachment[] = [];
         if (type === CONST.ATTACHMENT_TYPE.NOTE && accountID) {
-            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.NOTE, {privateNotes: report.privateNotes, accountID, report, isReportArchived});
+            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.NOTE, {privateNotes: report.privateNotes, accountID, report, isReportArchived, currentUserAccountID});
         } else if (type === CONST.ATTACHMENT_TYPE.ONBOARDING) {
-            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.ONBOARDING, {parentReportAction, reportActions: reportActions ?? undefined, report, isReportArchived});
+            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.ONBOARDING, {
+                parentReportAction,
+                reportActions: reportActions ?? undefined,
+                report,
+                isReportArchived,
+                currentUserAccountID,
+            });
         } else {
-            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.REPORT, {parentReportAction, reportActions: reportActions ?? undefined, report, isReportArchived});
+            newAttachments = extractAttachments(CONST.ATTACHMENT_TYPE.REPORT, {
+                parentReportAction,
+                reportActions: reportActions ?? undefined,
+                report,
+                isReportArchived,
+                currentUserAccountID,
+            });
         }
 
         if (deepEqual(attachments, newAttachments)) {
@@ -100,7 +114,7 @@ function AttachmentCarousel({
                 onNavigate(attachment);
             }
         }
-    }, [reportActions, parentReportActions, compareImage, attachments, setDownloadButtonVisibility, onNavigate, accountID, type, report, isReportArchived]);
+    }, [reportActions, parentReportActions, compareImage, attachments, setDownloadButtonVisibility, onNavigate, accountID, type, report, isReportArchived, currentUserAccountID]);
 
     if (page == null) {
         return (

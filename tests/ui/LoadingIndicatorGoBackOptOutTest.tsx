@@ -8,7 +8,6 @@ import {setHasRadio} from '@libs/NetworkState';
 
 import DelegatorConnectGuard from '@navigation/AppNavigator/DelegatorConnectGate';
 
-import DomainNameOrNotFoundWrapper from '@pages/domain/DomainNameOrNotFoundWrapper';
 import LogInWithShortLivedAuthTokenPage from '@pages/LogInWithShortLivedAuthTokenPage';
 import LogOutPreviousUserPage from '@pages/LogOutPreviousUserPage';
 import UnlinkLoginPage from '@pages/UnlinkLoginPage';
@@ -17,7 +16,6 @@ import ValidateLoginPage from '@pages/ValidateLoginPage';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
@@ -87,12 +85,6 @@ jest.mock('@libs/actions/Delegate', () => ({
     connect: jest.fn(() => new Promise<boolean | undefined>(() => {})),
 }));
 
-const mockIsLoadingOnyxValue = jest.fn<ReturnType<typeof isLoadingOnyxValue>, Parameters<typeof isLoadingOnyxValue>>(() => false);
-jest.mock('@src/types/utils/isLoadingOnyxValue', () => ({
-    __esModule: true,
-    default: (...args: Parameters<typeof isLoadingOnyxValue>) => mockIsLoadingOnyxValue(...args),
-}));
-
 const TIMEOUT = CONST.TIMING.ACTIVITY_INDICATOR_TIMEOUT;
 
 const PublicStack = createPlatformStackNavigator<PublicScreensParamList>();
@@ -122,7 +114,6 @@ describe('FullScreenLoadingIndicator "Go Back" opt-outs', () => {
 
     beforeEach(async () => {
         jest.clearAllMocks();
-        mockIsLoadingOnyxValue.mockReturnValue(false);
         await act(async () => {
             await Onyx.clear();
         });
@@ -273,22 +264,6 @@ describe('FullScreenLoadingIndicator "Go Back" opt-outs', () => {
             // Then the fallback shows no "Go Back", because the whole navigator is suspended behind it, and the children are still suspended
             expectNoGoBackButton();
             expect(screen.queryByText('connected')).toBeNull();
-        });
-    });
-
-    describe('ordinary loaders (the new default)', () => {
-        it('DomainNameOrNotFoundWrapper does offer a way back once the loader is slow', async () => {
-            // Given an ordinary page-level loader that does not opt out
-            mockIsLoadingOnyxValue.mockReturnValue(true);
-
-            render(<DomainNameOrNotFoundWrapper domainAccountID={123456}>{(domainName) => <Text>{domainName}</Text>}</DomainNameOrNotFoundWrapper>);
-
-            // When it stays loading past the loader timeout
-            await waitPastLoaderTimeout();
-
-            // Then the trapped user is offered a way out, which is what flipping the default delivers
-            expect(screen.getByText('common.goBack')).toBeOnTheScreen();
-            expect(screen.getByText('common.thisIsTakingLongerThanExpected')).toBeOnTheScreen();
         });
     });
 });

@@ -679,6 +679,13 @@ describe('no-unsafe-onyx-read allowed paths', () => {
                 code: `${ONYX_IMPORT} function useFoo() { const submit = async () => Onyx.get(ONYXKEYS.SESSION); return submit; }`,
                 filename: inRepo('src/hooks/useFoo.ts'),
             },
+            {
+                // Given a migration under src/libs/migrations
+                // When the rule checks the path
+                // Then migrations run once after Onyx.init() before anything subscribes, so the read is allowed
+                code: `${ONYX_IMPORT} export default async function Migrate() { return Onyx.get(ONYXKEYS.SESSION); }`,
+                filename: inRepo('src/libs/migrations/Migrate.ts'),
+            },
             {code: `${ONYX_IMPORT} export async function submit() { return Onyx.get(ONYXKEYS.SESSION); }`, filename: inRepo('tests/unit/FooTest.ts')},
             {code: `${ONYX_IMPORT} export async function submit() { return Onyx.get(ONYXKEYS.SESSION); }`, filename: 'file.ts'},
         ],
@@ -1095,6 +1102,20 @@ describe('no-unsafe-onyx-read value uses of the Onyx object', () => {
             },
         ],
         invalid: [
+            {
+                // Given the Onyx module name contains a Unicode escape
+                // When a module-level read uses that import
+                // Then the decoded module is still analyzed
+                code: String.raw`import Onyx from 'react-native-\u006fnyx'; const session = Onyx.get(ONYXKEYS.SESSION);`,
+                errors: MODULE_SCOPE_ERRORS,
+            },
+            {
+                // Given the Onyx module name contains a Unicode escape
+                // When its default export is re-exported
+                // Then the value use is still reported
+                code: String.raw`export {default as Store} from 'react-native-\u006fnyx';`,
+                errors: OBJECT_AS_VALUE_ERRORS,
+            },
             {
                 // Given the Onyx object spread into a local object in src/libs
                 // When a read goes through that copy

@@ -1,3 +1,5 @@
+import type {WaitlistIntegration} from '@libs/IntegrationWaitlistUtils';
+
 import type CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
 
@@ -48,6 +50,12 @@ type ConnectionListing = {
 
     /** Receives the element that starts the connection, since some accounting setup flows anchor a popover to it */
     registerConnectButton?: (button: ComponentRef<typeof View> | null) => void;
+
+    /** Why the last connect flow failed. The backend clears it once the integration connects. */
+    connectError?: string | null;
+
+    /** Set when the user can't connect this provider yet, so the card offers its waitlist instead */
+    waitlistIntegration?: WaitlistIntegration;
 };
 
 export type {ConnectionsTab, ConnectionStatus, ConnectionListing};

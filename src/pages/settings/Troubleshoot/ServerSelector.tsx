@@ -1,16 +1,19 @@
 /**
  * Lets a tester point the app at a different API server, and disables the choice on builds where the environment pins one.
  */
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 import type {ListItem} from '@components/SelectionList/ListItem/types';
 import Text from '@components/Text';
 
 import useActiveServer from '@hooks/useActiveServer';
+import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {doServersShareDatabase} from '@libs/ApiUtils';
 import type {Server} from '@libs/ApiUtils';
 import {isQAAuthConfigured} from '@libs/CloudflareAccess/Config';
 import Navigation from '@libs/Navigation/Navigation';
@@ -18,9 +21,11 @@ import Navigation from '@libs/Navigation/Navigation';
 import {setActiveServer} from '@userActions/User';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 type ServerListItem = ListItem & {keyForList: Server};
 
@@ -32,6 +37,7 @@ type ServerSelectorProps = {
 function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: ServerSelectorProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const {showConfirmModal} = useConfirmModal();
     const {activeServer, isPinnedByEnvironment, isStagingIgnored, isQASelectable} = useActiveServer();
 
     // The resolved server arrives a tick after mount, so it cannot seed this state
@@ -53,9 +59,42 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
 
     const goBack = () => Navigation.goBack(backToRoute, {compareParams: false});
 
-    const saveAndGoBack = () => {
-        setActiveServer(selectedServer);
+    const isSavingRef = useRef(false);
+
+    const confirmAndSwitch = async () => {
+        const [session, credentials] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CREDENTIALS]);
+
+        // Signing out drops changes still queued offline
+        if (!!session?.authToken && !doServersShareDatabase(activeServer, selectedServer)) {
+            const result = await showConfirmModal({
+                settleOnSessionChange: true,
+                title: translate('common.areYouSure'),
+                prompt: translate('initialSettingsPage.troubleshoot.confirmServerChangeDescription'),
+                confirmText: translate('initialSettingsPage.signOut'),
+                cancelText: translate('common.cancel'),
+                shouldShowCancelButton: true,
+                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+            });
+            if (result.action !== ModalActions.CONFIRM) {
+                setPickedServer(undefined);
+                return;
+            }
+        }
+
+        setActiveServer(selectedServer, activeServer, session, credentials);
         goBack();
+    };
+
+    const saveAndGoBack = () => {
+        // Ctrl+Enter still reaches the list while the warning is open
+        if (isSavingRef.current) {
+            return;
+        }
+        isSavingRef.current = true;
+
+        return confirmAndSwitch().finally(() => {
+            isSavingRef.current = false;
+        });
     };
 
     const confirmButtonOptions = {
@@ -67,7 +106,7 @@ function ServerSelector({shouldAddBottomSafeAreaPadding = false, backToRoute}: S
 
     return (
         <>
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('initialSettingsPage.troubleshoot.server')}
                 onBackButtonPress={goBack}
             />

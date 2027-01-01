@@ -42,7 +42,7 @@ jest.mock('@components/Button', () => {
 jest.mock('@components/ButtonWithDropdownMenu', () => () => null);
 jest.mock('@components/DelegateNoAccessModalProvider', () => ({useDelegateNoAccessActions: () => ({}), useDelegateNoAccessState: () => ({isDelegateAccessRestricted: false})}));
 jest.mock(
-    '@components/HeaderWithBackButton',
+    '@components/Header/composed/HeaderCentralPane',
     () =>
         ({children}: {children: React.ReactNode}) =>
             children,
@@ -67,7 +67,7 @@ jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key, f
 jest.mock('@hooks/useMobileSelectionMode', () => () => false);
 jest.mock('@hooks/useOnyx', () => (key: string) => [key === `nvp_expensify_onCardWaitlist_${policyID}` ? mockCardOnWaitlist : undefined]);
 jest.mock('@hooks/usePersonalDetailByLogin', () => ({usePersonalDetailsByLogins: () => ({[memberLogin]: {accountID: 1, login: memberLogin}})}));
-jest.mock('@hooks/usePersonalDetails', () => ({useAllPersonalDetails: () => [{}]}));
+jest.mock('@hooks/usePersonalDetails', () => ({useAllPersonalDetails: () => [{}], usePersonalDetailsByIDs: () => [{}]}));
 jest.mock('@hooks/usePolicy', () => () => ({id: policyID, policyAccountID: mockWorkspaceAccountID, employeeList: {[memberLogin]: {}}}));
 jest.mock('@hooks/usePolicyFeatureWriteAccess', () => () => ({canWrite: true}));
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: false, isMediumScreenWidth: false, isInLandscapeMode: false}));

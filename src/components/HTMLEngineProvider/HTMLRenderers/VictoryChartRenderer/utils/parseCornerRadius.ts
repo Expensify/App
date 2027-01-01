@@ -7,10 +7,10 @@ import scalePixels from './scalePixels';
 
 /**
  * Translate VictoryChart's `cornerRadius` attribute into victory-native's `roundedCorners` shape.
- * `pixelScale` multiplies every radius, so expanded charts rendered at a larger native size keep
- * their corners proportional to the inline chart.
+ * `pixelScale` multiplies every radius, so charts rendered at another size than their design size keep
+ * their corners proportional.
  */
-function parseCornerRadius(attribute: string, pixelScale = 1): RoundedCorners | undefined {
+function parseCornerRadius(attribute: string, isHorizontal: boolean, pixelScale = 1): RoundedCorners | undefined {
     const cornerRadius = parseAttribute(attribute);
     if (typeof cornerRadius === 'number') {
         return {
@@ -45,11 +45,14 @@ function parseCornerRadius(attribute: string, pixelScale = 1): RoundedCorners | 
         } else if ('bottom' in cornerRadius) {
             bottomRight = Number(cornerRadius.bottom);
         }
+
+        // In horizontal mode the chart is rotated 90°, so each design-space corner maps to the
+        // adjacent physical corner; rotate the radii to keep the visual rounding consistent.
         return {
-            topLeft: scalePixels(topLeft, pixelScale),
-            topRight: scalePixels(topRight, pixelScale),
-            bottomLeft: scalePixels(bottomLeft, pixelScale),
-            bottomRight: scalePixels(bottomRight, pixelScale),
+            topLeft: isHorizontal ? scalePixels(bottomLeft, pixelScale) : scalePixels(topLeft, pixelScale),
+            topRight: isHorizontal ? scalePixels(topLeft, pixelScale) : scalePixels(topRight, pixelScale),
+            bottomLeft: isHorizontal ? scalePixels(bottomRight, pixelScale) : scalePixels(bottomLeft, pixelScale),
+            bottomRight: isHorizontal ? scalePixels(topRight, pixelScale) : scalePixels(bottomRight, pixelScale),
         };
     }
     return undefined;

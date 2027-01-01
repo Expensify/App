@@ -82,6 +82,7 @@ const transactionThreadReport: Report = {
 
 const iouAction: ReportAction = {
     reportActionID: IOU_ACTION_ID,
+    reportID: EXPENSE_REPORT_ID,
     actorAccountID: TEST_USER_ACCOUNT_ID,
     actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
     childReportID: TRANSACTION_THREAD_REPORT_ID,

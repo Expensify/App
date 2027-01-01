@@ -1,5 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import Text from '@components/Text';
@@ -7,10 +7,12 @@ import Text from '@components/Text';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
+import {canUseMismatchedCurrencyBankAccount, isBankAccountPartiallySetup} from '@libs/BankAccountUtils';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import {REIMBURSEMENT_ACCOUNT_ROUTE_NAMES} from '@libs/ReimbursementAccountUtils';
 import {appendParam} from '@libs/Url';
 
@@ -22,16 +24,18 @@ import PaymentMethodList from '@pages/settings/Wallet/PaymentMethodList';
 import type {PaymentMethodPressHandlerParams} from '@pages/settings/Wallet/WalletPage/types';
 
 import {setReimbursementAccountLoading} from '@userActions/BankAccounts';
-import {setWorkspaceReimbursement} from '@userActions/Policy/Policy';
+import {setWorkspaceCurrencyConversionFeesPreference, setWorkspaceReimbursement} from '@userActions/Policy/Policy';
 import {navigateToBankAccountRoute, prepareNewBankAccountSetup} from '@userActions/ReimbursementAccount';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import ROUTES from '@src/ROUTES';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
+import {connectedBankAccountIDSelector} from '@selectors/BankAccount';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type ConnectExistingBusinessBankAccountPageProps = PlatformStackScreenProps<ConnectExistingBankAccountNavigatorParamList, typeof SCREENS.CONNECT_EXISTING_BUSINESS_BANK_ACCOUNT_ROOT>;
 
@@ -40,27 +44,26 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
     const policyID = route.params?.policyID;
     const backTo = route.params?.backTo;
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
-    const [lastPaymentMethod] = useOnyx(ONYXKEYS.NVP_LAST_PAYMENT_METHOD);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
+    const {isBetaEnabled} = usePermissions();
+    const [connectedBankAccountID] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST, {selector: connectedBankAccountIDSelector(policyID)});
     const policyName = policy?.name ?? '';
     const policyCurrency = policy?.outputCurrency ?? '';
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const isChangingBankAccount = route.params?.source === CONST.BANK_ACCOUNT.CONNECT_EXISTING_SOURCE.CHANGE_BANK_ACCOUNT;
     const isBankAccountFullySetup = !!policy?.achAccount && (policy.achAccount.state === CONST.BANK_ACCOUNT.STATE.OPEN || policy.achAccount.state === CONST.BANK_ACCOUNT.STATE.LOCKED);
-    const connectedBankAccount = Object.values(bankAccountList ?? {}).find((bankAccount) => bankAccount?.accountData?.additionalData?.policyID === policyID);
-    const connectedAccountBankAccountID = (isBankAccountFullySetup ? policy?.achAccount?.bankAccountID : connectedBankAccount?.methodID) ?? CONST.DEFAULT_NUMBER_ID;
+    const connectedAccountBankAccountID = (isBankAccountFullySetup ? policy?.achAccount?.bankAccountID : connectedBankAccountID) ?? CONST.DEFAULT_NUMBER_ID;
 
     const styles = useThemeStyles();
     const {translate} = useLocalize();
 
     const [isSelectingBankAccount, setIsSelectingBankAccount] = useState(false);
 
-    const handleAddBankAccountPress = () => {
+    const addBankAccount = async () => {
         // When changing the bank account we prepare a fresh setup (clearing the current account without disconnecting it).
         // We keep the policyID in the route so the newly connected account still links to the workspace's Workflows > Payments.
         // We must not set the loading flag here: during the change flow the page skips fetchData, so nothing would reset it.
         if (isChangingBankAccount) {
+            const reimbursementAccount = await Onyx.get(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
             prepareNewBankAccountSetup(policyCurrency, reimbursementAccount);
         } else {
             setReimbursementAccountLoading(true);
@@ -71,15 +74,29 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
         });
     };
 
-    const handleItemPress = ({methodID, accountData}: PaymentMethodPressHandlerParams) => {
+    const selectBankAccount = async ({methodID, accountData}: PaymentMethodPressHandlerParams) => {
         if (policyID === undefined) {
+            return;
+        }
+
+        if (methodID && accountData?.state === CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED) {
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.FIX_BANK_ACCOUNT.getRoute(methodID.toString())));
             return;
         }
 
         const newReimburserEmail = policy?.achAccount?.reimburser ?? policy?.owner ?? '';
 
+        const [lastPaymentMethod, bankAccountList] = await Onyx.multiGet([ONYXKEYS.NVP_LAST_PAYMENT_METHOD, ONYXKEYS.BANK_ACCOUNT_LIST]);
         if (bankAccountList && methodID && methodID !== connectedAccountBankAccountID && methodID !== policy?.achAccount?.bankAccountID) {
             setIsSelectingBankAccount(true);
+            const selectedBankAccount = bankAccountList[methodID];
+            const isMismatchedCurrencyAccount =
+                !!selectedBankAccount &&
+                selectedBankAccount.bankCurrency !== policyCurrency &&
+                canUseMismatchedCurrencyBankAccount(selectedBankAccount, isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY));
+            if (isMismatchedCurrencyAccount && !policy?.globalReimbursementFXPreferCompany) {
+                setWorkspaceCurrencyConversionFeesPreference(policyID, true, policy?.globalReimbursementFXPreferCompany);
+            }
             setWorkspaceReimbursement({
                 policyID,
                 currentAchAccount: policy?.achAccount,
@@ -119,10 +136,9 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
             includeSafeAreaPaddingBottom={false}
             testID={ConnectExistingBusinessBankAccountPage.displayName}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('bankAccount.addBankAccount')}
                 subtitle={policyName}
-                onBackButtonPress={Navigation.goBack}
             />
             {isSelectingBankAccount ? (
                 <View style={[styles.flex1, styles.justifyContentCenter, styles.alignItemsCenter]}>
@@ -132,13 +148,14 @@ function ConnectExistingBusinessBankAccountPage({route}: ConnectExistingBusiness
                 <ScrollView style={[styles.w100, styles.ph5, shouldUseNarrowLayout ? styles.pt3 : styles.pt5, styles.pb5]}>
                     <Text>{translate('workspace.bankAccount.chooseAnExisting')}</Text>
                     <PaymentMethodList
-                        onPress={handleItemPress}
-                        onAddBankAccountPress={handleAddBankAccountPress}
+                        onPress={selectBankAccount}
+                        onAddBankAccountPress={addBankAccount}
                         style={[styles.mt5, styles.mhn5]}
                         listItemStyle={styles.ph5}
                         itemIconRight={icons.ArrowRight}
                         filterType={CONST.BANK_ACCOUNT.TYPE.BUSINESS}
                         filterCurrency={policyCurrency}
+                        shouldIncludeMismatchedCurrencyBankAccounts={isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY)}
                         excludeStates={[CONST.BANK_ACCOUNT.STATE.LOCKED]}
                         excludeBankAccountID={isChangingBankAccount ? connectedAccountBankAccountID : undefined}
                         shouldHideDefaultBadge

@@ -45,6 +45,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
             iouOriginalTransaction,
             moneyRequestReport,
             moneyRequestReportActions,
+            requestParentReportActionChildReport,
             transactionThreadReportActions,
             iouTransactionID,
             iouReport,
@@ -52,9 +53,9 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
             chatIOUReport,
             duplicateTransactions,
             duplicateTransactionViolations,
-            isSingleTransactionView,
             isMoneyRequestReportArchived,
             isChatIOUReportArchived,
+            isArchivedIOUReport,
             iouPolicy,
             deleteTransactions,
         } = requestData;
@@ -70,6 +71,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
                 chatReportID: moneyRequestReport?.reportID,
                 chatReport: moneyRequestReport,
                 chatReportActions: moneyRequestReportActions,
+                transactionThreadReport: requestParentReportActionChildReport,
                 transactionThreadReportActions,
                 transactionID: iouTransactionID,
                 reportAction: requestParentReportAction,
@@ -78,9 +80,9 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
                 chatIOUReport,
                 transactions: duplicateTransactions,
                 violations: duplicateTransactionViolations,
-                isSingleTransactionView,
                 isChatReportArchived: isMoneyRequestReportArchived,
                 isChatIOUReportArchived,
+                isArchivedIOUReport,
                 allTransactionViolationsParam: allTransactionViolations,
                 currentUserAccountID,
                 currentUserEmail: currentUserEmail ?? '',
@@ -88,7 +90,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
                 getCurrencyDecimals,
             });
         } else if (iouTransactionID) {
-            const deleteResult = deleteTransactions([iouTransactionID], duplicateTransactions, duplicateTransactionViolations, undefined, isSingleTransactionView);
+            const deleteResult = deleteTransactions([iouTransactionID], duplicateTransactions, duplicateTransactionViolations);
             if (deleteResult.action === 'redirected') {
                 return;
             }
@@ -98,6 +100,7 @@ function ReportDetailsDeleteAction({reportID, caseID, requestData}: ReportDetail
 
     return (
         <MenuItemAction
+            sentryLabel={shouldShowEditSplitOnDeleteAction ? CONST.SENTRY_LABEL.REPORT_DETAILS.EDIT_SPLITS : CONST.SENTRY_LABEL.REPORT_DETAILS.DELETE}
             key={CONST.REPORT_DETAILS_MENU_ITEM.DELETE}
             icon={shouldShowEditSplitOnDeleteAction ? expensifyIcons.ArrowSplit : expensifyIcons.Trashcan}
             title={deleteMenuItemTitle}

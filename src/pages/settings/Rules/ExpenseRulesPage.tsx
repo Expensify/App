@@ -1,8 +1,7 @@
-import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption} from '@components/ButtonWithDropdownMenu/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {PersonalExpenseRuleRowData} from '@components/Tables/PersonalExpenseRulesTable';
@@ -11,6 +10,7 @@ import Text from '@components/Text';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useDocumentTitle from '@hooks/useDocumentTitle';
+import {useIsAppLoadPending} from '@hooks/useInFlightRequests';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -33,7 +33,6 @@ import ROUTES from '@src/ROUTES';
 import type {ExpenseRule} from '@src/types/onyx';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import getEmptyArray from '@src/types/utils/getEmptyArray';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
@@ -46,11 +45,12 @@ function ExpenseRulesPage() {
 
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
+    const isAppLoadPending = useIsAppLoadPending();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {pageGutter} = useLayoutSpacing();
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
     const icons = useMemoizedLazyExpensifyIcons(['Pencil', 'Plus', 'Trashcan']);
-    const [expenseRules = getEmptyArray<ExpenseRule>(), expenseRulesResult] = useOnyx(ONYXKEYS.NVP_EXPENSE_RULES);
+    const [expenseRules = getEmptyArray<ExpenseRule>()] = useOnyx(ONYXKEYS.NVP_EXPENSE_RULES);
 
     const [selectedRules, setSelectedRules] = useState<string[]>([]);
     const {showConfirmModal} = useConfirmModal();
@@ -68,12 +68,14 @@ function ExpenseRulesPage() {
         latestExpenseRulesRef.current = expenseRules;
     }, [expenseRules]);
 
-    const hasRules = expenseRules.filter((rule) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE).length > 0;
-    const isLoading = !hasRules && isLoadingOnyxValue(expenseRulesResult);
+    const hasRules = expenseRules.some((rule) => isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
 
     const canSelectMultiple = !shouldUseNarrowLayout || isMobileSelectionModeEnabled;
     const selectionModeHeader = isMobileSelectionModeEnabled && shouldUseNarrowLayout;
-    const isInSelectionMode = shouldUseNarrowLayout ? canSelectMultiple : selectedRules.length > 0;
+
+    // The wide layout offers the bulk actions in the floating bar over the table instead, so its header keeps the
+    // page's own buttons no matter what is selected.
+    const isInSelectionMode = shouldUseNarrowLayout && canSelectMultiple;
 
     const navigateToNewRulePage = () => {
         clearDraftRule();
@@ -158,6 +160,7 @@ function ExpenseRulesPage() {
                       icon: icons.Pencil,
                       text: translate('expenseRulesPage.editRule.title'),
                       value: CONST.EXPENSE_RULES.BULK_ACTION_TYPES.EDIT,
+                      sentryLabel: CONST.SENTRY_LABEL.SETTINGS_RULES.BULK_ACTIONS_MENU_EDIT,
                       onSelected: () => navigateToEditRulePage(selectedRules.at(0)),
                   },
               ]
@@ -166,6 +169,7 @@ function ExpenseRulesPage() {
             icon: icons.Trashcan,
             text: translate(selectedRules.length === 1 ? 'expenseRulesPage.deleteRule.deleteSingle' : 'expenseRulesPage.deleteRule.deleteMultiple'),
             value: CONST.EXPENSE_RULES.BULK_ACTION_TYPES.DELETE,
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_RULES.BULK_ACTIONS_MENU_DELETE,
             shouldSkipFocusRestore: true,
             onSelected: askForConfirmationToDelete,
         },
@@ -175,6 +179,7 @@ function ExpenseRulesPage() {
 
     const headerButton = isInSelectionMode ? (
         <ButtonWithDropdownMenu
+            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.BULK_ACTIONS}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             size={CONST.BUTTON_SIZE.MEDIUM}
             customText={translate('workspace.common.selected', {count: selectedRules.length})}
@@ -183,21 +188,20 @@ function ExpenseRulesPage() {
             onPress={() => null}
             options={headerDropdownOptions}
             shouldAlwaysShowDropdownMenu
-            style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1, shouldDisplayButtonsInSeparateLine && styles.mb3]}
+            style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
             testID="ExpenseRulesPage-header-dropdown-menu-button"
         />
     ) : (
-        <View style={[styles.flexRow, styles.gap2, shouldDisplayButtonsInSeparateLine && styles.mb3]}>
-            <Button
-                variant={CONST.BUTTON_VARIANT.SUCCESS}
-                onPress={navigateToNewRulePage}
-                style={[shouldDisplayButtonsInSeparateLine && styles.flex1]}
-                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.NEW_RULE}
-            >
-                <Button.Icon src={icons.Plus} />
-                <Button.Text>{translate('expenseRulesPage.newRule')}</Button.Text>
-            </Button>
-        </View>
+        <Button
+            variant={CONST.BUTTON_VARIANT.SUCCESS}
+            onPress={navigateToNewRulePage}
+            isDisabled={isAppLoadPending}
+            style={shouldDisplayButtonsInSeparateLine && styles.mb3}
+            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_RULES.NEW_RULE}
+        >
+            <Button.Icon src={icons.Plus} />
+            <Button.Text>{translate('expenseRulesPage.newRule')}</Button.Text>
+        </Button>
     );
 
     const expenseRulesSubtitle = (
@@ -214,7 +218,7 @@ function ExpenseRulesPage() {
             shouldShowOfflineIndicatorInWideScreen
             offlineIndicatorStyle={styles.mtAuto}
         >
-            <HeaderWithBackButton
+            <HeaderCentralPane
                 onBackButtonPress={() => {
                     if (isMobileSelectionModeEnabled) {
                         setSelectedRules([]);
@@ -224,32 +228,22 @@ function ExpenseRulesPage() {
 
                     Navigation.goBack();
                 }}
-                shouldShowBackButton={shouldUseNarrowLayout}
-                shouldUseHeadlineHeader={!selectionModeHeader}
-                shouldDisplayHelpButton
+                isHeadline={!selectionModeHeader}
                 title={selectionModeHeader ? translate('common.selectMultiple') : translate('expenseRulesPage.title')}
             >
                 {!shouldDisplayButtonsInSeparateLine && hasRules && headerButton}
-            </HeaderWithBackButton>
+            </HeaderCentralPane>
             {shouldDisplayButtonsInSeparateLine && hasRules && <View style={pageGutter}>{headerButton}</View>}
 
             {!hasRules && expenseRulesSubtitle}
 
-            {!hasRules && isLoading && (
-                <ActivityIndicator
-                    size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
-                    style={[styles.flex1]}
-                />
-            )}
-
-            {!isLoading && (
-                <PersonalExpenseRulesTable
-                    selectedKeys={selectedRules}
-                    personalExpenseRules={personalExpenseRules}
-                    onRowSelectionChange={setSelectedRules}
-                    headerComponent={hasRules ? expenseRulesSubtitle : undefined}
-                />
-            )}
+            <PersonalExpenseRulesTable
+                selectedKeys={selectedRules}
+                personalExpenseRules={personalExpenseRules}
+                onRowSelectionChange={setSelectedRules}
+                headerComponent={hasRules ? expenseRulesSubtitle : undefined}
+                bulkActionOptions={headerDropdownOptions}
+            />
         </ScreenWrapper>
     );
 }

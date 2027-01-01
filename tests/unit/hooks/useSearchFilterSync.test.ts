@@ -25,7 +25,7 @@ describe('useSearchFilterSync', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         setLastSyncedQuerySignature(null);
-        (mockedUseOnyx as jest.Mock).mockReturnValue([{}, {status: 'loaded'}]);
+        (mockedUseOnyx as jest.Mock).mockReturnValue([{}]);
     });
 
     it('waits for category data before recording and syncing a query', () => {
@@ -59,7 +59,7 @@ describe('useSearchFilterSync', () => {
             type: 'expense',
             category: ['SecondTesting'],
         };
-        (mockedUseOnyx as jest.Mock).mockReturnValue([completeValues, {status: 'loaded'}]);
+        (mockedUseOnyx as jest.Mock).mockReturnValue([completeValues]);
 
         const {rerender} = renderHook(() => useSearchFilterSync(queryJSON, completeValues));
 
@@ -68,7 +68,7 @@ describe('useSearchFilterSync', () => {
         rerender(undefined);
         expect(mockedUpdateAdvancedFilters).toHaveBeenCalledTimes(1);
 
-        (mockedUseOnyx as jest.Mock).mockReturnValue([undefined, {status: 'loaded'}]);
+        (mockedUseOnyx as jest.Mock).mockReturnValue([undefined]);
         rerender(undefined);
 
         expect(mockedUpdateAdvancedFilters).toHaveBeenCalledTimes(2);

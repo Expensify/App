@@ -35,15 +35,23 @@ function getReportActionHtml(reportAction: PartialReportAction): string {
     return getReportActionMessage(reportAction)?.html ?? '';
 }
 
-function getReportActionText(reportAction: PartialReportAction): string {
+/**
+ * @param reportIDToName - names for the rooms the message mentions by reportID, so they aren't shown as #Hidden
+ * @param accountIDToName - names for the users the message mentions by accountID
+ */
+function getReportActionText(reportAction: PartialReportAction, reportIDToName?: Record<string, string>, accountIDToName?: Record<string, string>): string {
     const message = getReportActionMessage(reportAction);
     // Sometime html can be an empty string
     const text = stripFollowupListFromHtml(message?.html) || (message?.text ?? '');
-    return text ? Parser.htmlToText(text) : '';
+    return text ? Parser.htmlToText(text, {reportIDToName, accountIDToName}) : '';
 }
 
-function getTextFromHtml(html?: string, reportActionID?: string): string {
-    return html ? Parser.htmlToText(replaceAttachmentAnchorsWithText(html, reportActionID)) : '';
+/**
+ * @param reportIDToName - names for the rooms the HTML mentions by reportID, so they aren't shown as #Hidden
+ * @param accountIDToName - names for the users the HTML mentions by accountID
+ */
+function getTextFromHtml(html?: string, reportActionID?: string, reportIDToName?: Record<string, string>, accountIDToName?: Record<string, string>): string {
+    return html ? Parser.htmlToText(replaceAttachmentAnchorsWithText(html, reportActionID), {reportIDToName, accountIDToName}) : '';
 }
 
 export {getOriginalMessage, getReportActionHtml, getReportActionMessage, getReportActionText, getTextFromHtml};

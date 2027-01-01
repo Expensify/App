@@ -1,9 +1,14 @@
-import {useSearchResultsContext} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import {shouldHideBillSearch} from '@libs/BillUtils';
+import {isSearchDataLoaded} from '@libs/SearchUIUtils';
+
+import CONST from '@src/CONST';
 import type {SearchResults} from '@src/types/onyx';
 
 import useNetwork from './useNetwork';
+import usePermissions from './usePermissions';
 
 /**
  * Computes whether the search page should show a loading skeleton.
@@ -13,12 +18,30 @@ import useNetwork from './useNetwork';
 function useSearchLoadingState(queryJSON: SearchQueryJSON | undefined, searchResults: SearchResults | undefined): boolean {
     const {isOffline} = useNetwork();
     const {shouldUseLiveData} = useSearchResultsContext();
+    const {isBetaEnabledOrUnknown} = usePermissions();
+    const isBillPayBetaEnabledOrUnknown = isBetaEnabledOrUnknown(CONST.BETAS.NEW_DOT_BILL_PAY);
+    const {pendingCardSearchQueryJSON} = useSearchQueryContext();
+
+    if (pendingCardSearchQueryJSON) {
+        return true;
+    }
 
     if (shouldUseLiveData || isOffline || !queryJSON) {
         return false;
     }
 
-    const hasNoData = searchResults?.data === undefined;
+    // Without the newDotBillPay beta, Search shows its invalid query error immediately instead of waiting for a snapshot that will never be requested.
+    if (shouldHideBillSearch(queryJSON.type, isBillPayBetaEnabledOrUnknown !== false)) {
+        return false;
+    }
+
+    // Hold the skeleton while betas load so a bill search neither flashes an error nor queries Auth prematurely.
+    if (queryJSON.type === CONST.SEARCH.DATA_TYPES.BILL && isBillPayBetaEnabledOrUnknown === undefined) {
+        return true;
+    }
+
+    // Data left over from another query doesn't count, or Search mounts with it and shows its empty state while the new query loads.
+    const hasNoData = searchResults?.data === undefined || !isSearchDataLoaded(searchResults, queryJSON);
 
     // Until search() stores the response code, handing off to Search would swap in its skeleton at a different offset.
     const hasClassifiedErrors = Object.keys(searchResults?.errors ?? {}).length > 0 && searchResults?.search?.responseJsonCode != null;

@@ -17,6 +17,7 @@ import useParentReportAction from '@hooks/useParentReportAction';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
+import useVisibleReportActions from '@hooks/useVisibleReportActions';
 
 import {deleteTrackExpense} from '@libs/actions/IOU/TrackExpense';
 import {deleteAppReport, deleteReportComment} from '@libs/actions/Report';
@@ -29,6 +30,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
 
 import {DeviceEventEmitter} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type UseDeleteReportActionParams = {
     reportID: string | undefined;
@@ -54,10 +56,11 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
     const [originalReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${originalReportID}`);
     const isOriginalReportArchived = useReportIsArchived(originalReportID);
     const {iouReport, chatReport, isChatIOUReportArchived} = useGetIOUReportFromReportAction(reportAction);
+    const isArchivedIOUReport = useReportIsArchived(iouReport?.reportID);
     const {email, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [visibleReportActionsData] = useOnyx(ONYXKEYS.DERIVED.VISIBLE_REPORT_ACTIONS);
+    const visibleReportActionsData = useVisibleReportActions(reportID, originalReportID);
 
     const transactionIDs: string[] = [];
     if (isMoneyRequestAction(reportAction)) {
@@ -79,7 +82,6 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
     const [iouPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${iouReport?.policyID}`);
     const iouReportTransactionsCollection = useReportTransactionsCollection(iouReport?.reportID);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const {currentSearchHash} = useSearchQueryContext();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const {deleteTransactions} = useDeleteTransactions({
@@ -92,7 +94,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
     const ancestors = useAncestors(originalReport);
     const {transactions: reportTransactions} = useTransactionsAndViolationsForReport(originalReport?.iouReportID);
 
-    const deleteReportActionAndClose = () => {
+    const deleteReportActionAndClose = async () => {
         onConfirm();
         if (isMoneyRequestAction(reportAction)) {
             const originalMessage = getOriginalMessage(reportAction);
@@ -102,6 +104,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                     chatReportID: reportID,
                     chatReport: report,
                     chatReportActions: reportActions,
+                    transactionThreadReport: childReport,
                     transactionThreadReportActions: childReportActions,
                     transactionID: originalMessage?.IOUTransactionID,
                     reportAction,
@@ -110,9 +113,9 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                     chatIOUReport: chatReport,
                     transactions: duplicateTransactions,
                     violations: duplicateTransactionViolations,
-                    isSingleTransactionView: undefined,
                     isChatReportArchived: isReportArchived,
                     isChatIOUReportArchived,
+                    isArchivedIOUReport,
                     allTransactionViolationsParam: allTransactionViolations,
                     currentUserAccountID,
                     currentUserEmail: email ?? '',
@@ -128,6 +131,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                 }
             }
         } else if (isReportPreviewAction(reportAction)) {
+            const bankAccountList = await Onyx.get(ONYXKEYS.BANK_ACCOUNT_LIST);
             deleteAppReport({
                 report: childReport,
                 reportActions: childReportActions,
@@ -140,6 +144,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                 bankAccountList,
                 delegateAccountID,
                 hash: currentSearchHash,
+                isChatReportArchived: isReportArchived,
             });
         } else if (reportAction) {
             deleteAfterModalHide(() => {
@@ -154,7 +159,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                     currentEmail: email ?? '',
                     isOffline,
                     currentUserAccountID,
-                    visibleReportActionsData: visibleReportActionsData ?? undefined,
+                    visibleReportActionsData,
                 });
             });
         }

@@ -5,12 +5,13 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Policy, PolicyCategories, PolicyTagLists, Report, ReportAction} from '@src/types/onyx';
-import type {PersonalRulesModifiedFields, PolicyRulesModifiedFields} from '@src/types/onyx/OriginalMessage';
+import type {PersonalRulesModifiedFields, PolicyRulesModifiedFields, RulesModifiedVendor} from '@src/types/onyx/OriginalMessage';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import lodashEscape from 'lodash/escape';
 import isEmpty from 'lodash/isEmpty';
 
 import {getDecodedCategoryName, isCategoryMissing} from './CategoryUtils';
@@ -21,10 +22,6 @@ import Log from './Log';
 import {arePolicyRulesEnabled, findVendorByID, getCleanedTagName, getCommaSeparatedTagNameWithSanitizedColons, getSortedTagKeys, isPolicyAdmin} from './PolicyUtils';
 import {getOriginalMessage} from './ReportActionMessageUtils';
 import {isModifiedExpenseAction} from './ReportActionTypeGuards';
-// This cycle import is safe because ReportNameUtils was extracted from ReportUtils to separate report name computation logic.
-// The functions imported here are pure utility functions that don't create initialization-time dependencies.
-// ReportNameUtils imports helper functions from ReportUtils, and ReportUtils imports name generation functions from ReportNameUtils.
-// eslint-disable-next-line import/no-cycle
 import {buildReportNameFromParticipantNames, getPolicyExpenseChatName, getReportName} from './ReportNameUtils';
 import {getPolicyName, getRootParentReport, isPolicyExpenseChat, isSelfDM} from './ReportUtils';
 import {getFormattedAttendees, getTagArrayFromName} from './TransactionUtils';
@@ -32,6 +29,16 @@ import {isInvalidMerchantValue} from './ValidationUtils';
 
 let environmentURL: string;
 getEnvironmentURL().then((url: string) => (environmentURL = url));
+
+const EXPENSE_HISTORY_STATUS = {
+    BILLABLE: 'billable',
+    REIMBURSABLE: 'reimbursable',
+} as const;
+
+// Classic and older history items can store boolean values instead of status words.
+function isExpenseStatusEnabled(value: string | boolean | undefined, enabledStatus: ValueOf<typeof EXPENSE_HISTORY_STATUS>): boolean {
+    return value === true || value === 'true' || value === enabledStatus;
+}
 
 /**
  * Builds the partial message fragment for a modified field on the expense.
@@ -199,10 +206,27 @@ function getMovedFromOrToReportMessage(
     }
 }
 
+/**
+ * Resolves the display name of a vendor
+ */
+function resolveVendorName(policy: OnyxEntry<Policy>, entry: RulesModifiedVendor | null | undefined): string {
+    if (!entry?.externalID) {
+        return '';
+    }
+    return entry.name || findVendorByID(policy, entry.externalID)?.name || entry.externalID;
+}
+
+/**
+ * The fields a rules modified message can name. The backend sends back whatever a rule applied, so a field with
+ * no label here is left out rather than rendered without one.
+ */
+const RULES_MODIFIED_FIELDS_WITH_LABELS = new Set<string>(['amount', 'category', 'comment', 'description', 'merchant', 'tag', 'tax', 'vendor']);
+
 function getRulesModifiedMessage(
     translate: LocalizedTranslate,
     fields: PolicyRulesModifiedFields | PersonalRulesModifiedFields,
     isPersonalRules: boolean,
+    policy: OnyxEntry<Policy>,
     policyID?: string,
     hasPolicyRuleAccess?: boolean,
 ) {
@@ -218,7 +242,7 @@ function getRulesModifiedMessage(
             standaloneFragments.push(translate('iou.rulesModifiedFields.reimbursable', !!modifiedFields[key]));
         } else if (key === 'billable') {
             standaloneFragments.push(translate('iou.rulesModifiedFields.billable', !!modifiedFields[key]));
-        } else {
+        } else if (RULES_MODIFIED_FIELDS_WITH_LABELS.has(key)) {
             listKeys.push(key);
         }
     }
@@ -232,19 +256,22 @@ function getRulesModifiedMessage(
             return translate('iou.rulesModifiedFields.tax', taxRateName, isFirst);
         }
 
-        const value = modifiedFields[key];
+        if (key === 'vendor') {
+            return translate('iou.rulesModifiedFields.common', key, lodashEscape(resolveVendorName(policy, modifiedFields[key])), isFirst);
+        }
         if (key === 'category') {
-            return translate('iou.rulesModifiedFields.common', key, getDecodedCategoryName(value ?? ''), isFirst);
+            return translate('iou.rulesModifiedFields.common', key, getDecodedCategoryName(modifiedFields[key] ?? ''), isFirst);
         }
         if (key === 'tag') {
-            return translate('iou.rulesModifiedFields.common', key, getCommaSeparatedTagNameWithSanitizedColons(value ?? ''), isFirst);
-        }
-        // The backend saves description as comment, so display it with the description label.
-        if (key === 'comment') {
-            return translate('iou.rulesModifiedFields.common', 'description', String(value), isFirst);
+            return translate('iou.rulesModifiedFields.common', key, getCommaSeparatedTagNameWithSanitizedColons(modifiedFields[key] ?? ''), isFirst);
         }
 
-        return translate('iou.rulesModifiedFields.common', key, String(value), isFirst);
+        // The backend saves description as comment, so display it with the description label.
+        if (key === 'comment') {
+            return translate('iou.rulesModifiedFields.common', 'description', String(modifiedFields[key]), isFirst);
+        }
+
+        return translate('iou.rulesModifiedFields.common', key, String(modifiedFields[key]), isFirst);
     });
 
     const fragments = [...standaloneFragments, ...listFragment];
@@ -487,16 +514,23 @@ function getForReportAction({
 
     const hasModifiedBillable = isReportActionOriginalMessageAnObject && 'oldBillable' in reportActionOriginalMessage && 'billable' in reportActionOriginalMessage;
     if (hasModifiedBillable) {
-        const oldBillable = reportActionOriginalMessage?.oldBillable === 'billable' ? translate('common.billable').toLowerCase() : translate('common.nonBillable').toLowerCase();
-        const newBillable = reportActionOriginalMessage?.billable === 'billable' ? translate('common.billable').toLowerCase() : translate('common.nonBillable').toLowerCase();
+        const oldBillable = isExpenseStatusEnabled(reportActionOriginalMessage?.oldBillable, EXPENSE_HISTORY_STATUS.BILLABLE)
+            ? translate('common.billable').toLowerCase()
+            : translate('common.nonBillable').toLowerCase();
+        const newBillable = isExpenseStatusEnabled(reportActionOriginalMessage?.billable, EXPENSE_HISTORY_STATUS.BILLABLE)
+            ? translate('common.billable').toLowerCase()
+            : translate('common.nonBillable').toLowerCase();
         buildMessageFragmentForValue(translate, newBillable, oldBillable, translate('iou.expense'), true, setFragments, removalFragments, changeFragments);
     }
 
     const hasModifiedReimbursable = isReportActionOriginalMessageAnObject && 'oldReimbursable' in reportActionOriginalMessage && 'reimbursable' in reportActionOriginalMessage;
     if (hasModifiedReimbursable) {
-        const oldReimbursable =
-            reportActionOriginalMessage?.oldReimbursable === 'reimbursable' ? translate('iou.reimbursable').toLowerCase() : translate('iou.nonReimbursable').toLowerCase();
-        const newReimbursable = reportActionOriginalMessage?.reimbursable === 'reimbursable' ? translate('iou.reimbursable').toLowerCase() : translate('iou.nonReimbursable').toLowerCase();
+        const oldReimbursable = isExpenseStatusEnabled(reportActionOriginalMessage?.oldReimbursable, EXPENSE_HISTORY_STATUS.REIMBURSABLE)
+            ? translate('iou.reimbursable').toLowerCase()
+            : translate('iou.nonReimbursable').toLowerCase();
+        const newReimbursable = isExpenseStatusEnabled(reportActionOriginalMessage?.reimbursable, EXPENSE_HISTORY_STATUS.REIMBURSABLE)
+            ? translate('iou.reimbursable').toLowerCase()
+            : translate('iou.nonReimbursable').toLowerCase();
         buildMessageFragmentForValue(translate, newReimbursable, oldReimbursable, translate('iou.expense'), true, setFragments, removalFragments, changeFragments);
     }
 
@@ -508,23 +542,10 @@ function getForReportAction({
     // fallback.
     const hasModifiedVendor = isReportActionOriginalMessageAnObject && ('oldVendor' in reportActionOriginalMessage || 'vendor' in reportActionOriginalMessage);
     if (hasModifiedVendor) {
-        // Vendor is stored on the action as `{externalID, name?, wasManuallySet}` (or absent/null).
-        // Resolve the display name from any connection that has the vendor data (QBO, Intacct, or
-        // Xero), without gating on the workspace's current export mode — a past "set vendor" action
-        // should still render the vendor name after an admin switches the non-reimbursable export
-        // type. When no connection has the vendor any more, prefer the display name persisted on the
-        // action, then fall back to the externalID so the fragment still identifies which vendor was
-        // set rather than rendering `set vendor ""`.
-        const resolveVendorName = (entry: typeof reportActionOriginalMessage.vendor): string => {
-            if (!entry?.externalID) {
-                return '';
-            }
-            return findVendorByID(policy, entry.externalID)?.name ?? entry.name ?? entry.externalID;
-        };
         buildMessageFragmentForValue(
             translate,
-            resolveVendorName(reportActionOriginalMessage?.vendor),
-            resolveVendorName(reportActionOriginalMessage?.oldVendor),
+            lodashEscape(resolveVendorName(policy, reportActionOriginalMessage?.vendor)),
+            lodashEscape(resolveVendorName(policy, reportActionOriginalMessage?.oldVendor)),
             translate('common.vendor'),
             true,
             setFragments,
@@ -543,7 +564,7 @@ function getForReportAction({
     if (hasPersonalRulesModifiedFields) {
         const personalRulesModifiedFields = reportActionOriginalMessage.personalRulesModifiedFields;
         if (personalRulesModifiedFields) {
-            return getRulesModifiedMessage(translate, personalRulesModifiedFields, true);
+            return getRulesModifiedMessage(translate, personalRulesModifiedFields, true, policy);
         }
     }
 
@@ -551,9 +572,14 @@ function getForReportAction({
     if (hasPolicyRulesModifiedFields) {
         const policyRulesModifiedFields = reportActionOriginalMessage.policyRulesModifiedFields;
 
-        if (policyRulesModifiedFields && policy?.id) {
-            const hasPolicyRuleAccess = arePolicyRulesEnabled(policy, policyCategories) && isPolicyAdmin(policy, currentUserLogin);
-            return getRulesModifiedMessage(translate, policyRulesModifiedFields, false, policy?.id, hasPolicyRuleAccess);
+        if (policyRulesModifiedFields) {
+            // Until the workspace loads, access can't be checked, so hasPolicyRuleAccess stays false and the message links to the help page.
+            const hasPolicyRuleAccess = !!policy?.id && arePolicyRulesEnabled(policy, policyCategories) && isPolicyAdmin(policy, currentUserLogin);
+            const policyRulesMessage = getRulesModifiedMessage(translate, policyRulesModifiedFields, false, policy, policy?.id ?? reportActionOriginalMessage.policyID, hasPolicyRuleAccess);
+            // With nothing to format, fall through to the generic "changed the expense" message.
+            if (policyRulesMessage) {
+                return policyRulesMessage;
+            }
         }
     }
 

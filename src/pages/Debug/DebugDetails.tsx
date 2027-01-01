@@ -11,13 +11,12 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import type {ObjectType, OnyxDataType} from '@libs/DebugUtils';
+import type {ObjectType} from '@libs/DebugUtils';
 import DebugUtils from '@libs/DebugUtils';
 
 import Debug from '@userActions/Debug';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import TRANSACTION_FORM_INPUT_IDS from '@src/types/form/DebugTransactionForm';
 import type {Report, ReportAction, Transaction, TransactionViolation} from '@src/types/onyx';
@@ -60,9 +59,12 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
     const {translate, localeCompare} = useLocalize();
     const styles = useThemeStyles();
     const [formDraftData] = useOnyx(ONYXKEYS.FORMS.DEBUG_DETAILS_FORM_DRAFT);
+    // Fields are read by the form's input IDs, which are plain strings
+    const dataByKey: Record<string, unknown> | undefined = data;
+    const draftByKey: Record<string, unknown> | undefined = formDraftData;
     const booleanFields = Object.entries(data ?? {})
-        .filter(([, value]) => typeof value === 'boolean')
-        .sort((a, b) => localeCompare(a[0], b[0])) as Array<[string, boolean]>;
+        .filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean')
+        .sort((a, b) => localeCompare(a[0], b[0]));
     const constantFields = Object.entries(data ?? {})
         .filter((entry): entry is [string, string] => {
             // Tag picker needs to be hidden when the policy has no tags available to pick
@@ -92,13 +94,7 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
             try {
                 validate(key, DebugUtils.onyxDataToString(value));
             } catch (e) {
-                if (!(e instanceof Error)) {
-                    newErrors[key] = String(e);
-                    continue;
-                }
-
-                const {message, cause} = e;
-                newErrors[key] = cause || message === 'debug.missingValue' ? translate(message as TranslationPaths, cause as never) : message;
+                newErrors[key] = DebugUtils.getValidationErrorMessage(e, translate);
             }
         }
         return newErrors;
@@ -113,7 +109,8 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
             if (typeof value === 'boolean') {
                 acc[key] = value;
             } else {
-                acc[key] = DebugUtils.stringToOnyxData(value, typeof data?.[key as keyof typeof data] as OnyxDataType);
+                const valueType = typeof dataByKey?.[key];
+                acc[key] = DebugUtils.stringToOnyxData(value, DebugUtils.isOnyxDataType(valueType) ? valueType : undefined);
             }
             return acc;
         }, {});
@@ -122,7 +119,7 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
     };
 
     const isSubmitDisabled = !Object.entries(formDraftData ?? {}).some(([key, value]) => {
-        const onyxData = data?.[key as keyof typeof data];
+        const onyxData = dataByKey?.[key];
         if (typeof value === 'string') {
             return !DebugUtils.compareStringWithOnyxData(value, onyxData);
         }
@@ -147,7 +144,8 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
                 <Text style={[styles.headerText, styles.ph5, styles.mb3]}>{translate('debug.textFields')}</Text>
                 <View style={[styles.mb5, styles.ph5, styles.gap5]}>
                     {textFields.map(([key, value]) => {
-                        const numberOfLines = DebugUtils.getNumberOfLinesFromString((formDraftData?.[key as keyof typeof formDraftData] as string) ?? value);
+                        const draftValue = draftByKey?.[key];
+                        const numberOfLines = DebugUtils.getNumberOfLinesFromString(typeof draftValue === 'string' ? draftValue : value);
                         return (
                             <InputWrapper
                                 key={key}
@@ -233,6 +231,7 @@ function DebugDetails({formType, data, policyHasEnabledTags, policyID, children,
                 <Text style={[styles.headerText, styles.textAlignCenter]}>{translate('debug.hint')}</Text>
                 <View style={[styles.ph5, styles.mb3, styles.mt5]}>
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.DEBUG.DETAILS_DELETE}
                         variant={CONST.BUTTON_VARIANT.DANGER}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={onDelete}

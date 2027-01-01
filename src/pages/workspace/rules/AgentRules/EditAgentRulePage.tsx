@@ -18,7 +18,9 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
+import ImpossibleRuleNotice from '@pages/workspace/rules/ImpossibleRuleNotice';
 import useRuleDeleteHeaderProps from '@pages/workspace/rules/useRuleDeleteHeaderProps';
+import useSuggestionButtonRow from '@pages/workspace/rules/useSuggestionButtonRow';
 
 import {deletePolicyAgentRule, updatePolicyAgentRule} from '@userActions/Policy/Rules';
 
@@ -27,12 +29,16 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/EditAgentRuleForm';
 
+import type {KeyboardEvent} from 'react';
 import type {TextInputKeyPressEvent} from 'react-native';
 
-import React, {useRef} from 'react';
+import React, {useLayoutEffect, useRef} from 'react';
 import {View} from 'react-native';
 
+import ApplyToExistingExpensesSwitch from './ApplyToExistingExpensesSwitch';
 import useAgentPromptInputStyles from './useAgentPromptInputStyles';
+import useAgentRulePromptCheck from './useAgentRulePromptCheck';
+import useApplyToExistingExpenses from './useApplyToExistingExpenses';
 import useShouldUseExpandedRevampFormLayout from './useShouldUseExpandedRevampFormLayout';
 
 type EditAgentRulePageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_AGENT_EDIT>;
@@ -48,8 +54,14 @@ function EditAgentRulePage({
     const shouldUseExpandedRevampFormLayout = useShouldUseExpandedRevampFormLayout();
     const policy = usePolicy(policyID);
     const agentRule = policy?.rules?.agentRules?.[ruleID];
+    // The prompt check saves with the saveRule from the time of submission, so read the rule through a ref to roll back to its value at save time
+    const currentRuleRef = useRef(agentRule);
+    useLayoutEffect(() => {
+        currentRuleRef.current = agentRule;
+    }, [agentRule]);
     const formRef = useRef<FormRef>(null);
     const describeRuleLabel = translate('workspace.rules.agentRules.describeRuleForConcierge');
+    const {canApplyToExistingExpenses, isSwitchOn, setIsSwitchOn, shouldApplyToExistingExpenses, applyToExistingDataRequest, openAdminsRoomIfApplying} = useApplyToExistingExpenses(policyID);
 
     const submitFormOnModEnter = (event: TextInputKeyPressEvent | KeyboardEvent) => {
         if (!('key' in event)) {
@@ -70,19 +82,34 @@ function EditAgentRulePage({
         return errors;
     };
 
-    const saveRule = (values: FormOnyxValues<EditAgentRuleFormID>): void => {
-        const newPrompt = values[INPUT_IDS.PROMPT];
-        const previousPrompt = agentRule?.prompt ?? '';
-        if (newPrompt !== previousPrompt) {
-            updatePolicyAgentRule(policyID, ruleID, newPrompt, previousPrompt, agentRule?.title);
+    const saveRule = (newPrompt: string): void => {
+        const currentRule = currentRuleRef.current;
+        if (!currentRule) {
+            return;
+        }
+        const previousPrompt = currentRule.prompt;
+        // The admin can ask RuleBot again to apply a rule whose prompt is unchanged
+        if (newPrompt !== previousPrompt || shouldApplyToExistingExpenses) {
+            updatePolicyAgentRule(policyID, ruleID, newPrompt, previousPrompt, currentRule.title, applyToExistingDataRequest);
         }
         Navigation.goBack();
+        openAdminsRoomIfApplying();
     };
+
+    const {refusal, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
+        policyID,
+        formID: ONYXKEYS.FORMS.EDIT_AGENT_RULE_FORM,
+        formRef,
+        checkedPrompt: agentRule?.prompt,
+        savePrompt: saveRule,
+    });
+    const suggestionButtonRow = useSuggestionButtonRow(refusal?.suggestedPrompt, trySuggestedPrompt);
 
     const inputWrapperStyles = useAgentPromptInputStyles();
 
+    // The save at the end of the check goes back one page. If the delete confirmation is open at that time, the delete goes back one more page.
     const {deleteIconButtonProps} = useRuleDeleteHeaderProps({
-        canDelete: !!policy && !!agentRule && agentRule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+        canDelete: !!policy && !!agentRule && agentRule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE && !isChecking,
         onDelete: () => {
             if (!policy) {
                 return false;
@@ -120,13 +147,17 @@ function EditAgentRulePage({
                     ref={formRef}
                     formID={ONYXKEYS.FORMS.EDIT_AGENT_RULE_FORM}
                     validate={validate}
-                    onSubmit={saveRule}
-                    submitButtonText={translate('common.save')}
+                    onSubmit={(values) => checkThenSavePrompt(values[INPUT_IDS.PROMPT])}
+                    submitButtonText={translate(refusal ? 'workspace.rules.agentRules.saveAnyway' : 'common.save')}
                     style={[styles.flex1, styles.ph5]}
                     shouldUseScrollView={false}
                     submitFlexEnabled={false}
                     enabledWhenOffline
                     shouldHideFixErrorsAlert
+                    isSubmitButtonNeutral={suggestionButtonRow.isSubmitButtonNeutral}
+                    submitButtonAndFooterContainerStyles={suggestionButtonRow.containerStyles}
+                    submitButtonInnerStyles={suggestionButtonRow.submitButtonStyles}
+                    footerContent={suggestionButtonRow.footerContent}
                     shouldValidateOnChange
                     shouldValidateOnBlur
                     keyboardSubmitBehavior={CONST.KEYBOARD_SUBMIT_BEHAVIOR.SUBMIT_ONLY}
@@ -142,6 +173,7 @@ function EditAgentRulePage({
                                 type="markdown"
                                 excludedMarkdownStyles={['mentionReport']}
                                 onKeyPress={submitFormOnModEnter}
+                                onValueChange={resetCheck}
                                 defaultValue={agentRule.prompt}
                                 multiline
                                 shouldLabelStayOnSingleLine
@@ -150,7 +182,17 @@ function EditAgentRulePage({
                                 inputStyle={[styles.flex1, styles.textAlignVerticalTop]}
                             />
                         </View>
-                        <Text style={[styles.textMicroSupporting, styles.textAlignCenter, styles.mt2]}>{translate('workspace.rules.agentRules.disclaimer')}</Text>
+                        {!!refusal && <ImpossibleRuleNotice refusal={refusal} />}
+                        {canApplyToExistingExpenses && (
+                            <ApplyToExistingExpensesSwitch
+                                isOn={isSwitchOn}
+                                onToggle={setIsSwitchOn}
+                                isChecking={isChecking}
+                            />
+                        )}
+                        <Text style={[styles.textMicroSupporting, styles.textAlignCenter, styles.mt2]}>
+                            {translate(isChecking ? 'workspace.rules.agentRules.checkingRule' : 'workspace.rules.agentRules.disclaimer')}
+                        </Text>
                     </View>
                 </FormProvider>
             </ScreenWrapper>

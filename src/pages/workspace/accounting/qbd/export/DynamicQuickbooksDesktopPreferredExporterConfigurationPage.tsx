@@ -2,6 +2,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
@@ -9,7 +10,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateQuickbooksDesktopPreferredExporter} from '@libs/actions/connections/QuickbooksDesktop';
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import {getAdminEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
+import {getAccountingWriterEmployees, isExpensifyTeam, settingsPendingAction} from '@libs/PolicyUtils';
 
 import Navigation from '@navigation/Navigation';
 
@@ -31,7 +32,7 @@ function DynamicQuickbooksDesktopPreferredExporterConfigurationPage({policy}: Wi
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const qbdConfig = policy?.connections?.quickbooksDesktop?.config;
-    const exporters = getAdminEmployees(policy);
+    const exporters = getAccountingWriterEmployees(policy);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const currentExporter = qbdConfig?.export?.exporter;
     const policyID = policy?.id;
@@ -62,13 +63,15 @@ function DynamicQuickbooksDesktopPreferredExporterConfigurationPage({policy}: Wi
 
     const selectExporter = (row: CardListItem) => {
         if (!policyID) {
-            return;
+            return false;
         }
         if (row.value !== currentExporter) {
             updateQuickbooksDesktopPreferredExporter(policyID, row.value, currentExporter);
         }
         goBack();
     };
+
+    const draft = useAccountingSelectionDraft(data, selectExporter);
 
     const headerContent = (
         <>
@@ -83,11 +86,11 @@ function DynamicQuickbooksDesktopPreferredExporterConfigurationPage({policy}: Wi
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="DynamicQuickbooksDesktopPreferredExporterConfigurationPage"
-            data={data}
+            data={draft.data}
             headerContent={headerContent}
             onBackButtonPress={goBack}
-            onSelectRow={selectExporter}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
             title="workspace.accounting.preferredExporter"
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBD}

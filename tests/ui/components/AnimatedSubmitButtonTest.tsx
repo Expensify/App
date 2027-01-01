@@ -21,7 +21,7 @@ let mockPendingExpenseAction: ReportMetadata['pendingExpenseAction'];
 // Render the real web implementation so it retains exiting views just as the browser does.
 jest.mock('react-native-reanimated', () => {
     const actual = jest.requireActual<typeof Reanimated>('react-native-reanimated/src');
-    const WebView = actual.createAnimatedComponent(jest.requireActual<typeof View>('react-native-web/dist/cjs/exports/View'));
+    const WebView = actual.createAnimatedComponent(jest.requireActual<{default: typeof View}>('react-native-web/dist/exports/View').default);
     return {
         ...actual,
         __esModule: true,
@@ -77,6 +77,7 @@ function CancellableSubmission({onAnimationFinish = () => undefined}: {onAnimati
         <div>
             {isSubmitting ? (
                 <AnimatedSubmitButton
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     text="Submit"
                     onPress={() => undefined}
                     isSubmittingAnimationRunning
@@ -160,6 +161,7 @@ describe('AnimatedSubmitButton web animations', () => {
         act(() =>
             root.render(
                 <AnimatedSubmitButton
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     {...props}
                     isSubmittingAnimationRunning
                 />,
@@ -171,6 +173,7 @@ describe('AnimatedSubmitButton web animations', () => {
         await act(async () =>
             root.render(
                 <AnimatedSubmitButton
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     {...props}
                     isSubmittingAnimationRunning={false}
                 />,
@@ -245,6 +248,7 @@ describe('AnimatedSubmitButton web animations', () => {
         const renderButton = (isSubmittingAnimationRunning: boolean, reportID = '1') =>
             root.render(
                 <AnimatedSubmitButton
+                    sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                     {...props}
                     reportID={reportID}
                     isSubmittingAnimationRunning={isSubmittingAnimationRunning}
@@ -272,6 +276,7 @@ describe('AnimatedSubmitButton web animations', () => {
         mockPendingExpenseAction = CONST.EXPENSE_PENDING_ACTION.SUBMIT;
         const button = (
             <AnimatedSubmitButton
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                 text="Submit"
                 onPress={jest.fn()}
                 onAnimationFinish={jest.fn()}
@@ -303,6 +308,7 @@ describe('AnimatedSubmitButton web animations', () => {
         const onAnimationFinish = jest.fn();
         const button = (
             <AnimatedSubmitButton
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
                 text="Submit"
                 onPress={jest.fn()}
                 onAnimationFinish={onAnimationFinish}

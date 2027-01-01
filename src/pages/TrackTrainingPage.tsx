@@ -40,7 +40,6 @@ function TrackTrainingPage() {
         <CenteredModalLayout onBackdropPress={handleClose}>
             <FeatureTraining
                 onConfirm={handleClose}
-                onClose={handleClose}
                 onWillShowAgainChange={(willShowAgain) => {
                     willShowAgainRef.current = willShowAgain;
                 }}
@@ -51,8 +50,13 @@ function TrackTrainingPage() {
                 />
                 <FeatureTraining.Body>
                     <FeatureTraining.DismissOption />
-                    <FeatureTraining.HelpButton onPress={onHelp}>{translate('common.learnMore')}</FeatureTraining.HelpButton>
-                    <FeatureTraining.ConfirmButton>{translate('common.buttonConfirm')}</FeatureTraining.ConfirmButton>
+                    <FeatureTraining.HelpButton
+                        onPress={onHelp}
+                        sentryLabel={CONST.SENTRY_LABEL.TRACK_TRAINING.HELP_BUTTON}
+                    >
+                        {translate('common.learnMore')}
+                    </FeatureTraining.HelpButton>
+                    <FeatureTraining.ConfirmButton sentryLabel={CONST.SENTRY_LABEL.TRACK_TRAINING.CONFIRM_BUTTON}>{translate('common.buttonConfirm')}</FeatureTraining.ConfirmButton>
                 </FeatureTraining.Body>
             </FeatureTraining>
         </CenteredModalLayout>

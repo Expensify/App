@@ -3,14 +3,16 @@ import FocusableMenuItem from '@components/FocusableMenuItem';
 import FocusTrapForModal from '@components/FocusTrap/FocusTrapForModal';
 import MenuItem from '@components/MenuItem';
 import type {MenuItemProps} from '@components/MenuItem';
-import type ReanimatedModalProps from '@components/Modal/ReanimatedModal/types';
-import type BaseModalProps from '@components/Modal/types';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import type PopoverProps from '@components/Popover/types';
 import PopoverWithMeasuredContent from '@components/PopoverWithMeasuredContent';
 import ScrollView from '@components/ScrollView';
 import SearchBar from '@components/SearchBar';
+import isRoleHandlingOwnEnter from '@components/SelectionList/utils/isRoleHandlingOwnEnter';
 import Text from '@components/Text';
 
+import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
+import useActiveElementRole from '@hooks/useActiveElementRole';
 import useArrowKeyFocusManager from '@hooks/useArrowKeyFocusManager';
 import useBottomSafeSafeAreaPaddingStyle from '@hooks/useBottomSafeSafeAreaPaddingStyle';
 import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
@@ -24,9 +26,12 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
+import type {AnimationProps} from '@libs/Animation/types';
 import {isSafari} from '@libs/Browser';
+import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import getPlatform from '@libs/getPlatform';
 import {addKeyDownPressListener, removeKeyDownPressListener} from '@libs/KeyboardShortcut/KeyDownPressListener';
+import {hasOwnKey} from '@libs/ObjectUtils';
 
 import variables from '@styles/variables';
 
@@ -37,9 +42,12 @@ import type {AnchorPosition} from '@src/styles';
 import type {Errors, PendingAction} from '@src/types/onyx/OnyxCommon';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent, WebElement, WebKeyboardEvent} from '@src/types/utils/PlatformTypes';
+import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ComponentRef, ReactNode, RefObject} from 'react';
-import type {GestureResponderEvent, LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {LayoutChangeEvent, NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextStyle, ViewStyle} from 'react-native';
 
 import {deepEqual} from 'fast-equals';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
@@ -47,67 +55,74 @@ import {StyleSheet, View} from 'react-native';
 
 import usePopoverMenuFocusManagement from './usePopoverMenuFocusManagement';
 
-type PopoverMenuItem = MenuItemProps & {
-    /** Text label */
-    text: string;
+/** A row that can't be pressed (`interactive: false`), such as a header, needs no label. */
+type PopoverMenuItemSentryLabel = WithRequiredSentryLabel | ({interactive: false} & WithSentryLabel);
 
-    /** Badge text to be shown near the right end. */
-    badgeText?: string;
+type PopoverMenuItem = MenuItemProps &
+    PopoverMenuItemSentryLabel & {
+        /** Text label */
+        text: string;
 
-    onSelected?: () => void;
-    subMenuItems?: PopoverMenuItem[];
+        /** Badge text to be shown near the right end. */
+        badgeText?: string;
 
-    /** Header text to be displayed when this item's sub menu is opened */
-    subMenuHeaderText?: string;
+        /** Gets menuHidden when shouldPassMenuHidden is set */
+        onSelected?: (menuHidden?: Promise<void>) => void | Promise<void>;
+        subMenuItems?: PopoverMenuItem[];
 
-    /** Back button text to be shown if sub menu items are opened */
-    backButtonText?: string;
+        /** Header text to be displayed when this item's sub menu is opened */
+        subMenuHeaderText?: string;
 
-    /** Determines whether the menu item is disabled or not */
-    disabled?: boolean;
+        /** Back button text to be shown if sub menu items are opened */
+        backButtonText?: string;
 
-    /** Determines whether the menu item's onSelected() function is called after the modal is hidden
-     *  It is meant to be used in situations where, after clicking on the modal, another one is opened.
-     */
-    shouldCallAfterModalHide?: boolean;
+        /** Determines whether the menu item is disabled or not */
+        disabled?: boolean;
 
-    shouldCloseAllModals?: boolean;
-    pendingAction?: PendingAction;
+        /** Determines whether the menu item's onSelected() function is called after the modal is hidden
+         *  It is meant to be used in situations where, after clicking on the modal, another one is opened.
+         */
+        shouldCallAfterModalHide?: boolean;
 
-    /** Errors to display under the menu item (e.g. when an inline toggle's save fails) */
-    errors?: Errors | null;
+        /** Whether onSelected runs at the press and gets menuHidden, which resolves once the menu has closed */
+        shouldPassMenuHidden?: boolean;
 
-    /** Callback to dismiss the item's errors */
-    onCloseError?: () => void;
+        shouldCloseAllModals?: boolean;
+        pendingAction?: PendingAction;
 
-    rightIcon?: IconAsset;
+        /** Errors to display under the menu item (e.g. when an inline toggle's save fails) */
+        errors?: Errors | null;
 
-    key?: string;
+        /** Callback to dismiss the item's errors */
+        onCloseError?: () => void;
 
-    /** Whether to ignore key and use a fallback key for React rendering instead. */
-    shouldIgnoreKeyForRendering?: boolean;
+        rightIcon?: IconAsset;
 
-    /** Whether to keep the modal open after clicking on the menu item */
-    shouldKeepModalOpen?: boolean;
+        /** Stable item identity for rendering, submenu paths, and preserving focus when the open menu changes. */
+        key?: string;
 
-    testID?: string;
+        /** Whether to use a fallback rendering key and keep tracking focus by position. */
+        shouldIgnoreKeyForRendering?: boolean;
 
-    /** Whether to show a loading spinner icon for the menu item */
-    shouldShowLoadingSpinnerIcon?: boolean;
+        /** Whether to keep the modal open after clicking on the menu item */
+        shouldKeepModalOpen?: boolean;
 
-    shouldCloseModalOnSelect?: boolean;
+        testID?: string;
 
-    /** Whether selecting this item should avoid restoring focus to the popover before a follow-up modal opens on iOS */
-    shouldSkipFocusRestore?: boolean;
+        /** Whether to show a loading spinner icon for the menu item */
+        shouldShowLoadingSpinnerIcon?: boolean;
 
-    /** Whether to render a divider before this menu item */
-    addSeparatorBefore?: boolean;
+        shouldCloseModalOnSelect?: boolean;
 
-    /** Additional data for the menu item */
-    additionalData?: Record<string, unknown>;
-};
+        /** Whether selecting this item should avoid restoring focus to the popover before a follow-up modal opens on iOS */
+        shouldSkipFocusRestore?: boolean;
 
-type ModalAnimationProps = Pick<ReanimatedModalProps, 'animationInDelay' | 'animationIn' | 'animationInTiming' | 'animationOut' | 'animationOutTiming'>;
+        /** Whether to render a divider before this menu item */
+        addSeparatorBefore?: boolean;
+
+        /** Additional data for the menu item */
+        additionalData?: Record<string, unknown>;
+    };
 
 type PopoverMenuSearchInputOptions = {
     /** Accessible label for the controlled search input */
@@ -126,7 +141,8 @@ type PopoverMenuSearchInputOptions = {
     style?: StyleProp<ViewStyle>;
 };
 
-type PopoverMenuProps = Partial<ModalAnimationProps> & {
+type PopoverMenuProps = AnimationProps & {
+    forwardedFSClass?: ForwardedFSClassProps['forwardedFSClass'];
     /** Callback method fired when the user requests to close the modal */
     onClose: () => void;
 
@@ -143,7 +159,7 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
     isVisible: boolean;
 
     /** Callback to fire when a CreateMenu item is selected */
-    onItemSelected?: (selectedItem: PopoverMenuItem, index: number, event?: GestureResponderEvent | KeyboardEvent) => void;
+    onItemSelected?: (selectedItem: PopoverMenuItem, index: number, event?: PressEvent) => void;
 
     menuItems: PopoverMenuItem[];
 
@@ -158,7 +174,7 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
     /** The horizontal and vertical anchors points for the popover */
     anchorPosition: AnchorPosition;
 
-    anchorRef: RefObject<ComponentRef<typeof View> | HTMLDivElement | null>;
+    anchorRef: RefObject<ComponentRef<typeof View> | WebElement<HTMLDivElement> | null>;
 
     /** Where the popover should be positioned relative to the anchor points. */
     anchorAlignment?: AnchorAlignment;
@@ -171,9 +187,6 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
 
     /** Should we announce the Modal visibility changes? */
     shouldSetModalVisibility?: boolean;
-
-    /** Whether we want to show the popover on the right side of the screen */
-    fromSidebarMediumScreen?: boolean;
 
     shouldHandleNavigationBack?: boolean;
 
@@ -191,7 +204,7 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
     shouldReturnFocus?: boolean;
 
     /** How to re-focus after the modal is dismissed */
-    restoreFocusType?: BaseModalProps['restoreFocusType'];
+    restoreFocusType?: PopoverProps['restoreFocusType'];
 
     shouldShowRadioButton?: boolean;
 
@@ -226,9 +239,6 @@ type PopoverMenuProps = Partial<ModalAnimationProps> & {
 
     /** Whether to preserve focus on sub items after selection */
     shouldMaintainFocusAfterSubItemSelect?: boolean;
-
-    /** Used to locate the component in the tests */
-    testID?: string;
 
     /** Whether to put the header text after the back button */
     shouldPutHeaderTextAfterBackButton?: boolean;
@@ -373,8 +383,8 @@ function BasePopoverMenu({
     onModalShow,
     onModalHide,
     headerText,
+    forwardedFSClass,
     searchInputOptions,
-    fromSidebarMediumScreen,
     shouldHandleNavigationBack,
     anchorAlignment = {
         horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
@@ -382,7 +392,6 @@ function BasePopoverMenu({
     },
     shouldSwitchPositionIfOverflow = false,
     animationIn = 'fadeIn',
-    animationInDelay,
     animationOut = 'fadeOut',
     animationInTiming = CONST.MENU_ANIMATION_DURATION,
     animationOutTiming,
@@ -405,7 +414,6 @@ function BasePopoverMenu({
     shouldAvoidSafariException = false,
     shouldMaintainFocusAfterSubItemSelect: shouldPreserveFocusOnSubItems = true,
     enableEdgeToEdgeBottomSafeAreaPadding,
-    testID,
     shouldPutHeaderTextAfterBackButton = false,
 }: PopoverMenuProps) {
     const styles = useThemeStyles();
@@ -421,14 +429,28 @@ function BasePopoverMenu({
     const [enteredSubMenuIndexes, setEnteredSubMenuIndexes] = useState<readonly number[]>(CONST.EMPTY_ARRAY);
     const isWeb = getPlatform() === CONST.PLATFORM.WEB;
     const isSearchEnabled = !!searchInputOptions;
+    const activeElementRole = useActiveElementRole();
+    // Menus that do not synchronize focusedIndex can otherwise select a stale item when a different row has actual focus.
+    const shouldFocusedControlHandleEnter = isSearchEnabled || !shouldUpdateFocusedIndex;
+    const isInteractiveElementFocused = shouldFocusedControlHandleEnter && isRoleHandlingOwnEnter(activeElementRole);
     const [isSearchInputFocused, setIsSearchInputFocused] = useState(false);
+    const [arrowFocusedItemAnnouncement, setArrowFocusedItemAnnouncement] = useState({message: '', key: 0});
     const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
     const rowLayoutsRef = useRef(new Map<number, {height: number; y: number}>());
     const scrollOffsetRef = useRef(0);
     const scrollViewHeightRef = useRef(0);
-    const scrollFocusedRowIntoView = (index: number, shouldScroll: boolean) => {
+    const handleFocusedIndexChange = (index: number, shouldScroll: boolean) => {
         if (!isSearchEnabled || !shouldScroll) {
             return;
+        }
+        if (isWeb && isSearchInputFocused) {
+            const focusedItem = currentMenuItems.at(index);
+            if (focusedItem) {
+                const message = [focusedItem.text, focusedItem.description, focusedItem.badgeText]
+                    .filter((value): value is string => typeof value === 'string' && value.length > 0)
+                    .join(', ');
+                setArrowFocusedItemAnnouncement((previousAnnouncement) => ({message, key: previousAnnouncement.key + 1}));
+            }
         }
         const rowLayout = rowLayoutsRef.current.get(index);
         if (!rowLayout || scrollViewHeightRef.current === 0) {
@@ -445,11 +467,19 @@ function BasePopoverMenu({
             });
         }
     };
+    const [hasKeyBeenPressed, setHasKeyBeenPressed] = useState(false);
     const [focusedIndex, setFocusedIndex] = useArrowKeyFocusManager({
         initialFocusedIndex: currentMenuItemsFocusedIndex,
         maxIndex: currentMenuItems.length - 1,
         isActive: isVisible,
-        onFocusedIndexChange: scrollFocusedRowIntoView,
+        onFocusedIndexChange: handleFocusedIndexChange,
+        setHasKeyBeenPressed: isSearchEnabled ? () => setHasKeyBeenPressed(true) : undefined,
+    });
+    useAccessibilityAnnouncement(arrowFocusedItemAnnouncement.message, isWeb && isVisible && isSearchInputFocused && !!arrowFocusedItemAnnouncement.message, {
+        shouldAnnounceOnNative: false,
+        shouldAnnounceOnWeb: true,
+        announcementKey: arrowFocusedItemAnnouncement.key,
+        politeness: 'polite',
     });
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['BackArrow', 'ReceiptScan', 'MoneyCircle']);
     const prevMenuItems = usePrevious(menuItems);
@@ -468,7 +498,6 @@ function BasePopoverMenu({
         }
     }
 
-    const [hasKeyBeenPressed, setHasKeyBeenPressed] = useState(false);
     const {
         effectiveRestoreFocusType,
         handleModalHide: handleFocusManagementModalHide,
@@ -490,14 +519,20 @@ function BasePopoverMenu({
     };
 
     const isRadioButtonMode = enteredSubMenuIndexes.length === 0 ? shouldShowRadioButton : !!getPreviousSubMenu().at(enteredSubMenuIndexes.at(-1) ?? -1)?.shouldShowRadioButton;
-
+    // Browser row focus must follow Tab navigation, while native menus keep the caller's touch-focus safeguard.
+    const shouldUpdateFocusedIndexOnRowFocus = shouldUpdateFocusedIndex || (isWeb && (isSearchEnabled || (isRadioButtonMode && hasKeyBeenPressed)));
     // In radio-button mode, suppress the visual highlight until the user starts navigating,
     // even though the selected item is already focused (for immediate Enter/arrow support).
     useEffect(() => {
         if (!isVisible || !isRadioButtonMode) {
             return;
         }
-        const handleKeyDown = (e: KeyboardEvent) => {
+        const handleKeyDown = (e: WebKeyboardEvent) => {
+            // Native Tab focus must finish before a searchable menu updates its logical focus.
+            // Otherwise, focus synchronization moves to the selected row first and the browser advances past it.
+            if (isSearchEnabled && e.key === CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) {
+                return;
+            }
             const isNavigationKey = [
                 CONST.KEYBOARD_SHORTCUTS.ARROW_UP,
                 CONST.KEYBOARD_SHORTCUTS.ARROW_DOWN,
@@ -512,9 +547,9 @@ function BasePopoverMenu({
         };
         addKeyDownPressListener(handleKeyDown);
         return () => removeKeyDownPressListener(handleKeyDown);
-    }, [isVisible, isRadioButtonMode]);
+    }, [isVisible, isRadioButtonMode, isSearchEnabled]);
 
-    const selectItem = (index: number, event?: GestureResponderEvent | KeyboardEvent) => {
+    const selectItem = (index: number, event?: PressEvent) => {
         const selectedItem = currentMenuItems.at(index);
         if (!selectedItem) {
             return;
@@ -534,13 +569,19 @@ function BasePopoverMenu({
         } else {
             const shouldSuppressFocusRestore = prepareForSelection(selectedItem);
             onItemSelected?.(selectedItem, index, event);
-            if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
-                const onModalClose = () => selectedItem.onSelected?.();
+            const closeAfterSelection = (onModalClose: () => void | Promise<void>) => {
                 if (shouldSuppressFocusRestore) {
                     requestCloseAfterFocusPolicyCommit(onModalClose, selectedItem.shouldCloseAllModals);
                 } else {
                     close(onModalClose, undefined, selectedItem.shouldCloseAllModals);
                 }
+            };
+            if (selectedItem.shouldPassMenuHidden) {
+                const {promise: menuHidden, resolve} = Promise.withResolvers<void>();
+                closeAfterSelection(resolve);
+                selectedItem.onSelected?.(menuHidden);
+            } else if (selectedItem.shouldCallAfterModalHide && (!isSafari() || shouldAvoidSafariException)) {
+                closeAfterSelection(() => selectedItem.onSelected?.());
             } else {
                 selectedItem.onSelected?.();
             }
@@ -555,13 +596,14 @@ function BasePopoverMenu({
 
         return (
             <MenuItem
+                sentryLabel={CONST.SENTRY_LABEL.POPOVER_MENU.BACK_BUTTON}
                 key={previouslySelectedItem?.text}
                 icon={expensifyIcons.BackArrow}
                 iconFill={(isHovered) => (isHovered ? theme.iconHovered : theme.icon)}
                 style={hasBackButtonText ? styles.pv0 : undefined}
                 additionalIconStyles={[{width: variables.iconSizeNormal, height: variables.iconSizeNormal}, styles.opacitySemiTransparent, styles.mr1]}
                 iconStyles={[{width: variables.iconSizeNormal, height: variables.iconSizeNormal}]}
-                wrapperStyle={[styles.ph5, styles.pv3]}
+                wrapperStyle={styles.pv3}
                 innerContainerStyle={styles.alignItemsCenter}
                 title={backButtonTitle}
                 accessibilityLabel={`${translate('common.goBack')}, ${backButtonTitle}`}
@@ -584,6 +626,7 @@ function BasePopoverMenu({
             onSelected,
             subMenuItems,
             shouldCallAfterModalHide,
+            shouldPassMenuHidden,
             shouldSkipFocusRestore,
             key,
             shouldIgnoreKeyForRendering,
@@ -591,9 +634,22 @@ function BasePopoverMenu({
             shouldShowLoadingSpinnerIcon,
             badgeText,
             addSeparatorBefore,
+            sentryLabel,
+            onPress,
+            onSecondaryInteraction,
+            interactive,
             ...menuItemProps
         } = item;
-        const icon = typeof item.icon === 'string' ? expensifyIcons[item.icon as keyof typeof expensifyIcons] : item.icon;
+        // Only an interactive item handles presses, and its type requires a label. Its own onPress wins over selecting it.
+        const pressProps = interactive === false ? {} : {sentryLabel, onPress: onPress ?? ((event: PressEvent) => selectItem(menuIndex, event)), onSecondaryInteraction};
+        let icon: Exclude<PopoverMenuItem['icon'], string>;
+        if (typeof item.icon !== 'string') {
+            icon = item.icon;
+        } else if (hasOwnKey(expensifyIcons, item.icon)) {
+            icon = expensifyIcons[item.icon];
+        } else {
+            icon = undefined;
+        }
 
         const reactKey = shouldIgnoreKeyForRendering ? `${item.text}_${menuIndex}` : (key ?? `${item.text}_${menuIndex}`);
         // In radio-button mode, suppress visual focus highlight until the user starts keyboard navigation.
@@ -612,7 +668,6 @@ function BasePopoverMenu({
                         key={reactKey}
                         pressableTestID={menuItemTestID ?? `PopoverMenuItem-${item.text}`}
                         title={text}
-                        onPress={(event) => selectItem(menuIndex, event)}
                         focused={isVisuallyFocused}
                         shouldSyncFocus={!isSearchInputFocused}
                         shouldCheckActionAllowedOnPress={false}
@@ -620,7 +675,7 @@ function BasePopoverMenu({
                         shouldShowRightIcon={!!item.rightIcon}
                         brickRoadIndicator={item.brickRoadIndicator}
                         onFocus={() => {
-                            if (!shouldUpdateFocusedIndex) {
+                            if (!shouldUpdateFocusedIndexOnRowFocus) {
                                 return;
                             }
                             setFocusedIndex(menuIndex);
@@ -643,6 +698,8 @@ function BasePopoverMenu({
                         role={CONST.ROLE.BUTTON}
                         // Spread other props dynamically
                         {...menuItemProps}
+                        interactive={interactive}
+                        {...pressProps}
                         shouldShowRadioButton={isRadioButtonMode}
                         hasSubMenuItems={!!subMenuItems?.length}
                         shouldShowLoadingSpinnerIcon={shouldShowLoadingSpinnerIcon}
@@ -670,6 +727,7 @@ function BasePopoverMenu({
         return (
             <Text
                 key={`${currentHeaderText}_${shouldPutHeaderTextAfterBackButton}`}
+                fsClass={forwardedFSClass}
                 style={[styles.createMenuHeaderText, styles.ph5, styles.pv3, headerStyles]}
             >
                 {currentHeaderText}
@@ -689,10 +747,10 @@ function BasePopoverMenu({
             // Keep focus on a stay-open item (e.g. an inline toggle) so the next arrow key continues from it; otherwise reset.
             setFocusedIndex(staysOpenOnSelect ? focusedIndex : -1);
         },
-        {isActive: isVisible},
+        {isActive: isVisible && !isInteractiveElementFocused},
     );
 
-    const keyboardShortcutSpaceCallback = (e?: GestureResponderEvent | KeyboardEvent) => {
+    const keyboardShortcutSpaceCallback = (e?: PressEvent) => {
         if (!shouldUseScrollView) {
             e?.preventDefault();
         }
@@ -742,13 +800,24 @@ function BasePopoverMenu({
             setEnteredSubMenuIndexes(CONST.EMPTY_ARRAY);
             setCurrentMenuItems(menuItems);
             if (isSearchEnabled) {
-                rowLayoutsRef.current.clear();
+                // Rows reused after filtering may not emit another onLayout event, so preserve measurements for the remaining visual positions.
+                for (const rowIndex of rowLayoutsRef.current.keys()) {
+                    if (rowIndex >= menuItems.length) {
+                        rowLayoutsRef.current.delete(rowIndex);
+                    }
+                }
                 scrollOffsetRef.current = 0;
                 scrollViewRef.current?.scrollTo({y: 0, animated: false});
                 setFocusedIndex(menuItems.length > 0 ? 0 : -1);
                 setHasKeyBeenPressed(false);
             } else if (!isVisible) {
                 setFocusedIndex(getSelectedItemIndex(menuItems));
+            } else {
+                const focusedItem = currentMenuItems[focusedIndex];
+                if (focusedItem?.key !== undefined && !focusedItem.shouldIgnoreKeyForRendering) {
+                    // Rows can move while the menu is open, so Enter must follow the original action.
+                    setFocusedIndex(menuItems.findIndex((item) => item.key === focusedItem.key && !item.shouldIgnoreKeyForRendering));
+                }
             }
             return;
         }
@@ -785,7 +854,7 @@ function BasePopoverMenu({
                 : [];
     } else {
         const stylesArray: ViewStyle[] = [
-            StyleSheet.flatten(styles.createMenuContainer),
+            styles.createMenuContainer,
             {
                 width: variables.compactPopoverMenuWidth,
             },
@@ -799,8 +868,8 @@ function BasePopoverMenu({
         menuContainerStyle = stylesArray;
     }
 
-    const {paddingTop, paddingBottom, paddingVertical, ...restScrollContainerStyle} =
-        (StyleSheet.flatten([isSmallScreenWidth ? styles.pv4 : styles.pv2, isSearchEnabled && styles.pt0, scrollContainerStyle]) as ViewStyle) ?? {};
+    const flattenedScrollContainerStyle: ViewStyle = StyleSheet.flatten([isSmallScreenWidth ? styles.pv4 : styles.pv2, isSearchEnabled && styles.pt0, scrollContainerStyle]) ?? {};
+    const {paddingTop, paddingBottom, paddingVertical, ...restScrollContainerStyle} = flattenedScrollContainerStyle;
     const {
         paddingVertical: menuContainerPaddingVertical,
         paddingTop: menuContainerPaddingTop,
@@ -823,6 +892,7 @@ function BasePopoverMenu({
 
     return (
         <PopoverWithMeasuredContent
+            forwardedFSClass={forwardedFSClass}
             anchorPosition={anchorPosition}
             anchorRef={anchorRef}
             anchorAlignment={anchorAlignment}
@@ -839,11 +909,9 @@ function BasePopoverMenu({
             outerStyle={isSearchEnabled && isSmallScreenWidth ? styles.w100 : undefined}
             animationIn={animationIn}
             animationOut={animationOut}
-            animationInDelay={animationInDelay}
             animationInTiming={animationInTiming}
             animationOutTiming={animationOutTiming}
             disableAnimation={disableAnimation}
-            fromSidebarMediumScreen={fromSidebarMediumScreen}
             withoutOverlay={withoutOverlay}
             shouldSetModalVisibility={shouldSetModalVisibility}
             shouldEnableNewFocusManagement={shouldUseNewFocusManagement}
@@ -852,7 +920,6 @@ function BasePopoverMenu({
             innerContainerStyle={{...styles.pv0, ...innerContainerStyle}}
             shouldUseModalPaddingStyle={shouldUseModalPaddingStyle}
             shouldHandleNavigationBack={shouldHandleNavigationBack}
-            testID={testID}
             shouldWrapModalChildrenInScrollViewIfBottomDockedInLandscapeMode={!shouldUseScrollView}
             enableEdgeToEdgeBottomSafeAreaPadding={enableEdgeToEdgeBottomSafeAreaPadding}
         >
@@ -873,8 +940,16 @@ function BasePopoverMenu({
                                     label={searchInputOptions.label}
                                     inputValue={searchInputOptions.value}
                                     onChangeText={searchInputOptions.onChangeText}
-                                    onFocus={() => setIsSearchInputFocused(true)}
-                                    onBlur={() => setIsSearchInputFocused(false)}
+                                    onFocus={() => {
+                                        setArrowFocusedItemAnnouncement((previousAnnouncement) => ({...previousAnnouncement, message: ''}));
+                                        setIsSearchInputFocused(true);
+                                    }}
+                                    onBlur={() => {
+                                        // Native focus becomes the source of truth after leaving search, so an earlier arrow highlight must not redirect Tab.
+                                        setHasKeyBeenPressed(false);
+                                        setArrowFocusedItemAnnouncement((previousAnnouncement) => ({...previousAnnouncement, message: ''}));
+                                        setIsSearchInputFocused(false);
+                                    }}
                                     shouldShowEmptyState={searchInputOptions.shouldShowEmptyState}
                                     shouldShowIcon={false}
                                     style={[styles.mw100, searchInputOptions.style]}

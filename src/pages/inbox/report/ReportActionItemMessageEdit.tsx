@@ -6,7 +6,7 @@ import EmojiPickerButton from '@components/EmojiPicker/EmojiPickerButton';
 import ExceededCommentLength from '@components/ExceededCommentLength';
 import {useBlockedFromConcierge} from '@components/OnyxListItemProvider';
 
-import useKeyboardState from '@hooks/useKeyboardState';
+import useKeyboardShownRef from '@hooks/useKeyboardShownRef';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -17,7 +17,7 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearActive, isActive as isEmojiPickerActive} from '@libs/actions/EmojiPickerAction';
-import {composerFocusKeepFocusOn} from '@libs/actions/InputFocus';
+import {composerFocusKeepFocusOn, inputFocusChange} from '@libs/actions/InputFocus';
 import {clearAllReportActionDrafts} from '@libs/actions/Report';
 import {isMobileChrome} from '@libs/Browser';
 import {canSkipTriggerHotkeys, insertText} from '@libs/ComposerUtils';
@@ -43,6 +43,7 @@ import React, {useCallback, useContext, useEffect, useMemo, useRef, useState} fr
 import {View} from 'react-native';
 
 import * as ReportActionContextMenu from './ContextMenu/ReportActionContextMenu';
+import {toSuggestionHotkeyEvent} from './ReportActionCompose/ComposerContext';
 import MessageEditCancelButton from './ReportActionCompose/MessageEditCancelButton';
 import SubmitDraftButton from './ReportActionCompose/SubmitDraftButton';
 import Suggestions from './ReportActionCompose/Suggestions';
@@ -94,7 +95,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
     const containerRef = useRef<ComponentRef<typeof View>>(null);
     const reportScrollManager = useReportScrollManager();
     const {translate, preferredLocale} = useLocalize();
-    const {isKeyboardShown} = useKeyboardState();
+    const isKeyboardShownRef = useKeyboardShownRef();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const emojisPresentBefore = useRef<Emoji[]>([]);
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
@@ -133,7 +134,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
         isEditing: true,
     });
 
-    const [modal = DEFAULT_MODAL_VALUE] = useOnyx(ONYXKEYS.MODAL);
+    const [modal = DEFAULT_MODAL_VALUE] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL);
     const [onyxInputFocused = false] = useOnyx(ONYXKEYS.INPUT_FOCUSED);
 
     const composerRef = useRef<ComposerRef | null>(null);
@@ -182,6 +183,8 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
                 ReportActionComposeFocusManager.editComposerRef.current = composerRef.current;
             }
             return () => {
+                inputFocusChange(false);
+                // eslint-disable-next-line react-hooks/exhaustive-deps -- false positive: oxlint reports `.current` on any ref accessed through an object, like this module-level one
                 if (ReportActionComposeFocusManager.editComposerRef.current !== composerRef.current) {
                     return;
                 }
@@ -285,11 +288,14 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
      * @param {Event} e
      */
     const triggerSaveOrCancel = useCallback(
-        (e: TextInputKeyPressEvent | KeyboardEvent) => {
-            if (!e || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShown)) {
+        (e: TextInputKeyPressEvent) => {
+            if (!e || canSkipTriggerHotkeys(shouldUseNarrowLayout, isKeyboardShownRef.current)) {
                 return;
             }
-            const keyEvent = e as KeyboardEvent;
+            const keyEvent = toSuggestionHotkeyEvent(e);
+            if (!keyEvent) {
+                return;
+            }
             const isSuggestionsMenuVisible = suggestionsRef.current?.getIsSuggestionsMenuVisible();
 
             if (isSuggestionsMenuVisible) {
@@ -309,7 +315,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
                 deleteDraft();
             }
         },
-        [shouldUseNarrowLayout, isKeyboardShown, hideSuggestionMenu, publishDraft, draft, deleteDraft, suggestionsRef],
+        [shouldUseNarrowLayout, isKeyboardShownRef, hideSuggestionMenu, publishDraft, draft, deleteDraft, suggestionsRef],
     );
 
     useEffect(() => {
@@ -350,6 +356,7 @@ function ReportActionItemMessageEdit({action, reportID, originalReportID, policy
                                 }
                             }}
                             autoFocus={!shouldUseNarrowLayout}
+                            accessibilityLabel={translate('accessibilityHints.editMessage')}
                             onChangeText={updateDraft} // Debounced saveDraftComment
                             onKeyPress={triggerSaveOrCancel}
                             value={draft}

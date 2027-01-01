@@ -3,6 +3,7 @@ import {isChatThread} from '@libs/ReportUtils';
 import Navigation from '@navigation/Navigation';
 
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {VideoPlayer, VideoPlayerStatus, VideoView} from 'expo-video';
 import type {ComponentRef} from 'react';
@@ -82,8 +83,8 @@ function PlaybackContextProvider({children}: ChildrenProps) {
     const shareVideoPlayerElements: PlaybackActionsContextValues['shareVideoPlayerElements'] = (
         videoPlayerRef: VideoPlayer | null,
         videoViewRef: VideoView | null,
-        parent: ComponentRef<typeof View> | HTMLDivElement | null,
-        child: ComponentRef<typeof View> | HTMLDivElement | null,
+        parent: ComponentRef<typeof View> | WebElement<HTMLDivElement> | null,
+        child: PlaybackStateContextValues['sharedElement'],
         shouldNotAutoPlay: boolean,
         {shouldUseSharedVideoElement, url, reportID},
     ) => {
@@ -134,7 +135,7 @@ function PlaybackContextProvider({children}: ChildrenProps) {
     }, [currentRouteReportID, currentlyPlayingURL, video, video.resetPlayerData]);
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const stateValue: PlaybackStateContext = {
         currentlyPlayingURL,
         currentRouteReportID: normalizeReportID(currentRouteReportID),
@@ -148,7 +149,7 @@ function PlaybackContextProvider({children}: ChildrenProps) {
     };
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const actionsValue: PlaybackActionsContext = {
         updateCurrentURLAndReportID,
         shareVideoPlayerElements,

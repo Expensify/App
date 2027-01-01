@@ -7,6 +7,7 @@ import {
     getAccountIDsByLogins,
     getDisplayNameOrYou,
     getEffectiveDisplayName,
+    getLoginsFromOnyxUpdates,
     getNewAccountIDsAndLogins,
     getPersonalDetailByEmail,
     getPersonalDetailsListByIDs,
@@ -162,7 +163,7 @@ describe('PersonalDetailsUtils', () => {
                         key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                         onyxMethod: 'merge',
                         value: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '1': {
                                 accountID: 1,
                                 avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/default-avatar_15.png',
@@ -170,7 +171,7 @@ describe('PersonalDetailsUtils', () => {
                                 isOptimisticPersonalDetail: true,
                                 login: '3322076524',
                             },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '2': {
                                 accountID: 2,
                                 avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/generated/letter/v1/ice700/T.png',
@@ -178,7 +179,7 @@ describe('PersonalDetailsUtils', () => {
                                 isOptimisticPersonalDetail: true,
                                 login: 'test2@test.com',
                             },
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '3': {
                                 accountID: 3,
                                 avatar: 'https://d2k5nsl2zxldvw.cloudfront.net/images/avatars/default-avatar_6.png',
@@ -194,11 +195,11 @@ describe('PersonalDetailsUtils', () => {
                         key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                         onyxMethod: Onyx.METHOD.MERGE,
                         value: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '1': null,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '2': null,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '3': null,
                         },
                     },
@@ -1056,6 +1057,48 @@ describe('PersonalDetailsUtils', () => {
         test('should return displayName when accountID is not the same as currentUserAccountID', () => {
             const result = getDisplayNameOrYou('John Doe', 123, 456, translateLocal);
             expect(result).toBe('John Doe');
+        });
+    });
+
+    describe('getLoginsFromOnyxUpdates', () => {
+        test('extracts string logins from the personalDetailsList update and ignores entries without a login', () => {
+            // Given Onyx updates containing a personalDetailsList update with valid and login-less entries
+            const accountID1 = 101;
+            const accountID2 = 102;
+            const accountID3 = 103;
+            const accountID4 = 104;
+            const onyxUpdates = [
+                {
+                    onyxMethod: Onyx.METHOD.MERGE,
+                    key: ONYXKEYS.PERSONAL_DETAILS_LIST,
+                    value: {
+                        [accountID1]: {accountID: accountID1, login: 'alice@example.com'},
+                        [accountID2]: {accountID: accountID2, displayName: 'Public Profile Only'},
+                        [accountID3]: null,
+                        [accountID4]: {accountID: accountID4, login: 'bob@example.com'},
+                    },
+                },
+            ];
+
+            // When extracting logins from the updates
+            const logins = getLoginsFromOnyxUpdates(onyxUpdates);
+
+            // Then only the string logins are returned
+            expect(logins).toEqual(['alice@example.com', 'bob@example.com']);
+        });
+
+        test('returns an empty array when onyxData is undefined or has no personalDetailsList object update', () => {
+            // Given undefined onyxData or updates without a record personalDetailsList value
+            expect(getLoginsFromOnyxUpdates(undefined)).toEqual([]);
+            expect(
+                getLoginsFromOnyxUpdates([
+                    {
+                        onyxMethod: Onyx.METHOD.SET,
+                        key: ONYXKEYS.PERSONAL_DETAILS_LIST,
+                        value: null,
+                    },
+                ]),
+            ).toEqual([]);
         });
     });
 });

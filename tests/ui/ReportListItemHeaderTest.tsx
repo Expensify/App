@@ -3,13 +3,20 @@ import {act, render, screen} from '@testing-library/react-native';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import ActionCell from '@components/Search/SearchList/ListItem/ActionCell';
+import ExpenseReportListItem from '@components/Search/SearchList/ListItem/ExpenseReportListItem';
+import ExpenseReportListItemRow from '@components/Search/SearchList/ListItem/ExpenseReportListItemRow';
 import ReportListItemHeader from '@components/Search/SearchList/ListItem/ReportListItemHeader';
-import type {TransactionReportGroupListItemType} from '@components/Search/SearchList/ListItem/types';
+import type {ExpenseReportListItemType, TransactionReportGroupListItemType} from '@components/Search/SearchList/ListItem/types';
 import type {SearchActionsContextValue, SearchStateContextValue} from '@components/Search/types';
+
+import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
+import useNetwork from '@hooks/useNetwork';
+import * as ResponsiveLayoutModule from '@hooks/useResponsiveLayout';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetails} from '@src/types/onyx';
+import type {PersonalDetails, Transaction, TransactionViolations} from '@src/types/onyx';
 
 import type {ValueOf} from 'type-fest';
 
@@ -26,6 +33,11 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 jest.mock('@components/ConfirmedRoute.tsx');
 jest.mock('@libs/Navigation/Navigation');
 jest.mock('@components/AvatarWithDisplayName.tsx');
+jest.mock('@hooks/useNetwork', () => ({__esModule: true, default: jest.fn(() => ({isOffline: false}))}));
+jest.mock('@hooks/useConfirmApproveReportViolations', () => ({
+    __esModule: true,
+    default: jest.fn(jest.requireActual<{default: typeof useConfirmApproveReportViolations}>('@hooks/useConfirmApproveReportViolations').default),
+}));
 
 jest.mock('@hooks/usePaymentContext', () => {
     const {default: mockUsePaymentContext} = jest.requireActual<typeof MockUsePaymentContextUtil>('../utils/mockUsePaymentContext');
@@ -75,6 +87,7 @@ const mockSearchActionsContext = {
     removeTransaction: jest.fn(),
     setSortedReportIDs: jest.fn(),
     getSearchKeyForQuery: jest.fn(),
+    getCurrentSearchKey: jest.fn(),
 } satisfies SearchActionsContextValue;
 
 const mockPersonalDetails: Record<string, PersonalDetails> = {
@@ -124,6 +137,7 @@ const createReportListItem = (
     type,
     unheldTotal: 100,
     keyForList: '789',
+    groupedBy: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
     // @ts-expect-error - Intentionally allowing undefined for testing edge cases
     from: from ? mockPersonalDetails[from] : undefined,
     // @ts-expect-error - Intentionally allowing undefined for testing edge cases
@@ -133,20 +147,28 @@ const createReportListItem = (
 });
 
 // Helper function to wrap component with context
-const renderReportListItemHeader = (reportItem: TransactionReportGroupListItemType) => {
+const renderReportListItemHeader = (reportItem: TransactionReportGroupListItemType, searchState: SearchStateContextValue = mockSearchStateContext, renderExpenseReportRow = false) => {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
             <MockSearchContextProvider
-                state={mockSearchStateContext}
+                state={searchState}
                 actions={mockSearchActionsContext}
             >
-                <ReportListItemHeader
-                    report={reportItem}
-                    onSelectRow={jest.fn()}
-                    onCheckboxPress={jest.fn()}
-                    isDisabled={false}
-                    canSelectMultiple={false}
-                />
+                {renderExpenseReportRow ? (
+                    <ExpenseReportListItem
+                        item={createMock<ExpenseReportListItemType>(reportItem)}
+                        onSelectRow={jest.fn()}
+                        showTooltip={false}
+                    />
+                ) : (
+                    <ReportListItemHeader
+                        report={reportItem}
+                        onSelectRow={jest.fn()}
+                        onCheckboxPress={jest.fn()}
+                        isDisabled={false}
+                        canSelectMultiple={false}
+                    />
+                )}
             </MockSearchContextProvider>
         </ComposeProviders>,
     );
@@ -165,6 +187,88 @@ describe('ReportListItemHeader', () => {
             await Onyx.clear();
         });
         jest.clearAllMocks();
+        jest.restoreAllMocks();
+        jest.mocked(useNetwork).mockReturnValue({isOffline: false});
+    });
+
+    it.each([false, true])('only shows queued action loading online (expense report row: %s)', async (renderExpenseReportRow) => {
+        // Given a payable Search report whose offline payment is still queued after cancellation
+        jest.spyOn(ResponsiveLayoutModule, 'default').mockReturnValue(createMock<ReturnType<typeof ResponsiveLayoutModule.default>>({isLargeScreenWidth: true}));
+        const reportItem = createReportListItem(CONST.REPORT.TYPE.EXPENSE, 'john', 'jane', {action: CONST.SEARCH.ACTION_TYPES.PAY});
+        const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportItem.reportID}` as const;
+        await Onyx.set(loadingKey, {isActionLoading: true});
+        const view = renderReportListItemHeader(reportItem, mockSearchStateContext, renderExpenseReportRow);
+        await waitForBatchedUpdatesWithAct();
+        const getLoading = () => !!(renderExpenseReportRow ? screen.UNSAFE_getByType(ExpenseReportListItemRow).props.isActionLoading : screen.UNSAFE_getByType(ActionCell).props.isLoading);
+        expect(getLoading()).toBe(true);
+
+        // When the same row renders offline without a response to the pending action
+        jest.mocked(useNetwork).mockReturnValue({isOffline: true});
+        view.unmount();
+        renderReportListItemHeader(reportItem, mockSearchStateContext, renderExpenseReportRow);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the spinner is hidden without clearing the queued action used by Search filtering
+        expect(getLoading()).toBe(false);
+        expect(await Onyx.get(loadingKey)).toEqual({isActionLoading: true});
+    });
+
+    it.each([false, true])('passes snapshot-only expenses and violations to approval (expense report row: %s)', async (renderExpenseReportRow) => {
+        // Given an unopened report whose expenses and warnings exist only in Search results
+        const reportItem = createReportListItem(CONST.REPORT.TYPE.EXPENSE);
+        const transaction = createMock<Transaction>({transactionID: 'snapshot-only', reportID: reportItem.reportID, merchant: 'Merchant', amount: 100, currency: 'USD'});
+        const violations: TransactionViolations = [{name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION, type: CONST.VIOLATION_TYPES.WARNING}];
+        const key = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}` as const;
+
+        // When the report header renders without any corresponding live transaction or violation record
+        renderReportListItemHeader(
+            reportItem,
+            {
+                ...mockSearchStateContext,
+                currentSearchTransactionsByReportID: new Map([[reportItem.reportID, [transaction]]]),
+                currentSearchViolations: {[key]: violations},
+            },
+            renderExpenseReportRow,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the warning hook receives the same snapshot data rather than an empty live collection
+        expect(useConfirmApproveReportViolations).toHaveBeenCalledWith(expect.objectContaining({transactions: [transaction], violationsCollection: {[key]: violations}}));
+    });
+
+    it.each([
+        {isLargeScreenWidth: true, pendingDelete: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        {isLargeScreenWidth: true, pendingDelete: {pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}},
+        {isLargeScreenWidth: false, pendingDelete: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}},
+        {isLargeScreenWidth: false, pendingDelete: {pendingFields: {preview: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}}},
+    ])('disables the checkbox of a report deleted offline (wide layout: $isLargeScreenWidth, $pendingDelete)', async ({isLargeScreenWidth, pendingDelete}) => {
+        // Given a report deleted while offline, so only the live report knows about the delete and the Search snapshot row is still enabled
+        jest.spyOn(ResponsiveLayoutModule, 'default').mockReturnValue(createMock<ReturnType<typeof ResponsiveLayoutModule.default>>({isLargeScreenWidth}));
+        const reportItem = createReportListItem(CONST.REPORT.TYPE.EXPENSE, 'john', 'jane', {isDisabled: undefined, isDisabledCheckbox: undefined});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportItem.reportID}`, {reportID: reportItem.reportID, ...pendingDelete});
+
+        // When the row renders in selection mode
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <MockSearchContextProvider
+                    state={mockSearchStateContext}
+                    actions={mockSearchActionsContext}
+                >
+                    <ExpenseReportListItem
+                        item={createMock<ExpenseReportListItemType>(reportItem)}
+                        onSelectRow={jest.fn()}
+                        showTooltip={false}
+                        canSelectMultiple
+                    />
+                </MockSearchContextProvider>
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then its checkbox is disabled like the row around it, so the deleted report cannot be selected and gets no green hover.
+        // The checkbox's own state is checked because toBeDisabled() would also pass from the already disabled row.
+        const checkbox = screen.getByRole('checkbox', {name: reportItem.reportName});
+        expect(checkbox.props.accessibilityState).toEqual(expect.objectContaining({disabled: true}));
     });
 
     describe('UserInfoCellsWithArrow', () => {

@@ -1,4 +1,4 @@
-import {act, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -33,16 +33,23 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@src/components/ConfirmedRoute.tsx');
 
-// RenderHTML is only used by the DEW info banner here, so render its source as a plain View and assert on the banner
-// through the surrounding Info icon instead.
-jest.mock('react-native-render-html', () => {
+// RenderHTML is only used by the DEW info banner here. Render its html as plain text, and press its Account Manager link
+// through the banner itself, so the tests can check the copy and which account manager the link opens.
+jest.mock('@components/RenderHTML', () => {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    const {View: MockView} = require('react-native');
-    return {
-        RenderHTMLConfigProvider: ({children}: {children: React.ReactNode}) => children,
-        RenderHTMLSource: () => <MockView testID="DEWInfoBanner" />,
-    };
+    const {Pressable: MockPressable, Text: MockText} = require('react-native');
+    return ({html, onAccountManagerLinkPress}: {html: string; onAccountManagerLinkPress?: () => void}) => (
+        <MockPressable
+            testID="DEWInfoBanner"
+            onPress={onAccountManagerLinkPress}
+        >
+            <MockText>{html}</MockText>
+        </MockPressable>
+    );
 });
+
+const mockChatWithAgent = jest.fn();
+jest.mock('@hooks/useChatWithAgent', () => () => mockChatWithAgent);
 
 TestHelper.setupGlobalFetchMock();
 
@@ -53,6 +60,8 @@ const APPROVER_EMAIL = 'approver@example.com';
 const APPROVER_ACCOUNT_ID = 2;
 const MEMBER_EMAIL = 'member@example.com';
 const MEMBER_ACCOUNT_ID = 3;
+const WORKSPACE_ACCOUNT_MANAGER_ACCOUNT_ID = 10;
+const VIEWER_ACCOUNT_MANAGER_ACCOUNT_ID = 11;
 
 const Stack = createPlatformStackNavigator<WorkspaceSplitNavigatorParamList>();
 
@@ -181,5 +190,40 @@ describe('WorkspaceWorkflowsPageRevamp - DEW "Hide People Table Columns"', () =>
         expect(countWorkflowCards()).toBeGreaterThan(0);
         expect(queryAddApprovalButton()).toBeOnTheScreen();
         expect(queryMoreButton()).toBeOnTheScreen();
+    });
+
+    it("opens a chat with the workspace owner's account manager, not the viewer's, from the custom approval workflow notice", async () => {
+        // Given a DEW workspace whose owner's company has a different account manager than the viewer's own company
+        await setupPolicy({approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL, accountManagerAccountID: WORKSPACE_ACCOUNT_MANAGER_ACCOUNT_ID});
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerAccountID: VIEWER_ACCOUNT_MANAGER_ACCOUNT_ID});
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the viewer presses the Account Manager link in the notice
+        fireEvent.press(screen.getByTestId('DEWInfoBanner'));
+
+        // Then the notice offers an account manager, and the link opens the workspace owner's, since the workflow belongs to the workspace
+        expect(screen.getByText(TestHelper.translateLocal('workflowsPage.customApprovalWorkflowEnabled'))).toBeOnTheScreen();
+        expect(mockChatWithAgent).toHaveBeenCalledTimes(1);
+        expect(mockChatWithAgent).toHaveBeenCalledWith(WORKSPACE_ACCOUNT_MANAGER_ACCOUNT_ID);
+    });
+
+    it("only offers Concierge in the custom approval workflow notice when the workspace owner's company has no account manager", async () => {
+        // Given a DEW workspace whose owner's company has no account manager, while the viewer's own company has one
+        await setupPolicy({approvalMode: CONST.POLICY.APPROVAL_MODE.DYNAMICEXTERNAL});
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {accountManagerAccountID: VIEWER_ACCOUNT_MANAGER_ACCOUNT_ID});
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the viewer presses the notice
+        fireEvent.press(screen.getByTestId('DEWInfoBanner'));
+
+        // Then the notice only points to Concierge, and the viewer's own account manager isn't offered for this workspace
+        expect(screen.getByText(TestHelper.translateLocal('workflowsPage.customApprovalWorkflowEnabledConciergeOnly'))).toBeOnTheScreen();
+        expect(mockChatWithAgent).not.toHaveBeenCalled();
     });
 });

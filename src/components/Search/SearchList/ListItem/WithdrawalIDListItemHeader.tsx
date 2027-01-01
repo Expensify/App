@@ -1,9 +1,9 @@
-import Checkbox from '@components/Checkbox';
 import Icon from '@components/Icon';
 import getBankIcon from '@components/Icon/BankIcons';
 import RenderHTML from '@components/RenderHTML';
 import type {SearchColumnType} from '@components/Search/types';
 import StatusBadge from '@components/StatusBadge';
+import TableCheckbox from '@components/Table/TableCheckbox';
 import TextWithTooltip from '@components/TextWithTooltip';
 
 import useEnvironment from '@hooks/useEnvironment';
@@ -80,11 +80,7 @@ function WithdrawalIDListItemHeader({
     const accountLabel = `${formattedBankName} ${maskedNumber}`;
 
     const {icon, iconSize, iconStyles} = getBankIcon({bankName: withdrawalIDItem.bankName, styles, maxIconSize: isLargeScreenWidth ? variables.w28 : undefined});
-    const formattedWithdrawalDate = DateUtils.formatWithUTCTimeZone(
-        withdrawalIDItem.debitPosted,
-        DateUtils.doesDateBelongToAPastYear(withdrawalIDItem.debitPosted) ? CONST.DATE.MONTH_DAY_YEAR_ABBR_FORMAT : CONST.DATE.MONTH_DAY_ABBR_FORMAT,
-        dateFnsLocale,
-    );
+    const formattedWithdrawalDate = DateUtils.formatToMonthDayWithOptionalYearInUTC(withdrawalIDItem.debitPosted, dateFnsLocale);
     const {debitedAmount, debitedCurrency, creditedAmount, creditedCurrency} = withdrawalIDItem;
 
     const isCashBack = !!withdrawalIDItem.isCashBack;
@@ -216,17 +212,18 @@ function WithdrawalIDListItemHeader({
     };
 
     return (
-        <View>
-            <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? [styles.pl3, styles.pv1, styles.gap3] : [styles.p4, styles.gap3]]}>
-                <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3]}>
+        // On wide screens the header fills the table row's height, so the checkbox's click area can too
+        <View style={isLargeScreenWidth && styles.flex1}>
+            <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? [styles.pl3, styles.gap3, styles.flex1] : [styles.p4, styles.gap3]]}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3, isLargeScreenWidth && styles.alignSelfStretch]}>
                     {!!canSelectMultiple && (
-                        <Checkbox
+                        <TableCheckbox
+                            sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_SELECT_ALL_CHECKBOX}
                             onPress={() => onCheckboxPress?.(withdrawalIDItem)}
                             isChecked={isSelectAllChecked}
                             disabled={!!isDisabled || withdrawalIDItem.isDisabledCheckbox}
                             accessibilityLabel={translate('common.select')}
                             isIndeterminate={isIndeterminate}
-                            containerStyle={styles.m0}
                         />
                     )}
                     {!isLargeScreenWidth && (
@@ -268,13 +265,12 @@ function WithdrawalIDListItemHeader({
                                 onPress={onDownArrowClick}
                             />
                         )}
-                        {!onDownArrowClick &&
-                            isCashBack && (
-                                // Reserves the arrow's footprint so the total stays aligned with the settlement rows.
-                                <View style={[styles.pl3, styles.justifyContentCenter, styles.alignItemsEnd]}>
-                                    <View style={StyleUtils.getWidthAndHeightStyle(variables.iconSizeNormal)} />
-                                </View>
-                            )}
+                        {!onDownArrowClick && isCashBack && (
+                            // Reserves the arrow's footprint so the total stays aligned with the settlement rows.
+                            <View style={[styles.pl3, styles.justifyContentCenter, styles.alignItemsEnd]}>
+                                <View style={StyleUtils.getWidthAndHeightStyle(variables.iconSizeNormal)} />
+                            </View>
+                        )}
                     </View>
                 )}
             </View>

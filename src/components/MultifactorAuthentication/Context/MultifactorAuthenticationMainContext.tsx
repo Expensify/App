@@ -10,19 +10,22 @@ import useSyncMfaModalNavigatorWithHistory from '@components/MultifactorAuthenti
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useNetwork from '@hooks/useNetwork';
+import useOnyxState from '@hooks/useOnyxState';
+import {getPrimaryContactMethod} from '@hooks/usePrimaryContactMethod';
 
 import {requestValidateCodeAction} from '@libs/actions/User';
 import {getErrorMessage} from '@libs/ErrorUtils';
 import getPlatform from '@libs/getPlatform';
 import {isHttpSuccess} from '@libs/MultifactorAuthentication/shared/helpers';
 import {createLocalMFAError, createMFAErrorFromApiResponse} from '@libs/MultifactorAuthentication/shared/MFAResult';
-import type {MultifactorAuthenticationCallbackInput} from '@libs/MultifactorAuthentication/shared/types';
+import type {MultifactorAuthenticationCallbackInput, MultifactorAuthenticationCallbackResponse} from '@libs/MultifactorAuthentication/shared/types';
 import Navigation from '@libs/Navigation/Navigation';
 
 import {clearLocalMFAPublicKeyList, getDeviceBiometricsOnyxKey, requestAuthorizationChallenge, requestRegistrationChallenge} from '@userActions/MultifactorAuthentication';
 import {processRegistration, processScenarioAction} from '@userActions/MultifactorAuthentication/processing';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {DeviceBiometrics} from '@src/types/onyx';
 
@@ -30,7 +33,7 @@ import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
-import React, {createContext, useContext, useEffect, useRef} from 'react';
+import React, {createContext, useContext, useEffect, useEffectEvent, useRef} from 'react';
 import Onyx from 'react-native-onyx';
 
 import {useMultifactorAuthenticationActions} from './MultifactorAuthenticationActionsContext';
@@ -79,6 +82,8 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
     const biometrics = useBiometrics();
     const {accountID} = useCurrentUserPersonalDetails();
     const {isOffline} = useNetwork();
+    const primaryContact = useOnyxState((onyxState) => getPrimaryContactMethod(onyxState[ONYXKEYS.ACCOUNT]?.primaryLogin, onyxState[ONYXKEYS.SESSION]?.email));
+    const getPrimaryContact = useEffectEvent(() => primaryContact);
     const platform = getPlatform();
     const promptType = CONST.MULTIFACTOR_AUTHENTICATION.PROMPT_TYPE_MAP[biometrics.deviceVerificationType];
 
@@ -96,6 +101,9 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
     }, [accountID]);
 
     const startStateRef = useRef<CredentialsState | undefined>(undefined);
+
+    // Blocks a second finalization while handleCallback awaits, before SET_FLOW_COMPLETE lands (e.g. offline flap)
+    const isFinalizingRef = useRef(false);
 
     const captureCredentialsState = async (): Promise<CredentialsState> => {
         const hasLocalCredentials = await biometrics.areLocalCredentialsKnownToServer();
@@ -120,9 +128,10 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
     const handleCallback = async (isSuccessful: boolean) => {
         const {error, scenario, scenarioResponse, payload} = state;
 
-        if (!scenario) {
+        if (!scenario || isFinalizingRef.current) {
             return;
         }
+        isFinalizingRef.current = true;
 
         const scenarioConfig = scenario;
         const callbackInput: MultifactorAuthenticationCallbackInput = {
@@ -131,30 +140,39 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
             body: scenarioResponse?.body,
         };
 
-        const callbackResponse = await scenarioConfig.callback?.(isSuccessful, callbackInput, payload);
+        let callbackResponse: MultifactorAuthenticationCallbackResponse | undefined;
+        try {
+            callbackResponse = await scenarioConfig.callback?.(isSuccessful, callbackInput, payload);
 
-        addMFABreadcrumb('Flow completed', {
-            isSuccessful,
-            callbackResponse: callbackResponse ?? 'none',
-            httpStatusCode: scenarioResponse?.httpStatusCode ?? error?.httpStatusCode,
-            reason: scenarioResponse?.reason ?? error?.reason,
-            message: scenarioResponse?.message ?? error?.message,
-        });
+            addMFABreadcrumb('Flow completed', {
+                isSuccessful,
+                callbackResponse: callbackResponse ?? 'none',
+                httpStatusCode: scenarioResponse?.httpStatusCode ?? error?.httpStatusCode,
+                reason: scenarioResponse?.reason ?? error?.reason,
+                message: scenarioResponse?.message ?? error?.message,
+            });
 
-        const endState = await captureCredentialsState();
+            const endState = await captureCredentialsState();
 
-        trackMFAFlowOutcome({
-            isSuccessful,
-            scenario: state.scenarioName,
-            scenarioResponse,
-            error,
-            authenticationMethod: state.authenticationMethod?.name,
-            isRegistrationComplete: state.isRegistrationComplete,
-            isAuthorizationComplete: state.isAuthorizationComplete,
-            softPromptApproved: state.softPromptApproved,
-            startState: startStateRef.current ?? endState,
-            endState,
-        });
+            trackMFAFlowOutcome({
+                isSuccessful,
+                scenario: state.scenarioName,
+                scenarioResponse,
+                error,
+                authenticationMethod: state.authenticationMethod?.name,
+                isRegistrationComplete: state.isRegistrationComplete,
+                isAuthorizationComplete: state.isAuthorizationComplete,
+                softPromptApproved: state.softPromptApproved,
+                startState: startStateRef.current ?? endState,
+                endState,
+            });
+        } catch (finalizationError) {
+            // The finalization lock blocks any retry, so close the flow here or the modal stays open for good
+            addMFABreadcrumb('Flow finalization failed', {isSuccessful, message: getErrorMessage(finalizationError)}, 'error');
+            dispatch({type: 'SET_FLOW_COMPLETE', payload: true});
+            dispatch({type: 'CLOSE_MODAL'});
+            return;
+        }
 
         dispatch({type: 'SET_FLOW_COMPLETE', payload: true});
 
@@ -175,7 +193,7 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
      * Internal process function that runs after each step.
      * Uses if statements to determine and execute the next step in the flow.
      */
-    const process = async () => {
+    const process = async (getContact: () => string) => {
         const {
             error,
             continuableError,
@@ -246,7 +264,7 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
             // Need validate code before registration
             if (!validateCode) {
                 addMFABreadcrumb('Validate code requested');
-                requestValidateCodeAction({reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REGISTER_AUTHENTICATION_KEY});
+                requestValidateCodeAction({email: getContact(), reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.REGISTER_AUTHENTICATION_KEY});
                 mfaNavigate(SCREENS.MULTIFACTOR_AUTHENTICATION.VALIDATE_CODE);
                 return;
             }
@@ -422,6 +440,8 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
         handleCallback(true);
     };
 
+    const isAuthorizedAndOnline = state.isAuthorizationComplete && !isOffline;
+
     /**
      * Drives the MFA state machine forward whenever relevant state changes occur.
      * This effect acts as the "engine" that progresses through the authentication flow:
@@ -435,10 +455,11 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
     useEffect(() => {
         // Don't run until a scenario has been initiated
         if (!state.scenario) {
+            isFinalizingRef.current = false;
             return;
         }
 
-        process().catch((error: unknown) => {
+        process(() => getPrimaryContact()).catch((error: unknown) => {
             addMFABreadcrumb('Unhandled error', {message: getErrorMessage(error)}, 'error');
             dispatch({
                 type: 'SET_ERROR',
@@ -471,6 +492,9 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
         state.isRegistrationComplete,
         state.isAuthorizationComplete,
         state.isFlowComplete,
+
+        // Reconnect after authorization - resumes the final step that was skipped while offline
+        isAuthorizedAndOnline,
     ]);
 
     /**
@@ -490,6 +514,12 @@ function MultifactorAuthenticationContextProvider({children}: MultifactorAuthent
         // so the second tap doesn't pay for an extra captureCredentialsState() native call
         // and Sentry breadcrumb on the happy path.
         if (state.scenario) {
+            return;
+        }
+
+        // process() waits for the network, so starting offline would open the modal with no screen and block every tap.
+        if (isOffline) {
+            addMFABreadcrumb('Flow start blocked - offline', {scenario}, 'warning');
             return;
         }
 

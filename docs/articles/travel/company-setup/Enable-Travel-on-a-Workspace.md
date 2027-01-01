@@ -2,7 +2,7 @@
 title: Enable Expensify Travel on a workspace
 description: Learn how Workspace Admins can enable Expensify Travel to manage business travel bookings and expenses in one place.
 keywords: [Expensify Travel, enable travel, workspace admin, business travel, travel management, travel policy, book travel, company travel, reviewing your request, validate your account, travel access request]
-internalScope: Audience is Workspace Admins. Covers enabling Expensify Travel, the account verification prompts shown when first selecting Book travel, and the Add trip names to expenses setting. Does not cover booking restrictions or travel policy configuration
+internalScope: Audience is workspace admins. Covers enabling Expensify Travel, the account verification prompts shown when first selecting Book travel, and the Add trip names to expenses setting. Does not cover booking restrictions, travel policy configuration, or syncing workspace coding to Expensify Travel
 ---
 
 # Enable Expensify Travel on a workspace
@@ -57,7 +57,10 @@ To customize your company’s travel rules — like flight class, hotel limits, 
 
 **Book travel** only appears once Expensify Travel setup is complete for the workspace. Turning on the **Travel** toggle in **More features** is the first step, not the last one.
 
-**Book travel** appears under the **➕ Create** button for members of any workspace with Expensify Travel set up, but members can only book when their default workspace has Expensify Travel enabled. To change the default workspace, in the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces**, select **More (⋮)** next to the workspace, then select **Set as default workspace**.
+**Book travel** appears under the **➕ Create** button for members of any workspace with Expensify Travel set up, but members can only book when their default workspace has Expensify Travel enabled. To change the default workspace, in the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces**.
+
+- On web: Select the workspace's checkbox, then select **Set as default** from the selection bar. If it isn't shown, select **More (⋮)** first.
+- On mobile: Long-press the workspace, select **Select**, then select **1 selected** and **Set as default**.
 
 ## Why are trip names being added to my expense descriptions?
 
@@ -66,6 +69,10 @@ When **Add trip names to expenses** is toggled on, Expensify automatically inclu
 Workspace Admins can turn this setting on or off by going to **Workspaces > [Workspace Name] > Travel** and toggling **Add trip names to expenses**.
 
 **Note:** The **Add trip names to expenses** toggle only appears in New Expensify, but it controls description behavior for both New Expensify and Expensify Classic expenses.
+
+## Can travelers choose a category, tag, or report field when they book?
+
+Yes. When a workspace admin enables **Sync coding to Expensify Travel**, travelers answer the workspace's category, tag, and report field questions when they book a trip. Learn how to [sync workspace coding to Expensify Travel](/articles/travel/company-setup/Sync-Workspace-Coding-to-Expensify-Travel).
 
 ## Can I set up travel policy rules after enabling Expensify Travel?
 

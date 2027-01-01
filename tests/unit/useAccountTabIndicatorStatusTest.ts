@@ -94,13 +94,23 @@ const TEST_CASES = {
         indicatorColor: defaultTheme.danger,
         status: CONST.INDICATOR_STATUS.HAS_LOCKED_BANK_ACCOUNT,
     },
+    hasValidationFailedBankAccount: {
+        name: 'has validation failed bank account',
+        indicatorColor: defaultTheme.danger,
+        status: CONST.INDICATOR_STATUS.HAS_VALIDATION_FAILED_BANK_ACCOUNT,
+    },
 } as const satisfies Record<string, IndicatorTestCase>;
 
 const policyKey = `${ONYXKEYS.COLLECTION.POLICY}1` as const;
 
 const getMockBankAccountData = (name: string, status: IndicatorStatus | undefined) => {
-    if (status === CONST.INDICATOR_STATUS.HAS_LOCKED_BANK_ACCOUNT) {
-        return {state: CONST.BANK_ACCOUNT.STATE.LOCKED};
+    switch (status) {
+        case CONST.INDICATOR_STATUS.HAS_LOCKED_BANK_ACCOUNT:
+            return {state: CONST.BANK_ACCOUNT.STATE.LOCKED};
+        case CONST.INDICATOR_STATUS.HAS_VALIDATION_FAILED_BANK_ACCOUNT:
+            return {state: CONST.BANK_ACCOUNT.STATE.VALIDATION_FAILED};
+        default:
+            break;
     }
     if (name === brokenPlaidConnectionTestCase.name) {
         return {additionalData: {verifications: {externalApiResponses: {plaidAssets: {needsFixing: true}}}}};
@@ -111,7 +121,7 @@ const getMockBankAccountData = (name: string, status: IndicatorStatus | undefine
 const getMockForTestCase = ({name, status}: IndicatorTestCase) =>
     ({
         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             12345: {
                 methodID: 12345,
                 errors:
@@ -155,7 +165,7 @@ const getMockForTestCase = ({name, status}: IndicatorTestCase) =>
                           }
                         : undefined,
             },
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             '1_otheruser@expensify.com': {
                 partnerID: 1,
                 partnerUserID: status === CONST.INDICATOR_STATUS.HAS_LOGIN_LIST_INFO ? 'different@expensify.com' : 'otheruser@expensify.com',
@@ -318,7 +328,7 @@ describe('useAccountTabIndicatorStatus', () => {
                 await Onyx.multiSet(
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             12345: {
                                 methodID: 12345,
                                 errors: {
@@ -376,7 +386,7 @@ describe('useAccountTabIndicatorStatus', () => {
                         },
                         [ONYXKEYS.WALLET_TERMS]: {},
                         [ONYXKEYS.LOGINS]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '1_johndoe12@expensify.com': {
                                 partnerID: 1,
                                 partnerUserID: 'johndoe12@expensify.com',

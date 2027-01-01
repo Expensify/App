@@ -12,30 +12,15 @@ const LOCALE_TO_MAPBOX_LANGUAGE: Partial<Record<Locale, string>> = {
 };
 
 /**
- * Languages the native Mapbox Maps SDKs can localize labels to, i.e. the Mapbox Streets v8 `name_*` fields.
- * Unlike mapbox-gl on web, the native SDKs reject any other language: iOS throws and Android logs a warning on every map load.
- */
-const NATIVE_MAPBOX_SUPPORTED_LANGUAGES = new Set(['ar', 'en', 'es', 'fr', 'de', 'it', 'pt', 'ru', 'ja', 'ko', 'vi', 'zh-Hans', 'zh-Hant']);
-
-/**
  * Maps an app locale to the BCP-47 language code Mapbox uses to localize map labels.
  * Most app locales are already valid Mapbox codes, so only a couple need remapping.
- * On web, unsupported codes fall back to each label's local language on the Mapbox side.
+ * Missing translations fall back to each label's local language on the Mapbox side.
  */
 function getMapboxLanguage(locale: Locale | undefined): string | undefined {
     if (!locale) {
         return undefined;
     }
     return LOCALE_TO_MAPBOX_LANGUAGE[locale] ?? locale;
-}
-
-/**
- * Maps an app locale to the language the native Mapbox SDKs localize labels to, or undefined when they can't.
- * Leaving the language unset keeps the style's default labels instead of raising a native error.
- */
-function getNativeMapboxLanguage(locale: Locale | undefined): string | undefined {
-    const language = getMapboxLanguage(locale);
-    return language && NATIVE_MAPBOX_SUPPORTED_LANGUAGES.has(language) ? language : undefined;
 }
 
 /** A worldview is an ISO 3166-1 alpha-2 country code, so anything that isn't two letters can't be one. */
@@ -291,6 +276,21 @@ function getCoordinatesFromAllDirections(directionCoordinates: Coordinate[] | Co
     return [...(directionCoordinatesFlattened ?? []), ...(alternateDirectionCoordinatesFlattened ?? [])];
 }
 
+/**
+ * Identifies what the map camera has to frame, so that it only moves when that changes and not when a parent re-render passes equal coordinates in new arrays.
+ * Empty when there are no waypoints to frame. A lone waypoint is centered on its own, while several are framed together with their routes.
+ */
+function getBoundariesKey(waypoints: WayPoint[] | undefined, allDirectionCoordinates: Coordinate[], padding: number | undefined): string {
+    const waypointCoordinates = waypoints?.map((waypoint) => waypoint.coordinate) ?? [];
+    const waypointsKey = waypointCoordinates.map((coordinate) => `${coordinate[0]},${coordinate[1]}`).join('|');
+    if (waypointCoordinates.length < 2) {
+        return waypointsKey;
+    }
+
+    const {southWest, northEast} = getBounds(waypointCoordinates, allDirectionCoordinates);
+    return [waypointsKey, southWest.join(','), northEast.join(','), allDirectionCoordinates.length, padding ?? ''].join(';');
+}
+
 /** Applies the same padding to every side of the native camera viewport */
 function getCameraPadding(padding: number | undefined): CameraPadding | undefined {
     if (padding === undefined) {
@@ -316,6 +316,7 @@ function getCenterTargets(waypoints: WayPoint[] | undefined, directionCoordinate
 
 export default {
     getBounds,
+    getBoundariesKey,
     getCameraPadding,
     getCenterTargets,
     areSameCoordinate,
@@ -329,6 +330,5 @@ export default {
     convertSegmentedRouteToSingleSegmentRoute,
     getCoordinatesFromAllDirections,
     getMapboxLanguage,
-    getNativeMapboxLanguage,
     getMapboxWorldview,
 };

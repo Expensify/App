@@ -1,5 +1,5 @@
 /** Covers the rendered card benefits separately from card enrollment and verification workflows. */
-import {act, fireEvent, render, screen, within} from '@testing-library/react-native';
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react-native';
 
 import CompanyCardsEmptyStateGeneric from '@assets/images/companyCards/companycards-generic.svg';
 import CompanyCardsEmptyStateUKEU from '@assets/images/companyCards/companycards-uk_eu.svg';
@@ -81,7 +81,6 @@ jest.mock('@hooks/useVerifyAccountAndResume', () => ({
     default: () => ({isUserValidated: false, verifyAccountAndResume: mockVerifyAccountAndResume}),
 }));
 
-jest.mock('@hooks/useOtherFeedsForFeedSelector', () => ({__esModule: true, default: () => []}));
 jest.mock('@hooks/useExpensifyCardFeedsForFeedSelector', () => ({__esModule: true, default: () => ({allFeeds: []})}));
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {navigate: jest.fn()}}));
 
@@ -167,6 +166,7 @@ describe('card empty-state benefit composition', () => {
         renderCardPage(
             <WorkspaceCompanyCardPageEmptyState
                 policyID={POLICY_ID}
+                hasOtherFeeds={false}
                 shouldShowGBDisclaimer
             />,
         );
@@ -199,13 +199,23 @@ describe('card empty-state benefit composition', () => {
         ['MagnifyingGlassMoney', 'workspace.moreFeatures.companyCards.feed.features.automaticImport', [CreditCardsNew, HandCard]],
     ] as const)('omits only the benefit with a null %s asset', async (asset, missingKey, remainingIcons) => {
         // Given three visible benefits, so an absent label cannot pass because the page never loaded
-        renderCardPage(<WorkspaceCompanyCardPageEmptyState policyID={POLICY_ID} />);
+        renderCardPage(
+            <WorkspaceCompanyCardPageEmptyState
+                policyID={POLICY_ID}
+                hasOtherFeeds={false}
+            />,
+        );
         await expectCompanyBenefits();
         screen.unmount();
         mockIllustrations[asset] = null;
 
         // When this caller receives a specifically null illustration
-        renderCardPage(<WorkspaceCompanyCardPageEmptyState policyID={POLICY_ID} />);
+        renderCardPage(
+            <WorkspaceCompanyCardPageEmptyState
+                policyID={POLICY_ID}
+                hasOtherFeeds={false}
+            />,
+        );
         await screen.findByRole(CONST.ROLE.BUTTON, {name: translateLocal('workspace.companyCards.addCards')});
 
         // Then only that item is omitted, and the remaining labels retain their artwork and order
@@ -219,7 +229,12 @@ describe('card empty-state benefit composition', () => {
         mockIllustrations[asset] = undefined;
 
         // When the real caller composes its children before that asset is available
-        renderCardPage(<WorkspaceCompanyCardPageEmptyState policyID={POLICY_ID} />);
+        renderCardPage(
+            <WorkspaceCompanyCardPageEmptyState
+                policyID={POLICY_ID}
+                hasOtherFeeds={false}
+            />,
+        );
 
         // Then all three translated labels remain available instead of being lost to a truthiness filter
         await expectCompanyBenefits();
@@ -263,7 +278,7 @@ describe('card empty-state benefit composition', () => {
         fireEvent.press(cta, PRESS_EVENT);
 
         // Then a benefit press cannot be confused with the one real enrollment action
-        expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        await waitFor(() => expect(Navigation.navigate).toHaveBeenCalledTimes(1));
         expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.BANK_ACCOUNT_WITH_STEP_TO_OPEN.getRoute({policyID: POLICY_ID, backTo: ROUTES.WORKSPACE_EXPENSIFY_CARD.getRoute(POLICY_ID)}));
     });
 });

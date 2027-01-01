@@ -11,9 +11,10 @@ import type {PolicyReportField, PolicyReportFieldType} from '@src/types/onyx/Pol
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import type {FormulaPart} from './Formula';
+import {deepEqual} from 'fast-equals';
 
 import {addErrorMessage} from './ErrorUtils';
+import {FORMULA_PART_TYPES, parse} from './FormulaParser';
 import {isRequiredFulfilled} from './ValidationUtils';
 
 /**
@@ -103,11 +104,6 @@ function hasFormulaPartsInInitialValue(initialValue?: string): boolean {
         return false;
     }
 
-    // Dynamically require to avoid circular dependency with ReportActionsUtils
-    const {parse, FORMULA_PART_TYPES} = require('./Formula') as {
-        parse: (formula?: string) => FormulaPart[];
-        FORMULA_PART_TYPES: {FREETEXT: string};
-    };
     return parse(initialValue).some((part) => part.type !== FORMULA_PART_TYPES.FREETEXT);
 }
 
@@ -126,13 +122,6 @@ function getExistingReportFieldByName(
 
         return reportField.name.toLowerCase() === fieldName.toLowerCase();
     });
-}
-
-/**
- * Checks if a report field name already exists in the policy's field list (case-insensitive).
- */
-function isReportFieldNameExisting(fieldList: Record<string, PolicyReportField> | undefined, fieldName: string, expectedTarget?: ValueOf<typeof CONST.REPORT_FIELD_TARGETS>): boolean {
-    return !!getExistingReportFieldByName(fieldList, fieldName, expectedTarget);
 }
 
 /**
@@ -187,12 +176,6 @@ function getUnsupportedReportFieldFormulaParts(initialValue?: string): string[] 
     if (!initialValue || typeof initialValue !== 'string') {
         return [];
     }
-
-    // Dynamically require to avoid circular dependency with ReportActionsUtils
-    const {parse, FORMULA_PART_TYPES} = require('./Formula') as {
-        parse: (formula?: string) => FormulaPart[];
-        FORMULA_PART_TYPES: {REPORT: string};
-    };
 
     // cspell:ignore oldid
     const supportedReportFields = new Set([
@@ -278,6 +261,71 @@ function getUnsupportedReportFieldFormulaParts(initialValue?: string): string[] 
     return unsupported;
 }
 
+/**
+ * Returns the options a report should keep when its policy field is deleted, or `undefined` to leave the report as-is.
+ * Pass `shouldKeepHiddenFieldsHidden` as true only for approved reports, so a hidden field stays hidden like Auth does.
+ */
+function getPreservedListFieldOptions(policyField: PolicyReportField, reportField: PolicyReportField, shouldKeepHiddenFieldsHidden: boolean): Partial<PolicyReportField> | undefined {
+    const reportEnabledValues = new Set<string>();
+    const reportDisabledValues = new Set<string>();
+    const reportValues = reportField.values ?? [];
+    for (let index = 0; index < reportValues.length; index++) {
+        if (reportField.disabledOptions?.[index]) {
+            reportDisabledValues.add(reportValues[index]);
+        } else {
+            reportEnabledValues.add(reportValues[index]);
+        }
+    }
+
+    const policyEnabledValues = new Set<string>();
+    const policyValues = policyField.values ?? [];
+    for (let index = 0; index < policyValues.length; index++) {
+        if (!policyField.disabledOptions?.[index]) {
+            policyEnabledValues.add(policyValues[index]);
+        }
+    }
+
+    // Auth keeps the report's own options instead of the policy's when adopting the policy's would re-enable an option
+    // this report had disabled, or (for approved reports only) bring back a field the report hid, so skip those here too.
+    const wouldReEnableHiddenOrDisabledOption =
+        shouldKeepHiddenFieldsHidden && reportEnabledValues.size === 0 ? policyEnabledValues.size > 0 : [...policyEnabledValues].some((value) => reportDisabledValues.has(value));
+    if (wouldReEnableHiddenOrDisabledOption) {
+        return undefined;
+    }
+
+    const selectedValue = reportField.value;
+    const isSelectedValueDropped = !!selectedValue && !policyValues.includes(selectedValue);
+    let optimisticField: Partial<PolicyReportField>;
+    if (isSelectedValueDropped) {
+        const reportExternalIDs = reportField.externalIDs ?? [];
+        // Duplicate labels can carry different external IDs, so resolve the chosen option by its saved external ID and fall back to the label.
+        const selectedExternalID = reportField.externalID;
+        const selectedByExternalID = selectedExternalID != null ? reportExternalIDs.indexOf(selectedExternalID) : -1;
+        const selectedIndex = selectedByExternalID !== -1 ? selectedByExternalID : reportValues.indexOf(selectedValue);
+        const selectedKey = reportField.keys?.[selectedIndex] ?? selectedValue;
+        const policyExternalIDs = policyField.externalIDs ?? [];
+        let prependedExternalIDs: string[] = [];
+        if (policyExternalIDs.length) {
+            prependedExternalIDs = selectedExternalID ? [selectedExternalID, ...policyExternalIDs] : ['', ...policyExternalIDs];
+        }
+        // Auth keeps the member's answer by prepending the removed option as a disabled entry carrying its key and external ID.
+        optimisticField = {
+            values: [selectedValue, ...policyValues],
+            keys: (policyField.keys ?? []).length ? [selectedKey, ...(policyField.keys ?? [])] : [],
+            disabledOptions: [true, ...Array.from({length: policyValues.length}, (_, index) => policyField.disabledOptions?.[index] ?? false)],
+            externalIDs: prependedExternalIDs,
+        };
+    } else {
+        optimisticField = {values: policyField.values, keys: policyField.keys ?? [], disabledOptions: policyField.disabledOptions ?? [], externalIDs: policyField.externalIDs ?? []};
+    }
+
+    if (deepEqual(optimisticField, {values: reportField.values, keys: reportField.keys, disabledOptions: reportField.disabledOptions, externalIDs: reportField.externalIDs})) {
+        return undefined;
+    }
+
+    return optimisticField;
+}
+
 export {
     getReportFieldTypeTranslationKey,
     getReportFieldAlternativeTextTranslationKey,
@@ -286,9 +334,9 @@ export {
     getReportFieldInitialValue,
     getUnsupportedReportFieldFormulaParts,
     hasFormulaPartsInInitialValue,
-    isReportFieldNameExisting,
     getExistingReportFieldByName,
     isReportFieldTargetValid,
     getReportFieldsForTarget,
     isReportFieldImportedFromIntegration,
+    getPreservedListFieldOptions,
 };

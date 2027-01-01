@@ -48,6 +48,7 @@ function WorkspaceCompanyCardsErrorConfirmation({policyID, newFeed, errorMessage
         }
         const {cardList, ...cards} = cardsList ?? {};
         const cardIDs = Object.keys(cards);
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
         const feedToOpen = (Object.keys(companyFeeds) as CompanyCardFeedWithDomainID[]).find(
             (feed) => feed !== newFeed && companyFeeds[feed]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
         );
@@ -100,6 +101,7 @@ function WorkspaceCompanyCardsErrorConfirmation({policyID, newFeed, errorMessage
                         {!!errorMessage && `${errorMessage} `}
                         {translate('workspace.moreFeatures.companyCards.bankConnectionDescription')}{' '}
                         <TextLink
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ERROR_CONNECT_WITH_PLAID_LINK}
                             style={[styles.link]}
                             onPress={openPlaidLink}
                         >
@@ -107,6 +109,7 @@ function WorkspaceCompanyCardsErrorConfirmation({policyID, newFeed, errorMessage
                         </TextLink>{' '}
                         <Text style={styles.textSupporting}>{translate('common.or')}</Text>{' '}
                         <TextLink
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ERROR_CONNECT_WITH_EXPENSIFY_CARD_LINK}
                             style={[styles.link]}
                             onPress={openExpensifyCardLink}
                         >
@@ -117,6 +120,7 @@ function WorkspaceCompanyCardsErrorConfirmation({policyID, newFeed, errorMessage
             </ConfirmationPage.Content>
             <FixedFooter>
                 <ConfirmationPage.PrimaryButton
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.ERROR_CONFIRM}
                     text={translate('common.buttonConfirm')}
                     onPress={onButtonPress}
                 />

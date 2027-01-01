@@ -27,7 +27,6 @@ jest.mock('@hooks/useLocalize', () =>
     })),
 );
 jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: {children: React.ReactNode}) => children));
-jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/SingleSelectListItem', () => jest.fn(() => null));
 

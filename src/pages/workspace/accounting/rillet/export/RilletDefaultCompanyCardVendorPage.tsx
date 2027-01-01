@@ -3,6 +3,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
@@ -10,7 +11,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearRilletErrorField, updateRilletDefaultVendor} from '@libs/actions/connections/Rillet';
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import {withClearRow} from '@libs/ListUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {settingsPendingAction, sortVendors} from '@libs/PolicyUtils';
 
@@ -55,11 +55,8 @@ function RilletDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsProps
         isSelected: !defaultCompanyCardVendorID,
     };
     const shouldShowClearOption = !!defaultCompanyCardVendorID || vendorOptions.length > 0;
-    const {filteredData: filteredVendorOptions, textInputOptions, pinnedValues} = useSelectionListSearch(vendorOptions);
-    // Place the clear row below the top vendor only when that vendor is the one the hook actually pinned.
-    const firstVendorValue = filteredVendorOptions.at(0)?.value;
-    const isSelectionPinnedToTop = firstVendorValue !== undefined && pinnedValues.includes(firstVendorValue);
-    const data: VendorListItem[] = shouldShowClearOption ? withClearRow(filteredVendorOptions, clearOption, isSelectionPinnedToTop) : filteredVendorOptions;
+    const searchableOptions: VendorListItem[] = shouldShowClearOption ? [clearOption, ...vendorOptions] : vendorOptions;
+    const {filteredData: data, textInputOptions} = useSelectionListSearch(searchableOptions, translate('common.noResultsFound'), true);
 
     const headerContent = (
         <View>
@@ -72,22 +69,20 @@ function RilletDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsProps
             icon={illustrations.Telescope}
             iconWidth={variables.emptyListIconWidth}
             iconHeight={variables.emptyListIconHeight}
-            title={translate('workspace.rillet.noVendorsFound')}
+            title={translate('workspace.common.noVendorsFound')}
             subtitle={translate('workspace.rillet.noVendorsFoundDescription')}
             containerStyle={styles.pb10}
         />
     );
 
     const selectDefaultVendor = (item: VendorListItem) => {
-        const isAlreadySelected = item.value === defaultCompanyCardVendorID || (!item.value && !defaultCompanyCardVendorID);
-        if (isAlreadySelected) {
-            return;
-        }
         if (policyID) {
             updateRilletDefaultVendor(policyID, item.value, defaultCompanyCardVendorID);
         }
         Navigation.goBack(backPath);
     };
+
+    const draft = useAccountingSelectionDraft(data, selectDefaultVendor, searchableOptions);
 
     return (
         <SelectionScreen
@@ -96,12 +91,13 @@ function RilletDefaultCompanyCardVendorPage({policy}: WithPolicyConnectionsProps
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="RilletDefaultCompanyCardVendorPage"
             title="workspace.rillet.defaultCompanyCardVendor.label"
-            data={data}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={selectDefaultVendor}
-            shouldSingleExecuteRowSelect
+            shouldShowListEmptyContent={!textInputOptions.value}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={defaultCompanyCardVendorID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.RILLET}

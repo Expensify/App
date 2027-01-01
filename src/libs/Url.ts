@@ -5,6 +5,8 @@ import type {Route} from '@src/ROUTES';
 
 import escapeRegExp from 'lodash/escapeRegExp';
 
+const SECURE_KEY_PARAM = 'secureKey';
+
 function addLeadingForwardSlash(url: string): string {
     if (!url.startsWith('/')) {
         return `/${url}`;
@@ -44,18 +46,33 @@ function hasSameExpensifyOrigin(url1: string, url2: string): boolean {
 }
 
 /**
+ * Whether the URL is on exactly the given origin. A string that isn't an absolute URL, such as an in-app route, is on no origin.
+ */
+function isURLOnOrigin(url: string, origin: string): boolean {
+    try {
+        return new URL(url).origin === origin;
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Appends or updates a query parameter in a given URL.
  */
 function appendParam(url: string, paramName: string, paramValue: string) {
+    let urlWithParam: string;
     // If parameter exists, replace it
     if (url.includes(`${paramName}=`)) {
         const regex = new RegExp(`${paramName}=([^&]*)`);
-        return url.replace(regex, `${paramName}=${paramValue}`) as Route;
+        urlWithParam = url.replace(regex, `${paramName}=${paramValue}`);
+    } else {
+        // If parameter doesn't exist, append it
+        const separator = url.includes('?') ? '&' : '?';
+        urlWithParam = `${url}${separator}${paramName}=${paramValue}`;
     }
 
-    // If parameter doesn't exist, append it
-    const separator = url.includes('?') ? '&' : '?';
-    return `${url}${separator}${paramName}=${paramValue}` as Route;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- most callers navigate to the result, so it is typed `Route`; `Route` lists route templates, and no runtime check can prove that a URL with an added query parameter matches one
+    return urlWithParam as Route;
 }
 
 function hasURL(text: string) {
@@ -73,6 +90,18 @@ function getSearchParamFromUrl(currentUrl: string, param: string) {
     return currentUrl ? new URL(currentUrl).searchParams.get(param) : null;
 }
 
+/**
+ * Decodes a URI component without throwing. Returns the value unchanged when it has malformed
+ * percent-encoding (e.g. a lone "%" or a truncated multi-byte escape), which can come from untrusted content.
+ */
+function decodeURIComponentSafely(value: string): string {
+    try {
+        return decodeURIComponent(value);
+    } catch {
+        return value;
+    }
+}
+
 function getSearchParamFromPath(path: string, param: string) {
     if (!path) {
         return null;
@@ -80,14 +109,6 @@ function getSearchParamFromPath(path: string, param: string) {
 
     const [pathWithoutHash] = path.split('#', 2);
     const queryIndex = pathWithoutHash.indexOf('?');
-
-    const safeDecode = (value: string) => {
-        try {
-            return decodeURIComponent(value);
-        } catch {
-            return value;
-        }
-    };
 
     const getParamFromQueryString = (queryString: string) => {
         if (!queryString) {
@@ -102,7 +123,7 @@ function getSearchParamFromPath(path: string, param: string) {
         }
 
         // Match previous behavior: decode the query value twice and truncate on decoded delimiters.
-        return safeDecode(safeDecode(rawValue));
+        return decodeURIComponentSafely(decodeURIComponentSafely(rawValue));
     };
 
     if (queryIndex !== -1) {
@@ -120,7 +141,7 @@ function getSearchParamFromPath(path: string, param: string) {
         return null;
     }
 
-    const decodedBackTo = safeDecode(encodedBackTo);
+    const decodedBackTo = decodeURIComponentSafely(encodedBackTo);
     const backToQueryIndex = decodedBackTo.indexOf('?');
     if (backToQueryIndex === -1) {
         return null;
@@ -158,13 +179,27 @@ function getUrlWithParams(baseUrl: string, params: UrlParams): string {
  * Whether a URL or route carries a Submit-via-PDF secure access key (the `secureKey` query param).
  */
 function hasSecureLinkKey(url: string | null | undefined): boolean {
-    return !!url?.includes('secureKey=');
+    if (!url) {
+        return false;
+    }
+    if (url.includes(`${SECURE_KEY_PARAM}=`)) {
+        return true;
+    }
+
+    // Navigation decodes the names of query params, so a name written with percent-encoding, such as `secureKe%79`, carries the key too
+    const queryIndex = url.indexOf('?');
+    if (queryIndex === -1) {
+        return false;
+    }
+    return new URLSearchParams(url.slice(queryIndex + 1)).has(SECURE_KEY_PARAM);
 }
 
 export {
+    decodeURIComponentSafely,
     getSearchParamFromUrl,
     getSearchParamFromPath,
     hasSameExpensifyOrigin,
+    isURLOnOrigin,
     getPathFromURL,
     appendParam,
     hasURL,
@@ -173,3 +208,5 @@ export {
     getUrlWithParams,
     hasSecureLinkKey,
 };
+
+export type {UrlWithParams};

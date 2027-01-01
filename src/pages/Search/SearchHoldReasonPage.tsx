@@ -1,6 +1,7 @@
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import {useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
+import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
+import {getRowsCheckedInExcludedGroups} from '@components/Search/selectionBuilders';
 
 import useAncestors from '@hooks/useAncestors';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
@@ -13,24 +14,29 @@ import useTransactionsByID from '@hooks/useTransactionsByID';
 
 import {clearErrorFields, clearErrors} from '@libs/actions/FormActions';
 import {putOnHold, putTransactionsOnHold} from '@libs/actions/IOU/Hold';
+import {queueBulkExpenseAction} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {getIOUActionForTransactionID} from '@libs/ReportActionsUtils';
+import {getIOUActionsByTransactionID} from '@libs/ReportActionsUtils';
+import {getAllMatchingExpenseActionQuery} from '@libs/SearchUIUtils';
 import {getFieldRequiredErrors} from '@libs/ValidationUtils';
 
 import type {SearchReportActionsParamList} from '@navigation/types';
 
 import HoldReasonFormView from '@pages/iou/HoldReasonFormView';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/MoneyRequestHoldReasonForm';
+import type {Report} from '@src/types/onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {reportsByIDsSelector} from '@selectors/Report';
 import {transactionViolationsByIDsSelector} from '@selectors/TransactionViolations';
 import React, {useEffect} from 'react';
+import Onyx from 'react-native-onyx';
 
 type SearchHoldReasonPageProps =
     | PlatformStackScreenProps<SearchReportActionsParamList, typeof SCREENS.SEARCH.DYNAMIC_MONEY_REQUEST_REPORT_HOLD_TRANSACTIONS>
@@ -42,7 +48,8 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
     const {reportID} = route.params ?? {};
     const dynamicBackPath = useDynamicBackPath(DYNAMIC_ROUTES.HOLD_TRANSACTIONS.path);
     const backTo = isBulkHold ? dynamicBackPath : route.params.backTo;
-    const {selectedTransactionIDs, selectedTransactions} = useSearchSelectionContext();
+    const {selectedTransactionIDs, selectedTransactions, excludedTransactions, areAllMatchingItemsSelected} = useSearchSelectionContext();
+    const {currentSearchKey, currentSearchQueryJSON} = useSearchQueryContext();
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {currentSearchResults} = useSearchResultsContext();
     const {accountID: currentUserAccountID, login: currentUserLogin} = useCurrentUserPersonalDetails();
@@ -58,6 +65,7 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
     // The report actions are subscribed to so the thread report ID is reactive when the IOU actions load after mount.
     const [reportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`);
     const transactionsByID = new Map(relevantTransactions.map((transaction) => [transaction.transactionID, transaction]));
+    const iouActionsByTransactionID = isBulkHold ? getIOUActionsByTransactionID(reportActions) : undefined;
     const relevantReportIDs = new Set<string>();
     for (const transactionID of relevantTransactionIDs) {
         const selection = selectedTransactions[transactionID];
@@ -65,17 +73,13 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
         if (transactionReportID) {
             relevantReportIDs.add(transactionReportID);
         }
-        const childReportID = isBulkHold ? getIOUActionForTransactionID(Object.values(reportActions ?? {}), transactionID)?.childReportID : selection?.reportAction?.childReportID;
+        const childReportID = isBulkHold ? iouActionsByTransactionID?.get(transactionID)?.childReportID : selection?.reportAction?.childReportID;
         if (childReportID) {
             relevantReportIDs.add(childReportID);
         }
     }
     const [relevantReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: reportsByIDsSelector([...relevantReportIDs])});
     const {isOffline} = useNetwork();
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {
-        selector: isTrackIntentUserSelector,
-    });
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     const selectedTransactionsList = Object.values(selectedTransactions);
     const isSubmitter = report ? report.ownerAccountID === currentUserAccountID : selectedTransactionsList.some((t) => t.ownerAccountID === currentUserAccountID);
@@ -83,11 +87,27 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
     const ancestors = useAncestors(report);
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
-    const onSubmit = ({comment}: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_HOLD_FORM>) => {
+    // "Select all" can cover more expenses than are loaded, so the backend holds every match.
+    const shouldQueueOnServer = !isBulkHold && areAllMatchingItemsSelected;
+    const holdSelectedExpenses = async ({comment}: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_HOLD_FORM>) => {
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
             return;
         }
+        if (shouldQueueOnServer) {
+            queueBulkExpenseAction(
+                CONST.SEARCH.BULK_ACTION_TYPES.HOLD,
+                getAllMatchingExpenseActionQuery(currentSearchQueryJSON, excludedTransactions, currentSearchResults?.data, currentSearchKey),
+                getRowsCheckedInExcludedGroups(selectedTransactions, excludedTransactions),
+                comment,
+            );
+            clearSelectedTransactions();
+            Navigation.goBack();
+            return;
+        }
+
+        const [rules, introSelected] = await Onyx.multiGet([ONYXKEYS.COLLECTION.RULE, ONYXKEYS.NVP_INTRO_SELECTED]);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
         if (isBulkHold) {
             putTransactionsOnHold({
                 transactionsID: selectedTransactionIDs,
@@ -108,19 +128,23 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
             clearSelectedTransactions(true);
         } else {
             const transactionIDs = Object.keys(selectedTransactions);
+            // relevantReports is a render snapshot, so each hold starts from the totals the previous hold on the same
+            // report returned. Otherwise every hold subtracts from the original totals and the last one overwrites the others.
+            const updatedReports = new Map<string, Report>();
             for (const transactionID of transactionIDs) {
                 const transactionThreadReportID = selectedTransactions[transactionID].reportAction?.childReportID;
                 const transactionViolations = selectedTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
-                const transaction = relevantTransactions.find((t) => t.transactionID === transactionID) ?? selectedTransactions[transactionID].transaction;
+                const transaction = transactionsByID.get(transactionID) ?? selectedTransactions[transactionID].transaction;
                 const transactionReportActions = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction?.reportID}`];
+                const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
 
-                putOnHold({
+                const updatedReport = putOnHold({
                     transactionID,
                     transaction,
                     comment,
                     initialReportID: transactionThreadReportID,
                     initialReport: relevantReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`],
-                    transactionReport: relevantReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+                    transactionReport: updatedReports.get(transactionReportKey) ?? relevantReports?.[transactionReportKey],
                     transactionReportActions,
                     isOffline,
                     currentUserLogin: currentUserLogin ?? '',
@@ -131,6 +155,9 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
                     rules,
                     ancestors,
                 });
+                if (updatedReport) {
+                    updatedReports.set(transactionReportKey, updatedReport);
+                }
             }
             clearSelectedTransactions();
         }
@@ -157,11 +184,12 @@ function SearchHoldReasonPage({route}: SearchHoldReasonPageProps) {
 
     return (
         <HoldReasonFormView
-            onSubmit={onSubmit}
+            onSubmit={holdSelectedExpenses}
             validate={validate}
             expenseCount={expenseCount}
             backTo={backTo}
             isSubmitter={isSubmitter}
+            enabledWhenOffline={!shouldQueueOnServer}
         />
     );
 }

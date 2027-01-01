@@ -141,7 +141,7 @@ function getOnboardingStep(onboardingPath: string | undefined, hasCompletedOnboa
     }
 }
 
-function getUserRole(activePolicies: Policy[]): FullstoryUserVars['user_role'] {
+function getUserRole(activePolicies: readonly Policy[]): FullstoryUserVars['user_role'] {
     const highestRole = getHighestPolicyRole(activePolicies);
 
     // Fullstory calls a workspace member 'member' rather than 'user'
@@ -152,7 +152,7 @@ function getUserRole(activePolicies: Policy[]): FullstoryUserVars['user_role'] {
     return highestRole;
 }
 
-function getPlanType(policies: Policy[]): FullstoryUserVars['plan_type'] {
+function getPlanType(policies: readonly Policy[]): FullstoryUserVars['plan_type'] {
     if (policies.some(isControlPolicy)) {
         return 'control';
     }
@@ -185,7 +185,7 @@ function buildFullstoryUserVars({
         userStatus = hasCompletedOnboarding ? 'returning' : 'new';
     }
 
-    /* eslint-disable @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys. */
+    /* eslint-disable hosted/naming-convention -- FullStory schema uses external snake_case keys. */
     return filterObject(
         {
             user_type_path: buildUserTypePath(currentOnboardingChoice, companySize, account?.isFromPublicDomain),
@@ -204,10 +204,11 @@ function buildFullstoryUserVars({
             paid_member: userMetadata?.paidMember,
             nps_score: userMetadata?.npsScore,
             nps_response_date: getUTCDate(userMetadata?.npsResponseDate),
+            nudged_date: getUTCDate(userMetadata?.nudgedDate),
         } satisfies FullstoryUserVars,
         (_key, value) => value !== undefined,
     );
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 }
 
 function trackFullstoryEvent<TEventName extends FullstoryEventName>(eventName: TEventName, eventProperties: FullstoryEventPropertiesMap[TEventName]) {
@@ -218,19 +219,20 @@ function trackFullstoryEvent<TEventName extends FullstoryEventName>(eventName: T
 }
 
 function buildPageViewedEvent(screenName: string, currentPath: string, entryPoint?: string): FullstoryEventPropertiesMap['Page_viewed'] {
-    /* eslint-disable @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys. */
+    /* eslint-disable hosted/naming-convention -- FullStory schema uses external snake_case keys. */
     return {
         screen_name: screenName,
         entry_point: entryPoint,
         onb_step: getOnboardingStep(currentPath),
     };
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 }
 
-/* eslint-disable @typescript-eslint/naming-convention -- The comparable snapshot preserves FullStory's external snake_case field names. */
-type ComparableFullstoryUserVars = Omit<FullstoryUserVars, 'free_trial_end_date' | 'nps_response_date'> & {
+/* eslint-disable hosted/naming-convention -- The comparable snapshot preserves FullStory's external snake_case field names. */
+type ComparableFullstoryUserVars = Omit<FullstoryUserVars, 'free_trial_end_date' | 'nps_response_date' | 'nudged_date'> & {
     free_trial_end_date?: string;
     nps_response_date?: string;
+    nudged_date?: string;
 };
 
 function getComparableFullstoryUserVars(userVars: FullstoryUserVars): ComparableFullstoryUserVars {
@@ -238,8 +240,9 @@ function getComparableFullstoryUserVars(userVars: FullstoryUserVars): Comparable
         ...userVars,
         free_trial_end_date: userVars.free_trial_end_date?.toISOString(),
         nps_response_date: userVars.nps_response_date?.toISOString(),
+        nudged_date: userVars.nudged_date?.toISOString(),
     };
 }
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 export {buildFullstoryUserVars, buildPageViewedEvent, getComparableFullstoryUserVars, getOnboardingStep, trackFullstoryEvent};

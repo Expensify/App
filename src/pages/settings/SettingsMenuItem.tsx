@@ -26,7 +26,7 @@ type SettingsMenuItemProps = {
 
 function SettingsMenuItem({item, isFocused, keyTitle, isExecuting, isScreenFocused, onPress, wrapperStyle, flatNavRowProps}: SettingsMenuItemProps) {
     const popoverAnchor = useRef(null);
-    const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle} = flatNavRowProps;
+    const {shouldShowBasicTitle, titleStyle, hoveredTitleStyle, selectedStyle, hoveredStyle, pressedStyle} = flatNavRowProps;
 
     const onSecondaryInteraction = item.link
         ? (event: GestureResponderEvent | MouseEvent) => {
@@ -58,14 +58,15 @@ function SettingsMenuItem({item, isFocused, keyTitle, isExecuting, isScreenFocus
         <MenuItem
             wrapperStyle={[wrapperStyle, selectedStyle]}
             hoveredStyle={hoveredStyle}
+            pressedStyle={pressedStyle}
             shouldShowBasicTitle={shouldShowBasicTitle}
             titleStyle={titleStyle}
             hoveredTitleStyle={hoveredTitleStyle}
             title={keyTitle}
             icon={item.icon}
-            iconType={item.iconType}
             disabled={isExecuting && !isFocused}
             onPress={onPress}
+            linkRoute={item.route}
             iconStyles={item.iconStyles}
             badgeText={item.badgeText}
             badgeStyle={item.badgeStyle}

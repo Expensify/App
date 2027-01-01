@@ -1,7 +1,8 @@
-import SkeletonViewContentLoader from '@components/SkeletonViewContentLoader';
+import Skeleton from '@components/Skeleton';
 
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import CONST from '@src/CONST';
 
@@ -11,8 +12,8 @@ import React, {useState} from 'react';
 import {StyleSheet, View} from 'react-native';
 
 type ListItemSkeletonProps = {
-    shouldAnimate?: boolean;
     renderSkeletonItem: (args: {itemIndex: number}) => React.ReactNode;
+    shouldAnimate?: boolean;
     fixedNumItems?: number;
     gradientOpacityEnabled?: boolean;
     itemViewStyle?: StyleProp<ViewStyle>;
@@ -29,11 +30,24 @@ const getVerticalMargin = (style: StyleProp<ViewStyle>): number => {
     }
 
     const flattenStyle = StyleSheet.flatten(style);
-    const marginVertical = Number(flattenStyle?.marginVertical ?? 0);
-    const marginTop = Number(flattenStyle?.marginTop ?? 0);
-    const marginBottom = Number(flattenStyle?.marginBottom ?? 0);
+    const marginTop = Number(flattenStyle?.marginTop ?? flattenStyle?.marginVertical ?? flattenStyle?.margin ?? 0);
+    const marginBottom = Number(flattenStyle?.marginBottom ?? flattenStyle?.marginVertical ?? flattenStyle?.margin ?? 0);
 
-    return marginVertical + marginTop + marginBottom;
+    return marginTop + marginBottom;
+};
+
+const getContainerVerticalSize = (style: StyleProp<ViewStyle>): number => {
+    if (!style) {
+        return 0;
+    }
+
+    const flattenStyle = StyleSheet.flatten(style);
+    const borderTop = flattenStyle?.borderTopWidth ?? flattenStyle?.borderWidth ?? 0;
+    const borderBottom = flattenStyle?.borderBottomWidth ?? flattenStyle?.borderWidth ?? 0;
+    const paddingTop = Number(flattenStyle?.paddingTop ?? flattenStyle?.paddingVertical ?? flattenStyle?.padding ?? 0);
+    const paddingBottom = Number(flattenStyle?.paddingBottom ?? flattenStyle?.paddingVertical ?? flattenStyle?.padding ?? 0);
+
+    return getVerticalMargin(style) + borderTop + borderBottom + paddingTop + paddingBottom;
 };
 
 function ItemListSkeletonView({
@@ -50,10 +64,11 @@ function ItemListSkeletonView({
 }: ListItemSkeletonProps) {
     const theme = useTheme();
     const themeStyles = useThemeStyles();
+    const {windowHeight} = useWindowDimensions();
 
     const [numItems, setNumItems] = useState(fixedNumItems ?? 0);
 
-    const totalItemHeight = itemViewHeight + getVerticalMargin(itemViewStyle);
+    const totalItemHeight = itemViewHeight + getVerticalMargin(itemViewStyle) + getContainerVerticalSize(itemContainerStyle);
 
     const handleLayout = (event: LayoutChangeEvent) => {
         onLayout?.(event);
@@ -63,7 +78,10 @@ function ItemListSkeletonView({
         }
 
         const totalHeight = event.nativeEvent.layout.height;
-        const newNumItems = Math.ceil(totalHeight / totalItemHeight);
+
+        // In a parent that grows with its content, like a ScrollView, each new row would make the list taller and add another row
+        const maxNumItems = Math.ceil(windowHeight / totalItemHeight);
+        const newNumItems = Math.min(Math.ceil(totalHeight / totalItemHeight), maxNumItems);
         if (newNumItems !== numItems) {
             setNumItems(newNumItems);
         }
@@ -71,12 +89,12 @@ function ItemListSkeletonView({
 
     const items = [];
     for (let i = 0; i < numItems; i++) {
-        const opacity = gradientOpacityEnabled ? 1 - i / (numItems - 1) : 1;
+        const opacity = gradientOpacityEnabled && numItems > 1 ? 1 - i / (numItems - 1) : 1;
         const loader = (
-            <SkeletonViewContentLoader
+            <Skeleton
                 speed={speed}
                 key={`skeletonContainer${i}`}
-                animate={shouldAnimate}
+                shouldAnimate={shouldAnimate}
                 height={itemViewHeight}
                 backgroundColor={theme.skeletonLHNIn}
                 foregroundColor={theme.skeletonLHNOut}
@@ -94,7 +112,7 @@ function ItemListSkeletonView({
                 {renderSkeletonItem({
                     itemIndex: i,
                 })}
-            </SkeletonViewContentLoader>
+            </Skeleton>
         );
         if (itemContainerStyle) {
             const isLastItem = i === numItems - 1;

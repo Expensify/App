@@ -63,11 +63,9 @@ function TaxController({
     customUnitRateID,
     distanceState,
 }: TaxControllerProps) {
-    const transactionTaxAmount = transaction?.taxAmount;
-
     const previousTransactionCurrency = usePrevious(transaction?.currency);
 
-    const {defaultTaxCode, defaultTaxValue, shouldKeepCurrentTaxSelection, taxAmountInSmallestCurrencyUnits} = useTaxAmount({
+    const {defaultTaxCode, defaultTaxValue, shouldHoldBackDefault, shouldKeepCurrentTaxSelection, taxAmountInSmallestCurrencyUnits, areRulesLoading} = useTaxAmount({
         transaction,
         policy,
         policyForMovingExpenses,
@@ -78,9 +76,13 @@ function TaxController({
         distanceUnit: distanceState?.unit,
         previousTransactionCurrency,
     });
+    // A workspace switch clears the draft tax amount, but an unchanged calculation will not rerun the amount-only effect.
+    const taxAmountForDefault = distanceState ? taxAmountInSmallestCurrencyUnits : (transaction?.taxAmount ?? null);
 
     useEffect(() => {
-        if (!transactionID || isReadOnly || !shouldShowTax || isMovingTransactionFromTrackExpense) {
+        // Writing the workspace default before the rules arrive would read as a tax the user picked, and
+        // `shouldKeepCurrentTaxSelection` would then hold it in place once the category's rule does land.
+        if (!transactionID || isReadOnly || !shouldShowTax || shouldHoldBackDefault || areRulesLoading) {
             return;
         }
 
@@ -92,17 +94,17 @@ function TaxController({
         setMoneyRequestTaxRateValues(transactionID, {
             taxCode: defaultTaxCode,
             taxValue: defaultTaxValue,
-            taxAmount: transactionTaxAmount ?? null,
+            taxAmount: taxAmountForDefault,
         });
         // trigger this useEffect also when policyID changes - the defaultTaxCode may stay the same
-    }, [defaultTaxCode, defaultTaxValue, isMovingTransactionFromTrackExpense, isReadOnly, transactionID, policyID, shouldShowTax, shouldKeepCurrentTaxSelection, transactionTaxAmount]);
+    }, [defaultTaxCode, defaultTaxValue, shouldHoldBackDefault, isReadOnly, transactionID, policyID, shouldShowTax, shouldKeepCurrentTaxSelection, taxAmountForDefault, areRulesLoading]);
 
     useEffect(() => {
-        if (!transactionID || isReadOnly || !shouldShowTax || isMovingTransactionFromTrackExpense) {
+        if (!transactionID || isReadOnly || !shouldShowTax || shouldHoldBackDefault || areRulesLoading) {
             return;
         }
         setMoneyRequestTaxAmount(transactionID, taxAmountInSmallestCurrencyUnits);
-    }, [transactionID, taxAmountInSmallestCurrencyUnits, isReadOnly, shouldShowTax, isMovingTransactionFromTrackExpense]);
+    }, [transactionID, taxAmountInSmallestCurrencyUnits, isReadOnly, shouldShowTax, shouldHoldBackDefault, areRulesLoading]);
 
     return null;
 }

@@ -2,10 +2,12 @@ import Button from '@components/Button';
 import Icon from '@components/Icon';
 import {PressableWithFeedback} from '@components/Pressable';
 import FilterPopupButton from '@components/Search/FilterDropdowns/FilterPopupButton';
+import getSearchHeaderIconSize from '@components/Search/SearchPageHeader/getSearchHeaderIconSize';
 import {useTableContext} from '@components/Table/TableContext';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -20,6 +22,7 @@ export default function TableFilterTrigger() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Filter']);
+    const {shouldUseNarrowLayout: shouldUseNarrowFilterBarLayout, isMediumScreenWidth} = useResponsiveLayout();
     const {filterConfig, shouldUseNarrowTableLayout} = useTableContext();
 
     const hasFiltersAvailable = Object.keys(filterConfig ?? {}).length > 0;
@@ -40,11 +43,11 @@ export default function TableFilterTrigger() {
                             role={CONST.ROLE.BUTTON}
                             sentryLabel={CONST.SENTRY_LABEL.TABLE.FILTERS}
                             hoverStyle={styles.buttonHoveredBG}
-                            style={[styles.justifyContentCenter, styles.alignItemsCenter, styles.componentSizeNormal, styles.borderRadiusCircle]}
+                            style={styles.searchActionsBar(shouldUseNarrowFilterBarLayout)}
                             onPress={onPress}
                         >
                             <Icon
-                                size={CONST.ICON_SIZE.SMALL}
+                                size={getSearchHeaderIconSize(isMediumScreenWidth, shouldUseNarrowFilterBarLayout)}
                                 src={icons.Filter}
                                 fill={theme.icon}
                             />
@@ -54,10 +57,11 @@ export default function TableFilterTrigger() {
 
                 return (
                     <Button
+                        sentryLabel={CONST.SENTRY_LABEL.TABLE.FILTERS}
                         ref={ref}
                         size={CONST.BUTTON_SIZE.SMALL}
                         accessibilityLabel={translate('search.filtersHeader')}
-                        style={isExpanded ? [styles.buttonHoveredBG, styles.mt0Half] : [styles.mt0Half]}
+                        innerStyles={isExpanded ? styles.buttonDefaultHovered : undefined}
                         onPress={onPress}
                     >
                         <Button.Icon src={icons.Filter} />

@@ -35,7 +35,7 @@ function CellRendererComponentImpl(props: CellRendererProps<unknown>) {
     return (
         <Animated.View
             // TODO TYPESCRIPT This is temporary cast is to get rid of .d.ts file.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-explicit-any
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-type-assertion -- Animated.View takes any layout builder at runtime, but its public layout type leaves out ILayoutAnimationBuilder; Reanimated's own FlatList casts it the same way
             layout={itemLayoutAnimation as any}
             onLayout={props.onLayout}
             style={OuterCellRenderer ? undefined : props.style}
@@ -63,7 +63,7 @@ type ReanimatedFlatListPropsWithLayout<T> = {
 type AnimatedFlatListWithCellRendererProps<Item = any> = Omit<ReanimatedFlatListPropsWithLayout<Item>, 'CellRendererComponent' | 'onScroll' | 'inverted'> & {
     CellRendererComponent?: CellRendererComponentProps<Item>;
     onScroll?: FlatListProps<Item>['onScroll'];
-    inverted?: boolean | null | undefined;
+    inverted?: FlatListProps<Item>['inverted'];
     ref?: Ref<FlatList>;
 };
 
@@ -112,6 +112,7 @@ function FlatListRenderImpl(props: AnimatedFlatListWithCellRendererProps<unknown
 // We need explicit any here, because this is the exact same type that is used in React Native types.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function FlatListRender<Item = any>(props: AnimatedFlatListWithCellRendererProps<Item>) {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the outer cell renderer goes through one context shared by every list, typed for unknown items, so a generic implementation would need this cast where it stores that renderer
     return <FlatListRenderImpl {...(props as AnimatedFlatListWithCellRendererProps<unknown>)} />;
 }
 

@@ -1,7 +1,7 @@
 import Button from '@components/Button';
 import ButtonDisabledWhenOffline from '@components/Button/composed/ButtonDisabledWhenOffline';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import Icon from '@components/Icon';
 import RenderHTML from '@components/RenderHTML';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -21,6 +21,7 @@ import {getConnectedIntegration} from '@libs/PolicyUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
 
+import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
@@ -30,6 +31,7 @@ import {enablePolicyFeatureForConnection} from '@userActions/Policy/Policy';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import React, {useEffect} from 'react';
 import {View} from 'react-native';
@@ -46,6 +48,7 @@ type IntegrationConfig = {
     connectButtonText: string;
     connectionName: string;
     onConnect: () => void;
+    connectSentryLabel: SentryLabel;
 };
 
 type ClaimOfferPageProps = WithPolicyConnectionsProps & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.CLAIM_OFFER>;
@@ -71,6 +74,7 @@ function ClaimOfferPage({route, policy}: ClaimOfferPageProps) {
 
     const integrationConfig: Record<IntegrationType, IntegrationConfig> = {
         xero: {
+            connectSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CLAIM_OFFER_CONNECT.XERO,
             headerTitle: translate('workspace.accounting.xero'),
             headline: translate('workspace.accounting.claimOffer.xero.headline'),
             descriptionHtml: translate('workspace.accounting.claimOffer.xero.description'),
@@ -82,6 +86,7 @@ function ClaimOfferPage({route, policy}: ClaimOfferPageProps) {
             },
         },
         uber: {
+            connectSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CLAIM_OFFER_CONNECT.UBER,
             headerTitle: translate('workspace.accounting.claimOffer.uber.headerTitle'),
             headline: translate('workspace.accounting.claimOffer.uber.headline'),
             descriptionHtml: translate('workspace.accounting.claimOffer.uber.description'),
@@ -102,7 +107,11 @@ function ClaimOfferPage({route, policy}: ClaimOfferPageProps) {
         Navigation.dismissModal();
     }, [isConnectedToIntegration]);
 
-    const config = integrationConfig[integration as IntegrationType];
+    // The integration comes from the URL, so a link with any other value gets the not-found page
+    const config = integration === CONST.POLICY.CONNECTIONS.NAME.XERO || integration === CONST.POLICY.RECEIPT_PARTNERS.NAME.UBER ? integrationConfig[integration] : undefined;
+    if (!config) {
+        return <NotFoundPage />;
+    }
 
     const handleClaimOffer = () => {
         if (!config.claimOfferLink) {
@@ -119,6 +128,7 @@ function ClaimOfferPage({route, policy}: ClaimOfferPageProps) {
         <FixedFooter style={[styles.mtAuto, styles.gap3]}>
             {!!config.claimOfferLink && (
                 <ButtonDisabledWhenOffline
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.CLAIM_OFFER}
                     onPress={handleClaimOffer}
                     size={CONST.BUTTON_SIZE.LARGE}
                 >
@@ -126,6 +136,7 @@ function ClaimOfferPage({route, policy}: ClaimOfferPageProps) {
                 </ButtonDisabledWhenOffline>
             )}
             <ButtonDisabledWhenOffline
+                sentryLabel={config.connectSentryLabel}
                 onPress={handleConnect}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 size={CONST.BUTTON_SIZE.LARGE}
@@ -140,19 +151,15 @@ function ClaimOfferPage({route, policy}: ClaimOfferPageProps) {
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             // Connections shows offers whether or not their feature is on, so only the write access check applies
-            policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
             policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
-            shouldBeBlocked={!config}
         >
             <ScreenWrapper
                 includeSafeAreaPaddingBottom
                 shouldEnableMaxHeight
                 testID={ClaimOfferPage.displayName}
             >
-                <HeaderWithBackButton
-                    title={config.headerTitle}
-                    onBackButtonPress={() => Navigation.goBack()}
-                />
+                <HeaderWithBackButtonAndTitle title={config.headerTitle} />
                 <ScrollView contentContainerStyle={[styles.flexGrow1, styles.ph5, styles.pb5]}>
                     <View style={[styles.flexGrow1, styles.justifyContentCenter]}>
                         <View style={[styles.alignItemsCenter, styles.mb5]}>

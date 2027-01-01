@@ -1,7 +1,6 @@
 import {getEnvironmentURL} from '@libs/Environment/Environment';
 import {getForReportAction, getMovedFromOrToReportMessage, getMovedReportID} from '@libs/ModifiedExpenseMessage';
 import {escapeTagName, isPolicyAdmin} from '@libs/PolicyUtils';
-// eslint-disable-next-line no-restricted-imports -- this is required to allow mocking
 import * as ReportNameUtils from '@libs/ReportNameUtils';
 
 import CONST from '@src/CONST';
@@ -78,7 +77,7 @@ describe('ModifiedExpenseMessage', () => {
                     merchant: 'Cafe',
                     reportName: 'Trips',
                     tax: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention -- matches the persisted tax field name
+                        // eslint-disable-next-line hosted/naming-convention -- matches the persisted tax field name
                         field_id_TAX: {name: 'VAT', externalID: '', value: '10'},
                     },
                     reimbursable: false,
@@ -175,7 +174,7 @@ describe('ModifiedExpenseMessage', () => {
                 policyID: '1234',
                 policyRulesModifiedFields: {
                     tax: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention -- matches the persisted tax field name
+                        // eslint-disable-next-line hosted/naming-convention -- matches the persisted tax field name
                         field_id_TAX: {name: 'VAT', externalID: '', value: '10'},
                     },
                     billable: false,
@@ -1749,6 +1748,71 @@ describe('ModifiedExpenseMessage', () => {
                 expect(result).toEqual(expectedResult);
             });
 
+            it('returns the correct text message when a rule set the amount', () => {
+                // Given a modified expense action for a rule that set the amount, which the backend sends already formatted
+                const reportAction = {
+                    ...createRandomReportAction(1),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                    originalMessage: {
+                        policyID: '1234',
+                        policyRulesModifiedFields: {
+                            amount: '$10.00',
+                        },
+                    } as OriginalMessageModifiedExpense,
+                };
+
+                // When the message is built
+                const result = getForReportAction({
+                    convertToDisplayString,
+                    translate: translateLocal,
+                    reportAction,
+                    policy: policyRulesPolicy,
+                    policyTags: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    movedFromReportName: undefined,
+                });
+
+                // Then the amount reads like any other field the rule set, rather than crashing on a missing label
+                const expectedResult = `set the amount to "$10.00" via <a href="${environmentURL}/workspaces/1234/rules">workspace rules</a>`;
+
+                expect(result).toEqual(expectedResult);
+            });
+
+            it('drops a field it has no label for instead of throwing', () => {
+                // Given a rule that set a field this version has no label for, such as the vendor
+                const reportAction = {
+                    ...createRandomReportAction(1),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                    originalMessage: {
+                        policyID: '1234',
+                        policyRulesModifiedFields: {
+                            merchant: "McDonald's",
+                            vendorID: '42',
+                        },
+                    } as OriginalMessageModifiedExpense,
+                };
+
+                // When the message is built
+                const result = getForReportAction({
+                    convertToDisplayString,
+                    translate: translateLocal,
+                    reportAction,
+                    policy: policyRulesPolicy,
+                    policyTags: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    movedFromReportName: undefined,
+                });
+
+                // Then only the fields with a label are listed, because an unlabelled one used to crash the report
+                const expectedResult = `set the merchant to "McDonald's" via <a href="${environmentURL}/workspaces/1234/rules">workspace rules</a>`;
+
+                expect(result).toEqual(expectedResult);
+            });
+
             it('returns the correct text message with tax rate overrides', () => {
                 const reportAction = {
                     ...createRandomReportAction(1),
@@ -1757,7 +1821,7 @@ describe('ModifiedExpenseMessage', () => {
                         policyID: '1234',
                         policyRulesModifiedFields: {
                             tax: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 field_id_TAX: {
                                     externalID: '',
                                     name: 'New Tax Rate',
@@ -1900,6 +1964,38 @@ describe('ModifiedExpenseMessage', () => {
                 const expectedResult = `marked the expense as "reimbursable" and marked the expense as "billable" via <a href="${environmentURL}/workspaces/1234/rules">workspace rules</a>`;
 
                 expect(result).toEqual(expectedResult);
+            });
+
+            it('shows the full vendor name and the help link when a rule sets a vendor before the workspace loads', () => {
+                // Given a non-admin viewer, no loaded policy, and a rule that set a vendor whose name has angle brackets
+                jest.mocked(isPolicyAdmin).mockReturnValue(false);
+                const reportAction = {
+                    ...createRandomReportAction(1),
+                    actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                    originalMessage: {
+                        policyID: policyRulesPolicyId,
+                        policyRulesModifiedFields: {
+                            vendor: {externalID: 'v-acme-west', name: 'Acme <West>'},
+                        },
+                    } as OriginalMessageModifiedExpense,
+                };
+
+                // When the message is built without a policy
+                const result = getForReportAction({
+                    convertToDisplayString,
+                    translate: translateLocal,
+                    reportAction,
+                    policy: undefined,
+                    policyTags: undefined,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    currentUserLogin: CURRENT_USER_LOGIN,
+                    formatPhoneNumber,
+                    movedFromReportName: undefined,
+                });
+
+                // Then the persisted full name is shown (escaped) and the link goes to the help page
+                expect(result).toContain('set the vendor to "Acme &lt;West&gt;"');
+                expect(result).toContain(CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL);
             });
 
             it('returns the correct text message with help link for non-admin', () => {
@@ -2710,6 +2806,38 @@ describe('ModifiedExpenseMessage', () => {
             expect(result).toEqual(expectedResult);
         });
 
+        it.each([
+            {oldValue: 'false', newValue: 'true', previous: 'non-billable', current: 'billable'},
+            {oldValue: 'true', newValue: 'false', previous: 'billable', current: 'non-billable'},
+            {oldValue: false, newValue: true, previous: 'non-billable', current: 'billable'},
+            {oldValue: true, newValue: false, previous: 'billable', current: 'non-billable'},
+            {oldValue: 'non-billable', newValue: 'billable', previous: 'non-billable', current: 'billable'},
+            {oldValue: 'billable', newValue: 'non-billable', previous: 'billable', current: 'non-billable'},
+            {oldValue: false, newValue: 'billable', previous: 'non-billable', current: 'billable'},
+            {oldValue: 'billable', newValue: false, previous: 'billable', current: 'non-billable'},
+            {oldValue: 'non-billable', newValue: true, previous: 'non-billable', current: 'billable'},
+            {oldValue: 'true', newValue: 'non-billable', previous: 'billable', current: 'non-billable'},
+        ])('formats billable changes saved as $oldValue and $newValue', ({oldValue, newValue, previous, current}) => {
+            // Given expense history can contain status words, string booleans, or booleans
+            const action = {...reportAction, originalMessage: {oldBillable: oldValue, billable: newValue}};
+
+            // When the saved change is shown in the expense history
+            const result = getForReportAction({
+                convertToDisplayString,
+                translate: translateLocal,
+                reportAction: action,
+                policy: undefined,
+                policyTags: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                movedFromReportName: undefined,
+            });
+
+            // Then both statuses match the underlying change regardless of how they were saved
+            expect(result).toBe(`changed the expense to "${current}" (previously "${previous}")`);
+        });
+
         it('returns the same message when a valid policy is provided (policy does not affect billable changes)', () => {
             const expectedResult = 'changed the expense to "billable" (previously "non-billable")';
 
@@ -2762,6 +2890,38 @@ describe('ModifiedExpenseMessage', () => {
             });
 
             expect(result).toEqual(expectedResult);
+        });
+
+        it.each([
+            {oldValue: 'false', newValue: 'true', previous: 'non-reimbursable', current: 'reimbursable'},
+            {oldValue: 'true', newValue: 'false', previous: 'reimbursable', current: 'non-reimbursable'},
+            {oldValue: false, newValue: true, previous: 'non-reimbursable', current: 'reimbursable'},
+            {oldValue: true, newValue: false, previous: 'reimbursable', current: 'non-reimbursable'},
+            {oldValue: 'non-reimbursable', newValue: 'reimbursable', previous: 'non-reimbursable', current: 'reimbursable'},
+            {oldValue: 'reimbursable', newValue: 'non-reimbursable', previous: 'reimbursable', current: 'non-reimbursable'},
+            {oldValue: false, newValue: 'reimbursable', previous: 'non-reimbursable', current: 'reimbursable'},
+            {oldValue: 'reimbursable', newValue: false, previous: 'reimbursable', current: 'non-reimbursable'},
+            {oldValue: 'non-reimbursable', newValue: true, previous: 'non-reimbursable', current: 'reimbursable'},
+            {oldValue: 'true', newValue: 'non-reimbursable', previous: 'reimbursable', current: 'non-reimbursable'},
+        ])('formats reimbursable changes saved as $oldValue and $newValue', ({oldValue, newValue, previous, current}) => {
+            // Given expense history can contain status words, string booleans, or booleans
+            const action = {...reportAction, originalMessage: {oldReimbursable: oldValue, reimbursable: newValue}};
+
+            // When the saved change is shown in the expense history
+            const result = getForReportAction({
+                convertToDisplayString,
+                translate: translateLocal,
+                reportAction: action,
+                policy: undefined,
+                policyTags: undefined,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                currentUserLogin: CURRENT_USER_LOGIN,
+                formatPhoneNumber,
+                movedFromReportName: undefined,
+            });
+
+            // Then both statuses match the underlying change regardless of how they were saved
+            expect(result).toBe(`changed the expense to "${current}" (previously "${previous}")`);
         });
 
         it('returns the same message when a valid policy is provided (policy does not affect reimbursable changes)', () => {

@@ -1,6 +1,7 @@
 import {
     addAdminToDomain,
     addMemberToDomain,
+    approveDomainAccountMergeRequest,
     approveDomainAdminshipRequest,
     changeDomainSecurityGroup,
     clearAdminshipRequesterError,
@@ -18,11 +19,13 @@ import {
     declineDomainAdminshipRequest,
     deleteDomainSecurityGroup,
     deleteDomainVacationDelegate,
+    denyDomainAccountMergeRequest,
     getScimToken,
     requestDomainAdminship,
     resetCreateDomainForm,
     resetDomain,
     resetDomainMemberTwoFactorAuth,
+    revokeDomainMemberSessions,
     setCreateDomainAlreadyHaveAccessError,
     setDefaultSecurityGroup,
     setDomainMembersSelectedForMove,
@@ -31,8 +34,12 @@ import {
     updateDomainSecurityGroup,
 } from '@libs/actions/Domain';
 import {ScimTokenState} from '@libs/actions/ScimToken/ScimTokenUtils';
+import * as SignInRedirect from '@libs/actions/SignInRedirect';
+import * as API from '@libs/API';
 import type {makeRequestWithSideEffects, write} from '@libs/API';
 import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import Growl from '@libs/Growl';
+import * as NetworkState from '@libs/NetworkState';
 import {generateAccountID} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
@@ -159,7 +166,7 @@ describe('actions/Domain', () => {
             const optimisticUpdate = TestHelper.getRequiredOnyxUpdate(onyxData, 'optimisticData', `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, Onyx.METHOD.MERGE, true);
 
             expect(apiWriteSpy).toHaveBeenCalledWith(WRITE_COMMANDS.REQUEST_DOMAIN_ADMINSHIP, {domainAccountID}, expect.anything());
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(optimisticUpdate.value).toMatchObject({domain_adminRequesters: {[currentUserAccountID]: 'read'}});
 
             apiWriteSpy.mockRestore();
@@ -175,7 +182,7 @@ describe('actions/Domain', () => {
             const [, , onyxData] = TestHelper.getRequiredWriteCall(apiWriteSpy.mock.calls, 0);
             const failureUpdate = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, Onyx.METHOD.MERGE, true);
 
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(failureUpdate.value).toMatchObject({domain_adminRequesters: {[currentUserAccountID]: null}});
 
             apiWriteSpy.mockRestore();
@@ -450,12 +457,61 @@ describe('actions/Domain', () => {
             const highlightUpdate = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.DOMAIN_HIGHLIGHT_ITEMS}${domainAccountID}`, Onyx.METHOD.MERGE, true);
 
             expect(domainUpdates).toHaveLength(2);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(combinedDomainValue).toEqual({[permissionKey]: null, domain_adminRequesters: {[accountID]: 'read'}});
             expect(pendingActionUpdate.value).toEqual({admin: {[accountID]: null}});
             // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
             expect(errorsUpdate.value).toEqual({adminshipRequesterErrors: {[accountID]: {errors: expect.any(Object)}}});
             expect(highlightUpdate.value).toEqual({type: null, id: null});
+
+            apiWriteSpy.mockRestore();
+        });
+    });
+
+    describe.each([
+        {resolveRequest: approveDomainAccountMergeRequest, command: WRITE_COMMANDS.APPROVE_DOMAIN_ACCOUNT_MERGE_REQUEST, successMarker: 'accountMergeRequestApproveSuccess' as const},
+        {resolveRequest: denyDomainAccountMergeRequest, command: WRITE_COMMANDS.DENY_DOMAIN_ACCOUNT_MERGE_REQUEST, successMarker: 'accountMergeRequestDenySuccess' as const},
+    ])('$command', ({resolveRequest, command, successMarker}) => {
+        it('stores the pending action off the review entry, restores retry on failure and clears pending on success', () => {
+            // Given one reviewable request, both resolutions must keep it retryable until the server confirms
+            const apiWriteSpy = jest.spyOn(require('@libs/API'), 'write').mockImplementation(() => Promise.resolve());
+            const domainAccountID = 123;
+            const mergeRequestID = 'merge-1';
+            const reviewKey = `${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}` as const;
+            const pendingKey = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}` as const;
+            const errorsKey = `${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}` as const;
+
+            // When the chosen resolution is queued
+            resolveRequest(domainAccountID, mergeRequestID);
+
+            // Then it writes the matching command and we can inspect the Onyx updates it queued
+            expect(apiWriteSpy).toHaveBeenCalledWith(command, {domainAccountID, mergeRequestID}, expect.anything());
+            const [, , onyxData] = TestHelper.getRequiredWriteCall(apiWriteSpy.mock.calls, 0);
+
+            // Then the optimistic update marks the request pending and clears its error on the pending-actions/errors keys, which the OpenDomainPage response never replaces, so a slow response cannot clear a denial in flight
+            const optimisticPending = TestHelper.getRequiredOnyxUpdate(onyxData, 'optimisticData', pendingKey, Onyx.METHOD.MERGE, true);
+            expect(optimisticPending.value.accountMergeRequest).toEqual({[mergeRequestID]: {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}});
+            const optimisticErrors = TestHelper.getRequiredOnyxUpdate(onyxData, 'optimisticData', errorsKey, Onyx.METHOD.MERGE, true);
+            expect(optimisticErrors.value.accountMergeRequestErrors).toEqual({[mergeRequestID]: {errors: null}});
+
+            // Then the failure update clears the pending action and surfaces a retryable error, leaving the review entry intact so the row stays on the page
+            const failurePending = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', pendingKey, Onyx.METHOD.MERGE, true);
+            expect(failurePending.value.accountMergeRequest).toEqual({[mergeRequestID]: {pendingAction: null}});
+            const failureErrors = TestHelper.getRequiredOnyxUpdate(onyxData, 'failureData', errorsKey, Onyx.METHOD.MERGE, true);
+            expect(failureErrors.value.accountMergeRequestErrors).toEqual({[mergeRequestID]: {errors: expect.any(Object) as unknown}});
+
+            // Then the success update merges null to drop the review entry outright
+            const successReview = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', reviewKey, Onyx.METHOD.MERGE, true);
+            expect(successReview.value[mergeRequestID]).toBeNull();
+
+            // Then the success update clears the pending action and sets the confirmation marker the page consumes to show the toast once the server applied the denial
+            const successPending = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', pendingKey, Onyx.METHOD.MERGE, true);
+            expect(successPending.value.accountMergeRequest).toEqual({[mergeRequestID]: null});
+            expect(successPending.value[successMarker]).toEqual({[mergeRequestID]: true});
+
+            // Then the success update clears any earlier denial error
+            const successErrors = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', errorsKey, Onyx.METHOD.MERGE, true);
+            expect(successErrors.value.accountMergeRequestErrors).toEqual({[mergeRequestID]: null});
 
             apiWriteSpy.mockRestore();
         });
@@ -526,7 +582,7 @@ describe('actions/Domain', () => {
             const domainUpdate = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, Onyx.METHOD.MERGE, true);
             const pendingActionUpdate = TestHelper.getRequiredOnyxUpdate(onyxData, 'successData', `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`, Onyx.METHOD.MERGE, true);
 
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expect(domainUpdate.value).toEqual({domain_adminRequesters: {[accountID]: null}});
             expect(pendingActionUpdate.value).toEqual({adminshipRequester: {[accountID]: null}});
 
@@ -729,7 +785,7 @@ describe('actions/Domain', () => {
                     successData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: {domain_adminRequesters: {[accountID]: null}},
                         }),
                         expect.objectContaining({
@@ -749,7 +805,7 @@ describe('actions/Domain', () => {
             // The request entry is never removed optimistically, so there is nothing to restore on failure
             const requestersUpdate = expect.objectContaining({
                 key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                // eslint-disable-next-line @typescript-eslint/naming-convention, @typescript-eslint/no-unsafe-assignment
+                // eslint-disable-next-line hosted/naming-convention, @typescript-eslint/no-unsafe-assignment
                 value: expect.objectContaining({domain_adminRequesters: expect.anything()}),
             });
             expect(apiWriteSpy).toHaveBeenCalledWith(
@@ -1056,9 +1112,9 @@ describe('actions/Domain', () => {
 
         await Onyx.set(`${ONYXKEYS.COLLECTION.DOMAIN_ERRORS}${domainAccountID}` as const, {
             memberErrors: {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 [accountID]: {errors: {123: 'error'}},
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 [email]: {errors: {456: 'error'}},
             },
         });
@@ -1083,6 +1139,26 @@ describe('actions/Domain', () => {
             key: `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}${domainAccountID}`,
             callback: (pendingActions) => {
                 expect(pendingActions?.member?.[email]).toBeFalsy();
+            },
+        });
+    });
+
+    it('clearDomainMemberError - preserves in-flight security actions', async () => {
+        // Given an unrelated failed update while an unlock request is in flight
+        const accountID = 456;
+        const key = `${ONYXKEYS.COLLECTION.DOMAIN_PENDING_ACTIONS}123` as const;
+        await Onyx.set(key, {member: {[accountID]: {vacationDelegate: 'update', lockAccount: 'update', unlockAccount: 'update'}}});
+
+        // When the member error is dismissed from the list
+        clearDomainMemberError(123, 456, 'member@example.com');
+
+        // Then security actions retain their duplicate-request guards
+        await TestHelper.getOnyxData({
+            key,
+            callback: (pending) => {
+                expect(pending?.member?.[456]?.vacationDelegate).toBeFalsy();
+                expect(pending?.member?.[456]?.lockAccount).toBe('update');
+                expect(pending?.member?.[456]?.unlockAccount).toBe('update');
             },
         });
     });
@@ -1821,7 +1897,7 @@ describe('actions/Domain', () => {
                     optimisticData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: {domain_defaultSecurityGroupID: groupID},
                         }),
                         expect.objectContaining({
@@ -1846,7 +1922,7 @@ describe('actions/Domain', () => {
                     failureData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: {domain_defaultSecurityGroupID: previousGroupID},
                         }),
                         expect.objectContaining({
@@ -1880,7 +1956,7 @@ describe('actions/Domain', () => {
                     failureData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: {domain_defaultSecurityGroupID: undefined},
                         }),
                         expect.objectContaining({
@@ -1988,14 +2064,14 @@ describe('actions/Domain', () => {
                     optimisticData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: expect.objectContaining({domain_defaultSecurityGroupID: FIXED_GROUP_ID}),
                         }),
                     ]),
                     failureData: expect.arrayContaining([
                         expect.objectContaining({
                             key: `${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`,
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             value: expect.objectContaining({domain_defaultSecurityGroupID: previousDefaultGroupID}),
                         }),
                     ]),
@@ -2045,5 +2121,109 @@ describe('actions/Domain', () => {
                 },
             });
         });
+    });
+});
+
+describe('actions/Domain revokeDomainMemberSessions', () => {
+    const DOMAIN_ACCOUNT_ID = 100;
+    const MEMBER_ACCOUNT_ID = 200;
+    // The outcome fields aren't on the shared Response type, so these are declared up front rather than passed as object literals.
+    const memberSignedOutResponse = {jsonCode: CONST.JSON_CODE.SUCCESS, status: CONST.DOMAIN.REVOKE_MEMBER_SESSIONS_STATUS.COMPLETED, wasCallerSignedOut: false};
+    const callerSignedOutResponse = {...memberSignedOutResponse, wasCallerSignedOut: true};
+
+    let makeRequestWithSideEffectsSpy: jest.SpiedFunction<typeof makeRequestWithSideEffects>;
+    let writeSpy: jest.SpiedFunction<typeof write>;
+
+    beforeAll(() => {
+        // The tests assert the English toast text, and translateLocal uses the current locale.
+        IntlStore.load(CONST.LOCALES.EN);
+    });
+
+    beforeEach(() => {
+        jest.spyOn(NetworkState, 'getIsOffline').mockReturnValue(false);
+        jest.spyOn(Growl, 'success').mockResolvedValue(undefined);
+        makeRequestWithSideEffectsSpy = jest.spyOn(API, 'makeRequestWithSideEffects').mockResolvedValue(undefined);
+        // eslint-disable-next-line rulesdir/no-multiple-api-calls -- This only spies on write to prove the sign-out is never queued; no API call is made here.
+        writeSpy = jest.spyOn(API, 'write').mockResolvedValue(undefined);
+        jest.spyOn(SignInRedirect, 'default').mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('sends the one member in accountIDList and keeps the admin signed in', async () => {
+        // Given the server signs out another member without touching the admin's sessions
+        makeRequestWithSideEffectsSpy.mockResolvedValueOnce(memberSignedOutResponse);
+
+        // When the admin signs out that member from their details
+        const result = await revokeDomainMemberSessions(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID, TestHelper.translateLocal);
+
+        // Then the request waits for the server instead of entering the write queue, and the admin only sees the member toast
+        expect(result).toBe(true);
+        expect(makeRequestWithSideEffectsSpy).toHaveBeenCalledWith(SIDE_EFFECT_REQUEST_COMMANDS.REVOKE_DOMAIN_MEMBER_SESSIONS, {
+            domainAccountID: DOMAIN_ACCOUNT_ID,
+            accountIDList: String(MEMBER_ACCOUNT_ID),
+        });
+        expect(writeSpy).not.toHaveBeenCalled();
+        expect(SignInRedirect.default).not.toHaveBeenCalled();
+        expect(Growl.success).toHaveBeenCalledWith({bodyText: 'This member has been signed out on all devices.', position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+    });
+
+    it('finishes signing out this device before the self-service toast when the caller was signed out', async () => {
+        // Given the admin targeted their own account, so the server also revoked this session
+        const redirect = Promise.withResolvers<void>();
+        jest.mocked(SignInRedirect.default).mockReturnValueOnce(redirect.promise);
+        makeRequestWithSideEffectsSpy.mockResolvedValueOnce(callerSignedOutResponse);
+
+        // When the request completes
+        const result = revokeDomainMemberSessions(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID, TestHelper.translateLocal);
+        await waitForBatchedUpdates();
+
+        // Then the toast waits for the credential cleanup and redirect, so it appears on the sign-in screen
+        expect(SignInRedirect.default).toHaveBeenCalledWith(CONST.SIGN_OUT_REASON.USER_SIGN_OUT);
+        expect(Growl.success).not.toHaveBeenCalled();
+        redirect.resolve();
+        await expect(result).resolves.toBe(true);
+        expect(Growl.success).toHaveBeenCalledTimes(1);
+        expect(Growl.success).toHaveBeenCalledWith({bodyText: 'You’ve been signed out on all devices.', position: CONST.GROWL.POSITION.BOTTOM_RIGHT});
+    });
+
+    it.each([undefined, {jsonCode: 500}, {jsonCode: CONST.JSON_CODE.SUCCESS}])('reports failure for a response that does not confirm completion: %p', async (response) => {
+        // Given a response that is an error, or a success without a completed status
+        makeRequestWithSideEffectsSpy.mockResolvedValueOnce(response);
+
+        // When the action finishes
+        const result = await revokeDomainMemberSessions(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID, TestHelper.translateLocal);
+
+        // Then the confirmation can show the error and offer a retry, without claiming success or signing out
+        expect(result).toBe(false);
+        expect(SignInRedirect.default).not.toHaveBeenCalled();
+        expect(Growl.success).not.toHaveBeenCalled();
+    });
+
+    it('reports failure when the request fails before a response arrives', async () => {
+        // Given the connection drops during the request
+        makeRequestWithSideEffectsSpy.mockRejectedValueOnce(new Error('Connection lost'));
+
+        // When the action handles the failure
+        const result = await revokeDomainMemberSessions(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID, TestHelper.translateLocal);
+
+        // Then the failure goes back to the confirmation without a toast
+        expect(result).toBe(false);
+        expect(Growl.success).not.toHaveBeenCalled();
+    });
+
+    it('does not send or queue the request while offline', async () => {
+        // Given connectivity was lost before the action could send its request
+        jest.mocked(NetworkState.getIsOffline).mockReturnValue(true);
+
+        // When the confirmation tries to submit
+        const result = await revokeDomainMemberSessions(DOMAIN_ACCOUNT_ID, MEMBER_ACCOUNT_ID, TestHelper.translateLocal);
+
+        // Then reconnecting cannot later sign the member out
+        expect(result).toBe(false);
+        expect(makeRequestWithSideEffectsSpy).not.toHaveBeenCalled();
+        expect(writeSpy).not.toHaveBeenCalled();
     });
 });

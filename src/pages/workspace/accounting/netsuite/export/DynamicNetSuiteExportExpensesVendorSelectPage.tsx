@@ -2,9 +2,11 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateNetSuiteDefaultVendor} from '@libs/actions/connections/NetSuiteCommands';
@@ -54,16 +56,13 @@ function DynamicNetSuiteExportExpensesVendorSelectPage({policy}: WithPolicyConne
     const netsuiteVendorOptions: SelectorType[] = shouldShowClearOption ? [clearOption, ...vendorOptions] : vendorOptions;
 
     const initiallyFocusedOptionKey = netsuiteVendorOptions?.find((mode) => mode.isSelected)?.keyForList;
+    const {filteredData, textInputOptions} = useSelectionListSearch(netsuiteVendorOptions, translate('common.noResultsFound'), false, true);
 
     const goBack = () => {
         Navigation.goBack(backPath);
     };
 
     const updateDefaultVendor = ({value}: SelectorType) => {
-        const isAlreadySelected = value === config?.defaultVendor || (!value && !config?.defaultVendor);
-        if (isAlreadySelected) {
-            return;
-        }
         if (policyID) {
             updateNetSuiteDefaultVendor(policyID, value, config?.defaultVendor);
         }
@@ -75,11 +74,13 @@ function DynamicNetSuiteExportExpensesVendorSelectPage({policy}: WithPolicyConne
             icon={illustrations.Telescope}
             iconWidth={variables.emptyListIconWidth}
             iconHeight={variables.emptyListIconHeight}
-            title={translate('workspace.netsuite.noVendorsFound')}
+            title={translate('workspace.common.noVendorsFound')}
             subtitle={translate('workspace.netsuite.noVendorsFoundDescription')}
             containerStyle={styles.pb10}
         />
     );
+
+    const draft = useAccountingSelectionDraft(filteredData, updateDefaultVendor, netsuiteVendorOptions);
 
     return (
         <SelectionScreen
@@ -87,8 +88,12 @@ function DynamicNetSuiteExportExpensesVendorSelectPage({policy}: WithPolicyConne
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="NetSuiteExportExpensesVendorSelectPage"
-            data={netsuiteVendorOptions}
-            onSelectRow={updateDefaultVendor}
+            data={draft.data}
+            textInputOptions={textInputOptions}
+            shouldShowListEmptyContent={!textInputOptions.value}
+            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             onBackButtonPress={goBack}
             title="workspace.accounting.defaultVendor"

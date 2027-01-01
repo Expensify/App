@@ -1,10 +1,12 @@
 import type PressableProps from '@components/Pressable/GenericPressable/types';
 
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
+
 import type {AccessibilityState} from 'react-native';
 
 import {use} from 'react';
 
-import type {AccessibilityHasPopup, SecondaryInteractionHandler} from './PressResponderContext';
+import type {SecondaryInteractionHandler} from './PressResponderContext';
 
 import PressResponderContext from './PressResponderContext';
 
@@ -13,12 +15,16 @@ type ConsumablePressProps = {
     onPress?: PressableProps['onPress'];
     onSecondaryInteraction?: SecondaryInteractionHandler;
     accessibilityState?: AccessibilityState;
-    accessibilityHasPopup?: AccessibilityHasPopup;
+    ariaHasPopup?: PressableProps['aria-haspopup'];
     nativeID?: string;
-    accessibilityControls?: string | string[];
+    ariaControls?: PressableProps['aria-controls'];
+    sentryLabel?: SentryLabel;
 };
 
-/** Chains consumer then responder; publishers gate via `event.defaultPrevented`. */
+/**
+ * Chains consumer then responder; publishers gate via `event.defaultPrevented`. The consumer's label wins, and the
+ * responder's label covers a consumer that has none.
+ */
 function usePressResponderProps(consumer: ConsumablePressProps): ConsumablePressProps {
     const responder = use(PressResponderContext);
     if (!responder) {
@@ -41,11 +47,11 @@ function usePressResponderProps(consumer: ConsumablePressProps): ConsumablePress
               }
             : consumer.onSecondaryInteraction,
         accessibilityState: responder.accessibilityState ? {...consumer.accessibilityState, ...responder.accessibilityState} : consumer.accessibilityState,
-        accessibilityHasPopup: responder.accessibilityHasPopup ?? consumer.accessibilityHasPopup,
+        ariaHasPopup: responder.ariaHasPopup ?? consumer.ariaHasPopup,
         nativeID: responder.nativeID ?? consumer.nativeID,
-        accessibilityControls: responder.accessibilityControls ?? consumer.accessibilityControls,
+        ariaControls: responder.ariaControls ?? consumer.ariaControls,
+        sentryLabel: consumer.sentryLabel ?? responder.sentryLabel,
     };
 }
 
 export default usePressResponderProps;
-export type {ConsumablePressProps};

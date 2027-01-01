@@ -119,10 +119,10 @@ function getValidatedImageSource(source: AvatarSource | undefined, shouldResolve
         return numberSource;
     }
 
+    // The source is not decoded here because navigation already decodes route params once. Decoding it
+    // again would turn a literal `%23` or `%25` in the URL into `#` or `%` and point to a different file.
     if (typeof source === 'string') {
-        const decoded = decodeURIComponent(source);
-
-        return shouldResolveUrlFromApiRoot ? tryResolveUrlFromApiRoot(decoded) : decoded;
+        return shouldResolveUrlFromApiRoot ? tryResolveUrlFromApiRoot(source) : source;
     }
 
     return undefined;

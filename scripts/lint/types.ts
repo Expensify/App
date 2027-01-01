@@ -19,6 +19,10 @@ type LintMessage = {
     message: string;
     line: number;
     column: number;
+    /** The rule name a disable comment must use when it differs from the ESLint ID, like `hosted/<rule>`. */
+    disableID?: string;
+    /** The byte range [start, end) of an unused disable directive, or of the rule name inside it. */
+    range?: [number, number];
     endLine?: number;
     endColumn?: number;
     suggestions?: unknown;
@@ -42,6 +46,8 @@ type LinterResult = {
 type ProcessorContext = {
     projectRoot: string;
     lintedFiles: string[];
+    /** Unsaved editor text by file path, so the language server wrapper never reads stale content from disk. */
+    sources?: ReadonlyMap<string, string>;
 };
 
 type FormatterResult = {

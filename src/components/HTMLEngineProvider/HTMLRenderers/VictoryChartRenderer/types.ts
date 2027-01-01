@@ -1,6 +1,6 @@
-import type {Color, SkTypeface} from '@shopify/react-native-skia';
+import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
 import type {ComponentProps} from 'react';
-import type {CustomRendererProps, TBlock, TNode} from 'react-native-render-html';
+import type {Color, SkTypeface} from 'react-native-skia';
 import type {ValueOf} from 'type-fest';
 import type {CartesianChart} from 'victory-native';
 
@@ -180,6 +180,7 @@ type ProcessNodeResult = {
     labelItems: LabelItem[];
     legendItems: LegendItem[];
     pointMetadata: ChartPointMetadataByYKey;
+    groupWidth: number | undefined;
 };
 
 /** Partial slice produced by a single per-tag parser before merging. */

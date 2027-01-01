@@ -42,7 +42,7 @@ function parseFormatName(value: string): FormatName {
 }
 
 /* CLI argv uses kebab-case for flags documented in help */
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 const cli = new CLI({
     flags: {
         'show-warnings': {
@@ -76,7 +76,7 @@ const cli = new CLI({
         },
     ],
 });
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 const lintTargets = cli.positionalArgs.targets.length > 0 ? cli.positionalArgs.targets : ['.'];
 const showTimings = cli.flags.timings || process.env.LINT_TIMINGS === '1';
@@ -85,6 +85,7 @@ const bench = new Bench();
 const pipeline = new Pipeline(
     projectRoot,
     new OxlintLinter({projectRoot, fix: cli.flags.fix, shards: cli.namedArgs.shards}),
+    // The editor wrapper in lsp/oxlint.ts runs the same processors in this order, so keep it in sync.
     [new ReactCompilerFilter(), new StratifyNoDeprecated(), new Seatbelt(resolveSeatbeltOptions(projectRoot, process.env))],
     cli.namedArgs.format === 'json' ? new JSONFormatter() : new StylishFormatter(projectRoot, cli.flags['show-warnings']),
     bench,

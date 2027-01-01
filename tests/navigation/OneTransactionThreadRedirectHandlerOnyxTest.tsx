@@ -81,6 +81,7 @@ const threadReport: Report = {
 /** Seeds the chat report, the expense report with the given transaction count, the thread and the parent's IOU actions. */
 async function seedOnyx(transactionCount: number, actions: Array<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>) {
     await act(async () => {
+        await Onyx.set(ONYXKEYS.BETAS, []);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}`, chatReport);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_REPORT_ID}`, {
             reportID: EXPENSE_REPORT_ID,
@@ -115,6 +116,63 @@ describe('OneTransactionThreadRedirectHandler with real Onyx data', () => {
 
         await waitFor(() => expect(mockNavigate).toHaveBeenCalledTimes(1));
         expect(mockNavigate).toHaveBeenCalledWith(`r/${EXPENSE_REPORT_ID}`, {forceReplace: true});
+    });
+
+    it('keeps a table row expense open, including while its parent transaction is loading', async () => {
+        // Given a single-expense report using the beta-gated table view
+        await seedOnyx(1, [createIOUAction('action1', 'transaction1', THREAD_REPORT_ID)]);
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
+            await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
+        });
+
+        // When its row opens the expense thread before the transaction has hydrated
+        render(<OneTransactionThreadRedirectHandler />, {wrapper: OnyxListItemProvider});
+        await waitForBatchedUpdatesWithAct();
+        expect(mockNavigate).not.toHaveBeenCalled();
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}transaction1`, {
+                transactionID: 'transaction1',
+                reportID: EXPENSE_REPORT_ID,
+                amount: 10402,
+                currency: CONST.CURRENCY.USD,
+                created: '2025-02-14',
+                merchant: 'Merchant',
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the thread remains open rather than redirecting immediately back to the table
+        expect(mockNavigate).not.toHaveBeenCalled();
+
+        // When another cached expense is pending deletion, it is not a second visible table row
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}deletedTransaction`, {
+                transactionID: 'deletedTransaction',
+                reportID: EXPENSE_REPORT_ID,
+                amount: 100,
+                currency: CONST.CURRENCY.USD,
+                created: '2025-02-14',
+                merchant: 'Deleted expense',
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            });
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then the visible single-expense table still allows its expense thread to remain open
+        expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it('ignores a saved table preference when the beta is disabled', async () => {
+        // Given a saved table preference without beta access
+        await seedOnyx(1, [createIOUAction('action1', 'transaction1', THREAD_REPORT_ID)]);
+        await act(async () => Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE));
+
+        // When opening its only expense
+        render(<OneTransactionThreadRedirectHandler />, {wrapper: OnyxListItemProvider});
+
+        // Then the existing inline-expense redirect is unchanged
+        await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith(`r/${EXPENSE_REPORT_ID}`, {forceReplace: true}));
     });
 
     it('keeps the thread route when the parent report holds more than one expense', async () => {

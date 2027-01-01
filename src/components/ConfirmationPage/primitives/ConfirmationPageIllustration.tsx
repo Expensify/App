@@ -1,5 +1,6 @@
 import ImageSVG from '@components/ImageSVG';
 import Lottie from '@components/Lottie';
+import type {LottieViewRef} from '@components/Lottie/LottieView/types';
 import LottieAnimations from '@components/LottieAnimations';
 import type DotLottieAnimation from '@components/LottieAnimations/types';
 
@@ -13,15 +14,20 @@ import type IconAsset from '@src/types/utils/IconAsset';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
+import {useRef} from 'react';
 import {StyleSheet, View} from 'react-native';
 
 type ConfirmationPageIllustrationProps = {
     illustration?: DotLottieAnimation | IconAsset;
     illustrationStyle?: StyleProp<ViewStyle>;
+
+    /** The frame a Lottie illustration jumps to once it loads, to skip a slow opening. Native players start from the first frame. */
+    initialFrame?: number;
 };
 
-function ConfirmationPageIllustration({illustration = LottieAnimations.Fireworks, illustrationStyle}: ConfirmationPageIllustrationProps) {
+function ConfirmationPageIllustration({illustration = LottieAnimations.Fireworks, illustrationStyle, initialFrame}: ConfirmationPageIllustrationProps) {
     const styles = useThemeStyles();
+    const animationRef = useRef<LottieViewRef | null>(null);
     const isReduceMotionEnabled = Accessibility.useReducedMotion();
     const illustrations = useMemoizedLazyIllustrations(['Fireworks']);
     const isLottie = isIllustrationLottieAnimation(illustration);
@@ -48,8 +54,11 @@ function ConfirmationPageIllustration({illustration = LottieAnimations.Fireworks
     if (isLottie) {
         return (
             <Lottie
+                ref={animationRef}
                 source={illustration}
                 autoPlay
+                // iOS never reports a loaded .lottie file and native players ignore a start frame, so this only skips ahead on web
+                onAnimationLoaded={initialFrame === undefined || isReduceMotionEnabled ? undefined : () => animationRef.current?.play(initialFrame)}
                 loop
                 style={[styles.confirmationAnimation, illustrationStyle]}
                 webStyle={{

@@ -10,8 +10,8 @@ import type {OptionData} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {PersonalDetails, ReportAction} from '@src/types/onyx';
-import type {SortedReportActionsDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {BankAccountList, PersonalDetails, ReportAction, SortedReportActionsData} from '@src/types/onyx';
+import type {ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
 
 import type {OnyxMultiSetInput} from 'react-native-onyx';
 
@@ -69,23 +69,36 @@ jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({
     email: MOCK_EMAIL,
 }));
 
-function buildMockSortedActions(reportIDs: string[]): SortedReportActionsDerivedValue {
+function buildMockAction(reportID: string): ReportAction {
+    return {
+        reportActionID: `action_${reportID}`,
+        created: '2025-01-01 10:00:00.000',
+        actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+    };
+}
+
+function buildMockSortedActions(reportIDs: string[]): SortedReportActionsData {
     const sortedActions: Record<string, ReportAction[]> = {};
     const lastActions: Record<string, ReportAction> = {};
     const transactionThreadIDs: Record<string, string | undefined> = {};
 
     for (const id of reportIDs) {
-        const action = {
-            reportActionID: `action_${id}`,
-            created: '2025-01-01 10:00:00.000',
-            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
-        } as ReportAction;
+        const action = buildMockAction(id);
         sortedActions[id] = [action];
         lastActions[id] = action;
         transactionThreadIDs[id] = undefined;
     }
 
     return {sortedActions, lastActions, transactionThreadIDs};
+}
+
+async function setReportActions(reportIDs: string[]) {
+    const reportActions: ReportActionsCollectionDataSet = {};
+    for (const id of reportIDs) {
+        const action = buildMockAction(id);
+        reportActions[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${id}`] = {[action.reportActionID]: action};
+    }
+    await Onyx.multiSet(reportActions);
 }
 
 describe('useSearchSelector sortedActions integration', () => {
@@ -118,7 +131,9 @@ describe('useSearchSelector sortedActions integration', () => {
         });
     });
 
-    it('passes undefined sortedActions to getValidOptions when RAM_ONLY_SORTED_REPORT_ACTIONS is not set', async () => {
+    it('should pass empty sortedActions to getValidOptions when there are no report actions', async () => {
+        // Given no report actions in Onyx
+        // When the selector mounts
         renderHook(() =>
             useSearchSelectorBase({
                 selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
@@ -130,17 +145,19 @@ describe('useSearchSelector sortedActions integration', () => {
         expect(mockGetValidOptions).toHaveBeenCalled();
         const lastCall = mockGetValidOptions.mock.calls.at(-1);
         const config = lastCall?.[7];
-        expect(config?.sortedActions).toBeUndefined();
+        // Then option building gets an empty map, which is what the derived value held after its first compute
+        expect(config?.sortedActions).toEqual({});
     });
 
-    it('passes sortedActions from RAM_ONLY_SORTED_REPORT_ACTIONS to getValidOptions for GENERAL context', async () => {
+    it('should pass sortedActions built from the report actions to getValidOptions for GENERAL context', async () => {
+        // Given report actions in Onyx, the input the sorted actions are built from
         const mockData = buildMockSortedActions(['1', '2']);
-
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS, mockData);
+            await setReportActions(['1', '2']);
         });
         await waitForBatchedUpdatesWithAct();
 
+        // When the selector mounts
         renderHook(() =>
             useSearchSelectorBase({
                 selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
@@ -149,20 +166,22 @@ describe('useSearchSelector sortedActions integration', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
+        // Then option building gets the actions sorted per report
         expect(mockGetValidOptions).toHaveBeenCalled();
         const lastCall = mockGetValidOptions.mock.calls.at(-1);
         const config = lastCall?.[7];
         expect(config?.sortedActions).toEqual(mockData.sortedActions);
     });
 
-    it('passes sortedActions to getValidOptions for SHARE_DESTINATION context', async () => {
+    it('should pass sortedActions to getValidOptions for SHARE_DESTINATION context', async () => {
+        // Given report actions in Onyx, the input the sorted actions are built from
         const mockData = buildMockSortedActions(['20', '21']);
-
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS, mockData);
+            await setReportActions(['20', '21']);
         });
         await waitForBatchedUpdatesWithAct();
 
+        // When the selector mounts
         renderHook(() =>
             useSearchSelectorBase({
                 selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
@@ -171,20 +190,45 @@ describe('useSearchSelector sortedActions integration', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
+        // Then option building gets the actions sorted per report
         expect(mockGetValidOptions).toHaveBeenCalled();
         const lastCall = mockGetValidOptions.mock.calls.at(-1);
         const config = lastCall?.[7];
         expect(config?.sortedActions).toEqual(mockData.sortedActions);
     });
 
-    it('passes sortedActions to getValidOptions for ATTENDEES context', async () => {
-        const mockData = buildMockSortedActions(['30']);
-
+    it('passes bankAccountList to getValidOptions for SHARE_DESTINATION context', async () => {
+        // Given a bank account list in Onyx, which the share destination preview line needs to show the last 4 digits of a paid-with-bank-account action
+        const bankAccountID = 7;
+        const bankAccountList = createMock<BankAccountList>({[bankAccountID]: {methodID: bankAccountID, accountData: {bankAccountID, accountNumber: 'XXXX7890'}}});
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS, mockData);
+            await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, bankAccountList);
         });
         await waitForBatchedUpdatesWithAct();
 
+        // When the share destination selector builds its options
+        renderHook(() =>
+            useSearchSelectorBase({
+                selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
+                searchContext: CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_SHARE_DESTINATION,
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the list reaches getValidOptions so the preview line can look the account up
+        const config = mockGetValidOptions.mock.calls.at(-1)?.[7];
+        expect(config?.bankAccountList).toEqual(bankAccountList);
+    });
+
+    it('should pass sortedActions to getValidOptions for ATTENDEES context', async () => {
+        // Given report actions in Onyx, the input the sorted actions are built from
+        const mockData = buildMockSortedActions(['30']);
+        await act(async () => {
+            await setReportActions(['30']);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the selector mounts
         renderHook(() =>
             useSearchSelectorBase({
                 selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
@@ -193,20 +237,22 @@ describe('useSearchSelector sortedActions integration', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
+        // Then option building gets the actions sorted per report
         expect(mockGetValidOptions).toHaveBeenCalled();
         const lastCall = mockGetValidOptions.mock.calls.at(-1);
         const config = lastCall?.[7];
         expect(config?.sortedActions).toEqual(mockData.sortedActions);
     });
 
-    it('updates sortedActions when RAM_ONLY_SORTED_REPORT_ACTIONS changes in Onyx', async () => {
+    it('should update sortedActions when report actions change in Onyx', async () => {
+        // Given report actions in Onyx, the input the sorted actions are built from
         const initialData = buildMockSortedActions(['1']);
-
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS, initialData);
+            await setReportActions(['1']);
         });
         await waitForBatchedUpdatesWithAct();
 
+        // When the selector mounts
         renderHook(() =>
             useSearchSelectorBase({
                 selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
@@ -215,27 +261,31 @@ describe('useSearchSelector sortedActions integration', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
+        // Then the first build gets the initial actions
         const firstCallConfig = mockGetValidOptions.mock.calls.at(-1)?.[7];
         expect(firstCallConfig?.sortedActions).toEqual(initialData.sortedActions);
 
+        // When actions arrive for two more reports while the selector is mounted
         const updatedData = buildMockSortedActions(['1', '2', '3']);
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS, updatedData);
+            await setReportActions(['1', '2', '3']);
         });
         await waitForBatchedUpdatesWithAct();
 
+        // Then option building is rerun with the new reports, since the hook reads report actions live
         const latestCallConfig = mockGetValidOptions.mock.calls.at(-1)?.[7];
         expect(latestCallConfig?.sortedActions).toEqual(updatedData.sortedActions);
     });
 
-    it('passes sortedActions to getSearchOptions for SEARCH context (SEARCH_CONTEXT_SEARCH)', async () => {
+    it('should pass sortedActions to getSearchOptions for SEARCH context (SEARCH_CONTEXT_SEARCH)', async () => {
+        // Given report actions in Onyx, the input the sorted actions are built from
         const mockData = buildMockSortedActions(['1']);
-
         await act(async () => {
-            await Onyx.set(ONYXKEYS.DERIVED.RAM_ONLY_SORTED_REPORT_ACTIONS, mockData);
+            await setReportActions(['1']);
         });
         await waitForBatchedUpdatesWithAct();
 
+        // When the selector mounts
         renderHook(() =>
             useSearchSelectorBase({
                 selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
@@ -244,10 +294,11 @@ describe('useSearchSelector sortedActions integration', () => {
         );
         await waitForBatchedUpdatesWithAct();
 
+        // Then search option building gets the sorted actions too
         expect(mockGetSearchOptions).toHaveBeenCalled();
         const lastSearchCall = mockGetSearchOptions.mock.calls.at(-1);
         const searchConfig = lastSearchCall?.[0];
-        expect(searchConfig).toHaveProperty('sortedActions');
+        expect(searchConfig).toHaveProperty('sortedActions', mockData.sortedActions);
     });
 });
 
@@ -551,6 +602,42 @@ describe('useSearchSelector selection and non-existing options', () => {
         // The existing contact should remain in availableOptions.personalDetails
         const personalDetailLogins = result.current.availableOptions.personalDetails.map((o) => o.login);
         expect(personalDetailLogins).toContain('alice@expensify.com');
+    });
+
+    it('marks options selected when they share an accountID, reportID or login with a selected option', async () => {
+        // Given options that each match one selected option by a single key, plus options that only share empty or placeholder keys
+        const byAccountID = createMock<OptionData>({text: 'A', login: 'a@expensify.com', accountID: 1, keyForList: 'a'});
+        const byLogin = createMock<OptionData>({text: 'B', login: 'b@expensify.com', accountID: 2, keyForList: 'b'});
+        const byReportID = createMock<OptionData>({text: 'Room', reportID: '10', keyForList: 'room'});
+        const placeholderReport = createMock<OptionData>({text: 'Placeholder', reportID: '-1', keyForList: 'placeholder'});
+        const zeroAccount = createMock<OptionData>({text: 'Zero', login: 'zero@expensify.com', accountID: 0, keyForList: 'zero'});
+        const unselected = createMock<OptionData>({text: 'C', login: 'c@expensify.com', accountID: 3, keyForList: 'c'});
+        mockGetValidOptions.mockReturnValue({
+            options: {recentReports: [byReportID, placeholderReport], personalDetails: [byAccountID, byLogin, zeroAccount, unselected], userToInvite: null, currentUserOption: null},
+        });
+
+        // When the selection holds those keys, including a '-1' reportID and a 0 accountID that doOptionsMatch ignores
+        const {result} = renderHook(() =>
+            useSearchSelectorBase({
+                selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
+                searchContext: CONST.SEARCH_SELECTOR.SEARCH_CONTEXT_GENERAL,
+                shouldKeepSelectedInAvailableOptions: true,
+                initialSelected: [
+                    createMock<OptionData>({accountID: 1}),
+                    createMock<OptionData>({login: 'b@expensify.com'}),
+                    createMock<OptionData>({reportID: '10'}),
+                    createMock<OptionData>({reportID: '-1'}),
+                    createMock<OptionData>({accountID: 0, login: 'other@expensify.com'}),
+                ],
+            }),
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then only options matching a non-empty key are selected, the same result as comparing each pair with doOptionsMatch
+        const selectedByKey = Object.fromEntries(
+            [...result.current.availableOptions.personalDetails, ...result.current.availableOptions.recentReports].map((option) => [option.keyForList, option.isSelected]),
+        );
+        expect(selectedByKey).toEqual({a: true, b: true, room: true, placeholder: false, zero: false, c: false});
     });
 });
 

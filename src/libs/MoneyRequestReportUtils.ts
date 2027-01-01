@@ -4,6 +4,8 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import CONST from '@src/CONST';
 import type {CardList, OriginalMessageIOU, Policy, PolicyCategories, Report, ReportAction, ReportLoadingState, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {Errors, TranslationKeyErrors} from '@src/types/onyx/OnyxCommon';
+import type {ReceiptError, ReceiptErrors} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -11,19 +13,22 @@ import type {ValueOf} from 'type-fest';
 
 import {getStableReportSelector} from '@selectors/Report';
 
+import {isBillReport} from './BillUtils';
 import {getCategoryGLCode, hasAnyCategoryGLCode} from './CategoryUtils';
-import {getLatestErrorField} from './ErrorUtils';
+import {getLatestErrorField, getLatestErrorMessageField, isReceiptError} from './ErrorUtils';
 import {hasPendingSubmitWriteForReport} from './pendingSubmitWrite';
 import {isPaidGroupPolicy} from './PolicyUtils';
-import {getIOUActionForTransactionID, getOriginalMessage, isDeletedAction, isDeletedParentAction, isMoneyRequestAction} from './ReportActionsUtils';
+import {getIOUActionsByTransactionID, getOriginalMessage, isDeletedAction, isDeletedParentAction, isMoneyRequestAction, isSentMoneyReportAction} from './ReportActionsUtils';
 import {
     getMoneyRequestSpendBreakdown,
     getNonHeldAndFullAmount,
+    getReimbursableTotal,
     hasHeldExpenses as hasHeldExpensesReportUtils,
     hasOnlyHeldExpenses as hasOnlyHeldExpensesReportUtils,
     hasOnlyNonReimbursableTransactions,
     hasUpdatedTotal,
     isInvoiceReport,
+    isIOUReport,
     isMoneyRequestReport,
     isOneTransactionReport,
     isReportTransactionThread,
@@ -38,6 +43,81 @@ function getTransactionRejectErrorKey(transaction: OnyxEntry<Transaction>): stri
     return Object.keys(getLatestErrorField(transaction, 'reject')).at(0);
 }
 
+type ReportRowErrors<TTransaction extends Transaction> = {
+    /** The error shown under the row, which the user can dismiss */
+    transactionErrors: Errors | TranslationKeyErrors;
+
+    /** The transaction the row renders, whose errors keep only what the error under the row doesn't already say */
+    rowTransaction: TTransaction;
+
+    /** Whether the error under the row is only the scan warning, so dismissing it must clear just that field */
+    isDismissingScanErrorOnly: boolean;
+};
+
+/** Splits a report row's errors between the dismissible error under the row and the red text inside it, so neither repeats the other */
+function getReportRowErrors<TTransaction extends Transaction>(transaction: TTransaction): ReportRowErrors<TTransaction> {
+    // `Transaction.errors` also carries receipt errors, which are objects rendered by their own save/delete UI, so
+    // keep only the plain message errors here.
+    const messageErrorEntries = Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, string | null] => typeof entry[1] === 'string' || entry[1] === null);
+    const messageErrors: Errors = Object.fromEntries(messageErrorEntries);
+
+    const rejectErrorKey = getTransactionRejectErrorKey(transaction);
+    const rejectError: TranslationKeyErrors = rejectErrorKey ? {[rejectErrorKey]: {translationKey: 'iou.rejectReport.couldNotRejectExpense'}} : {};
+
+    // A reject error is terminal for this row, so it replaces any other message rather than stacking with it.
+    const latestMessageErrors = rejectErrorKey ? undefined : getLatestErrorMessageField({errors: messageErrors});
+
+    // The server reports a SmartScan it could not start against the expense it just moved. It ranks below the
+    // other messages because the expense itself moved fine and only its receipt was not scanned.
+    const scanErrors = rejectErrorKey ? {} : getLatestErrorField(transaction, 'scan');
+    const fallbackErrors: Errors | TranslationKeyErrors = rejectErrorKey ? rejectError : scanErrors;
+    const hasLatestMessageErrors = Object.keys(latestMessageErrors ?? {}).length > 0;
+    const transactionErrors: Errors | TranslationKeyErrors = hasLatestMessageErrors ? (latestMessageErrors ?? {}) : fallbackErrors;
+
+    // When the row shows only the scan warning, dismissing it must clear just that field. A failed receipt replacement
+    // keeps both the warning and its own Try again / Save, and clearing every error would drop that recovery UI.
+    const isDismissingScanErrorOnly = !hasLatestMessageErrors && !rejectErrorKey && Object.keys(scanErrors).length > 0;
+    const coveredErrorMessages = new Set(
+        [...messageErrorEntries.map((entry) => entry[1]), ...Object.values(latestMessageErrors ?? {})]
+            .filter((error): error is string => typeof error === 'string')
+            .map((error) => error.trim())
+            .filter(Boolean),
+    );
+
+    // The error row below owns transaction.errors messages, so the row's own red line keeps only receipt errors
+    // whose message isn't already represented in messageErrors.
+    const receiptErrors: ReceiptErrors = Object.fromEntries(
+        Object.entries(transaction.errors ?? {}).filter((entry): entry is [string, ReceiptError] => {
+            const errorValue: unknown = entry[1];
+            if (!isReceiptError(errorValue)) {
+                return false;
+            }
+            const receiptMessage = errorValue.message?.trim();
+            return !receiptMessage || !coveredErrorMessages.has(receiptMessage);
+        }),
+    );
+    const hasTransactionErrors = Object.keys(transactionErrors).length > 0;
+    const rowTransaction = hasTransactionErrors && !rejectErrorKey ? {...transaction, errors: receiptErrors} : transaction;
+
+    return {transactionErrors, rowTransaction, isDismissingScanErrorOnly};
+}
+
+/**
+ * Whether a transaction's only error is a receipt scan that never started. The expense itself moved, so this message is
+ * informational: it must not dim the row or be tracked as an expense-creation failure the way a real error is.
+ */
+function isTransactionShowingScanErrorOnly(transaction: OnyxEntry<Transaction>): boolean {
+    if (isEmptyObject(transaction?.errorFields?.scan ?? {})) {
+        return false;
+    }
+    return (
+        isEmptyObject(transaction?.errors ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.route ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.waypoints ?? {}) &&
+        isEmptyObject(transaction?.errorFields?.reject ?? {})
+    );
+}
+
 /** Whether a row can be selected. A click, Select All and a shift+click range all use this, so they agree on which rows are selectable. */
 function isSelectableReportTransaction(transaction: OnyxEntry<Transaction>): boolean {
     return !isTransactionPendingDelete(transaction) && !getTransactionRejectErrorKey(transaction);
@@ -49,12 +129,45 @@ function isSelectableReportTransaction(transaction: OnyxEntry<Transaction>): boo
  * is dismissed, and its checkbox is disabled, so counting it would hide those actions for good.
  */
 function isEveryReportTransactionSelected(transactions: Transaction[], selectedTransactionIDs: string[]): boolean {
-    const selectableTransactions = transactions.filter(isSelectableReportTransaction);
-    if (selectedTransactionIDs.length === 0 || selectableTransactions.length === 0) {
+    if (selectedTransactionIDs.length === 0) {
         return false;
     }
     const selectedTransactionIDSet = new Set(selectedTransactionIDs);
-    return selectableTransactions.every((transaction) => selectedTransactionIDSet.has(transaction.transactionID));
+    let hasSelectableTransaction = false;
+    for (const transaction of transactions) {
+        if (!isSelectableReportTransaction(transaction)) {
+            continue;
+        }
+        if (!selectedTransactionIDSet.has(transaction.transactionID)) {
+            return false;
+        }
+        hasSelectableTransaction = true;
+    }
+    return hasSelectableTransaction;
+}
+
+/** On a Submit workspace, Submit is blocked once this many of the report's expenses are selected */
+const SUBMIT_POLICY_BLOCKING_SELECTION_COUNT = 2;
+
+/**
+ * Counts the selected expenses that are on this report, so an expense the report doesn't hold can't block Submit. It stops
+ * at `limit`, since callers only need to know whether the count reaches it.
+ */
+function getSelectedReportTransactionCountUpTo(transactions: Transaction[], selectedTransactionIDs: string[], limit: number): number {
+    if (selectedTransactionIDs.length === 0) {
+        return 0;
+    }
+    const selectedTransactionIDSet = new Set(selectedTransactionIDs);
+    let count = 0;
+    for (const transaction of transactions) {
+        if (count >= limit) {
+            break;
+        }
+        if (selectedTransactionIDSet.has(transaction.transactionID)) {
+            count++;
+        }
+    }
+    return count;
 }
 
 function isBillableEnabledOnPolicy(policy: Policy | OnyxEntry<Policy> | undefined): boolean {
@@ -87,24 +200,6 @@ function isActionVisibleOnMoneyRequestReport(action: ReportAction, shouldShowCre
 }
 
 /**
- * Give a list of report actions and a list of transactions,
- * function will return a list of reportIDs for the threads for the IOU parent action of every transaction.
- * It is used in UI to allow for navigation to "sibling" transactions when opening a single transaction (report) view.
- */
-function getThreadReportIDsForTransactions(reportActions: ReportAction[], transactions: Transaction[]) {
-    return transactions
-        .map((transaction) => {
-            if (isTransactionPendingDelete(transaction)) {
-                return;
-            }
-
-            const action = getIOUActionForTransactionID(reportActions, transaction.transactionID);
-            return action?.childReportID;
-        })
-        .filter((reportID): reportID is string => !!reportID);
-}
-
-/**
  * Returns a correct reportID for a given TransactionListItemType for navigation/displaying purposes.
  */
 function getReportIDForTransaction(transactionItem: TransactionListItemType, IOUTransactionID?: string) {
@@ -118,6 +213,8 @@ function getReportIDForTransaction(transactionItem: TransactionListItemType, IOU
  * Filters all available transactions and returns the ones that belong to not removed action and not removed parent action.
  */
 function getAllNonDeletedTransactions(transactions: OnyxCollection<Transaction>, reportActions: ReportAction[], isOffline = false, includeOrphanedTransactions = false) {
+    const iouActionByTransactionID = getIOUActionsByTransactionID(reportActions);
+
     const nonDeletedTransactions = Object.values(transactions ?? {}).filter((transaction): transaction is Transaction => {
         if (!transaction) {
             return false;
@@ -132,7 +229,7 @@ function getAllNonDeletedTransactions(transactions: OnyxCollection<Transaction>,
             return true;
         }
 
-        const action = getIOUActionForTransactionID(reportActions, transaction.transactionID);
+        const action = iouActionByTransactionID.get(transaction.transactionID);
         if (!action && includeOrphanedTransactions) {
             return true;
         }
@@ -169,10 +266,27 @@ function isSingleTransactionReport(report: OnyxEntry<Report>, transactions: Tran
  * Returns whether a "table" ReportView/MoneyRequestReportView should be used for the report.
  *
  * If report is a special "transaction thread" we want to use other Report views.
- * Likewise, if report has only 1 connected transaction, then we also use other views.
+ * A single expense stays inline unless its report is eligible for the beta-gated table preference.
  */
-function shouldDisplayReportTableView(report: OnyxEntry<Report>, transactions: Transaction[]) {
-    return !isReportTransactionThread(report) && !isSingleTransactionReport(report, transactions);
+function shouldDisplayReportTableView(report: OnyxEntry<Report>, transactions: Transaction[], shouldUseSingleExpenseTableView = false, reportActions: ReportAction[] = []) {
+    return (
+        !isReportTransactionThread(report) &&
+        (!isSingleTransactionReport(report, transactions) || (shouldUseSingleExpenseTableView && canUseSingleExpenseTableView(report, transactions, reportActions)))
+    );
+}
+
+/**
+ * Invoices and sent-money reports keep their existing single-expense presentation. Moving a sent-money report to a
+ * workspace turns it into an expense report but keeps its pay action, so only an IOU report counts as one.
+ */
+function canUseSingleExpenseTableView(report: OnyxEntry<Report>, transactions: Transaction[], reportActions: ReportAction[]) {
+    return (
+        isMoneyRequestReport(report) &&
+        !isInvoiceReport(report) &&
+        !isReportTransactionThread(report) &&
+        isSingleTransactionReport(report, transactions) &&
+        !(isIOUReport(report) && reportActions.some(isSentMoneyReportAction))
+    );
 }
 
 function shouldWaitForTransactions(
@@ -216,6 +330,11 @@ const getTotalAmountForIOUReportPreviewButton = (
     transactions: Transaction[],
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
 ) => {
+    // Bills are paid in full including held expenses, so use the bill's reimbursable total directly.
+    if (reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY && isBillReport(report)) {
+        return convertToDisplayString(Math.abs(getReimbursableTotal(report)), report?.currency);
+    }
+
     // Determine whether the non-held amount is appropriate to display for the PAY button.
     const {nonHeldAmount, hasValidNonHeldAmount} = getNonHeldAndFullAmount(report, reportPreviewAction === CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY, transactions, convertToDisplayString);
     const hasOnlyHeldExpenses = hasOnlyHeldExpensesReportUtils(transactions);
@@ -313,8 +432,8 @@ function getReportRowCards(cards: OnyxEntry<CardList>, cardID: number | undefine
     return card && cardID ? {[cardID]: card} : EMPTY_CARDS;
 }
 
+export type {ReportRowErrors};
 export {
-    EMPTY_CARDS,
     EMPTY_VIOLATIONS,
     getReportRowCards,
     getReportRowPolicy,
@@ -322,15 +441,18 @@ export {
     getReportRowReport,
     getVisibleReportRowViolations,
     isActionVisibleOnMoneyRequestReport,
-    getThreadReportIDsForTransactions,
     getReportIDForTransaction,
     getTotalAmountForIOUReportPreviewButton,
     getAllNonDeletedTransactions,
     isSingleTransactionReport,
     shouldDisplayReportTableView,
+    canUseSingleExpenseTableView,
     shouldWaitForTransactions,
     isBillableEnabledOnPolicy,
-    getTransactionRejectErrorKey,
+    getReportRowErrors,
+    isTransactionShowingScanErrorOnly,
     isSelectableReportTransaction,
     isEveryReportTransactionSelected,
+    getSelectedReportTransactionCountUpTo,
+    SUBMIT_POLICY_BLOCKING_SELECTION_COUNT,
 };

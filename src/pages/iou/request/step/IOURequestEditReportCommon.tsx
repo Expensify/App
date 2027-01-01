@@ -3,6 +3,7 @@ import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import SelectionList from '@components/SelectionList';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import type {ListItem} from '@components/SelectionList/types';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
@@ -14,6 +15,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useOutstandingReports, {shouldListAllPolicies} from '@hooks/useOutstandingReports';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
@@ -27,6 +29,7 @@ import {
     canAddTransaction,
     getIconsForExpenseReport,
     isIOUReport,
+    isOpenExpenseReport,
     isOpenReport,
     isReportIneligibleForMoveExpenses,
     isReportOwner,
@@ -35,8 +38,9 @@ import {
 } from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {isPerDiemRequest as isPerDiemRequestUtil} from '@libs/TransactionUtils';
+import wouldExceedMaxTransactions from '@libs/wouldExceedMaxTransactions';
 
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -44,12 +48,15 @@ import type {Route} from '@src/ROUTES';
 import ROUTES from '@src/ROUTES';
 import type {Report} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef} from 'react';
+import Onyx from 'react-native-onyx';
 
 import navigateAwayFromReportPicker from './IOURequestStepReport/navigateAwayFromReportPicker';
 import StepScreenWrapper from './StepScreenWrapper';
@@ -78,15 +85,22 @@ type IOURequestEditReportCommonProps = {
     selectedPolicyID?: string;
     transactionPolicyID?: string;
     targetOwnerAccountID?: number;
-    selectReport: (item: TransactionGroupListItem, report?: OnyxEntry<Report>) => void;
-    removeFromReport?: () => void;
+    selectReport: (item: TransactionGroupListItem, report?: OnyxEntry<Report>) => void | Promise<void>;
+    removeFromReport?: () => void | Promise<void>;
     isEditing?: boolean;
+    /** Uses creation eligibility instead of the admin/manager exceptions for moving saved expenses. Defaults to false. */
+    isCreatingExpense?: boolean;
     isUnreported?: boolean;
     shouldShowNotFoundPage?: boolean;
-    createReport?: () => void;
+    createReport?: () => void | Promise<void>;
+
+    /** Leaves a new expense off any report. Offered next to the new report option when passed */
+    selectNoReport?: () => void;
     isPerDiemRequest: boolean;
     isTimeRequest?: boolean;
     isUnreportedManagedCardTransaction?: boolean;
+    /** Whether only open reports can take the expense, e.g. a tracked expense moved to a workspace, which the server only adds to an open report */
+    shouldOnlyListOpenReports?: boolean;
     /** Whether the expenses being moved belong to more than one submitter */
     hasMultipleSubmitters?: boolean;
     /** Whether every expense being moved sits on a card this user can resolve, which "Auto report" requires */
@@ -108,6 +122,11 @@ type IOURequestEditReportCommonProps = {
      * Handed the list and the size it needs, in the same render, so the container never learns the size through an effect.
      */
     renderInContainer?: (list: ReactNode, size: ReportListSize) => ReactNode;
+
+    /** Labels of the create, auto-report and remove rows. Each flow passes its own, because the same row does different work in each */
+    createReportSentryLabel: SentryLabel;
+    autoReportSentryLabel: SentryLabel;
+    removeFromReportSentryLabel: SentryLabel;
 };
 
 function IOURequestEditReportCommon({
@@ -123,15 +142,21 @@ function IOURequestEditReportCommon({
     transactionPolicyID,
     removeFromReport,
     isEditing = false,
+    isCreatingExpense = false,
     isUnreported,
     shouldShowNotFoundPage: shouldShowNotFoundPageFromProps,
     createReport,
+    selectNoReport,
     isPerDiemRequest,
     isTimeRequest = false,
     isUnreportedManagedCardTransaction = false,
+    shouldOnlyListOpenReports = false,
     hasMultipleSubmitters = false,
     areAllManagedCardsResolvable = false,
     autoReport,
+    createReportSentryLabel,
+    autoReportSentryLabel,
+    removeFromReportSentryLabel,
     onDismiss,
     onNavigateAway,
     shouldAutoFocusSearchInput = false,
@@ -144,9 +169,6 @@ function IOURequestEditReportCommon({
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [selectedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${selectedReportID}`);
@@ -193,6 +215,7 @@ function IOURequestEditReportCommon({
         outstandingReportsOffset.current += CONST.OUTSTANDING_REPORTS_PAGE_SIZE;
         fetchOutstandingReports(resolvedReportOwnerAccountID, outstandingReportsPolicyID, outstandingReportsOffset.current);
     };
+
     const blockDistanceRequestIfNeeded = useBlockDistanceRequest({
         isManualDistanceRequest,
         isOdometerDistanceRequest,
@@ -221,22 +244,27 @@ function IOURequestEditReportCommon({
 
     const reportOwnerLogin = personalDetails?.[resolvedReportOwnerAccountID]?.login;
     const outstandingReports = useOutstandingReports(selectedReportID, selectedPolicyID, resolvedReportOwnerAccountID, isEditing, reportOwnerLogin);
-    // The derived transaction map has no per-report keys, so select only eligibility for the currently outstanding destinations.
-    const [ineligibleReportIDs] = useOnyx(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, {
-        selector: (reportTransactionsAndViolations) => {
+    // Keep this result small when another report's transactions change; creation uses its own eligibility rule.
+    const ineligibleReportIDs = useOnyxState(
+        (state) => {
             const ineligibleIDs: Record<string, true> = {};
+            if (isCreatingExpense) {
+                return ineligibleIDs;
+            }
+            const transactionIndex = getReportTransactionsAndViolationsIndex(state[ONYXKEYS.COLLECTION.TRANSACTION], state[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]);
             for (const report of outstandingReports) {
                 if (!report) {
                     continue;
                 }
                 const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
-                if (isReportIneligibleForMoveExpenses(report, policy, reportTransactionsAndViolations?.[report.reportID]?.transactions)) {
+                if (isReportIneligibleForMoveExpenses(report, policy, transactionIndex?.[report.reportID]?.transactions)) {
                     ineligibleIDs[report.reportID] = true;
                 }
             }
             return ineligibleIDs;
         },
-    });
+        {shouldUseLiveData: true},
+    );
 
     // Outstanding reports belong to one owner, so listing them would offer their reports for everyone else's expenses.
     const eligibleReports =
@@ -246,12 +274,18 @@ function IOURequestEditReportCommon({
                   .sort((report1, report2) => sortOutstandingReportsBySelected(report1, report2, selectedReportID, localeCompare))
                   .filter((report): report is NonNullable<typeof report> => report !== undefined)
                   .filter((report) => {
+                      if (shouldOnlyListOpenReports && !isOpenExpenseReport(report)) {
+                          return false;
+                      }
                       const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
                       if (isTimeRequest && !isTimeTrackingEnabled(policy)) {
                           return false;
                       }
                       if (isPerDiemRequest && !canSubmitPerDiemExpenseFromWorkspace(policy)) {
                           return false;
+                      }
+                      if (isCreatingExpense) {
+                          return canAddTransaction(report, rules);
                       }
                       if (ineligibleReportIDs?.[report.reportID]) {
                           return false;
@@ -332,7 +366,7 @@ function IOURequestEditReportCommon({
         return true;
     };
 
-    const handleSelectReport = (item: TransactionGroupListItem) => {
+    const moveExpenseToSelectedReport = async (item: TransactionGroupListItem) => {
         if (item.value === selectedReportID) {
             dismiss();
             return;
@@ -343,13 +377,16 @@ function IOURequestEditReportCommon({
             return;
         }
         const itemPolicy = item.policyID ? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`] : undefined;
-        if (
-            item?.policyID &&
-            itemPolicy &&
-            shouldRestrictUserBillableActions(itemPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserPersonalDetails.accountID)
-        ) {
-            navigateAwayFromReportPicker(ROUTES.RESTRICTED_ACTION.getRoute(item.policyID), onNavigateAway);
-            return;
+        if (item.policyID && itemPolicy) {
+            const [userBillingGracePeriodEnds, ownerBillingGracePeriodEnd, amountOwed] = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ]);
+            if (shouldRestrictUserBillableActions(itemPolicy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserPersonalDetails.accountID)) {
+                navigateAwayFromReportPicker(ROUTES.RESTRICTED_ACTION.getRoute(item.policyID), onNavigateAway);
+                return;
+            }
         }
 
         // Reports can only hold up to CONST.REPORT.MAX_TRANSACTIONS transactions. The backend rejects a move that would push
@@ -361,7 +398,7 @@ function IOURequestEditReportCommon({
         const destinationReport = outstandingReports.find((report) => report?.reportID === item.value);
         const numberOfTransactionsToMove =
             transactionIDs?.filter((transactionID) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]?.reportID !== item.value).length ?? 1;
-        if ((destinationReport?.transactionCount ?? 0) + numberOfTransactionsToMove > CONST.REPORT.MAX_TRANSACTIONS) {
+        if (wouldExceedMaxTransactions(destinationReport, numberOfTransactionsToMove)) {
             showConfirmModal({
                 title: translate('iou.moveExpenses'),
                 prompt: translate('iou.moveExpensesMaxTransactionsError'),
@@ -395,7 +432,10 @@ function IOURequestEditReportCommon({
     // A report per submitter would need one API call each, so "Auto report" serves them alone in a single call.
     const createReportOption =
         !createReport || hasMultipleSubmitters || (isEditing && !isOwner && !isAdmin) ? undefined : (
-            <MenuItem.Root onPress={handleCreateReport}>
+            <MenuItem.Root
+                onPress={handleCreateReport}
+                sentryLabel={createReportSentryLabel}
+            >
                 <MenuItem.Row>
                     <MenuItem.Leading>
                         <MenuItem.Icon src={icons.Document} />
@@ -437,7 +477,10 @@ function IOURequestEditReportCommon({
         autoReportOption = undefined;
     } else {
         autoReportOption = (
-            <MenuItem.Root onPress={callFunctionIfActionIsAllowed(handleAutoReport, false, session)}>
+            <MenuItem.Root
+                onPress={callIfAuthenticated(handleAutoReport, session)}
+                sentryLabel={autoReportSentryLabel}
+            >
                 <MenuItem.Row>
                     <MenuItem.Leading>
                         <MenuItem.Icon src={icons.DocumentMagicWand} />
@@ -451,9 +494,34 @@ function IOURequestEditReportCommon({
         );
     }
 
-    const listHeaderContent = createReportOption ?? autoReportOption;
+    const noReportOption = selectNoReport ? (
+        <MenuItem.Root
+            onPress={selectNoReport}
+            sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.EDIT_REPORT_NO_REPORT}
+            accessibilityState={{selected: isSelectedReportUnreported}}
+        >
+            <MenuItem.Row>
+                <MenuItem.Leading>
+                    <MenuItem.Icon src={icons.Close} />
+                </MenuItem.Leading>
+                <MenuItem.Content>
+                    <MenuItem.Title>{translate('common.none')}</MenuItem.Title>
+                </MenuItem.Content>
+            </MenuItem.Row>
+        </MenuItem.Root>
+    ) : undefined;
+
+    const newReportOption = createReportOption ?? autoReportOption;
+    const headerOptionCount = (newReportOption ? 1 : 0) + (noReportOption ? 1 : 0);
+    const listHeaderContent =
+        headerOptionCount > 0 ? (
+            <>
+                {newReportOption}
+                {noReportOption}
+            </>
+        ) : undefined;
     const isSearchable = !hasMultipleSubmitters && outstandingReports.length >= CONST.STANDARD_LIST_ITEM_LIMIT;
-    const listSize: ReportListSize = {rowCount: eligibleReports.length + (listHeaderContent ? 1 : 0), isSearchable};
+    const listSize: ReportListSize = {rowCount: eligibleReports.length + headerOptionCount, isSearchable};
 
     let shouldShowNotFoundPage;
     if (listHeaderContent) {
@@ -472,7 +540,7 @@ function IOURequestEditReportCommon({
     const list = (
         <SelectionList
             data={reportOptions}
-            onSelectRow={handleSelectReport}
+            onSelectRow={moveExpenseToSelectedReport}
             titleNumberOfLines={2}
             shouldShowTextInput={isSearchable}
             textInputOptions={{
@@ -482,7 +550,7 @@ function IOURequestEditReportCommon({
                 onChangeText: setSearchValue,
                 // Auto-focus is opt-in (anchored pop-over only) and skipped on touch surfaces to avoid popping the keyboard.
                 disableAutoFocus: !(shouldAutoFocusSearchInput && canFocusInputOnScreenFocus()),
-                ref: inputCallbackRef as (ref: BaseTextInputRef | null) => void,
+                ref: (ref: BaseTextInputRef | null) => inputCallbackRef(isTextInputRef(ref) ? ref : null),
             }}
             shouldSingleExecuteRowSelect
             initiallyFocusedItemKey={selectedReportID}
@@ -491,7 +559,10 @@ function IOURequestEditReportCommon({
             customListHeaderContent={listHeaderContent}
             listFooterContent={
                 shouldShowRemoveFromReport ? (
-                    <MenuItem.Root onPress={removeFromReport}>
+                    <MenuItem.Root
+                        onPress={removeFromReport}
+                        sentryLabel={removeFromReportSentryLabel}
+                    >
                         <MenuItem.Row>
                             <MenuItem.Leading>
                                 <MenuItem.Icon src={icons.Close} />

@@ -2,7 +2,7 @@ import AddExistingExpenseFooter from '@components/AddExistingExpenseFooter';
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import EmptyStateComponent from '@components/EmptyStateComponent';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 import UnreportedExpensesSkeleton from '@components/Skeletons/UnreportedExpensesSkeleton';
@@ -44,11 +44,11 @@ import type {OnyxCollection} from 'react-native-onyx';
 
 import {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 type AddExistingExpensePageType = PlatformStackScreenProps<AddExistingExpensesParamList, typeof SCREENS.ADD_EXISTING_EXPENSES_ROOT>;
 
 function AddExistingExpense({route}: AddExistingExpensePageType) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
     const {translate} = useLocalize();
     const illustrations = useMemoizedLazyIllustrations(['FolderWithPapersAndWatch']);
     const [errorMessage, setErrorMessage] = useState<string>('');
@@ -64,11 +64,7 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
     const [isLoadingUnreportedTransactions] = useOnyx(ONYXKEYS.IS_LOADING_UNREPORTED_TRANSACTIONS);
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const shouldShowUnreportedTransactionsSkeletons = isLoadingUnreportedTransactions && hasMoreUnreportedTransactionsResults && !isOffline;
-    const [draftTransactionIDs] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_DRAFT, {selector: validTransactionDraftIDsSelector});
     const [allOpenReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: openExpenseReportIDsSelector});
     const [openReportDrafts] = useOnyx(ONYXKEYS.COLLECTION.REPORT_DRAFT, {selector: openExpenseReportIDsSelector});
     const isInLandscapeMode = useIsInLandscapeMode();
@@ -131,6 +127,24 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
         setErrorMessage('');
     };
 
+    const createExpense = async () => {
+        const [session, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, draftTransactions] = await Onyx.multiGet([
+            ONYXKEYS.SESSION,
+            ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ONYXKEYS.COLLECTION.TRANSACTION_DRAFT,
+        ]);
+        const draftTransactionIDs = validTransactionDraftIDsSelector(draftTransactions);
+        if (report?.policyID && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)) {
+            Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(report.policyID));
+            return;
+        }
+        interceptAnonymousUser(() => {
+            startMoneyRequest(CONST.IOU.TYPE.SUBMIT, reportID, draftTransactionIDs, undefined, false, backToReport);
+        }, session);
+    };
+
     const paginationFooterContent = shouldShowUnreportedTransactionsSkeletons ? <UnreportedExpensesSkeleton fixedNumberOfItems={3} /> : undefined;
 
     const isShowingEmptyState = transactions.length === 0;
@@ -145,10 +159,7 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
                 testID="NewChatSelectorPage"
                 focusTrapSettings={{active: false}}
             >
-                <HeaderWithBackButton
-                    title={translate('iou.addExistingExpense')}
-                    onBackButtonPress={Navigation.goBack}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('iou.addExistingExpense')} />
                 <UnreportedExpensesSkeleton />
             </ScreenWrapper>
         );
@@ -163,10 +174,7 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
                 testID="NewChatSelectorPage"
                 focusTrapSettings={{active: false}}
             >
-                <HeaderWithBackButton
-                    title={translate('iou.addExistingExpense')}
-                    onBackButtonPress={Navigation.goBack}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('iou.addExistingExpense')} />
                 <ScrollView contentContainerStyle={[styles.flexGrow1]}>
                     <EmptyStateComponent
                         minModalHeight={isInLandscapeMode ? 0 : undefined}
@@ -180,18 +188,8 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
                         buttons={[
                             {
                                 buttonText: translate('iou.createExpense'),
-                                buttonAction: () => {
-                                    if (
-                                        report?.policyID &&
-                                        shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, currentUserAccountID)
-                                    ) {
-                                        Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(report.policyID));
-                                        return;
-                                    }
-                                    interceptAnonymousUser(() => {
-                                        startMoneyRequest(CONST.IOU.TYPE.SUBMIT, reportID, draftTransactionIDs, undefined, false, backToReport);
-                                    }, session);
-                                },
+                                sentryLabel: CONST.SENTRY_LABEL.REPORT.ADD_EXISTING_EXPENSE_EMPTY_STATE_CREATE_EXPENSE,
+                                buttonAction: createExpense,
                                 buttonVariant: CONST.BUTTON_VARIANT.SUCCESS,
                             },
                         ]}
@@ -212,10 +210,7 @@ function AddExistingExpense({route}: AddExistingExpensePageType) {
             focusTrapSettings={{active: false}}
         >
             <CollapsibleHeaderOnKeyboard>
-                <HeaderWithBackButton
-                    title={translate('iou.addExistingExpense')}
-                    onBackButtonPress={Navigation.goBack}
-                />
+                <HeaderWithBackButtonAndTitle title={translate('iou.addExistingExpense')} />
             </CollapsibleHeaderOnKeyboard>
             <View style={styles.flex1}>
                 <AddExistingExpenseTable

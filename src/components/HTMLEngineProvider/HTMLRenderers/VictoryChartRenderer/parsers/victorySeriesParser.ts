@@ -6,8 +6,8 @@ import {parseAttributeAsStringArray} from '@components/HTMLEngineProvider/HTMLRe
 import parseRawChartData from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/parseRawChartData';
 import resolveCategoryIndex from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolveCategoryIndex';
 
-import type {SkTypeface} from '@shopify/react-native-skia';
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
+import type {SkTypeface} from 'react-native-skia';
 
 /**
  * Parse data points from a `<victorybar>` or `<victoryline>` node.
@@ -42,17 +42,16 @@ function parseVictorySeriesNode(tnode: TNode, typeface: SkTypeface | null, rootP
                 [getChartPointMetadataKey(point.x)]: metadata,
             };
         }
-        if (isHorizontal) {
-            // Even though the X-Axis is going to hold the y values on horizontal mode, it's not the independent axis
-            // thus we cannot use `point.y` as the key since two points can have the same y value.
-            const chartData: CartesianChartData = {[X_KEY]: point.y};
-            chartData[yKey] = typeof point.x === 'number' ? point.x : resolveCategoryIndex(categories, String(point.x));
-            data[`${point.y}-${point.x}`] = chartData;
-        } else {
-            const chartData: CartesianChartData = {[X_KEY]: point.x};
-            chartData[yKey] = point.y;
-            data[point.x] = chartData;
-        }
+
+        // In horizontal mode, map string categories to their numeric category index so tickValues
+        // (which expects numeric indices) can be properly mapped via tickFormat; numeric x values
+        // are already usable as-is.
+        const x = isHorizontal && typeof point.x === 'string' ? String(resolveCategoryIndex(categories, point.x)) : point.x;
+        const y = point.y;
+
+        const chartData: CartesianChartData = {[X_KEY]: x};
+        chartData[yKey] = y;
+        data[x] = chartData;
     }
     return {data, yKeys: [yKey], pointMetadata};
 }

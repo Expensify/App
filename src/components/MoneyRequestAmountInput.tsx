@@ -17,6 +17,7 @@ import type {TextInputWithSymbolProps} from './TextInputWithSymbol/types';
 import NumberWithSymbolForm from './NumberWithSymbolForm';
 import isTextInputFocused from './TextInput/BaseTextInput/isTextInputFocused';
 
+/** @deprecated Use AmountFormFieldProps or KeypadAmountEditorProps instead. See contributingGuides/NUMBER_WITH_SYMBOL_FORM_MIGRATION.md. */
 type MoneyRequestAmountInputProps = {
     /** IOU amount saved in Onyx */
     amount?: number;
@@ -111,9 +112,12 @@ type MoneyRequestAmountInputProps = {
     disabled?: boolean;
     ref?: ForwardedRef<BaseTextInputRef>;
     keyboardType?: KeyboardTypeOptions;
-} & Pick<TextInputWithSymbolProps, 'autoGrowExtraSpace' | 'submitBehavior' | 'shouldUseDefaultLineHeightForPrefix' | 'onFocus' | 'onBlur' | 'symbolTextStyle'>;
+} & Pick<TextInputWithSymbolProps, 'autoGrowExtraSpace' | 'submitBehavior' | 'shouldUseDefaultLineHeightForPrefix' | 'onFocus' | 'onBlur' | 'symbolTextStyle' | 'readOnly'>;
 
 /**
+ * @deprecated Use AmountFormField (for inline split rows) or KeypadAmountEditor (for full-screen forms) instead.
+ * See contributingGuides/NUMBER_WITH_SYMBOL_FORM_MIGRATION.md.
+ *
  * Specialized money amount input with currency and money amount formatting.
  */
 function MoneyRequestAmountInput({
@@ -201,7 +205,7 @@ function MoneyRequestAmountInput({
             ref={(newRef) => {
                 if (typeof ref === 'function') {
                     ref(newRef);
-                } else if (ref?.current) {
+                } else if (ref) {
                     // eslint-disable-next-line no-param-reassign
                     ref.current = newRef;
                 }
@@ -223,6 +227,7 @@ function MoneyRequestAmountInput({
             hideSymbol={hideCurrencySymbol}
             isSymbolPressable={isCurrencyPressable}
             symbolTextStyle={props.symbolTextStyle}
+            readOnly={props.readOnly}
             shouldShowBigNumberPad={shouldShowBigNumberPad}
             style={inputStyle}
             autoGrow={autoGrow}

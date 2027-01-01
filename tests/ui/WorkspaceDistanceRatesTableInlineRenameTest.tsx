@@ -96,6 +96,7 @@ function buildRow(rate: Rate): DistanceRateTableItemData {
         isLocked: false,
         canEditName: true,
         canEditRate: false,
+        canEditTaxReclaimable: false,
         action: jest.fn(),
         dismissError: jest.fn(),
         onToggleEnabled: jest.fn(),
@@ -103,6 +104,7 @@ function buildRow(rate: Rate): DistanceRateTableItemData {
             renameDistanceRateInline(TestHelper.translateLocal, POLICY_ID, CUSTOM_UNIT, rate, newName);
         },
         onChangeRate: jest.fn(),
+        onChangeTaxReclaimable: jest.fn(),
     };
 }
 
@@ -121,6 +123,7 @@ function renderTable() {
                                 selectedKeys={[]}
                                 canWriteDistanceRates
                                 isDistanceRateTaxEnabled={false}
+                                isGovernmentRateAutoUpdateEnabled
                                 onRowSelectionChange={jest.fn()}
                             />
                         </ScreenWrapperStatusContext.Provider>
@@ -133,10 +136,11 @@ function renderTable() {
 
 /** Starts editing the name cell, which is the first editable cell in the row, and returns its input. */
 async function startEditingName() {
+    const editNameButtonLabel = new RegExp(`^${TestHelper.translateLocal('common.edit')}, ${TestHelper.translateLocal('common.name')}, `);
     await waitFor(() => {
-        expect(screen.getAllByLabelText(TestHelper.translateLocal('common.edit')).length).toBeGreaterThan(0);
+        expect(screen.getAllByLabelText(editNameButtonLabel).length).toBeGreaterThan(0);
     });
-    const editButton = screen.getAllByLabelText(TestHelper.translateLocal('common.edit')).at(0);
+    const editButton = screen.getAllByLabelText(editNameButtonLabel).at(0);
     if (!editButton) {
         throw new Error('Expected the name edit button');
     }
@@ -186,7 +190,7 @@ describe('WorkspaceDistanceRatesTable inline rename', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then the original suffix is appended back, so Onyx and the API still get the full raw name
-        expect(mockUpdatePolicyDistanceRateName).toHaveBeenCalledWith(POLICY_ID, CUSTOM_UNIT, [expect.objectContaining({customUnitRateID: 'cars', name: 'Vans - From 9/1/26'})]);
+        expect(mockUpdatePolicyDistanceRateName).toHaveBeenCalledWith(POLICY_ID, CUSTOM_UNIT, [expect.objectContaining({customUnitRateID: 'cars', name: 'Vans - From 9/1/26'})], {});
     });
 
     it('does not rename when the user blurs without typing', async () => {

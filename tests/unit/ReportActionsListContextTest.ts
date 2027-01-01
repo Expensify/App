@@ -29,14 +29,14 @@ const readReport: OnyxTypes.Report = {
 function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals> = {}): ReportActionsReadinessSignals {
     return {
         report,
-        reportResult: {status: 'loaded'},
         isOffline: false,
         reportActionIDFromRoute: undefined,
         transactionThreadReport: undefined,
         isReportArchived: false,
         isReportTransactionThread: false,
-        shouldBeAlignedToTop: false,
+        shouldWaitForUnreadAnchor: true,
         isReportLoadPending: false,
+        isWaitingForNewestPage: false,
         isLoadingOlderReportActions: false,
         hasLoadingOlderReportActionsError: false,
         hasOnceLoadedReportActions: false,
@@ -49,8 +49,7 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
         oldestUnreadReportAction: undefined,
         isSingleExpenseReport: false,
         isMissingReportActions: true,
-        isConciergeHiddenHistory: false,
-        showConciergeSidePanelWelcome: false,
+        hasVisibleReportActionsData: false,
         derivedIsEmptyReport: undefined,
         hasUnreadConciergeMessageFromOthers: false,
         ...overrides,
@@ -58,6 +57,61 @@ function createReadinessSignals(overrides: Partial<ReportActionsReadinessSignals
 }
 
 describe('computeReportActionsSkeletonState', () => {
+    it('keeps a displayed unread action visible while its report refreshes', () => {
+        // Given a cached unread action has already been displayed before reconnecting.
+        const signals = createReadinessSignals({
+            report: unreadReport,
+            hasOnceLoadedReportActions: true,
+            reportActionsLength: 1,
+            isMissingReportActions: false,
+            isReportLoadPending: true,
+            isLoadingInitialReportActions: true,
+        });
+
+        // When OpenReport refreshes that report after reconnecting, while the guard is already showing the list.
+        const state = computeReportActionsSkeletonState(signals, true);
+
+        // Then the existing list keeps its viewport instead of remounting behind a skeleton.
+        expect(state.shouldShowLoadingSkeleton).toBe(false);
+    });
+
+    it('keeps a new mount of an unread report gated while OpenReport is pending, even after an earlier load', () => {
+        // Given the report loaded earlier in this session, but only its newest action is cached now and it has unread messages.
+        const signals = createReadinessSignals({
+            report: unreadReport,
+            hasOnceLoadedReportActions: true,
+            reportActionsLength: 1,
+            isMissingReportActions: false,
+            isReportLoadPending: true,
+            isLoadingInitialReportActions: true,
+        });
+
+        // When the report is opened again online and its list has not been displayed by this mount yet.
+        const state = computeReportActionsSkeletonState(signals, false);
+
+        // Then the skeleton waits for OpenReport so the list can mount at the first unread message instead of the newest one.
+        expect(state.shouldShowLoadingSkeleton).toBe(true);
+    });
+
+    it('shows the app-load skeleton on a new mount but not once the list has been displayed', () => {
+        // Given an app load is pending online for a report that loaded earlier in this session.
+        const signals = createReadinessSignals({
+            report: readReport,
+            hasOnceLoadedReportActions: true,
+            reportActionsLength: 2,
+            isMissingReportActions: false,
+            isLoadingApp: true,
+        });
+
+        // When the guard has not shown the list yet, and when it already shows it (an app load resuming on reconnect).
+        const newMountState = computeReportActionsSkeletonState(signals, false);
+        const displayedState = computeReportActionsSkeletonState(signals, true);
+
+        // Then only the new mount waits, so a list on screen is never replaced and keeps its scroll position.
+        expect(newMountState.shouldShowLoadingSkeleton).toBe(true);
+        expect(displayedState.shouldShowLoadingSkeleton).toBe(false);
+    });
+
     it('shows the loading skeleton for a pending OpenReport matching this report', () => {
         const state = computeReportActionsSkeletonState(
             createReadinessSignals({
@@ -131,9 +185,9 @@ describe('computeReportActionsSkeletonState', () => {
         const state = computeReportActionsSkeletonState(
             createReadinessSignals({
                 report: unreadReport,
+                shouldWaitForUnreadAnchor: false,
                 isMissingReportActions: false,
                 reportActionsLength: 1,
-                shouldBeAlignedToTop: true,
                 isReportLoadPending: false,
                 isLoadingInitialReportActions: undefined,
             }),
@@ -146,9 +200,9 @@ describe('computeReportActionsSkeletonState', () => {
         const state = computeReportActionsSkeletonState(
             createReadinessSignals({
                 report: unreadReport,
+                shouldWaitForUnreadAnchor: false,
                 isMissingReportActions: false,
                 reportActionsLength: 1,
-                shouldBeAlignedToTop: true,
                 isReportLoadPending: false,
                 isLoadingInitialReportActions: false,
             }),
@@ -175,9 +229,9 @@ describe('computeReportActionsSkeletonState', () => {
         const state = computeReportActionsSkeletonState(
             createReadinessSignals({
                 report: unreadReport,
+                shouldWaitForUnreadAnchor: false,
                 isMissingReportActions: false,
                 reportActionsLength: 1,
-                shouldBeAlignedToTop: true,
                 isReportLoadPending: true,
             }),
         );
@@ -211,5 +265,46 @@ describe('computeReportActionsSkeletonState', () => {
         );
 
         expect(state.shouldShowLoadingSkeleton).toBe(true);
+    });
+
+    it('shows the list for a window whose only cached action is hidden once its report load settles', () => {
+        // Given a cached window holding only an obsolete survey that the list hides, with no older or newer pages.
+        const hiddenOnlySignals = {
+            report: readReport,
+            hasOnceLoadedReportActions: true,
+            reportActionsLength: 1,
+            isMissingReportActions: true,
+            hasVisibleReportActionsData: true,
+        };
+
+        // When OpenReport is still pending, and when it has settled (for example after a failed refresh).
+        const pendingState = computeReportActionsSkeletonState(createReadinessSignals({...hiddenOnlySignals, isReportLoadPending: true}));
+        const settledState = computeReportActionsSkeletonState(createReadinessSignals(hiddenOnlySignals));
+
+        // Then the skeleton waits only while the load is pending, so it can't stay on screen once nothing more will arrive.
+        expect(pendingState.shouldShowLoadingSkeleton).toBe(true);
+        expect(settledState.shouldShowLoadingSkeleton).toBe(false);
+        expect(settledState.shouldShowDerivedTimingSkeleton).toBe(false);
+    });
+
+    it.each([
+        {network: 'online', isOffline: false, expected: true},
+        {network: 'offline', isOffline: true, expected: false},
+    ])('covers a displayed list that waits for the newest page only when it can load: $network', ({isOffline, expected}) => {
+        // Given a displayed chat that left an old message for the newest ones, with only the old page cached
+        const signals = createReadinessSignals({
+            report: readReport,
+            hasOnceLoadedReportActions: true,
+            isMissingReportActions: false,
+            reportActionsLength: 30,
+            isWaitingForNewestPage: true,
+            isOffline,
+        });
+
+        // When the guard decides what to show
+        const state = computeReportActionsSkeletonState(signals, true);
+
+        // Then the skeleton replaces the list, because it would show the end of the old page as the end of the chat, unless nothing can load
+        expect(state.shouldShowLoadingSkeleton).toBe(expected);
     });
 });

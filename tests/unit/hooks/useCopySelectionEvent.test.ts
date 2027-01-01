@@ -2,13 +2,19 @@ import {renderHook} from '@testing-library/react-native';
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 
-import getClipboardText from '@libs/Clipboard/getClipboardText';
+import type * as Browser from '@libs/Browser';
+import type * as ClipboardTextWebModule from '@libs/Clipboard/getClipboardText/index';
 import SelectionScraper from '@libs/SelectionScraper';
 
-jest.mock('@libs/Clipboard/getClipboardText', () => ({
-    __esModule: true,
-    default: jest.fn(),
+import CONST from '@src/CONST';
+
+jest.mock('@libs/Browser', () => ({
+    ...jest.requireActual<typeof Browser>('@libs/Browser'),
+    isMobileChrome: jest.fn(() => true),
 }));
+
+// This listener only runs on web, so the plain-text flavor must be the web formatter, not native Markdown.
+jest.mock('@libs/Clipboard/getClipboardText', () => jest.requireActual<typeof ClipboardTextWebModule>('@libs/Clipboard/getClipboardText/index.ts'));
 
 jest.mock('@libs/SelectionScraper', () => ({
     __esModule: true,
@@ -17,13 +23,120 @@ jest.mock('@libs/SelectionScraper', () => ({
     },
 }));
 
-const mockGetClipboardText = jest.mocked(getClipboardText);
 const mockGetCurrentSelection = jest.mocked(SelectionScraper.getCurrentSelection);
 
 describe('useCopySelectionEvent', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         window.getSelection()?.removeAllRanges();
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('registers and removes the selection anchor listener on mobile Chrome', () => {
+        // Given the document listener methods are observed on mobile Chrome
+        const addEventListener = jest.spyOn(document, 'addEventListener');
+        const removeEventListener = jest.spyOn(document, 'removeEventListener');
+        const {unmount} = renderHook(() => useCopySelectionEvent());
+
+        // When the mobile Chrome consumer unmounts
+        unmount();
+
+        // Then the selection anchor listener is added and removed with that consumer
+        expect(addEventListener.mock.calls.some(([eventName]) => eventName === 'selectionchange')).toBe(true);
+        expect(removeEventListener.mock.calls.some(([eventName]) => eventName === 'selectionchange')).toBe(true);
+    });
+
+    it('keeps the original copyable text anchor when Android Chrome moves it to an empty layout element', () => {
+        // Given a selection from Amount to another field on Android Chrome
+        const overlay = document.createElement('div');
+        const header = document.createElement('div');
+        header.textContent = 'Expense Report 2026-10-03';
+        const row = document.createElement('div');
+        row.setAttribute(`data-${CONST.COPYABLE_ROW_ELEMENT}`, 'true');
+        const amount = document.createElement('span');
+        amount.setAttribute(`data-${CONST.COPYABLE_TEXT_ELEMENT}`, 'true');
+        amount.textContent = 'TJS 10.00';
+        const merchant = document.createElement('span');
+        merchant.setAttribute(`data-${CONST.COPYABLE_TEXT_ELEMENT}`, 'true');
+        merchant.textContent = 'Merchant';
+        row.append(amount, merchant);
+        document.body.append(overlay, header, row);
+        const selection = window.getSelection();
+        const amountText = amount.firstChild;
+        const merchantText = merchant.firstChild;
+        if (!selection || !amountText || !merchantText) {
+            throw new Error('Selection fixture was not created');
+        }
+        const {unmount} = renderHook(() => useCopySelectionEvent());
+        selection.setBaseAndExtent(amountText, 4, merchantText, merchantText.textContent?.length ?? 0);
+        document.dispatchEvent(new Event('selectionchange'));
+
+        // When Chrome moves the anchor to an empty element above the report header
+        selection.setBaseAndExtent(overlay, 0, merchantText, merchantText.textContent?.length ?? 0);
+        document.dispatchEvent(new Event('selectionchange'));
+
+        // Then the selection still starts at Amount and excludes the header
+        expect(selection.anchorNode).toBe(amountText);
+        expect(selection.anchorOffset).toBe(4);
+        expect(selection.toString()).not.toContain(header.textContent);
+        unmount();
+        overlay.remove();
+        header.remove();
+        row.remove();
+    });
+
+    it('does not change selections that began outside copyable text', () => {
+        // Given a selection that started in a report header on Android Chrome
+        const header = document.createElement('div');
+        header.textContent = 'Expense Report 2026-10-03';
+        const row = document.createElement('div');
+        row.setAttribute(`data-${CONST.COPYABLE_ROW_ELEMENT}`, 'true');
+        row.textContent = 'TJS 10.00';
+        document.body.append(header, row);
+        const selection = window.getSelection();
+        if (!selection || !header.firstChild || !row.firstChild) {
+            throw new Error('Selection fixture was not created');
+        }
+        const {unmount} = renderHook(() => useCopySelectionEvent());
+
+        // When the selection extends into the report row
+        selection.setBaseAndExtent(header.firstChild, 0, row.firstChild, 3);
+        document.dispatchEvent(new Event('selectionchange'));
+
+        // Then the header remains the intentional selection start
+        expect(selection.anchorNode).toBe(header.firstChild);
+        unmount();
+        header.remove();
+        row.remove();
+    });
+
+    it('does not change selections from copyable text outside a marked row', () => {
+        // Given standalone copyable text on Android Chrome
+        const overlay = document.createElement('div');
+        const text = document.createElement('span');
+        text.setAttribute(`data-${CONST.COPYABLE_TEXT_ELEMENT}`, 'true');
+        text.textContent = 'Standalone text';
+        document.body.append(overlay, text);
+        const selection = window.getSelection();
+        if (!selection || !text.firstChild) {
+            throw new Error('Selection fixture was not created');
+        }
+        const {unmount} = renderHook(() => useCopySelectionEvent());
+        selection.setBaseAndExtent(text.firstChild, 0, text.firstChild, 5);
+        document.dispatchEvent(new Event('selectionchange'));
+
+        // When the browser moves the anchor to a blank element
+        selection.setBaseAndExtent(overlay, 0, text.firstChild, 5);
+        document.dispatchEvent(new Event('selectionchange'));
+
+        // Then this row-specific recovery leaves the selection alone
+        expect(selection.anchorNode).toBe(overlay);
+        unmount();
+        overlay.remove();
+        text.remove();
     });
 
     const dispatchCopyEvent = (target: Document | HTMLElement = document) => {
@@ -53,7 +166,6 @@ describe('useCopySelectionEvent', () => {
         // Given two selectable views are mounted with independent copy listeners
         const selection = 'Draft Expense Report TJS 10.00';
         mockGetCurrentSelection.mockReturnValue(selection);
-        mockGetClipboardText.mockReturnValue(selection);
         const firstConsumer = renderHook(() => useCopySelectionEvent());
         const secondConsumer = renderHook(() => useCopySelectionEvent());
 
@@ -64,6 +176,7 @@ describe('useCopySelectionEvent', () => {
         // Then the remaining listener still normalizes the selected row exactly once
         expect(event.defaultPrevented).toBe(true);
         expect(mockGetCurrentSelection).toHaveBeenCalledTimes(1);
+        expect(clipboardData.setData).toHaveBeenCalledTimes(2);
         expect(clipboardData.setData).toHaveBeenNthCalledWith(1, 'text/html', selection);
         expect(clipboardData.setData).toHaveBeenNthCalledWith(2, 'text/plain', selection);
         secondConsumer.unmount();
@@ -73,7 +186,6 @@ describe('useCopySelectionEvent', () => {
         // Given the scraper returns a formatted selection
         const selection = '<strong>Expense description</strong>';
         mockGetCurrentSelection.mockReturnValue(selection);
-        mockGetClipboardText.mockReturnValue('Expense description');
         renderHook(() => useCopySelectionEvent());
 
         // When the browser dispatches a copy event
@@ -82,7 +194,6 @@ describe('useCopySelectionEvent', () => {
         // Then the scraper output is written once in both clipboard formats
         expect(event.defaultPrevented).toBe(true);
         expect(mockGetCurrentSelection).toHaveBeenCalledTimes(1);
-        expect(mockGetClipboardText).toHaveBeenCalledWith(selection);
         expect(clipboardData.clearData).toHaveBeenCalledTimes(1);
         expect(clipboardData.setData).toHaveBeenNthCalledWith(1, 'text/html', selection);
         expect(clipboardData.setData).toHaveBeenNthCalledWith(2, 'text/plain', 'Expense description');
@@ -92,15 +203,15 @@ describe('useCopySelectionEvent', () => {
         // Given the scraper returns a plain copyable field value
         const selection = 'Merchant';
         mockGetCurrentSelection.mockReturnValue(selection);
-        mockGetClipboardText.mockReturnValue(selection);
         renderHook(() => useCopySelectionEvent());
 
         // When the browser dispatches a copy event
         const {clipboardData, event} = dispatchCopyEvent();
 
-        // Then the plain selection is written through the same clipboard path
+        // Then a plain selection is written as both flavors, with the same readable text
         expect(event.defaultPrevented).toBe(true);
         expect(mockGetCurrentSelection).toHaveBeenCalledTimes(1);
+        expect(clipboardData.setData).toHaveBeenCalledTimes(2);
         expect(clipboardData.setData).toHaveBeenNthCalledWith(1, 'text/html', selection);
         expect(clipboardData.setData).toHaveBeenNthCalledWith(2, 'text/plain', selection);
     });
@@ -131,7 +242,6 @@ describe('useCopySelectionEvent', () => {
 
         // Then native copy behavior is left unchanged
         expect(event.defaultPrevented).toBe(false);
-        expect(mockGetClipboardText).not.toHaveBeenCalled();
         expect(clipboardData.clearData).not.toHaveBeenCalled();
         expect(clipboardData.setData).not.toHaveBeenCalled();
     });
@@ -162,7 +272,6 @@ describe('useCopySelectionEvent', () => {
         input.setSelectionRange(0, 0);
         const selection = 'Oct 6 Draft Expense Report TJS 10.00';
         mockGetCurrentSelection.mockReturnValue(selection);
-        mockGetClipboardText.mockReturnValue(selection);
         renderHook(() => useCopySelectionEvent());
 
         // When the browser targets the stale focused input for the copy event
@@ -171,6 +280,7 @@ describe('useCopySelectionEvent', () => {
         // Then the selected row is normalized instead of falling back to native rich-text copying
         expect(event.defaultPrevented).toBe(true);
         expect(mockGetCurrentSelection).toHaveBeenCalledTimes(1);
+        expect(clipboardData.setData).toHaveBeenCalledTimes(2);
         expect(clipboardData.setData).toHaveBeenNthCalledWith(1, 'text/html', selection);
         expect(clipboardData.setData).toHaveBeenNthCalledWith(2, 'text/plain', selection);
         input.remove();
@@ -210,7 +320,6 @@ describe('useCopySelectionEvent', () => {
         const browserSelection = window.getSelection();
         browserSelection?.addRange(range);
         mockGetCurrentSelection.mockReturnValue(row.textContent);
-        mockGetClipboardText.mockReturnValue(row.textContent);
         renderHook(() => useCopySelectionEvent());
 
         // When the stale editable element dispatches the copy event
@@ -219,6 +328,7 @@ describe('useCopySelectionEvent', () => {
         // Then the report row is normalized instead of using native rich-text copying
         expect(event.defaultPrevented).toBe(true);
         expect(mockGetCurrentSelection).toHaveBeenCalledTimes(1);
+        expect(clipboardData.setData).toHaveBeenCalledTimes(2);
         expect(clipboardData.setData).toHaveBeenNthCalledWith(1, 'text/html', row.textContent);
         expect(clipboardData.setData).toHaveBeenNthCalledWith(2, 'text/plain', row.textContent);
         editor.remove();

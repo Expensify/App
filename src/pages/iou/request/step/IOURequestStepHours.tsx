@@ -1,6 +1,6 @@
+import type {AmountEditingRef} from '@components/AmountEditingController';
 import Button from '@components/Button';
-import NumberWithSymbolForm from '@components/NumberWithSymbolForm';
-import type {NumberWithSymbolFormRef} from '@components/NumberWithSymbolForm';
+import KeypadAmountEditor from '@components/KeypadAmountEditor';
 import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -13,7 +13,6 @@ import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setTransactionReport} from '@libs/actions/Transaction';
-import {canUseTouchScreen as canUseTouchScreenUtil} from '@libs/DeviceCapabilities';
 import {navigateToConfirmationPage, shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
@@ -21,8 +20,6 @@ import {getDefaultTimeTrackingRate} from '@libs/PolicyUtils';
 import {getPolicyExpenseChat} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {computeTimeAmount, formatTimeMerchant} from '@libs/TimeTrackingUtils';
-
-import variables from '@styles/variables';
 
 import {setMoneyRequestAmount, setMoneyRequestMerchant, setMoneyRequestParticipantsFromReport, setMoneyRequestTimeCount, setMoneyRequestTimeRate} from '@userActions/IOU/MoneyRequest';
 
@@ -33,6 +30,7 @@ import SCREENS from '@src/SCREENS';
 
 import {useFocusEffect} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 import type {WithFullTransactionOrNotFoundProps} from './withFullTransactionOrNotFound';
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
@@ -62,9 +60,6 @@ function IOURequestStepHours({
     const policyID = explicitPolicyID ?? report?.policyID;
     const isTransactionDraft = shouldUseTransactionDraft(action);
     const [selectedTab] = useOnyx(`${ONYXKEYS.COLLECTION.SELECTED_TAB}${CONST.TAB.IOU_REQUEST_TYPE}`);
-    const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
-    const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
-    const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const {accountID} = useCurrentUserPersonalDetails();
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
@@ -75,10 +70,9 @@ function IOURequestStepHours({
     const {convertToDisplayString} = useCurrencyListActions();
     const styles = useThemeStyles();
     const {isExtraSmallScreenHeight} = useResponsiveLayout();
-    const canUseTouchScreen = canUseTouchScreenUtil();
     const textInputRef = useRef<BaseTextInputRef | null>(null);
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-    const moneyRequestTimeInputRef = useRef<NumberWithSymbolFormRef | null>(null);
+    const moneyRequestTimeInputRef = useRef<AmountEditingRef>(null);
 
     const shouldShowNotFoundPage = useShowNotFoundPageInIOUStep(action, iouType, reportActionID, report, transaction);
     const [formError, setFormError] = useState('');
@@ -87,15 +81,24 @@ function IOURequestStepHours({
     // Mirrors the input so dirtiness compares the current value against the baseline instead of reading a ref
     const [typedCount, setTypedCount] = useState(committedCount);
 
-    useEffect(() => {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        setFormError('');
-        moneyRequestTimeInputRef.current?.updateNumber(committedCount);
-        // Keep the mirror in step with the value pushed into the input above
+    // Reset the mirror and the error during render, so they stay in step with the value pushed into the input below
+    const [previousSync, setPreviousSync] = useState({selectedTab, committedCount});
+    if (previousSync.selectedTab !== selectedTab || previousSync.committedCount !== committedCount) {
+        setPreviousSync({selectedTab, committedCount});
         setTypedCount(committedCount);
+        setFormError('');
+    }
+
+    useEffect(() => {
+        // Skip when the input already shows this value, otherwise the caret jumps to the end
+        if (moneyRequestTimeInputRef.current?.getNumber() === committedCount) {
+            return;
+        }
+        moneyRequestTimeInputRef.current?.updateNumber(committedCount);
     }, [selectedTab, committedCount]);
 
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
+        shouldCloseRHPOnDiscard: action === CONST.IOU.ACTION.CREATE,
         getHasUnsavedChanges: () => getStringFieldHasUnsavedChanges(typedCount, committedCount, isEmbeddedInStartPage),
         onCancel: () => {
             focusTimeoutRef.current = setTimeout(() => textInputRef.current?.focus(), CONST.ANIMATED_TRANSITION);
@@ -114,7 +117,7 @@ function IOURequestStepHours({
 
     const navigateBack = () => Navigation.goBack(isEditingConfirmation ? ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, iouType, transactionID, reportID) : undefined);
 
-    const saveTime = () => {
+    const saveTime = async () => {
         if (rate === undefined) {
             return;
         }
@@ -139,7 +142,10 @@ function IOURequestStepHours({
 
         if (isEmbeddedInStartPage) {
             if (explicitPolicyID) {
-                const policyExpenseChat = getPolicyExpenseChat(accountID, policyID);
+                // The workspace chat is only needed on submit, so read it once here instead of subscribing to every report
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces getPolicyExpenseChat's module-level Onyx.connect fallback, which never read a Search snapshot
+                const reports = await Onyx.get(ONYXKEYS.COLLECTION.REPORT);
+                const policyExpenseChat = getPolicyExpenseChat(accountID, policyID, reports);
                 if (!policyExpenseChat) {
                     console.error(`Couldn't find policy expense chat for policyID: ${policyID}`);
                     return;
@@ -156,6 +162,22 @@ function IOURequestStepHours({
         navigateToConfirmationPage(iouType, transactionID, reportID, backToReport);
     };
 
+    const handleNext = async () => {
+        if (policy) {
+            const [userBillingGracePeriodEnds, ownerBillingGracePeriodEnd, amountOwed] = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END,
+                ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
+            ]);
+            if (shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
+                suppressDiscardPrompt();
+                Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
+                return;
+            }
+        }
+        saveTime();
+    };
+
     return (
         <StepScreenWrapper
             headerTitle={translate(isEditingConfirmation ? 'iou.timeTracking.hours' : 'iou.createExpense')}
@@ -165,47 +187,37 @@ function IOURequestStepHours({
             includeSafeAreaPaddingBottom
             shouldShowNotFoundPage={shouldShowNotFoundPage}
         >
-            <NumberWithSymbolForm
-                symbol={translate('iou.timeTracking.hrs')}
-                shouldUseDynamicFontSize
-                symbolPosition={CONST.TEXT_INPUT_SYMBOL_POSITION.SUFFIX}
-                isSymbolPressable={false}
-                decimals={CONST.HOURS_DECIMAL_PLACES}
-                autoGrowExtraSpace={variables.w80}
-                shouldShowBigNumberPad={canUseTouchScreen}
-                ref={textInputRef}
-                numberFormRef={moneyRequestTimeInputRef}
-                style={styles.iouAmountTextInput}
-                containerStyle={styles.iouAmountTextInputContainer}
-                errorText={formError}
-                touchableInputWrapperStyle={styles.heightUndefined}
+            <KeypadAmountEditor
+                ref={moneyRequestTimeInputRef}
+                value={committedCount}
+                // StepScreenWrapper and IOURequestStartPage already apply the bottom safe area around this editor
+                addBottomSafeAreaPadding={false}
                 onInputChange={(newCount) => {
                     setTypedCount(newCount);
-                    if (!formError) {
-                        return;
-                    }
                     setFormError('');
                 }}
+                decimals={CONST.HOURS_DECIMAL_PLACES}
+                errorText={formError}
+                shouldUseDynamicFontSize
                 footer={
                     <Button
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={isExtraSmallScreenHeight ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.LARGE}
-                        style={[styles.w100, canUseTouchScreen ? styles.mt5 : styles.mt0]}
-                        onPress={() => {
-                            if (policy && shouldRestrictUserBillableActions(policy, ownerBillingGracePeriodEnd, userBillingGracePeriodEnds, amountOwed, accountID)) {
-                                suppressDiscardPrompt();
-                                Navigation.navigate(ROUTES.RESTRICTED_ACTION.getRoute(policy.id));
-                                return;
-                            }
-                            saveTime();
-                        }}
+                        style={styles.w100}
+                        onPress={handleNext}
                         sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.HOURS_NEXT_BUTTON}
                     >
                         <Button.KeyboardShortcut />
                         <Button.Text>{translate(isEditingConfirmation ? 'common.save' : 'common.next')}</Button.Text>
                     </Button>
                 }
-            />
+            >
+                <KeypadAmountEditor.Input
+                    ref={textInputRef}
+                    accessibilityLabel={translate('iou.timeTracking.hours')}
+                />
+                <KeypadAmountEditor.Symbol>{translate('iou.timeTracking.hrs')}</KeypadAmountEditor.Symbol>
+            </KeypadAmountEditor>
         </StepScreenWrapper>
     );
 }

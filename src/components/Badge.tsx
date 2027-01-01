@@ -5,8 +5,10 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
+import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
-import type {GestureResponderEvent, PressableStateCallbackType, StyleProp, TextStyle, ViewStyle} from 'react-native';
+import type {PressableStateCallbackType, StyleProp, TextStyle, ViewStyle} from 'react-native';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -15,7 +17,8 @@ import Icon from './Icon';
 import PressableWithoutFeedback from './Pressable/PressableWithoutFeedback';
 import Text from './Text';
 
-type BadgeProps = {
+// `pressable`, not `onPress`, decides whether the badge renders a pressable: onPress defaults to a noop.
+type BadgeProps = WithSentryLabelWhenPressable<'pressable'> & {
     success?: boolean;
     error?: boolean;
 
@@ -38,7 +41,7 @@ type BadgeProps = {
     textStyles?: StyleProp<TextStyle>;
 
     /** Callback to be called on onPress */
-    onPress?: (event?: GestureResponderEvent | KeyboardEvent) => void;
+    onPress?: (event?: PressEvent) => void;
 
     /** The icon asset to display to the left of the text */
     icon?: IconAsset | null;
@@ -61,7 +64,7 @@ function Badge({
     error = false,
     isStrong = false,
     isCondensed = false,
-    pressable = false,
+    pressable,
     text,
     environment = CONST.ENVIRONMENT.DEV,
     badgeStyles,
@@ -72,6 +75,7 @@ function Badge({
     iconFill,
     style,
     shouldUseXXSmallIcon = false,
+    sentryLabel,
 }: BadgeProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
@@ -96,10 +100,12 @@ function Badge({
         return null;
     }
 
+    const pressProps = pressable ? {sentryLabel, onPress} : {};
+
     return (
         <Wrapper
             style={pressable ? wrapperStyles : wrapperStyles({focused: false, hovered: false, isDisabled: false, isScreenReaderActive: false, pressed: false})}
-            onPress={onPress}
+            {...pressProps}
             role={pressable ? CONST.ROLE.BUTTON : CONST.ROLE.PRESENTATION}
             accessibilityLabel={pressable ? text : undefined}
             // Deliberately no aria-label here for the non-pressable case: a global ARIA property makes the browser

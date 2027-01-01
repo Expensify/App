@@ -50,8 +50,8 @@ function IdologyQuestions({questions, idNumber}: IdologyQuestionsProps) {
     const [shouldHideSkipAnswer, setShouldHideSkipAnswer] = useState(false);
     const [userAnswers, setUserAnswers] = useState<Answer[]>([]);
 
-    const currentQuestion = questions.at(currentQuestionIndex) ?? ({} as WalletAdditionalQuestionDetails);
-    const possibleAnswers: Choice[] = currentQuestion.answer
+    const currentQuestion = questions.at(currentQuestionIndex);
+    const possibleAnswers: Choice[] = (currentQuestion?.answer ?? [])
         .map((answer) => {
             if (shouldHideSkipAnswer && answer === SKIP_QUESTION_TEXT) {
                 return;
@@ -67,7 +67,7 @@ function IdologyQuestions({questions, idNumber}: IdologyQuestionsProps) {
     const chooseAnswer = (answer: string) => {
         const tempAnswers: Answer[] = userAnswers.map((userAnswer) => ({...userAnswer}));
 
-        tempAnswers[currentQuestionIndex] = {question: currentQuestion.type, answer};
+        tempAnswers[currentQuestionIndex] = {question: currentQuestion?.type ?? '', answer};
 
         setUserAnswers(tempAnswers);
     };
@@ -147,6 +147,7 @@ function IdologyQuestions({questions, idNumber}: IdologyQuestionsProps) {
                             fill={theme.icon}
                         />
                         <TextLink
+                            sentryLabel={CONST.SENTRY_LABEL.ENABLE_PAYMENTS.IDOLOGY_QUESTIONS_HELP_LINK}
                             style={[styles.textMicro, styles.ml2]}
                             href={CONST.HELP_LINK_URL}
                         >

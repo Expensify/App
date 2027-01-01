@@ -4,6 +4,7 @@ import CategoryField from '@components/MoneyRequestConfirmationList/sections/Cat
 import DateField from '@components/MoneyRequestConfirmationList/sections/DateField';
 import TagFields from '@components/MoneyRequestConfirmationList/sections/TagFields';
 import TaxFields from '@components/MoneyRequestConfirmationList/sections/TaxFields';
+import VendorField from '@components/MoneyRequestConfirmationList/sections/VendorField';
 import type {ErrorState} from '@components/MoneyRequestConfirmationListFooter/fieldGroupTypes';
 
 import type * as OnyxTypes from '@src/types/onyx';
@@ -102,7 +103,7 @@ type ClassificationFieldsProps = {
     isCompactMode: boolean;
 
     /** Per-field visibility decisions resolved by `computeFieldVisibility` */
-    fieldVisibility: Pick<FieldVisibility, 'categoryRequired' | 'categoryOptional' | 'date' | 'tagsRequired' | 'tagsOptional' | 'tax' | 'attendees'>;
+    fieldVisibility: Pick<FieldVisibility, 'categoryRequired' | 'categoryOptional' | 'date' | 'tagsRequired' | 'tagsOptional' | 'tax' | 'attendees' | 'vendor'>;
 };
 
 function ClassificationFields({
@@ -147,7 +148,7 @@ function ClassificationFields({
                     shouldDisplayFieldError={errorState.shouldDisplayFieldError}
                     didConfirm={didConfirm}
                     isReadOnly={isReadOnly}
-                    formError={errorState.formError}
+                    fieldError={errorState.fieldErrors.date}
                     transactionID={transactionID}
                     action={action}
                     iouType={iouType}
@@ -193,7 +194,7 @@ function ClassificationFields({
                     iouType={iouType}
                     reportID={reportID}
                     formError={errorState.formError}
-                    clearFormErrors={errorState.clearFormErrors}
+                    taxAmountError={errorState.fieldErrors.taxAmount}
                 />
             )}
 
@@ -205,7 +206,18 @@ function ClassificationFields({
                     action={action}
                     iouType={iouType}
                     reportID={reportID}
-                    formError={errorState.formError}
+                    fieldError={errorState.fieldErrors.attendees}
+                />
+            )}
+
+            {!isCompactMode && fieldVisibility.vendor && (
+                <VendorField
+                    policy={policy}
+                    isReadOnly={isReadOnly}
+                    transactionID={transactionID}
+                    action={action}
+                    iouType={iouType}
+                    reportID={reportID}
                 />
             )}
         </>

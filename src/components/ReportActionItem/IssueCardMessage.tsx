@@ -64,10 +64,11 @@ function IssueCardMessage({action, policyID}: IssueCardMessageProps) {
     return (
         <>
             <RenderHTML
-                html={`<muted-text>${getCardIssuedMessage({reportAction: action, shouldRenderHTML: true, shouldNavigateToCardDetails, policyID, buildDynamicRoute, expensifyCard, companyCard, translate, currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID})}</muted-text>`}
+                html={`<comment><muted-text>${getCardIssuedMessage({reportAction: action, shouldRenderHTML: true, shouldNavigateToCardDetails, policyID, buildDynamicRoute, expensifyCard, companyCard, translate, currentUserAccountID: session?.accountID ?? CONST.DEFAULT_NUMBER_ID})}</muted-text></comment>`}
             />
             {shouldShowAddMissingDetailsButton && (
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.REPORT.ISSUE_CARD_ADD_SHIPPING_DETAILS_BUTTON}
                     onPress={() => {
                         Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(String(expensifyCard.cardID))));
                     }}
@@ -79,6 +80,7 @@ function IssueCardMessage({action, policyID}: IssueCardMessageProps) {
             )}
             {shouldShowActivateButton && (
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.REPORT.ISSUE_CARD_ACTIVATE_CARD_BUTTON}
                     onPress={() => {
                         if (!expensifyCard?.cardID) {
                             return;

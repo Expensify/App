@@ -7,11 +7,13 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import castToSentryLabel from '@libs/castToSentryLabel';
 import HapticFeedback from '@libs/HapticFeedback';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import type {GestureResponderEvent, StyleProp, ViewStyle} from 'react-native';
+import type {StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import React, {useState} from 'react';
@@ -54,7 +56,7 @@ function Button({
     ref,
     accessibilityState,
     hitSlop,
-    accessibilityHasPopup,
+    'aria-haspopup': ariaHasPopup,
 }: ButtonProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -64,7 +66,7 @@ function Button({
     // Merges the consumer's isLoading with the pressed state into the single flag that drives the spinner.
     const {isLoading, startWithLoading} = usePressLoading({isLoading: isOnyxLoading});
 
-    const runPress = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const runPress = (event?: PressEvent) => {
         if (isDisabled || isLoading) {
             return;
         }
@@ -75,7 +77,7 @@ function Button({
     };
 
     // Entry point for a pointer press
-    const pressWithFeedback = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const pressWithFeedback = (event?: PressEvent) => {
         if (event?.type === 'click' && event.currentTarget instanceof HTMLElement) {
             event.currentTarget.blur();
         }
@@ -124,7 +126,7 @@ function Button({
     if (!blendOpacity) {
         buttonBlendForegroundStyle = undefined;
     } else {
-        const {backgroundColor, opacity} = StyleSheet.flatten(buttonStyles);
+        const {backgroundColor, opacity} = StyleSheet.flatten(buttonStyles) ?? {};
         buttonBlendForegroundStyle = {
             backgroundColor,
             opacity,
@@ -147,8 +149,8 @@ function Button({
             accessibilityLabel={accessibilityLabel}
             accessibilityState={accessibilityState}
             hitSlop={hitSlop}
-            accessibilityHasPopup={accessibilityHasPopup}
-            sentryLabel={sentryLabel}
+            aria-haspopup={ariaHasPopup}
+            sentryLabel={castToSentryLabel(sentryLabel)}
             role={CONST.ROLE.BUTTON}
             isNested={isNested}
             disabled={isLoading || isDisabled}

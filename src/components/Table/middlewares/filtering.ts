@@ -39,7 +39,6 @@ type IsItemInFilterCallback<DataType extends TableData> = (item: DataType, value
  */
 type FilteringMethods<FilterKey extends string = string> = {
     updateFilter: (params: {key: FilterKey; value: string[]}) => void;
-    getActiveFilters: () => Record<FilterKey, string[]>;
 };
 
 /**
@@ -55,24 +54,20 @@ type UseFilteringProps<DataType extends TableData, FilterKey extends string = st
  */
 type UseFilteringResult<DataType extends TableData, FilterKey extends string = string> = MiddlewareHookResult<DataType, FilteringMethods<FilterKey>> & {
     hasActiveFilters: boolean;
-    currentFilters: Record<FilterKey, string[]>;
+    currentFilters: Partial<Record<FilterKey, string[]>>;
 };
 
 /**
  * Builds the initial filters state, defaulting every configured filter key to an empty selection.
- *
- * This is a standalone top-level function (rather than being inlined in the `useState` lazy initializer)
- * because OXC's React Compiler currently fails to compile a component/hook when a generic type cast
- * referencing the function's own type parameters (e.g. `as Record<FilterKey, string[]>`) appears inside
- * a nested closure. That bailout is silent (no build warning) and disables automatic memoization for the
- * entire file.
  */
-function buildInitialFilters<FilterKey extends string = string>(filters?: FilterConfig<FilterKey>): Record<FilterKey, string[]> {
-    const initialFilters = {} as Record<FilterKey, string[]>;
+function buildInitialFilters<FilterKey extends string = string>(filters?: FilterConfig<FilterKey>) {
+    const initialFilters: Partial<Record<FilterKey, string[]>> & Record<string, string[]> = {};
+    // Write through the string index because TypeScript rejects writes through the generic filter type.
+    const entries: Record<string, string[]> = initialFilters;
 
     if (filters) {
         for (const key of getObjectKeys(filters)) {
-            initialFilters[key] = [];
+            entries[key] = [];
         }
     }
 
@@ -86,7 +81,7 @@ function useFiltering<DataType extends TableData, FilterKey extends string = str
     filters,
     isItemInFilter,
 }: UseFilteringProps<DataType, FilterKey>): UseFilteringResult<DataType, FilterKey> {
-    const [currentFilters, setCurrentFilters] = useState<Record<FilterKey, string[]>>(() => buildInitialFilters(filters));
+    const [currentFilters, setCurrentFilters] = useState(() => buildInitialFilters(filters));
 
     const updateFilter: FilteringMethods<FilterKey>['updateFilter'] = ({key, value}) => {
         setCurrentFilters((previousFilters) => ({
@@ -95,13 +90,10 @@ function useFiltering<DataType extends TableData, FilterKey extends string = str
         }));
     };
 
-    const getActiveFilters: FilteringMethods<FilterKey>['getActiveFilters'] = () => currentFilters;
-
     const middleware: Middleware<DataType> = (data) => filter({data, filters, currentFilters, isItemInFilter});
 
     const methods: FilteringMethods<FilterKey> = {
         updateFilter,
-        getActiveFilters,
     };
 
     const hasActiveFilters = getObjectValues(currentFilters).some((filterValues) => filterValues.length > 0);
@@ -116,6 +108,17 @@ type FilteringMiddlewareParams<DataType extends TableData, FilterKey extends str
     isItemInFilter?: IsItemInFilterCallback<DataType>;
 };
 
+type FilteredDataCacheEntry = {
+    filters: unknown;
+    currentFilters: unknown;
+    isItemInFilter: unknown;
+    filteredData: unknown[];
+};
+
+// Filtering builds a new array on every render, which would defeat the sort and selection caches that are keyed by the array.
+// The last result is kept per data array so those caches still hit when only the selection changed.
+const filteredDataCache = new WeakMap<WeakKey, FilteredDataCacheEntry>();
+
 // Filters table data based on the current filters.
 function filter<DataType extends TableData, FilterKey extends string = string>({data, filters, currentFilters, isItemInFilter}: FilteringMiddlewareParams<DataType, FilterKey>): DataType[] {
     if (!filters) {
@@ -123,9 +126,15 @@ function filter<DataType extends TableData, FilterKey extends string = string>({
         return data;
     }
 
+    const cachedEntry = filteredDataCache.get(data);
+    if (cachedEntry && cachedEntry.filters === filters && cachedEntry.currentFilters === currentFilters && cachedEntry.isItemInFilter === isItemInFilter) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the entry was stored for this exact data array, so its items have the same type
+        return cachedEntry.filteredData as DataType[];
+    }
+
     const filterKeys = getObjectKeys(filters);
 
-    return data.filter((item) => {
+    const filteredData = data.filter((item) => {
         return filterKeys.every((filterKey) => {
             const filterValue = currentFilters[filterKey] ?? [];
 
@@ -136,6 +145,9 @@ function filter<DataType extends TableData, FilterKey extends string = string>({
             return isItemInFilter(item, filterValue);
         });
     });
+    filteredDataCache.set(data, {filters, currentFilters, isItemInFilter, filteredData});
+
+    return filteredData;
 }
 
 export default useFiltering;

@@ -1,6 +1,7 @@
 import * as Sentry from '@sentry/react-native';
 
 import {breadcrumbsIntegration, browserProfilingIntegration, consoleIntegration, navigationIntegration, shouldCreateSpanForRequest} from './common';
+import urlCredentialFilterIntegration from './urlCredentialFilter';
 
 const tracingIntegration = Sentry.reactNativeTracingIntegration({
     shouldCreateSpanForRequest,
@@ -21,6 +22,9 @@ const classCallCheckNoiseFilterIntegration = undefined;
 // Web-only, stub for export shape parity.
 const googleTranslateRecursionNoiseFilterIntegration = undefined;
 
+// CanvasKit initialization only runs on web.
+const canvasKitNoiseFilterIntegration = undefined;
+
 export {
     navigationIntegration,
     tracingIntegration,
@@ -31,4 +35,6 @@ export {
     thirdPartyErrorFilterIntegration,
     classCallCheckNoiseFilterIntegration,
     googleTranslateRecursionNoiseFilterIntegration,
+    canvasKitNoiseFilterIntegration,
+    urlCredentialFilterIntegration,
 };

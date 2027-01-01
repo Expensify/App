@@ -1,5 +1,5 @@
 import AttachmentPreview from '@components/AttachmentPreview';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import {PressableWithoutFeedback} from '@components/Pressable';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -113,7 +113,7 @@ function ShareDetailsPage({route}: ShareDetailsPageProps) {
     const shouldShowAttachment = !isTextShared;
     const fileSource = shouldUsePreValidatedFile ? (validatedFile?.uri ?? '') : (currentAttachment?.content ?? '');
 
-    // Only get file name for actual files to avoid URI decoding errors on text content
+    // Shared text has no file, so there is no file name to read from its content
     let validateFileName;
     if (!shouldShowAttachment) {
         validateFileName = '';
@@ -236,10 +236,7 @@ function ShareDetailsPage({route}: ShareDetailsPageProps) {
                 accessible={false}
                 sentryLabel={CONST.SENTRY_LABEL.SHARE_DETAIL.DISMISS_KEYBOARD_BUTTON}
             >
-                <HeaderWithBackButton
-                    title={translate('share.shareToExpensify')}
-                    shouldShowBackButton
-                />
+                <HeaderWithBackButtonAndTitle title={translate('share.shareToExpensify')} />
             </PressableWithoutFeedback>
 
             <ScrollView

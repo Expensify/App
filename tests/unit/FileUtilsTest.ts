@@ -7,20 +7,28 @@ import {
     appendTimeToFileName,
     canvasFallback,
     createFile,
+    getAttachmentDownloadID,
     getConvertedJpegFileName,
     getDownloadFileName,
     getExportFileName,
     getExtensionFromMimeType,
+    getFileName,
+    getFileResolution,
     getFileNameWithFallback,
     getFileValidationErrorText,
     getImageDimensionsAfterResize,
+    getMimeType,
+    isErrorResponseForFileDownload,
     isHighResolutionImage,
     isLabelledDng,
     isLabelledTiff,
+    JPEG_QUALITY,
     resizeImageIfNeeded,
     splitExtensionFromFileName,
+    validateImageForCorruption,
 } from '@libs/fileDownload/FileUtils';
 import getImageManipulator from '@libs/fileDownload/getImageManipulator';
+import getImageResolution from '@libs/fileDownload/getImageResolution';
 import getPlatform from '@libs/getPlatform';
 
 import CONST from '@src/CONST';
@@ -33,11 +41,39 @@ import createMock from '../utils/createMock';
 jest.useFakeTimers();
 jest.mock('react-native-image-size');
 jest.mock('@libs/fileDownload/getImageManipulator', () => jest.fn());
+jest.mock('@libs/fileDownload/getImageResolution', () => jest.fn());
 jest.mock('@libs/getPlatform', () => jest.fn());
 
 const createFileNameFromLength = ({length, extension}: {length: number; extension?: string | undefined}): string => `${'a'.repeat(length)}${extension ? `.${extension}` : ''}`;
 
 describe('FileUtils', () => {
+    it.each([
+        {width: 600, height: 1200},
+        {width: undefined, height: undefined},
+    ])('reuses existing dimension properties without decoding the carousel file: %j', async ({width, height}) => {
+        // Given a carousel file descriptor, which is not an upload File
+        const file = {name: 'photo.png', width, height};
+        jest.mocked(getImageResolution).mockClear().mockRejectedValue(new Error('Invalid file type'));
+
+        // When its resolution is requested
+        const resolution = await getFileResolution(file);
+
+        // Then existing properties are reused without sending the descriptor to the platform decoder
+        expect(resolution).toEqual({width: width ?? 0, height: height ?? 0});
+        expect(getImageResolution).not.toHaveBeenCalled();
+    });
+
+    it('returns the dimensions from corruption validation so callers can reuse the decode', async () => {
+        // Given a valid non-square image
+        jest.mocked(ImageSize.getSize).mockResolvedValueOnce({width: 1200, height: 600});
+
+        // When checking its decoded bytes
+        const dimensions = await validateImageForCorruption({uri: 'blob:image', name: 'photo.png'});
+
+        // Then the measured aspect ratio is available without loading the image again
+        expect(dimensions).toEqual({width: 1200, height: 600});
+    });
+
     describe('splitExtensionFromFileName', () => {
         it('should return correct file name and extension', () => {
             const file = splitExtensionFromFileName('image.jpg');
@@ -55,6 +91,93 @@ describe('FileUtils', () => {
             const file = splitExtensionFromFileName('image');
             expect(file.fileName).toEqual('image');
             expect(file.fileExtension).toEqual('');
+        });
+    });
+
+    describe('getMimeType', () => {
+        it.each([
+            ['mp4', 'video/mp4'],
+            ['MP4', 'video/mp4'],
+            ['mov', 'video/quicktime'],
+            ['webm', 'video/webm'],
+            ['mkv', 'video/x-matroska'],
+            ['avi', 'video/x-msvideo'],
+            ['3gp', 'video/3gpp'],
+            ['docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+            ['txt', 'text/plain'],
+            ['csv', 'text/csv'],
+            ['pdf', 'application/pdf'],
+            ['html', 'text/html'],
+            ['xml', 'application/xml'],
+            ['zip', 'application/zip'],
+        ])('should resolve the %s extension to %s', (fileExtension, expectedMimeType) => {
+            // Given an extension the Android "Open" action hands to the OS to pick a viewer
+            // When the MIME type is resolved
+            // Then it is a specific type, because application/octet-stream leaves the OS with no app that can open the file
+            expect(getMimeType(fileExtension)).toBe(expectedMimeType);
+        });
+
+        it('should fall back to application/octet-stream for an unrecognized extension', () => {
+            // Given an extension the helper does not know
+            // When the MIME type is resolved
+            // Then the generic binary type is returned
+            expect(getMimeType('nope')).toBe('application/octet-stream');
+        });
+    });
+
+    describe('getFileName', () => {
+        it('should decode the last URL segment and replace illegal characters', () => {
+            // Given an image URL whose file name is percent-encoded and contains a character illegal in file names
+            const url = 'https://example.com/images/bank%20statement%3A2026.png?v=1#preview';
+
+            // When the file name is read from it
+            const fileName = getFileName(url);
+
+            // Then it is decoded, stripped of the query and hash, and the illegal character is replaced
+            expect(fileName).toBe('bank statement_2026.png');
+        });
+
+        it.each([
+            ['a lone percent sign', 'https://example.com/images/100%.png', '100%.png'],
+            ['an invalid escape', 'https://example.com/images/image%zz.png', 'image%zz.png'],
+            ['a truncated multi-byte escape', 'https://example.com/images/price%E2%82.png', 'price%E2%82.png'],
+            ['malformed encoding and illegal characters', 'https://example.com/images/a:b*100%.png', 'a_b_100%.png'],
+        ])('should return the raw segment for %s instead of throwing', (_, url, expected) => {
+            // Given an image URL from a chat message whose last segment has malformed percent-encoding, which
+            // would otherwise throw while rendering the message
+            // When the file name is read from it
+            const fileName = getFileName(url);
+
+            // Then the raw segment is returned, with illegal file name characters still replaced
+            expect(fileName).toBe(expected);
+        });
+    });
+
+    describe('getAttachmentDownloadID', () => {
+        it.each([
+            ['a chat attachment', 'https://www.expensify.com/chat-attachments/123/w_abc.mp4', '123_w_abc.mp4'],
+            ['a chat attachment on staging with an auth token', 'https://www.expensify.com/staging/chat-attachments/123/w_abc.mp4?encryptedAuthToken=token', '123_w_abc.mp4'],
+            ['another attachment of the same message', 'https://www.expensify.com/chat-attachments/123/w_def.png', '123_w_def.png'],
+        ])('should identify %s by its message and file name', (_, url, expected) => {
+            // Given the URL of a chat attachment, where one message can hold several attachments
+            // When the ID that keys its download state is read from it
+            const downloadID = getAttachmentDownloadID(url);
+
+            // Then the ID names both the message and the file, without the query, so attachments of one message stay apart
+            expect(downloadID).toBe(expected);
+        });
+
+        it.each([
+            ['a receipt', 'https://www.expensify.com/receipts/w_abc.jpg'],
+            ['a local file', 'blob:https://dev.new.expensify.com:8082/1b2c'],
+            ['no URL', undefined],
+        ])('should return undefined for %s', (_, url) => {
+            // Given a file that is not a chat attachment, which has no shared download state
+            // When the ID that keys its download state is read from it
+            const downloadID = getAttachmentDownloadID(url);
+
+            // Then there is no ID, so its download is tracked only by the screen that started it
+            expect(downloadID).toBeUndefined();
         });
     });
 
@@ -154,10 +277,51 @@ describe('FileUtils', () => {
         });
     });
 
+    describe('isErrorResponseForFileDownload', () => {
+        it('treats a JSON response to a CSV download as an API error', () => {
+            expect(isErrorResponseForFileDownload('application/json', 'expensify_export.csv')).toBe(true);
+        });
+
+        it('treats a JSON response to a PDF download as an API error', () => {
+            // Given the API responded to a Wise receipt PDF download with JSON
+            const contentType = 'application/json';
+
+            // When checking whether the response is an error
+            const isError = isErrorResponseForFileDownload(contentType, 'Wise_Receipt_123.pdf');
+
+            // Then it is, since the command that returns the receipt only responds with JSON when it fails
+            expect(isError).toBe(true);
+        });
+
+        it('accepts a JSON response to a file that only mentions the extension in its name', () => {
+            // Given the API responded with JSON to a download whose file is JSON, although its name contains .pdf
+            const contentType = 'application/json';
+
+            // When checking whether the response is an error
+            const isError = isErrorResponseForFileDownload(contentType, 'file.pdf.json');
+
+            // Then it is the file, since only the extension at the end of the name says what file was asked for
+            expect(isError).toBe(false);
+        });
+
+        it('accepts the response when it is the CSV file', () => {
+            expect(isErrorResponseForFileDownload('text/csv', 'expensify_export.csv')).toBe(false);
+        });
+
+        it('accepts a JSON response to a download that is not a CSV', () => {
+            expect(isErrorResponseForFileDownload('application/json', 'data.json')).toBe(false);
+        });
+
+        it('accepts the response when there is no file name to check', () => {
+            expect(isErrorResponseForFileDownload('application/json')).toBe(false);
+        });
+    });
+
     describe('canvasFallback', () => {
         const mockCloseImageBitmap = jest.fn<ReturnType<ImageBitmap['close']>, Parameters<ImageBitmap['close']>>();
+        const mockDrawImage = jest.fn();
         const mockCtx = createMock<CanvasRenderingContext2D>({
-            drawImage: jest.fn(),
+            drawImage: mockDrawImage,
         });
         let mockCanvas2DContext: CanvasRenderingContext2D | null;
         function mockCanvasGetContext(contextId: '2d', options?: CanvasRenderingContext2DSettings): CanvasRenderingContext2D | null;
@@ -246,15 +410,40 @@ describe('FileUtils', () => {
 
             await canvasFallback(blob, 'test.heic');
 
-            expect(mockCanvas.width).toBe(4096);
-            expect(mockCanvas.height).toBe(2000);
+            expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 4096, 2000);
+            expect(mockToBlob).toHaveBeenCalledWith(expect.any(Function), CONST.IMAGE_FILE_FORMAT.JPEG, JPEG_QUALITY);
         });
 
-        it('should reject when canvas context is null', async () => {
+        it('should keep the full size and free the decoded photo when asked not to reduce the size', async () => {
+            // Given a photo larger than the canvas limit used for the smaller fallback copy
             const blob = new Blob(['test'], {type: 'image/heic'});
+            mockImageBitmap = createMock<ImageBitmap>({width: 8192, height: 4000, close: mockCloseImageBitmap});
+
+            const mockBlob = new Blob(['converted'], {type: 'image/jpeg'});
+            mockToBlob.mockImplementation((callback: (blob: Blob | null) => void) => callback(mockBlob));
+
+            // When the browser decoder is asked to keep the original size, as the first conversion attempt does
+            await canvasFallback(blob, 'test.heic', false);
+
+            // Then the JPEG keeps every pixel and the browser's default quality, as heic-to does, and the decoded photo and the canvas are released so a full-size photo doesn't stay in memory
+            expect(mockDrawImage).toHaveBeenCalledWith(mockImageBitmap, 0, 0, 8192, 4000);
+            expect(mockToBlob).toHaveBeenCalledWith(expect.any(Function), CONST.IMAGE_FILE_FORMAT.JPEG, undefined);
+            expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
+            expect(mockCanvas.width).toBe(0);
+            expect(mockCanvas.height).toBe(0);
+        });
+
+        it('should reject and free the decoded photo when canvas context is null', async () => {
+            // Given a photo too large for the browser to give us a canvas context, like a 48 MP photo on an iPhone
+            const blob = new Blob(['test'], {type: 'image/heic'});
+            mockImageBitmap = createMock<ImageBitmap>({width: 8064, height: 6048, close: mockCloseImageBitmap});
             mockCanvas2DContext = null;
 
-            await expect(canvasFallback(blob, 'test.heic')).rejects.toThrow('Could not get canvas context');
+            // When the browser decoder is asked to keep the original size
+            await expect(canvasFallback(blob, 'test.heic', false)).rejects.toThrow('Could not get canvas context');
+
+            // Then the decoded photo is released, so it doesn't stay in memory while the other ways to convert the photo run
+            expect(mockCloseImageBitmap).toHaveBeenCalledTimes(1);
         });
 
         it('should reject when toBlob returns null', async () => {
@@ -621,6 +810,84 @@ describe('FileUtils', () => {
             // Then the result keeps the resized dimensions, so the optimistic thumbnail doesn't jump from a square to the real aspect ratio
             expect(result).toEqual({uri: 'file://resized.jpg', name: 'large.jpg', type: 'image/jpeg', width: 3000, height: 2000});
         });
+
+        it('should resize an image above the receipt limit', async () => {
+            // Given a receipt that is too large for the server
+            jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
+            jest.mocked(ImageSize.getSize).mockResolvedValue({width: 8000, height: 6000});
+            jest.mocked(getImageManipulator).mockResolvedValue(Object.assign(new File(['resized'], 'receipt.jpg', {type: 'image/jpeg'}), {uri: 'file://resized.jpg'}));
+            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE + 1};
+
+            // When it is resized against the receipt limit
+            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
+
+            // Then it is resized instead of being uploaded over the receipt limit
+            expect(getImageManipulator).toHaveBeenCalled();
+            expect(result.uri).toBe('file://resized.jpg');
+        });
+
+        it('should not resize a 12 MiB receipt image', async () => {
+            // Given a receipt above 10 MiB but below the server's 24 MiB limit
+            const file = {uri: 'file://receipt.jpg', name: 'receipt.jpg', type: 'image/jpeg', size: 12 * 1024 * 1024};
+
+            // When checking whether it needs resizing against the receipt limit
+            const result = await resizeImageIfNeeded(file, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
+
+            // Then it retains its original quality because the server accepts its size
+            expect(getImageManipulator).not.toHaveBeenCalled();
+            expect(result).toBe(file);
+        });
+
+        it('should not resize a 12 MiB image when no limit is given', async () => {
+            // Given a 12 MiB image sent as a regular attachment
+            const file = {uri: 'file://photo.jpg', name: 'photo.jpg', type: 'image/jpeg', size: 12 * 1024 * 1024};
+
+            // When it is resized without a limit
+            const result = await resizeImageIfNeeded(file);
+
+            // Then it is returned untouched, because attachments still use the 24 MiB limit
+            expect(getImageManipulator).not.toHaveBeenCalled();
+            expect(result).toBe(file);
+        });
+    });
+
+    describe('getFileResolution', () => {
+        const mockedGetImageResolution = jest.mocked(getImageResolution);
+
+        beforeEach(() => {
+            mockedGetImageResolution.mockReset();
+            mockedGetImageResolution.mockResolvedValue({width: 100, height: 50});
+        });
+
+        it.each([
+            ['a PDF', 'invoice.pdf', 'application/pdf'],
+            ['a video', 'clip.mp4', 'video/mp4'],
+        ])('does not try to decode %s as an image', async (_, name, type) => {
+            // Given a non-image attachment, which on web only fails to decode after a blob URL has been made for it
+            const file = {name, type, uri: 'blob:http://localhost/file'};
+
+            // When its resolution is requested
+            const resolution = await getFileResolution(file);
+
+            // Then there is no resolution and no decode is attempted
+            expect(resolution).toBeNull();
+            expect(mockedGetImageResolution).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['an image with an image extension', 'photo.jpg', ''],
+            ['a pasted image with only an image MIME type', 'pasted', 'image/png'],
+        ])('reads the resolution of %s', async (_, name, type) => {
+            // Given an image, recognized by either its extension or its MIME type
+            const file = {name, type, uri: 'blob:http://localhost/image'};
+
+            // When its resolution is requested
+            const resolution = await getFileResolution(file);
+
+            // Then it is decoded to read its size
+            expect(resolution).toEqual({width: 100, height: 50});
+            expect(mockedGetImageResolution).toHaveBeenCalledWith(file);
+        });
     });
 
     describe('isHighResolutionImage', () => {
@@ -646,6 +913,24 @@ describe('FileUtils', () => {
             parameters.some(() => false);
             return path;
         };
+
+        it.each([
+            [false, 'attachmentPicker.sizeExceededWithLimit'],
+            [true, 'attachmentPicker.sizeLimitExceeded'],
+        ])('uses the 24 MB receipt limit in the warning when multiple files is %s', (isValidatingMultipleFiles, translationKey) => {
+            // Given a receipt size error for a single file or a batch
+            const recordTranslation = jest.fn();
+            const translate: LocaleContextProps['translate'] = (path, ...parameters) => {
+                recordTranslation(path, ...parameters);
+                return path;
+            };
+
+            // When formatting the warning
+            getFileValidationErrorText(translate, {error: CONST.FILE_VALIDATION_ERRORS.FILE_TOO_LARGE, isValidatingMultipleFiles}, {isValidatingReceipt: true});
+
+            // Then the displayed limit matches the new upload limit
+            expect(recordTranslation).toHaveBeenCalledWith(translationKey, 24);
+        });
 
         it('should return correct error text for IMAGE_DIMENSIONS_TOO_LARGE', () => {
             const result = getFileValidationErrorText(mockTranslate, {error: CONST.FILE_VALIDATION_ERRORS.IMAGE_DIMENSIONS_TOO_LARGE});

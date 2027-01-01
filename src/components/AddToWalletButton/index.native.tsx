@@ -1,22 +1,29 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationMainContext';
 
+import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
+import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getPaymentMethods} from '@libs/actions/PaymentMethods';
-import {isUkEuExpensifyCard} from '@libs/CardUtils';
+import {isExpensifyCard, isUkEuExpensifyCard} from '@libs/CardUtils';
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
+import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {areAddressAndPersonalDetailsMissing} from '@libs/PersonalDetailsUtils';
 import {handleAddCardToWallet} from '@libs/Wallet/index';
+import {beginWalletEnrollment, cancelWalletEnrollment} from '@libs/WalletEnrollment';
 
 import CONST from '@src/CONST';
-import ROUTES from '@src/ROUTES';
+import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 
 import type {TokenizationStatus} from '@expensify/react-native-wallet';
 
 import {AddToWalletButton as RNAddToWalletButton} from '@expensify/react-native-wallet';
-import React, {useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {Alert} from 'react-native';
 
 import type AddToWalletButtonProps from './types';
@@ -27,21 +34,35 @@ const isIOS = getPlatform() === CONST.PLATFORM.IOS;
 
 function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddToWalletButtonProps) {
     const [isLoading, setIsLoading] = useState(false);
+    const [areDetailsMissing] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {selector: areAddressAndPersonalDetailsMissing});
+    const enrollmentIDRef = useRef<string | undefined>(undefined);
     const styles = useThemeStyles();
     const {executeScenario} = useMultifactorAuthentication();
-    const {isInWallet, isLoading: isCardLoading, isCardAvailable, isWalletAvailable} = useIsCardInWallet(card);
+    const {isBetaEnabled} = usePermissions();
+    const {singleExecution} = useSingleExecution();
+    const {isInWallet, isCardAvailable, isWalletAvailable, refreshWalletStatus} = useIsCardInWallet(card);
 
-    const handleOnPress = () => {
+    useEffect(() => () => cancelWalletEnrollment(enrollmentIDRef.current), [card.cardID]);
+
+    const enrollCard = () => {
         if (isUkEuExpensifyCard(card)) {
-            executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {card, cardHolderName, cardDescription});
+            executeScenario(CONST.MULTIFACTOR_AUTHENTICATION.SCENARIO.ADD_TO_DIGITAL_WALLET, {
+                card,
+                cardHolderName,
+                cardDescription,
+                isUnifiedPushProvisioningEnabled: isBetaEnabled(CONST.BETAS.UK_GOOGLE_WALLET_UPP),
+            });
             return;
         }
         setIsLoading(true);
-        handleAddCardToWallet(card, cardHolderName, cardDescription)
+        handleAddCardToWallet(card, cardHolderName, cardDescription, {isUnifiedPushProvisioningEnabled: isBetaEnabled(CONST.BETAS.US_GOOGLE_WALLET_UPP)})
             .then((status: TokenizationStatus) => {
                 if (status === 'success') {
                     Log.info('Card added to wallet');
                     getPaymentMethods();
+
+                    // Keep the spinner until the new wallet status is known, so the Add button does not flash back in the meantime
+                    refreshWalletStatus().finally(() => setIsLoading(false));
                     if (isIOS) {
                         Navigation.navigate(ROUTES.SETTINGS_WALLET_CARD_ADDED_TO_WALLET.getRoute(String(card.cardID)));
                     }
@@ -56,11 +77,22 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
             });
     };
 
+    const startWalletEnrollment = () => {
+        if (isExpensifyCard(card) && areDetailsMissing) {
+            const cardID = String(card.cardID);
+            const enrollmentID = beginWalletEnrollment(cardID, enrollCard);
+            enrollmentIDRef.current = enrollmentID;
+            Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.MISSING_PERSONAL_DETAILS.getRoute(cardID, undefined, undefined, enrollmentID)));
+            return;
+        }
+        enrollCard();
+    };
+
     if (!isWalletAvailable || isInWallet == null || isInWallet || !isCardAvailable) {
         return null;
     }
 
-    if (isLoading || isCardLoading) {
+    if (isLoading) {
         // The spinner takes the place of the button, so it needs the same outer spacing to avoid the surrounding rows shifting
         return (
             <ActivityIndicator
@@ -76,7 +108,8 @@ function AddToWalletButton({card, cardHolderName, cardDescription, style}: AddTo
             style={[styles.addToWalletButtonStyles, style]}
             buttonType="badge"
             buttonStyle="blackOutline"
-            onPress={handleOnPress}
+            // Repeated taps would stack the personal-details route onto itself and land on the not-found page
+            onPress={() => singleExecution(startWalletEnrollment)()}
         />
     );
 }

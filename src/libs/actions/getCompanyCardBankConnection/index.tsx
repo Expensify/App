@@ -1,6 +1,8 @@
 import {getApiRoot} from '@libs/ApiUtils';
 import {splitCardFeedWithDomainID} from '@libs/CardUtils';
+import {waitForReauthentication} from '@libs/Middleware/Reauthentication';
 import * as NetworkStore from '@libs/Network/NetworkStore';
+import {getObjectKeys, hasKey} from '@libs/ObjectUtils';
 import * as PolicyUtils from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
@@ -20,8 +22,15 @@ type PersonalCardBankConnection = {
     scrapeMinDate: string;
 };
 
+/** The parts of the bank connection window that are read or changed after it opens */
+type BankConnectionWindow = {
+    closed: boolean;
+    close: () => void;
+    location: {href: string};
+};
+
 function getCompanyCardBankConnection(policyID?: string, bankName?: string | null, feed?: CompanyCardFeedWithDomainID) {
-    const bankConnection = Object.keys(CONST.COMPANY_CARDS.BANKS).find((key) => CONST.COMPANY_CARDS.BANKS[key as keyof typeof CONST.COMPANY_CARDS.BANKS] === bankName);
+    const bankConnection = getObjectKeys(CONST.COMPANY_CARDS.BANKS).find((key) => CONST.COMPANY_CARDS.BANKS[key] === bankName);
 
     if (!bankName || !bankConnection || !policyID) {
         return null;
@@ -46,7 +55,7 @@ function getCompanyCardBankConnection(policyID?: string, bankName?: string | nul
         queryParams.feed = selectedFeed.feedName;
     }
 
-    const bank = CONST.COMPANY_CARDS.BANK_CONNECTIONS[bankConnection as keyof typeof CONST.COMPANY_CARDS.BANK_CONNECTIONS];
+    const bank = hasKey(CONST.COMPANY_CARDS.BANK_CONNECTIONS, bankConnection) ? CONST.COMPANY_CARDS.BANK_CONNECTIONS[bankConnection] : undefined;
 
     // The Amex connection whitelists only our production servers, so we need to always use the production API for American Express
     const forceProductionAPI = bank === CONST.COMPANY_CARDS.BANK_CONNECTIONS.AMEX;
@@ -60,7 +69,7 @@ function getCompanyCardBankConnection(policyID?: string, bankName?: string | nul
 }
 
 function getPersonalCardBankConnection(bankName?: string | null) {
-    const bankConnection = Object.keys(CONST.PERSONAL_CARDS.BANKS).find((key) => CONST.PERSONAL_CARDS.BANKS[key as keyof typeof CONST.PERSONAL_CARDS.BANKS] === bankName);
+    const bankConnection = getObjectKeys(CONST.PERSONAL_CARDS.BANKS).find((key) => CONST.PERSONAL_CARDS.BANKS[key] === bankName);
 
     if (!bankName || !bankConnection) {
         return null;
@@ -71,7 +80,7 @@ function getPersonalCardBankConnection(bankName?: string | null) {
         isNewDot: 'true',
         scrapeMinDate: '',
     };
-    const bank = CONST.PERSONAL_CARDS.BANK_CONNECTIONS[bankConnection as keyof typeof CONST.PERSONAL_CARDS.BANK_CONNECTIONS];
+    const bank = hasKey(CONST.PERSONAL_CARDS.BANK_CONNECTIONS, bankConnection) ? CONST.PERSONAL_CARDS.BANK_CONNECTIONS[bankConnection] : undefined;
 
     // The Amex connection whitelists only our production servers, so we need to always use the production API for American Express
     const forceProductionAPI = bank === CONST.PERSONAL_CARDS.BANK_CONNECTIONS.AMEX;
@@ -85,4 +94,27 @@ function getPersonalCardBankConnection(bankName?: string | null) {
     return `${commandURL}partners/banks/${bank}/oauth_callback.php?${new URLSearchParams(params).toString()}`;
 }
 
-export {getCompanyCardBankConnection, getPersonalCardBankConnection};
+/**
+ * Sends the window to the bank connection URL with the current authToken in place of the one the URL was built with.
+ * The page builds the URL when it renders, so the token in it can be one that NewDot has since replaced, and the bank
+ * callback sends a request with an expired token to the Classic sign-in page.
+ */
+async function openBankConnectionURLInWindow(bankWindow: BankConnectionWindow | null, url: string): Promise<void> {
+    await waitForReauthentication();
+    if (!bankWindow || bankWindow.closed) {
+        return;
+    }
+
+    const authToken = NetworkStore.getAuthToken();
+    if (!authToken) {
+        bankWindow.close();
+        return;
+    }
+
+    const bankConnectionURL = new URL(url);
+    bankConnectionURL.searchParams.set('authToken', authToken);
+    // eslint-disable-next-line no-param-reassign -- the window was opened blank so that the browser lets it open, and this sends it to the bank
+    bankWindow.location.href = bankConnectionURL.toString();
+}
+
+export {getCompanyCardBankConnection, getPersonalCardBankConnection, openBankConnectionURLInWindow};

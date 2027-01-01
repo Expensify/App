@@ -1,4 +1,4 @@
-import {getTitleFieldFromRNVP, updateTitleFieldToMatchPolicy} from '@libs/ReportTitleUtils';
+import {updateTitleFieldToMatchPolicy} from '@libs/ReportTitleUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -31,29 +31,10 @@ describe('ReportTitleUtils', () => {
         await Onyx.clear();
 
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}12345`, {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expensify_text_title: {
                 defaultValue: 'Report {report:total}',
             },
-        });
-    });
-
-    describe('getTitleFieldFromRNVP', () => {
-        const mockReportID = '12345';
-        const mockTitleField = {
-            defaultValue: 'Report {report:total}',
-        };
-
-        it('should return title field when RNVP exists with title field', () => {
-            const result = getTitleFieldFromRNVP(mockReportID);
-
-            expect(result).toEqual(mockTitleField);
-        });
-
-        it('should return undefined when RNVP is undefined', () => {
-            const result = getTitleFieldFromRNVP('55555');
-
-            expect(result).toBeUndefined();
         });
     });
 
@@ -67,7 +48,7 @@ describe('ReportTitleUtils', () => {
             const mockPolicy = createMock<Policy>({
                 id: 'policy123',
                 fieldList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     text_title: mockTitleField,
                 },
             });
@@ -82,7 +63,7 @@ describe('ReportTitleUtils', () => {
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${mockReportID}`,
                 value: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     expensify_text_title: mockTitleField,
                 },
             });

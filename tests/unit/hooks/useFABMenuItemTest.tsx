@@ -17,12 +17,13 @@ function createMockContext(overrides: Partial<FABMenuContextType> = {}): FABMenu
         registeredItems: [],
         registerItem: jest.fn(),
         unregisterItem: jest.fn(),
+        shouldShowIconTiles: false,
         ...overrides,
     };
 }
 
 function createWrapper(contextValue: FABMenuContextType) {
-    // eslint-disable-next-line react/function-component-definition
+    // eslint-disable-next-line hosted/function-component-definition
     const Wrapper = ({children}: PropsWithChildren) => <FABMenuContext.Provider value={contextValue}>{children}</FABMenuContext.Provider>;
     return Wrapper;
 }
@@ -149,10 +150,10 @@ describe('useFABMenuItem', () => {
 
         const callback = jest.fn();
         act(() => {
-            result.current.onItemPress(callback, {shouldCallAfterModalHide: true});
+            result.current.onItemPress(callback, {shouldPassMenuHidden: true});
         });
 
-        expect(mockOnItemPress).toHaveBeenCalledWith(callback, {shouldCallAfterModalHide: true});
+        expect(mockOnItemPress).toHaveBeenCalledWith(callback, {shouldPassMenuHidden: true});
     });
 
     it('defaults isVisible to true when not provided', () => {

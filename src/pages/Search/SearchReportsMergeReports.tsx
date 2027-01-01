@@ -16,6 +16,7 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -24,7 +25,14 @@ import {getReportFromSearchSnapshot, setSearchMergeReportIDs} from '@libs/action
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
-import {canMergeReports, doReportsHaveMatchingReportFieldValues, getMoneyRequestSpendBreakdown, getPersonalDetailsForAccountID, isReportExportedOrPending} from '@libs/ReportUtils';
+import {
+    canMergeReports,
+    doReportsHaveMatchingReportFieldValues,
+    getMoneyRequestSpendBreakdown,
+    getPersonalDetailsForAccountID,
+    isArchivedReport,
+    isReportExportedOrPending,
+} from '@libs/ReportUtils';
 
 import StepScreenWrapper from '@pages/iou/request/step/StepScreenWrapper';
 
@@ -33,36 +41,29 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import {isTrackIntentUserSelector} from '@src/selectors/Onboarding';
 import type {Transaction} from '@src/types/onyx';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import React, {useState} from 'react';
+import Onyx from 'react-native-onyx';
 
 function SearchMergeReports() {
     const {clearSelectedTransactions} = useSearchSelectionActions();
     const {currentSearchResults} = useSearchResultsContext();
     const {currentSearchHash} = useSearchQueryContext();
 
-    const [selectedReportIDs, selectedReportIDsMeta] = useOnyx(ONYXKEYS.SEARCH_MERGE_REPORT_IDS);
-    const [allReports, allReportsMeta] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const isLoadingOnyxData = isLoadingOnyxValue(allReportsMeta, selectedReportIDsMeta);
+    const [selectedReportIDs] = useOnyx(ONYXKEYS.SEARCH_MERGE_REPORT_IDS);
+    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
     const [allReportActions] = useOnyx(ONYXKEYS.COLLECTION.REPORT_ACTIONS);
     const [allPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [allPolicyCategories] = useOnyx(ONYXKEYS.COLLECTION.POLICY_CATEGORIES);
-    const [allPolicyTags] = useOnyx(ONYXKEYS.COLLECTION.POLICY_TAGS);
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
-    const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [allTransactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [selfDMReportID] = useOnyx(ONYXKEYS.SELF_DM_REPORT_ID);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [selfDMReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(selfDMReportID)}`);
 
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
-    const isReportMergeBetaEnabled = isBetaEnabled(CONST.BETAS.REPORT_MERGE);
     const session = useSession();
     const personalDetails = usePersonalDetails();
     const personalPolicy = usePersonalPolicy();
@@ -70,6 +71,7 @@ function SearchMergeReports() {
     const {translate} = useLocalize();
     const delegateAccountID = useDelegateAccountID();
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const illustrations = useMemoizedLazyIllustrations(['EmptyShelves']);
 
@@ -155,6 +157,15 @@ function SearchMergeReports() {
     const selectedPolicy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${reportItems.at(0)?.policyID}`];
     const hasReportFieldMismatch = reportItems.length > 1 && !doReportsHaveMatchingReportFieldValues(reportItems, selectedPolicy);
 
+    const hasTooManyReports = reportItems.length > CONST.REPORT.MAX_REPORTS_TO_MERGE;
+
+    let mergeErrorMessage = '';
+    if (hasTooManyReports) {
+        mergeErrorMessage = translate('search.mergeReports.tooManyReports');
+    } else if (hasReportFieldMismatch) {
+        mergeErrorMessage = translate('search.mergeReports.reportFieldsMismatch');
+    }
+
     // Ensure `allReports` and `allReportActions` are fully hydrated before merging reports.
     const isValidForMerge =
         !!allReports &&
@@ -163,12 +174,14 @@ function SearchMergeReports() {
         !!destinationReport &&
         sourceReportIDs.length > 0 &&
         reportItems.length === selectedReportIDs?.length &&
+        !hasTooManyReports &&
         !hasReportFieldMismatch &&
         canMergeReports(
             reportItems,
             currentUserPersonalDetails.accountID,
             rules,
             getLoginByAccountID(reportItems.at(0)?.ownerAccountID, personalDetails),
+            getLoginByAccountID(reportItems.at(0)?.managerID, personalDetails),
             reportNameValuePairs,
             selectedPolicy,
         );
@@ -182,10 +195,19 @@ function SearchMergeReports() {
         return isReportExportedOrPending(liveReportActions, liveReport ?? report) || isReportExportedOrPending(snapshotReportActions, snapshotReport);
     });
 
-    const mergeSelectedReports = () => {
+    const mergeSelectedReports = async () => {
         if (!destinationReportID || !destinationReport || !isValidForMerge) {
             return;
         }
+
+        const [bankAccountList, cardList, allPolicyCategories, allPolicyTags, introSelected] = await Onyx.multiGet([
+            ONYXKEYS.BANK_ACCOUNT_LIST,
+            ONYXKEYS.CARD_LIST,
+            ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
+            ONYXKEYS.COLLECTION.POLICY_TAGS,
+            ONYXKEYS.NVP_INTRO_SELECTED,
+        ]);
+        const isTrackIntentUser = isTrackIntentUserSelector(introSelected);
 
         const policyID = destinationReport.policyID;
         mergeReports({
@@ -213,6 +235,8 @@ function SearchMergeReports() {
             delegateAccountID,
             getCurrencyDecimals,
             getCurrencySymbol,
+            isChatReportArchived: isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${destinationReport.parentReportID}`]),
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
         });
 
         Navigation.dismissModal({
@@ -233,18 +257,11 @@ function SearchMergeReports() {
         setDestinationReportID(item.reportID);
     };
 
-    // Loading while `selectedReportIDs` and `allReports` are being hydrated.
-    // Or while reports are being hydrated from snapshot data.
-    const isLoading =
-        isLoadingOnyxData ||
-        selectedReportIDs?.some((reportID) => {
-            const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
-            return !allReports?.[reportKey] && !!currentSearchResults?.data?.[reportKey];
-        });
-
-    if (!isReportMergeBetaEnabled) {
-        return null;
-    }
+    // Loading while reports are being hydrated from snapshot data.
+    const isLoading = selectedReportIDs?.some((reportID) => {
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+        return !allReports?.[reportKey] && !!currentSearchResults?.data?.[reportKey];
+    });
 
     return (
         <StepScreenWrapper
@@ -266,11 +283,12 @@ function SearchMergeReports() {
                     footerContent={
                         !isLoading && (
                             <FormAlertWithSubmitButton
+                                sentryLabel={CONST.SENTRY_LABEL.SEARCH.MERGE_REPORTS_CONFIRM_BUTTON}
                                 buttonText={translate('common.confirm')}
                                 onSubmit={mergeSelectedReports}
-                                message={hasReportFieldMismatch ? translate('search.mergeReports.reportFieldsMismatch') : ''}
+                                message={mergeErrorMessage}
                                 isMessageHtml
-                                isAlertVisible={hasReportFieldMismatch}
+                                isAlertVisible={!!mergeErrorMessage}
                                 isDisabled={!isValidForMerge}
                                 enabledWhenOffline
                                 shouldRenderFooterAboveSubmit

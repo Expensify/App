@@ -1,3 +1,5 @@
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import * as API from '@libs/API';
@@ -13,19 +15,30 @@ import type {
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
+import type {CommuterExclusionCustomUnitUpdate, MileageRate} from '@libs/DistanceRequestUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import getTransactionFromTransactionListItem from '@libs/getTransactionFromTransactionListItem';
 import {toLocaleDigit} from '@libs/LocaleDigitUtils';
 import {translateLocal} from '@libs/Localize';
 import Log from '@libs/Log';
+import {getIsOffline} from '@libs/NetworkState';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import * as NumberUtils from '@libs/NumberUtils';
 import {rand64, roundToTwoDecimalPlaces} from '@libs/NumberUtils';
-import {getDistanceRateCustomUnitRate, hasDependentTags, isGroupPolicy} from '@libs/PolicyUtils';
-import {getAllReportActions, getIOUActionForReportID, getOriginalMessage, getTrackExpenseActionableWhisper, isModifiedExpenseAction} from '@libs/ReportActionsUtils';
+import {getDistanceRateCustomUnitRate, getPolicyForDistanceRateID, hasDependentTags, isGroupPolicy} from '@libs/PolicyUtils';
+import {
+    createIOUActionForReportIDLookup,
+    getAllReportActions,
+    getIOUActionForReportID,
+    getOriginalMessage,
+    isActionableTrackExpense,
+    isModifiedExpenseAction,
+} from '@libs/ReportActionsUtils';
+import {getReportTransactions} from '@libs/ReportTransactions';
 import {
     buildOptimisticCreatedReportAction,
     buildOptimisticDismissedViolationReportAction,
+    buildOptimisticModifiedExpenseReportAction,
     buildOptimisticMovedTransactionAction,
     buildOptimisticSelfDMReport,
     buildOptimisticUndeletedTransactionAction,
@@ -35,7 +48,6 @@ import {
     findSelfDMReportID,
     getIOUReportActionMessage,
     getReimbursableTotal,
-    getReportTransactions,
     getTransactionDetails,
     getUnheldReimbursableTotal,
     hasViolations as hasViolationsReportUtils,
@@ -45,7 +57,11 @@ import {
     shouldEnableNegative,
 } from '@libs/ReportUtils';
 import {
+    getAmount as getTransactionAmount,
+    getCurrency,
     getDistanceInMeters,
+    getMerchant,
+    hasAppliedCommuterExclusion,
     hasSubmissionBlockingViolationInList,
     isDeletedTransaction,
     isDistanceRequest,
@@ -79,12 +95,13 @@ import type {
     TransactionViolation,
     TransactionViolations,
 } from '@src/types/onyx';
-import type {OriginalMessageIOU, OriginalMessageModifiedExpense} from '@src/types/onyx/OriginalMessage';
+import type {OriginalMessageModifiedExpense} from '@src/types/onyx/OriginalMessage';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 import type {Waypoint, WaypointCollection} from '@src/types/onyx/Transaction';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type TransactionState from '@src/types/utils/TransactionStateType';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxKey, OnyxUpdate} from 'react-native-onyx';
@@ -545,6 +562,7 @@ type DismissDuplicateTransactionViolationProps = {
         violations: TransactionViolations;
     }>;
     isTrackIntentUser: boolean | undefined;
+    personalDetailsByLogins: PersonalDetailsByLogin;
 };
 
 /**
@@ -561,9 +579,18 @@ function dismissDuplicateTransactionViolation({
     rules,
     currentTransactionViolations = [],
     isTrackIntentUser,
+    personalDetailsByLogins,
 }: DismissDuplicateTransactionViolationProps) {
     const currentTransactions = transactionIDs.map((id) => allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${id}`]);
-    const transactionsReportActions = currentTransactions.map((transaction) => getIOUActionForReportID(transaction?.reportID, transaction?.transactionID));
+
+    // A dismissal written to a transaction without the violation is never confirmed by the server, and would hide the violation if it is raised on that transaction later.
+    const transactionIDsWithDuplicateViolation = new Set(
+        currentTransactionViolations
+            .filter((transactionViolations) => transactionViolations.violations?.some((violation) => violation.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION))
+            .map((transactionViolations) => transactionViolations.transactionID),
+    );
+    const transactionsToDismiss = currentTransactions.filter((transaction) => !!transaction && transactionIDsWithDuplicateViolation.has(transaction.transactionID));
+    const transactionsReportActions = transactionsToDismiss.map((transaction) => getIOUActionForReportID(transaction?.reportID, transaction?.transactionID));
     const optimisticDismissedViolationReportActions = transactionsReportActions.map(() => {
         return buildOptimisticDismissedViolationReportAction({reason: 'manual', violationName: CONST.VIOLATIONS.DUPLICATED_TRANSACTION});
     });
@@ -591,6 +618,7 @@ function dismissDuplicateTransactionViolation({
             isASAPSubmitBetaEnabled,
             isTrackIntentUser,
             rules,
+            personalDetailsByLogins,
         });
 
         optimisticData.push({
@@ -645,7 +673,7 @@ function dismissDuplicateTransactionViolation({
     optimisticData.push(...optimisticDataTransactionViolations);
     optimisticData.push(...optimisticReportActions);
 
-    const optimisticDataTransactions: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = currentTransactions.map((transaction) => ({
+    const optimisticDataTransactions: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = transactionsToDismiss.map((transaction) => ({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction?.transactionID}`,
         value: {
@@ -667,7 +695,7 @@ function dismissDuplicateTransactionViolation({
         value: transactionViolations.violations?.map((violation) => violation),
     }));
 
-    const failureDataTransaction: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = currentTransactions.map((transaction) => ({
+    const failureDataTransaction: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = transactionsToDismiss.map((transaction) => ({
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction?.transactionID}`,
         value: {
@@ -717,7 +745,7 @@ function dismissDuplicateTransactionViolation({
     const params: DismissViolationParams = {
         name: CONST.VIOLATIONS.DUPLICATED_TRANSACTION,
         transactionIDList: transactionIDs.join(','),
-        reportActionIDList: optimisticDismissedViolationReportActions.map(() => NumberUtils.rand64()).join(','),
+        reportActionIDList: transactionIDs.map(() => NumberUtils.rand64()).join(','),
         reportID: expenseReport?.reportID,
     };
 
@@ -745,9 +773,19 @@ function abandonReviewDuplicateTransactions() {
 function clearError(transactionID: string) {
     Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
         errors: null,
-        errorFields: {route: null, waypoints: null, routes: null, reject: null},
+        errorFields: {route: null, waypoints: null, routes: null, reject: null, scan: null},
         // Dropping a reject error also drops the pin that kept the expense listed on the report it was rejected from
         rejectFailedFromReportID: null,
+    });
+}
+
+/**
+ * Dismiss only the skipped-scan warning, leaving any other error in place. A failed receipt replacement keeps both a
+ * SmartScan warning and its own Try again / Save, so dismissing the warning must not drop the replacement's recovery UI.
+ */
+function clearScanError(transactionID: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+        errorFields: {scan: null},
     });
 }
 
@@ -763,10 +801,18 @@ function clearErrorWithOriginalTransactionError(transactionID: string, originalT
     clearError(originalTransactionID);
 }
 
-function getLastModifiedExpense(reportID?: string): OriginalMessageModifiedExpense | undefined {
+/**
+ * The latest edit of the expense, but only when that edit failed. Dismissing any error on the expense reverts this edit,
+ * and reverting one the server accepted would show the old amount while the server keeps the new one.
+ */
+function getLastFailedModifiedExpense(reportID?: string): OriginalMessageModifiedExpense | undefined {
     const modifiedExpenseActions = Object.values(getAllReportActions(reportID)).filter(isModifiedExpenseAction);
     modifiedExpenseActions.sort((a, b) => Number(a.reportActionID) - Number(b.reportActionID));
-    return getOriginalMessage(modifiedExpenseActions.at(-1));
+    const lastModifiedExpenseAction = modifiedExpenseActions.at(-1);
+    if (isEmptyObject(lastModifiedExpenseAction?.errors)) {
+        return undefined;
+    }
+    return getOriginalMessage(lastModifiedExpenseAction);
 }
 
 function revert(transaction?: OnyxEntry<Transaction>, originalMessage?: OriginalMessageModifiedExpense | undefined) {
@@ -853,8 +899,9 @@ function generateTransactionID(): string {
     return NumberUtils.generateHexadecimalValue(16);
 }
 
+/** Resolves once the transaction is saved to storage. Subscribers already have the new value by then. */
 function setTransactionReport(transactionID: string, transaction: Partial<Transaction>, isDraft: boolean) {
-    Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+    return Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
 }
 
 type ChangeTransactionsReportProps = {
@@ -864,6 +911,8 @@ type ChangeTransactionsReportProps = {
     email: string;
     newReport?: OnyxEntry<Report>;
     policy: OnyxEntry<Policy>;
+    /** Includes source workspaces, needed to match distance rates when changing workspace. */
+    policies?: OnyxCollection<Policy>;
     policyCategories?: OnyxEntry<PolicyCategories>;
     policyTagList: OnyxEntry<PolicyTagLists>;
     transactions: Transaction[];
@@ -883,10 +932,258 @@ type ChangeTransactionsReportProps = {
     jsonQuery?: string;
     hash?: number;
     currentUserPersonalDetails: CurrentUserPersonalDetails;
+    personalDetailsByLogins: PersonalDetailsByLogin;
 
     /** When true, each transaction gets an UNDELETED_TRANSACTION action from the caller instead of the normal move action. */
     isUndelete?: boolean;
 };
+
+type DistanceRepricing = {
+    rateSelection: {rate: MileageRate; isMatchingRate: boolean};
+
+    /** The workspace whose rates price the expense */
+    ratePolicy: OnyxEntry<Policy>;
+
+    /** The workspace whose commuter exclusion the expense takes, or undefined when it leaves its report and takes none */
+    commuterExclusionPolicy: OnyxEntry<Policy>;
+
+    /** Whether the amount is stored with the opposite sign, as on an expense report */
+    shouldNegateAmount: boolean;
+};
+
+/**
+ * Builds the Onyx updates for a distance expense that is repriced when it changes report, and returns the expense as those updates leave it.
+ */
+function buildDistanceRepricingOnyxData({
+    transaction,
+    distanceRepricing,
+    personalPolicyOutputCurrency,
+    getCurrencySymbol,
+}: {
+    transaction: Transaction;
+    distanceRepricing: DistanceRepricing;
+    personalPolicyOutputCurrency: string | undefined;
+    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
+}) {
+    const {rateSelection, ratePolicy, commuterExclusionPolicy, shouldNegateAmount} = distanceRepricing;
+    const selectedRate = rateSelection.rate;
+    const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
+    // Build an updated transaction with the new rate so we can derive fields from it
+    const updatedTransaction: typeof transaction = {
+        ...transaction,
+        comment: {
+            ...transaction.comment,
+            customUnit: {
+                ...transaction.comment?.customUnit,
+                customUnitRateID: selectedRate.customUnitRateID,
+                defaultP2PRate: undefined,
+            },
+        },
+    };
+
+    // The server stores the distance in the unit of the rate it prices the expense on, even a matching rate, so a distance
+    // saved in another unit, such as before the workspace switched units, is converted to it
+    const existingDistanceUnit = transaction.comment?.customUnit?.distanceUnit;
+    const newDistanceUnit = DistanceRequestUtils.getUpdatedDistanceUnit({transaction: updatedTransaction, policy: ratePolicy});
+    if (updatedTransaction.comment?.customUnit) {
+        updatedTransaction.comment.customUnit.distanceUnit = newDistanceUnit;
+    }
+    if (existingDistanceUnit && newDistanceUnit !== existingDistanceUnit && !isOdometerDistanceRequest(transaction)) {
+        const conversionFactor = existingDistanceUnit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES ? CONST.CUSTOM_UNITS.MILES_TO_KILOMETERS : CONST.CUSTOM_UNITS.KILOMETERS_TO_MILES;
+        const distance = roundToTwoDecimalPlaces((transaction.comment?.customUnit?.quantity ?? 0) * conversionFactor);
+        if (updatedTransaction.comment?.customUnit) {
+            updatedTransaction.comment.customUnit.quantity = distance;
+
+            // A home and office destination keeps the saved exclusion, so its distances move to the new unit too
+            const {commuterExclusion, reimbursableDistance} = updatedTransaction.comment.customUnit;
+            if (typeof commuterExclusion === 'number') {
+                updatedTransaction.comment.customUnit.commuterExclusion = roundToTwoDecimalPlaces(commuterExclusion * conversionFactor);
+            }
+            if (typeof reimbursableDistance === 'number') {
+                updatedTransaction.comment.customUnit.reimbursableDistance = roundToTwoDecimalPlaces(reimbursableDistance * conversionFactor);
+            }
+        }
+    }
+
+    // Only the server can match a trip against the owner's home and office, so a workspace that excludes
+    // commutes that way keeps the saved exclusion until the server responds
+    const isHomeAndOfficeDestination = commuterExclusionPolicy?.commuterExclusions?.method === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE;
+    const commuterExclusionUpdate: CommuterExclusionCustomUnitUpdate = isHomeAndOfficeDestination
+        ? {}
+        : DistanceRequestUtils.getCommuterExclusionCustomUnitUpdate(updatedTransaction.comment?.customUnit, undefined, commuterExclusionPolicy, transaction.iouRequestType);
+    const previousReimbursableDistance = updatedTransaction.comment?.customUnit?.reimbursableDistance;
+    const reimbursableDistance = commuterExclusionUpdate.reimbursableDistance === undefined ? previousReimbursableDistance : (commuterExclusionUpdate.reimbursableDistance ?? undefined);
+    const optimisticComment = {
+        ...updatedTransaction.comment,
+        customUnit: {...updatedTransaction.comment?.customUnit, ...commuterExclusionUpdate},
+    };
+
+    // Recalculate amount, merchant, and currency from the new rate. A matching rate keeps the price
+    // unless the exclusion changes the distance the expense reimburses.
+    const optimisticValue: Partial<Pick<Transaction, 'amount' | 'modifiedAmount' | 'modifiedMerchant' | 'modifiedCurrency'>> = {};
+
+    const shouldReprice = (!rateSelection.isMatchingRate || reimbursableDistance !== previousReimbursableDistance) && !isFetchingWaypointsFromServer(transaction);
+    if (shouldReprice) {
+        const updatedMileageRate = DistanceRequestUtils.getRate({
+            transaction: updatedTransaction,
+            policy: ratePolicy,
+            useTransactionDistanceUnit: false,
+            personalPolicyOutputCurrency,
+        });
+        const {unit, rate} = updatedMileageRate;
+
+        // A commuter exclusion takes its distance out of what the expense reimburses
+        const distanceInMeters =
+            typeof reimbursableDistance === 'number' ? DistanceRequestUtils.convertToDistanceInMeters(reimbursableDistance, unit) : getDistanceInMeters(updatedTransaction, unit);
+        const calculatedAmount = DistanceRequestUtils.getDistanceRequestAmount(distanceInMeters, unit, rate ?? 0);
+        const updatedAmount = shouldNegateAmount ? -calculatedAmount : calculatedAmount;
+        const updatedCurrency = updatedMileageRate.currency ?? CONST.CURRENCY.USD;
+        const updatedMerchant = DistanceRequestUtils.getDistanceMerchant(
+            true,
+            distanceInMeters,
+            unit,
+            rate,
+            updatedCurrency,
+            // eslint-disable-next-line @typescript-eslint/no-deprecated
+            translateLocal,
+            (digit) => toLocaleDigit(IntlStore.getCurrentLocale(), digit),
+            getCurrencySymbol,
+            isManualDistanceRequest(transaction),
+        );
+
+        optimisticValue.amount = updatedAmount;
+        optimisticValue.modifiedAmount = updatedAmount;
+        optimisticValue.modifiedMerchant = updatedMerchant;
+        optimisticValue.modifiedCurrency = updatedCurrency;
+    }
+
+    // Only the custom unit changes here, and merging the whole comment would restore fields the move cleared, such as the hold
+    const optimisticUpdate: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
+        value: {...optimisticValue, comment: {customUnit: optimisticComment.customUnit}},
+    };
+    const previousCustomUnit = transaction.comment?.customUnit;
+    const failureUpdate: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
+        value: {
+            comment: {
+                customUnit: {
+                    customUnitRateID: currentRateID ?? null,
+                    defaultP2PRate: previousCustomUnit?.defaultP2PRate,
+                    distanceUnit: existingDistanceUnit,
+                    quantity: previousCustomUnit?.quantity,
+                    commuterExclusion: previousCustomUnit?.commuterExclusion ?? null,
+                    reimbursableDistance: previousCustomUnit?.reimbursableDistance ?? null,
+                    commuterExclusionType: previousCustomUnit?.commuterExclusionType ?? null,
+                    commuterExclusionMethod: previousCustomUnit?.commuterExclusionMethod ?? null,
+                },
+            },
+            amount: transaction.amount,
+            modifiedAmount: transaction.modifiedAmount,
+            modifiedMerchant: transaction.modifiedMerchant,
+            modifiedCurrency: transaction.modifiedCurrency,
+        },
+    };
+    const transactionAfterRepricing = {
+        ...updatedTransaction,
+        ...optimisticValue,
+        comment: {
+            ...optimisticComment,
+            // The optimistic update nulls cleared exclusion fields so Onyx.merge removes them, but the
+            // transaction used to build violations must leave those fields out instead of holding null
+            customUnit: {
+                ...optimisticComment.customUnit,
+                commuterExclusion: optimisticComment.customUnit.commuterExclusion ?? undefined,
+                reimbursableDistance: optimisticComment.customUnit.reimbursableDistance ?? undefined,
+                commuterExclusionType: optimisticComment.customUnit.commuterExclusionType ?? undefined,
+                commuterExclusionMethod: optimisticComment.customUnit.commuterExclusionMethod ?? undefined,
+            },
+        },
+    };
+    const isPriceChanged =
+        shouldReprice &&
+        (getTransactionAmount(transactionAfterRepricing, true) !== getTransactionAmount(transaction, true) ||
+            getMerchant(transactionAfterRepricing) !== getMerchant(transaction) ||
+            getCurrency(transactionAfterRepricing) !== getCurrency(transaction));
+
+    return {optimisticUpdate, failureUpdate, transactionAfterRepricing, isPriceChanged};
+}
+
+/**
+ * Returns how a distance expense that changes report is repriced, matching Auth, or undefined when it keeps its price.
+ * A commuter exclusion is a setting of the workspace the expense is on, so an expense leaving its report drops its
+ * exclusion and reimburses its full distance. An expense joining a workspace takes that workspace's exclusion: one
+ * coming from another workspace also takes a rate of the new one, and an unreported one keeps a rate the workspace has.
+ */
+function getDistanceRepricingForMove({
+    transaction,
+    isUnreporting,
+    oldReport,
+    newReport,
+    policy,
+    policies,
+}: {
+    transaction: Transaction;
+    isUnreporting: boolean;
+    oldReport: OnyxEntry<Report>;
+    newReport: OnyxEntry<Report>;
+    policy: OnyxEntry<Policy>;
+    policies: OnyxCollection<Policy> | undefined;
+}): DistanceRepricing | undefined {
+    if (!isDistanceRequest(transaction)) {
+        return undefined;
+    }
+
+    const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
+    const sourcePolicyID = oldReport?.policyID;
+    if (isUnreporting) {
+        // Only the backend can measure a home and office exclusion again when the expense returns, so the expense keeps it
+        if (!hasAppliedCommuterExclusion(transaction) || transaction.comment?.customUnit?.commuterExclusionMethod === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE) {
+            return undefined;
+        }
+
+        // The expense keeps the rate it has on the workspace it leaves, even a disabled one
+        const sourcePolicy = sourcePolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicyID}`] : undefined;
+        const currentRate = currentRateID ? DistanceRequestUtils.getRateByCustomUnitRateID({customUnitRateID: currentRateID, policy: sourcePolicy}) : undefined;
+        if (!currentRate) {
+            return undefined;
+        }
+
+        // An expense removed from its report keeps the sign its amount was stored with on that report
+        return {rateSelection: {rate: currentRate, isMatchingRate: true}, ratePolicy: sourcePolicy, commuterExclusionPolicy: undefined, shouldNegateAmount: isExpenseReport(oldReport)};
+    }
+
+    if (!isGroupPolicy(policy) || !policy?.id) {
+        return undefined;
+    }
+
+    // Unreported expenses retain their last workspace's rate, including disabled rates.
+    const isSameWorkspace = sourcePolicyID ? sourcePolicyID === policy.id : !!currentRateID && !!getDistanceRateCustomUnitRate(policy, currentRateID);
+    if (isSameWorkspace) {
+        // A move between reports of the same workspace changes nothing. An unreported expense reimburses its full distance,
+        // so it is repriced when the workspace excludes commutes.
+        const isUnreportedExpenseTakingExclusion = !sourcePolicyID && !!policy.commuterExclusions?.method;
+        const currentRate = isUnreportedExpenseTakingExclusion && currentRateID ? DistanceRequestUtils.getRateByCustomUnitRateID({customUnitRateID: currentRateID, policy}) : undefined;
+        if (!currentRate) {
+            return undefined;
+        }
+        return {rateSelection: {rate: currentRate, isMatchingRate: true}, ratePolicy: policy, commuterExclusionPolicy: policy, shouldNegateAmount: isExpenseReport(newReport)};
+    }
+
+    const sourcePolicy = sourcePolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicyID}`] : getPolicyForDistanceRateID(currentRateID, policies);
+    const currentRate = currentRateID ? DistanceRequestUtils.getRateByCustomUnitRateID({customUnitRateID: currentRateID, policy: sourcePolicy}) : undefined;
+    const rateSelection = DistanceRequestUtils.getRateForPolicyChange({
+        transaction,
+        policy,
+        currentRate: currentRate ? {...currentRate, unit: DistanceRequestUtils.getDistanceUnit(transaction, currentRate)} : undefined,
+    });
+    if (!rateSelection?.rate.customUnitRateID) {
+        return undefined;
+    }
+    return {rateSelection, ratePolicy: policy, commuterExclusionPolicy: policy, shouldNegateAmount: isExpenseReport(newReport)};
+}
 
 function getChangeTransactionsReportOnyxData({
     transactionIDs,
@@ -895,6 +1192,7 @@ function getChangeTransactionsReportOnyxData({
     email,
     newReport,
     policy,
+    policies,
     policyCategories,
     policyTagList,
     transactions,
@@ -911,6 +1209,7 @@ function getChangeTransactionsReportOnyxData({
     isVendorMatchingBetaEnabled,
     cardList,
     currentUserPersonalDetails,
+    personalDetailsByLogins,
     isUndelete,
 }: ChangeTransactionsReportProps) {
     const reportID = newReport?.reportID ?? CONST.REPORT.UNREPORTED_REPORT_ID;
@@ -943,6 +1242,7 @@ function getChangeTransactionsReportOnyxData({
             | typeof ONYXKEYS.COLLECTION.TRANSACTION
             | typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS
             | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+            | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS
             | typeof ONYXKEYS.SELF_DM_REPORT_ID
         >
     > = [];
@@ -1063,7 +1363,10 @@ function getChangeTransactionsReportOnyxData({
     const movedTransactionIDsByOldReportID: Record<string, string[]> = {};
     let shouldFixViolations = false;
 
+    const isDestinationGroupPolicy = !!policy?.id && isGroupPolicy(policy);
     const policyHasDependentTags = hasDependentTags(policy, policyTagList);
+    // Moved expenses and expenses already in the destination report use the same tag rules.
+    const enabledTagsByListName = isDestinationGroupPolicy && transactions.length > 0 ? ViolationsUtils.getEnabledTagsByListName(policyTagList, policyHasDependentTags) : undefined;
 
     // Determine the destination currency for convertedAmount clearing logic
     const destinationCurrency = newReport?.currency ?? policy?.outputCurrency;
@@ -1129,6 +1432,28 @@ function getChangeTransactionsReportOnyxData({
         return targetReportCurrenciesByReport[targetReportID];
     };
 
+    // Many moved expenses share a source report, so index each report's IOU actions once instead of scanning them per expense
+    const getIOUActionForMovedTransaction = createIOUActionForReportIDLookup(true);
+    let trackExpenseWhispersByTransactionID: Map<string, ReportAction> | undefined;
+    const getTrackExpenseWhisperForMovedTransaction = (transactionID: string, selfDMReportID: string | undefined) => {
+        if (!transactionID || !selfDMReportID) {
+            return undefined;
+        }
+        if (!trackExpenseWhispersByTransactionID) {
+            // Keep the first whisper per transaction, like getTrackExpenseActionableWhisper does
+            trackExpenseWhispersByTransactionID = new Map();
+            for (const action of Object.values(selfDMReportActions ?? {})) {
+                const whisperTransactionID = isActionableTrackExpense(action) ? getOriginalMessage(action)?.transactionID : undefined;
+                if (whisperTransactionID && !trackExpenseWhispersByTransactionID.has(whisperTransactionID)) {
+                    trackExpenseWhispersByTransactionID.set(whisperTransactionID, action);
+                }
+            }
+        }
+        return trackExpenseWhispersByTransactionID.get(transactionID);
+    };
+
+    const writtenSnapshotPolicyKeys = new Set<string>();
+
     for (const transaction of transactions) {
         const isDeletedExpense = isDeletedTransaction(transaction);
         const isUnreportedExpense = !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
@@ -1137,7 +1462,7 @@ function getChangeTransactionsReportOnyxData({
         // Skip lookup for deleted transactions: the old IOU action is already cleaned up
         // during deletion and its transaction thread is deleted, so reusing it is harmful.
         // Prefer the live action over the blanked one an undelete leaves behind. Keep in sync with useChangeTransactionsReportReports.
-        const oldIOUAction = isDeletedExpense ? undefined : getIOUActionForReportID(isUnreportedExpense ? selfDMReportID : transaction.reportID, transaction.transactionID, true);
+        const oldIOUAction = isDeletedExpense ? undefined : getIOUActionForMovedTransaction(isUnreportedExpense ? selfDMReportID : transaction.reportID, transaction.transactionID);
 
         if (!transaction.reportID || transaction.reportID === reportID) {
             continue;
@@ -1155,7 +1480,7 @@ function getChangeTransactionsReportOnyxData({
         const isUnreporting = reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
         const optimisticMoneyRequestReportActionID = rand64();
 
-        const originalMessage = getOriginalMessage(oldIOUAction) as OriginalMessageIOU;
+        const originalMessage = getOriginalMessage(oldIOUAction);
         const actionType = isUnreporting ? CONST.IOU.REPORT_ACTION_TYPE.TRACK : CONST.IOU.REPORT_ACTION_TYPE.CREATE;
         const newIOUAction = {
             ...oldIOUAction,
@@ -1205,16 +1530,20 @@ function getChangeTransactionsReportOnyxData({
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
             value: {
                 reportID,
+                // A retry that works must not leave the error from an earlier failed move on the expense
+                errors: null,
                 ...(shouldClearAmount && {pendingAction: null}),
             },
         });
 
+        // Without an error a failed move looks like it never happened, and the user can't tell the expense didn't sync
         failureData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
             value: {
                 reportID: transaction.reportID,
                 comment: transaction.comment,
+                errors: getMicroSecondOnyxErrorWithTranslationKey('iou.error.genericEditFailureMessage'),
                 originalAmount: transaction.originalAmount,
                 originalCurrency: transaction.originalCurrency,
                 ...(shouldClearAmount && {pendingAction: transaction.pendingAction ?? null}),
@@ -1296,109 +1625,29 @@ function getChangeTransactionsReportOnyxData({
             });
         }
 
-        // Auto-select a valid default distance rate when moving to a workspace where the current rate is invalid,
-        // and recalculate derived fields (amount, merchant, currency) to match the new rate.
+        // Match Auth: report moves within a workspace must not silently replace an invalid distance rate. Moving onto
+        // another workspace's rates applies that workspace's commuter exclusion and reprices the expense, as the server does.
         let transactionForViolations = transaction;
-        if (isGroupPolicy(policy) && policy?.id && isDistanceRequest(transaction)) {
-            const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
-            const currentRate = currentRateID ? getDistanceRateCustomUnitRate(policy, currentRateID) : undefined;
-            if (!currentRateID || !currentRate || currentRate.enabled === false) {
-                const defaultRate = DistanceRequestUtils.getDefaultMileageRate(policy);
-                if (defaultRate?.customUnitRateID) {
-                    // Build an updated transaction with the new rate so we can derive fields from it
-                    const updatedTransaction: typeof transaction = {
-                        ...transaction,
-                        comment: {
-                            ...transaction.comment,
-                            customUnit: {
-                                ...transaction.comment?.customUnit,
-                                customUnitRateID: defaultRate.customUnitRateID,
-                                defaultP2PRate: undefined,
-                            },
-                        },
-                    };
-
-                    // Update distanceUnit if the new rate has a different unit, and convert distance if needed
-                    const existingDistanceUnit = transaction.comment?.customUnit?.distanceUnit;
-                    const newDistanceUnit = DistanceRequestUtils.getUpdatedDistanceUnit({transaction: updatedTransaction, policy});
-                    if (updatedTransaction.comment?.customUnit) {
-                        updatedTransaction.comment.customUnit.distanceUnit = newDistanceUnit;
-                    }
-                    if (existingDistanceUnit && newDistanceUnit !== existingDistanceUnit && !isOdometerDistanceRequest(transaction)) {
-                        const conversionFactor =
-                            existingDistanceUnit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES ? CONST.CUSTOM_UNITS.MILES_TO_KILOMETERS : CONST.CUSTOM_UNITS.KILOMETERS_TO_MILES;
-                        const distance = roundToTwoDecimalPlaces((transaction.comment?.customUnit?.quantity ?? 0) * conversionFactor);
-                        if (updatedTransaction.comment?.customUnit) {
-                            updatedTransaction.comment.customUnit.quantity = distance;
-                        }
-                    }
-
-                    // Recalculate amount, merchant, and currency from the new rate
-                    const optimisticValue: Partial<typeof transaction> = {
-                        comment: updatedTransaction.comment,
-                    };
-
-                    if (!isFetchingWaypointsFromServer(transaction)) {
-                        const updatedMileageRate = DistanceRequestUtils.getRate({transaction: updatedTransaction, policy, useTransactionDistanceUnit: false, personalPolicyOutputCurrency});
-                        const {unit, rate} = updatedMileageRate;
-                        const distanceInMeters = getDistanceInMeters(updatedTransaction, unit);
-                        const calculatedAmount = DistanceRequestUtils.getDistanceRequestAmount(distanceInMeters, unit, rate ?? 0);
-                        const shouldNegateAmount = isExpenseReport(newReport);
-                        const updatedAmount = shouldNegateAmount ? -calculatedAmount : calculatedAmount;
-                        const updatedCurrency = updatedMileageRate.currency ?? CONST.CURRENCY.USD;
-                        const updatedMerchant = DistanceRequestUtils.getDistanceMerchant(
-                            true,
-                            distanceInMeters,
-                            unit,
-                            rate,
-                            updatedCurrency,
-                            // eslint-disable-next-line @typescript-eslint/no-deprecated
-                            translateLocal,
-                            (digit) => toLocaleDigit(IntlStore.getCurrentLocale(), digit),
-                            getCurrencySymbol,
-                            isManualDistanceRequest(transaction),
-                        );
-
-                        optimisticValue.amount = updatedAmount;
-                        optimisticValue.modifiedAmount = updatedAmount;
-                        optimisticValue.modifiedMerchant = updatedMerchant;
-                        optimisticValue.modifiedCurrency = updatedCurrency;
-                    }
-
-                    optimisticData.push({
-                        onyxMethod: Onyx.METHOD.MERGE,
-                        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                        value: optimisticValue,
-                    });
-                    failureData.push({
-                        onyxMethod: Onyx.METHOD.MERGE,
-                        key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-                        value: {
-                            comment: {
-                                customUnit: {
-                                    customUnitRateID: currentRateID ?? null,
-                                    defaultP2PRate: transaction.comment?.customUnit?.defaultP2PRate,
-                                    distanceUnit: existingDistanceUnit,
-                                    quantity: transaction.comment?.customUnit?.quantity,
-                                },
-                            },
-                            amount: transaction.amount,
-                            modifiedAmount: transaction.modifiedAmount,
-                            modifiedMerchant: transaction.modifiedMerchant,
-                            modifiedCurrency: transaction.modifiedCurrency,
-                        },
-                    });
-                    transactionForViolations = {
-                        ...updatedTransaction,
-                        ...optimisticValue,
-                    };
-                }
+        let repricedTransaction: Transaction | undefined;
+        const distanceRepricing = getDistanceRepricingForMove({transaction, isUnreporting, oldReport, newReport, policy, policies});
+        if (distanceRepricing) {
+            const {optimisticUpdate, failureUpdate, transactionAfterRepricing, isPriceChanged} = buildDistanceRepricingOnyxData({
+                transaction,
+                distanceRepricing,
+                personalPolicyOutputCurrency,
+                getCurrencySymbol,
+            });
+            optimisticData.push(optimisticUpdate);
+            failureData.push(failureUpdate);
+            transactionForViolations = transactionAfterRepricing;
+            if (isPriceChanged) {
+                repricedTransaction = transactionAfterRepricing;
             }
         }
 
         let transactionReimbursable = transaction.reimbursable;
         // 2. Calculate transaction violations if moving transaction to a workspace
-        if (isGroupPolicy(policy) && policy?.id) {
+        if (isDestinationGroupPolicy) {
             const violationData = ViolationsUtils.getViolationsOnyxData({
                 updatedTransaction: transactionForViolations,
                 transactionViolations: currentTransactionViolations[transaction.transactionID] ?? [],
@@ -1406,6 +1655,7 @@ function getChangeTransactionsReportOnyxData({
                 policyTagList: policyTagList ?? {},
                 policyCategories: policyCategories ?? {},
                 hasDependentTags: policyHasDependentTags,
+                enabledTagsByListName,
                 isInvoiceTransaction: false,
                 shouldRemoveRejectedExpenseViolation: true,
                 ownerLogin: undefined,
@@ -1445,8 +1695,8 @@ function getChangeTransactionsReportOnyxData({
         // 3. Keep track of the new report totals
         // Source report uses original transaction details (expense is being removed at its original amount)
         // Target report uses transactionForViolations (expense arrives with the updated rate/amount after auto-selecting workspace rate)
-        const {amount: sourceTransactionAmount = 0, currency: sourceTransactionCurrency} = getTransactionDetails(transaction, undefined, undefined, allowNegative) ?? {};
-        const {amount: targetTransactionAmount = 0, currency: targetTransactionCurrency} = getTransactionDetails(transactionForViolations, undefined, undefined, allowNegative) ?? {};
+        const {amount: sourceTransactionAmount = 0, currency: sourceTransactionCurrency} = getTransactionDetails(transaction, undefined, allowNegative) ?? {};
+        const {amount: targetTransactionAmount = 0, currency: targetTransactionCurrency} = getTransactionDetails(transactionForViolations, undefined, allowNegative) ?? {};
         const resolvedTargetTransactionCurrency = targetTransactionCurrency ?? transaction.currency;
         const oldReportTotal = oldReport?.total ?? 0;
 
@@ -1558,7 +1808,7 @@ function getChangeTransactionsReportOnyxData({
         }
 
         // 4. Optimistically update the IOU action reportID
-        const trackExpenseActionableWhisper = isUnreportedExpense ? getTrackExpenseActionableWhisper(transaction.transactionID, selfDMReportID, selfDMReportActions) : undefined;
+        const trackExpenseActionableWhisper = isUnreportedExpense ? getTrackExpenseWhisperForMovedTransaction(transaction.transactionID, selfDMReportID) : undefined;
 
         if (targetReportID) {
             optimisticData.push({
@@ -1766,9 +2016,46 @@ function getChangeTransactionsReportOnyxData({
             });
         }
 
+        let modifiedExpenseAction;
+        // Someone unreporting another member's expense loses its thread, so only the owner sees the explanation
+        if (repricedTransaction && transactionThreadReportID && !isUnreportingSomeoneElsesTransaction) {
+            // Use the final transaction so commuter deductions and previously edited values are preserved in the audit message.
+            modifiedExpenseAction = buildOptimisticModifiedExpenseReportAction(
+                {reportID: transactionThreadReportID},
+                transaction,
+                {customUnitRateID: repricedTransaction.comment?.customUnit?.customUnitRateID},
+                isExpenseReport(newReport),
+                policy,
+                undefined,
+                repricedTransaction,
+                false,
+                CONST.ACCOUNT_ID.CONCIERGE,
+            );
+            // The explanation must sort after the move that caused it.
+            if (movedAction) {
+                modifiedExpenseAction.created = DateUtils.addMillisecondsFromDateTime(movedAction.created, 1);
+            }
+            optimisticData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
+                value: {[modifiedExpenseAction.reportActionID]: modifiedExpenseAction},
+            });
+            successData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
+                value: {[modifiedExpenseAction.reportActionID]: {pendingAction: null}},
+            });
+            failureData.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`,
+                value: {[modifiedExpenseAction.reportActionID]: null},
+            });
+        }
+
         // Create base transaction data object
         const baseTransactionData = {
             movedReportActionID: movedAction?.reportActionID,
+            modifiedExpenseReportActionID: modifiedExpenseAction?.reportActionID,
             moneyRequestPreviewReportActionID: newIOUAction.reportActionID,
             ...(transactionThreadCreatedReportActionID
                 ? {
@@ -1798,6 +2085,7 @@ function getChangeTransactionsReportOnyxData({
             originalCurrency: shouldCopyOriginalCurrency ? transaction.originalCurrency : undefined,
             reimbursable: transactionReimbursable,
             ...(shouldClearAmount && {convertedAmount: null, convertedTaxAmount: null}),
+            policyConvertedAmount: null,
         } as Transaction;
 
         const searchIOUAction = {
@@ -1827,6 +2115,7 @@ function getChangeTransactionsReportOnyxData({
                           reportActionID: oldIOUAction.reportActionID,
                       }
                     : undefined,
+            writtenSnapshotPolicyKeys,
         });
         if (searchUpdate?.optimisticData) {
             optimisticData.push(...searchUpdate.optimisticData);
@@ -2013,7 +2302,7 @@ function getChangeTransactionsReportOnyxData({
 
     const reportTransactions = getReportTransactions(reportID);
     for (const transaction of reportTransactions) {
-        if (!isGroupPolicy(policy) || !policy?.id) {
+        if (!isDestinationGroupPolicy) {
             continue;
         }
         const violationData = ViolationsUtils.getViolationsOnyxData({
@@ -2023,6 +2312,7 @@ function getChangeTransactionsReportOnyxData({
             policyTagList: policyTagList ?? {},
             policyCategories: policyCategories ?? {},
             hasDependentTags: policyHasDependentTags,
+            enabledTagsByListName,
             isInvoiceTransaction: false,
             ownerLogin: undefined,
             isVendorMatchingBetaEnabled,
@@ -2091,6 +2381,7 @@ function getChangeTransactionsReportOnyxData({
             shouldFixViolations: shouldFixViolationsForReport,
             isTrackIntentUser,
             rules,
+            personalDetailsByLogins,
         });
 
         const optimisticPendingFields = {
@@ -2307,6 +2598,8 @@ function mergeExpenseAddedGrowlTransactionIDs(data: Record<string, SearchDataTyp
     return Onyx.merge(ONYXKEYS.RAM_ONLY_EXPENSE_ADDED_GROWL_TRANSACTION_IDS, data);
 }
 
+const DUPLICATE_TRANSACTION_DETAILS_TIMEOUT_MS = 10 * 1000;
+
 function getDuplicateTransactionDetails(transactionID?: string) {
     if (!transactionID) {
         return;
@@ -2316,7 +2609,27 @@ function getDuplicateTransactionDetails(transactionID?: string) {
         transactionID,
     };
 
-    API.read(READ_COMMANDS.GET_DUPLICATE_TRANSACTION_DETAILS, parameters);
+    const loadingKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS}${transactionID}` as const;
+    // An offline read applies none of its Onyx data, so the flag would stay set until the timeout below.
+    const isOffline = getIsOffline();
+    API.read(
+        READ_COMMANDS.GET_DUPLICATE_TRANSACTION_DETAILS,
+        parameters,
+        isOffline
+            ? {}
+            : {
+                  optimisticData: [{onyxMethod: Onyx.METHOD.SET, key: loadingKey, value: true}],
+                  finallyData: [{onyxMethod: Onyx.METHOD.SET, key: loadingKey, value: false}],
+              },
+    );
+    if (isOffline) {
+        return;
+    }
+
+    // A read that throws (5xx, 429, socket error) applies neither its success nor its finally data.
+    setTimeout(() => {
+        Onyx.set(loadingKey, false);
+    }, DUPLICATE_TRANSACTION_DETAILS_TIMEOUT_MS);
 }
 
 export {
@@ -2326,6 +2639,7 @@ export {
     getRoute,
     updateWaypoints,
     clearError,
+    clearScanError,
     clearErrorWithOriginalTransactionError,
     markAsCash,
     dismissDuplicateTransactionViolation,
@@ -2335,7 +2649,7 @@ export {
     openDraftDistanceExpense,
     sanitizeWaypointsForAPI,
     stringifyWaypointsForAPI,
-    getLastModifiedExpense,
+    getLastFailedModifiedExpense,
     revert,
     changeTransactionsReport,
     getChangeTransactionsReportOnyxData,

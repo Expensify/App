@@ -1,6 +1,6 @@
-import Checkbox from '@components/Checkbox';
 import type {SearchColumnType} from '@components/Search/types';
 import type {ListItem} from '@components/SelectionList/types';
+import TableCheckbox from '@components/Table/TableCheckbox';
 import TextWithTooltip from '@components/TextWithTooltip';
 
 import useLocalize from '@hooks/useLocalize';
@@ -40,7 +40,8 @@ type GroupColumnKey =
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_MONTH
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_WEEK
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_YEAR
-    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER;
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION;
 
 /** Supported column style keys for sizing */
 type ColumnStyleKey =
@@ -51,7 +52,8 @@ type ColumnStyleKey =
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_MONTH
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_WEEK
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_YEAR
-    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER;
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_QUARTER
+    | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION;
 
 type BaseListItemHeaderProps<TItem extends ListItem> = {
     item: BaseGroupListItemType;
@@ -148,17 +150,17 @@ function BaseListItemHeaderImpl({
     };
 
     return (
-        <View>
-            <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? [styles.pl3, styles.pv1, styles.gap3] : [styles.p4, styles.gap3]]}>
-                <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3]}>
+        // On wide screens the header fills the table row's height, so the checkbox's click area can too
+        <View style={isLargeScreenWidth && styles.flex1}>
+            <View style={[styles.flexRow, styles.alignItemsCenter, isLargeScreenWidth ? [styles.pl3, styles.gap3, styles.flex1] : [styles.p4, styles.gap3]]}>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3, isLargeScreenWidth && styles.alignSelfStretch]}>
                     {!!canSelectMultiple && (
-                        <Checkbox
+                        <TableCheckbox
                             onPress={() => onCheckboxPress?.(item as ListItem)}
                             isChecked={isSelectAllChecked}
                             isIndeterminate={isIndeterminate}
                             disabled={!!isDisabled || item.isDisabledCheckbox}
                             accessibilityLabel={translate('common.select')}
-                            containerStyle={styles.m0}
                             sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_SELECT_ALL_CHECKBOX}
                         />
                     )}

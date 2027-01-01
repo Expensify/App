@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/naming-convention -- test-only: chart context mocks are narrowed from minimal literals, and per-line font maps are keyed by numeric line index */
+/* eslint-disable @typescript-eslint/no-unsafe-type-assertion, hosted/naming-convention -- test-only: chart context mocks are narrowed from minimal literals, and per-line font maps are keyed by numeric line index */
 import {render, screen} from '@testing-library/react-native';
 
 import {ChartFontsContext} from '@components/Charts/context/ChartFontsContext';
@@ -8,7 +8,7 @@ import {useVictoryChartContext, VictoryChartProvider, VictoryChartScaledProvider
 import type {ProcessNodeResult} from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/types';
 import Text from '@components/Text';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
 import React from 'react';
 

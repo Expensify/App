@@ -34,9 +34,9 @@ const SHORT_DATA: Tax[] = [{keyForList: 'vat', name: 'VAT', description: 'Value 
 
 const LONG_DATA: Tax[] = [...SHORT_DATA, {keyForList: 'regional', name: 'Regional sales and use tax for the metropolitan transit district', description: 'Short'}];
 
-/** 1000.5px wide with a 20px selection column, 24px of gaps, 40px of margin and 24px of padding, leaving 892px for the columns. */
+/** 1000.5px wide with a 16px selection column, 24px of gaps, 40px of margin and 24px of padding, leaving 896px for the columns. */
 const TABLE_WIDTH = 1000.5;
-const AVAILABLE_COLUMNS_WIDTH = 892;
+const AVAILABLE_COLUMNS_WIDTH = 896;
 
 type HookProps = {
     data: Tax[];
@@ -89,7 +89,7 @@ describe('useDynamicColumnWidths', () => {
         // When the name column's drag ends
         const firstSave = result.current.getStoredTableColumnWidths?.(columnWidths, 'name', true);
 
-        // Then the save records the painted widths, the name column as resized and the 892px the columns had, so a
+        // Then the save records the painted widths, the name column as resized and the 896px the columns had, so a
         // reload can tell how much room changed since
         expect(firstSave).toEqual({availableColumnsWidth: AVAILABLE_COLUMNS_WIDTH, columnWidths, resizedColumnKeys: ['name']});
 
@@ -101,6 +101,34 @@ describe('useDynamicColumnWidths', () => {
         // Then a column already resized is listed once, and a newly dragged one joins it, since a save replaces the record
         expect(secondSave?.resizedColumnKeys).toEqual(['name']);
         expect(thirdSave?.resizedColumnKeys).toEqual(['name', 'description']);
+    });
+
+    it('stops a drag at the minimum width a column sets, or at its content when that is narrower', () => {
+        // Given a name column that sets a 300px minimum, like a member column does
+        const columnsWithMinWidth: Array<TableColumn<'name' | 'description', Tax>> = COLUMNS.map((column) =>
+            column.key === 'name' ? {...column, dynamicSizing: {getContentToMeasure: (tax) => [{text: tax.name}], minWidth: 300}} : column,
+        );
+
+        // When its names need 640px
+        const {result, rerender} = renderDynamicColumnWidths({data: LONG_DATA, columns: columnsWithMinWidth});
+
+        // Then a drag can't take it below the 300px it set, so the column stays readable
+        expect(result.current.dragMinWidths.name).toBe(300);
+
+        // When its names only need the 56px its header takes
+        rerender({data: SHORT_DATA, columns: columnsWithMinWidth});
+
+        // Then a drag stops at that content width, since the column never needs more room than its content
+        expect(result.current.dragMinWidths.name).toBe(56);
+    });
+
+    it('lets a column without a minimum be dragged down to the usual drag bound', () => {
+        // Given columns that set no minimum or drag bound of their own
+        // When the hook runs
+        const {result} = renderDynamicColumnWidths({data: LONG_DATA});
+
+        // Then the name column gets no floor of its own, so a drag can narrow it as far as any other column
+        expect(result.current.dragMinWidths.name).toBeUndefined();
     });
 
     it('saves nothing when dynamic sizing is off', () => {

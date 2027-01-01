@@ -57,8 +57,27 @@ type OnyxDataBase<TOnyxUpdate> = {
     /** Onyx instructions that are executed when Onyx queue is flushed */
     queueFlushedData?: TOnyxUpdate[];
 
+    /**
+     * Onyx instructions that are executed once the response's onyxData is stored in Onyx and the response's jsonCode === 200. They are written
+     * in a separate write after that data, so other tabs receive them after it. They are not persisted before, so they are lost with a response
+     * that only lived in a tab that closed.
+     */
+    responseStoredData?: TOnyxUpdate[];
+
     /** Client-only details retained with a queued bulk-edit request for response reconciliation. */
     bulkEditActionContext?: BulkEditActionContext;
+
+    /** Client-only predicted reply destination for reconciling the optimistic Concierge indicator. */
+    conciergeProcessingReportID?: string;
+
+    /** Client-only flag for a GetInsights request sent by the Home widget, whose response doesn't stamp the snapshots. */
+    isHomeInsightsRequest?: boolean;
+
+    /**
+     * Shows the retry modal when the server rejects this OpenApp, even in an app that has already loaded. It stays on the queued request
+     * because the leader tab that sends it may not be the tab that needs the result.
+     */
+    shouldOfferRetryOnFailure?: boolean;
 };
 
 /** Model of onyx requests sent to the API */

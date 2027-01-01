@@ -8,6 +8,8 @@ import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 
 import type Navigation from '@libs/Navigation/Navigation';
 
+import CONST from '@src/CONST';
+
 import type {ListRenderItemInfo} from '@shopify/flash-list';
 
 import React from 'react';
@@ -103,6 +105,7 @@ const renderItem = ({item, index}: ListRenderItemInfo<TestItem>) => (
         interactive
         rowIndex={index}
         accessibilityLabel={item.name}
+        sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
     >
         <View testID={`row-${item.id}`}>
             <Text>{item.name}</Text>
@@ -155,7 +158,7 @@ describe('Table selection inside a narrow pane modal (RHP)', () => {
     it('renders selection checkboxes on a wide-desktop RHP when shouldEnableSelectionInNarrowPaneModal is set', () => {
         renderSelectableTable(true);
 
-        expect(screen.getAllByLabelText('common.select')).toHaveLength(mockData.length);
+        expect(screen.getAllByLabelText(/^common\.select, /)).toHaveLength(mockData.length);
     });
 
     // The opt-in must be scoped: without the prop, an RHP table keeps the original behavior (no checkboxes on a
@@ -163,6 +166,6 @@ describe('Table selection inside a narrow pane modal (RHP)', () => {
     it('does not render selection checkboxes on a wide-desktop RHP when the opt-in prop is not set', () => {
         renderSelectableTable(false);
 
-        expect(screen.queryAllByLabelText('common.select')).toHaveLength(0);
+        expect(screen.queryAllByLabelText(/^common\.select, /)).toHaveLength(0);
     });
 });

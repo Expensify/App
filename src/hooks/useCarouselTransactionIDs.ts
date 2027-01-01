@@ -1,4 +1,4 @@
-import {isDeletedTransaction, isTransactionPendingDelete} from '@libs/TransactionUtils';
+import {isDeletedTransaction, isSplitContainerTransaction, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
@@ -17,10 +17,10 @@ type CarouselTransactionIDs = {
 };
 
 function useCarouselTransactionIDs(): CarouselTransactionIDs {
-    const [seededTransactionIDs = getEmptyArray<string>()] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
-    const [snapshotHash] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH);
+    const [seededTransactionIDs = getEmptyArray<string>()] = useOnyx(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS);
+    const [snapshotHash] = useOnyx(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH);
     const [snapshot] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${snapshotHash}`);
-    const [siblingDescriptors] = useOnyx(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS);
+    const [siblingDescriptors] = useOnyx(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS);
 
     const validTransactionIDsSelector = (allTransactions: OnyxCollection<OnyxTypes.Transaction>) =>
         seededTransactionIDs.filter((transactionID) => {
@@ -39,7 +39,8 @@ function useCarouselTransactionIDs(): CarouselTransactionIDs {
                 // Nothing to inspect, so keep the ID only while a descriptor still vouches for the sibling.
                 return !!siblingDescriptors?.[transactionID];
             }
-            return !isTransactionPendingDelete(transaction) && !isDeletedTransaction(transaction);
+            // A split original lives on the hidden split report, so it is never a page the arrows can open.
+            return !isTransactionPendingDelete(transaction) && !isDeletedTransaction(transaction) && !isSplitContainerTransaction(transaction);
         });
     const [validTransactionIDs = getEmptyArray<string>()] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: validTransactionIDsSelector});
 

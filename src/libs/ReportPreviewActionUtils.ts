@@ -1,4 +1,5 @@
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {BankAccountList, Policy, Report, ReportMetadata, Rule, Transaction, TransactionViolation} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
@@ -6,12 +7,12 @@ import type {ValueOf} from 'type-fest';
 
 import {CONST as COMMON_CONST} from 'expensify-common';
 
+import {isBillReport} from './BillUtils';
 import {
     arePaymentsEnabled,
     canAdminPayReport,
     canSubmitOwnReportOnPolicy,
     getIntegrationAccountingMethod,
-    getSubmitToAccountID,
     getValidConnectedIntegration,
     hasDynamicExternalWorkflow,
     hasIntegrationAutoSync,
@@ -40,14 +41,20 @@ import {
     isSettled,
     shouldShowAddExpenseAction,
 } from './ReportUtils';
-import {hasOnlyPendingCardTransactions, hasOnlyUnsettledExpenses, hasSmartScanFailedWithMissingFields, hasSubmissionBlockingViolations, isScanning} from './TransactionUtils';
+import {
+    getVisibleTransactionViolations,
+    hasOnlyPendingCardTransactions,
+    hasSmartScanFailedWithMissingFields,
+    hasSubmissionBlockingViolations,
+    isScanning,
+    hasOnlyUnsettledExpenses,
+} from './TransactionUtils';
 
 function canSubmit(
     report: Report,
     currentUserAccountID: number,
     currentUserEmail: string,
     ownerLogin: string | undefined,
-    rules: OnyxCollection<Rule>,
     violations?: OnyxCollection<TransactionViolation[]>,
     policy?: Policy,
     transactions?: Transaction[],
@@ -58,12 +65,16 @@ function canSubmit(
         return false;
     }
 
-    const isExpense = isExpenseReport(report);
-    const isSubmitter = isCurrentUserSubmitter(report);
-    const isOpen = isOpenReport(report);
+    // The preview offers Submit only to the owner of an open expense report. The owner keeps it even when the workspace
+    // prevents self-approval, so SubmitActionButton can show it disabled like the report header does. Most previews are
+    // of other people's reports or of reports already submitted, so this returns before the checks below, which run once
+    // per expense.
+    if (!isExpenseReport(report) || !isCurrentUserSubmitter(report) || !isOpenReport(report)) {
+        return false;
+    }
 
     // A role that cannot create expenses cannot submit its own report.
-    if (isSubmitter && !canSubmitOwnReportOnPolicy(policy, currentUserEmail)) {
+    if (!canSubmitOwnReportOnPolicy(policy, currentUserEmail)) {
         return false;
     }
 
@@ -81,16 +92,7 @@ function canSubmit(
         return false;
     }
 
-    const submitToAccountID = getSubmitToAccountID(policy, report, ownerLogin, rules);
-
-    // Mirrors the header's isSubmitAction gate: prevented self-approval hides Submit from everyone EXCEPT the submitter,
-    // who still gets the action so SubmitActionButton can mount and render it disabled. Dropping the !isSubmitter
-    // qualifier here would hide the preview's Submit entirely while the header shows a disabled one for the same report.
-    if (submitToAccountID === report.ownerAccountID && policy?.preventSelfApproval && !isSubmitter) {
-        return false;
-    }
-
-    return isExpense && isSubmitter && isOpen && !isAnyReceiptBeingScanned && !!transactions && transactions.length > 0;
+    return !isAnyReceiptBeingScanned && !!transactions && transactions.length > 0;
 }
 
 function canApprove(report: Report, currentUserAccountID: number, reportMetadata: OnyxEntry<ReportMetadata>, policy: Policy | undefined, transactions: Transaction[]) {
@@ -146,6 +148,11 @@ function canPay(
     policy?: Policy,
     invoiceReceiverPolicy?: Policy,
 ) {
+    // Older bills can still have a report preview in the policy expense chat. Bills are paid from their header only.
+    if (isBillReport(report)) {
+        return false;
+    }
+
     const isExpense = isExpenseReport(report);
 
     if (isPayBlocked(report, policy, isReportArchived)) {
@@ -207,7 +214,11 @@ function canPay(
     return invoiceReceiverPolicy?.role === CONST.POLICY.ROLE.ADMIN && reimbursableSpend > 0;
 }
 
-function canExport(report: Report, currentUserLogin: string, policy?: Policy, transactions?: Transaction[]) {
+function canExport(report: Report, currentUserLogin: string, policy?: Policy, transactions?: Transaction[], isExportInProgress = false) {
+    if (isExportInProgress) {
+        return false;
+    }
+
     const isExpense = isExpenseReport(report);
     const isExporter = policy ? isPreferredExporter(policy, currentUserLogin) : false;
     const isReimbursed = isSettled(report);
@@ -256,6 +267,7 @@ function getReportPreviewAction({
     isDEWSubmitPending,
     violationsData,
     reportMetadata,
+    isExportInProgress,
     ownerLogin,
     rules,
 }: {
@@ -273,6 +285,7 @@ function getReportPreviewAction({
     isDEWSubmitPending?: boolean;
     violationsData?: OnyxCollection<TransactionViolation[]>;
     reportMetadata: OnyxEntry<ReportMetadata>;
+    isExportInProgress?: boolean;
     ownerLogin: string | undefined;
     rules: OnyxCollection<Rule>;
 }): ValueOf<typeof CONST.REPORT.REPORT_PREVIEW_ACTIONS> {
@@ -297,16 +310,31 @@ function getReportPreviewAction({
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.VIEW;
     }
 
-    if (canSubmit(report, currentUserAccountID, currentUserLogin, ownerLogin, rules, violationsData, policy, transactions)) {
+    if (canSubmit(report, currentUserAccountID, currentUserLogin, ownerLogin, violationsData, policy, transactions)) {
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.SUBMIT;
     }
     if (canApprove(report, currentUserAccountID, reportMetadata, policy, transactions)) {
+        const hasVisibleViolations = transactions.some(
+            (transaction) =>
+                getVisibleTransactionViolations(
+                    transaction,
+                    violationsData?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`] ?? [],
+                    currentUserLogin,
+                    currentUserAccountID,
+                    report,
+                    ownerLogin,
+                    policy,
+                ).length > 0,
+        );
+        if (hasVisibleViolations) {
+            return CONST.REPORT.REPORT_PREVIEW_ACTIONS.APPROVE_WITH_VIOLATIONS;
+        }
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.APPROVE;
     }
     if (canPay(report, isReportArchived, currentUserAccountID, currentUserLogin, bankAccountList, transactions, policy, invoiceReceiverPolicy)) {
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY;
     }
-    if (canExport(report, currentUserLogin, policy, transactions)) {
+    if (canExport(report, currentUserLogin, policy, transactions, isExportInProgress)) {
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.EXPORT_TO_ACCOUNTING;
     }
 

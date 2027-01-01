@@ -4,15 +4,19 @@ import MenuItem from '@components/MenuItem';
 import ScrollView from '@components/ScrollView';
 import DateFilterBase from '@components/Search/FilterComponents/DateFilterBase';
 import type {DateFilterBaseHandle} from '@components/Search/FilterComponents/DateFilterBase';
+import RangeDateInputs from '@components/Search/FilterComponents/RangeDateInputs';
 import type {ReportFieldDateKey, ReportFieldTextKey} from '@components/Search/types';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getDateModifierTitle} from '@libs/SearchQueryUtils';
 import {getDateDisplayValue, getDatePresets} from '@libs/SearchUIUtils';
 import type {SearchDateModifier} from '@libs/SearchUIUtils';
+
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -21,9 +25,10 @@ import type {Policy, PolicyReportField} from '@src/types/onyx';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 import type {OnyxCollection} from 'react-native-onyx';
-import type {ValueOf} from 'type-fest';
 
+import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useImperativeHandle, useRef, useState} from 'react';
+import {View} from 'react-native';
 
 import ReportFieldList from './ReportFieldList';
 import ReportFieldText from './ReportFieldText';
@@ -78,13 +83,7 @@ function getFilterKey(fieldName: string) {
 
 function SelectedReportField({ref, field, value: initialValue, footer, shouldUseScrollView, onError}: SelectedReportFieldProps) {
     const [value, setValue] = useState(initialValue);
-    const fieldType = field.type as Exclude<ValueOf<typeof CONST.REPORT_FIELD_TYPES>, typeof CONST.REPORT_FIELD_TYPES.FORMULA | typeof CONST.REPORT_FIELD_TYPES.DATE>;
     const filterKey = getFilterKey(field.name);
-
-    const UpdateReportFieldComponent = {
-        [CONST.REPORT_FIELD_TYPES.LIST]: ReportFieldList,
-        [CONST.REPORT_FIELD_TYPES.TEXT]: ReportFieldText,
-    }[fieldType];
 
     useImperativeHandle(ref, () => ({
         getValue: () => {
@@ -97,17 +96,33 @@ function SelectedReportField({ref, field, value: initialValue, footer, shouldUse
         applySelectedFieldAndGoBack: () => {},
     }));
 
-    return (
-        <UpdateReportFieldComponent
-            filterKey={filterKey}
-            field={field}
-            value={value}
-            footer={footer}
-            shouldUseScrollView={shouldUseScrollView}
-            onChange={setValue}
-            onError={onError}
-        />
-    );
+    if (field.type === CONST.REPORT_FIELD_TYPES.LIST) {
+        return (
+            <ReportFieldList
+                field={field}
+                value={value}
+                footer={footer}
+                onChange={setValue}
+            />
+        );
+    }
+
+    if (field.type === CONST.REPORT_FIELD_TYPES.TEXT) {
+        return (
+            <ReportFieldText
+                filterKey={filterKey}
+                field={field}
+                value={value}
+                footer={footer}
+                shouldUseScrollView={shouldUseScrollView}
+                onChange={setValue}
+                onError={onError}
+            />
+        );
+    }
+
+    // Date fields are handled by SelectedDateReportField and formula fields are filtered out by createAllPolicyReportFieldsSelector.
+    return null;
 }
 
 function SelectedDateReportField({ref, field, value: initialValue, selectedDateModifier, hasFeed, onDateModifierSelected}: SelectedDateReportFieldProps) {
@@ -169,20 +184,24 @@ function SelectedDateReportField({ref, field, value: initialValue, selectedDateM
                 presets={getDatePresets(filterKey, hasFeed)}
                 onSubmit={() => {}}
                 shouldShowActionButtons={false}
+                RangePicker={RangeDateInputs}
             />
         </>
     );
 }
 
 function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFeed, style, footer, shouldUseScrollView, onFieldSelected, onError}: ReportFieldBaseProps) {
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate, localeCompare, dateFnsLocale} = useLocalize();
     const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     const policyReportFieldsSelector = (policies: OnyxCollection<Policy>) => createAllPolicyReportFieldsSelector(policies, localeCompare);
     const [fieldList] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: policyReportFieldsSelector,
     });
     const [values, setValues] = useState<ReportFieldValues>(initialValues);
     const [selectedDateModifier, setSelectedDateModifier] = useState<SearchDateModifier | null>(null);
+    const [focusedFieldKey, setFocusedFieldKey] = useState<string | null>(null);
     const selectedFieldRef = useRef<ReportFieldHandle>(null);
 
     const getValue = (fieldName: string) => {
@@ -290,16 +309,38 @@ function ReportFieldBase({ref, values: initialValues = {}, selectedField, hasFee
 
     return (
         <ScrollView contentContainerStyle={[style]}>
-            {listItems.map((item) => (
-                <MenuItem
-                    key={item.key}
-                    shouldShowRightIcon
-                    viewMode={CONST.OPTION_MODE.COMPACT}
-                    title={item.name}
-                    description={item.value}
-                    onPress={() => onFieldSelected(item.field)}
-                />
-            ))}
+            <View
+                dataSet={{[CONST.ADVANCED_FILTERS_ARROW_ROWS_ELEMENT]: true}}
+                onBlur={() => setFocusedFieldKey(null)}
+            >
+                {listItems.map((item) => (
+                    <View
+                        key={item.key}
+                        onFocus={() => setFocusedFieldKey(item.key)}
+                    >
+                        <MenuItem.Root
+                            sentryLabel={CONST.SENTRY_LABEL.SEARCH.REPORT_FIELD_ITEM}
+                            isCompact
+                            style={focusedFieldKey === item.key && StyleUtils.getButtonBackgroundColorStyle(CONST.BUTTON_STATES.ACTIVE, true)}
+                            onPress={callIfAuthenticated(() => {
+                                // Opening the field takes the focused row away without a blur, so its highlight is cleared here.
+                                setFocusedFieldKey(null);
+                                onFieldSelected(item.field);
+                            }, session)}
+                        >
+                            <MenuItem.Row>
+                                <MenuItem.Content>
+                                    <MenuItem.Title>{item.name}</MenuItem.Title>
+                                    {!!item.value && <MenuItem.Description>{item.value}</MenuItem.Description>}
+                                </MenuItem.Content>
+                                <MenuItem.Trailing>
+                                    <MenuItem.Chevron />
+                                </MenuItem.Trailing>
+                            </MenuItem.Row>
+                        </MenuItem.Root>
+                    </View>
+                ))}
+            </View>
         </ScrollView>
     );
 }

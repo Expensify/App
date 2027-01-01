@@ -1,7 +1,7 @@
 import BlockingView from '@components/BlockingViews/BlockingView';
 import Button from '@components/Button';
 import FixedFooter from '@components/FixedFooter';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import MultiSelectListItem from '@components/SelectionList/ListItem/MultiSelectListItem';
@@ -19,6 +19,7 @@ import {isMergeConnected} from '@libs/merge/MergeUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
+import moveInitialSelectionToTop, {shouldMoveInitialSelectionToTop} from '@libs/SelectionListOrderUtils';
 import tokenizedSearch from '@libs/tokenizedSearch';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -59,13 +60,19 @@ function MergeHRGroupsPage({
     const selectedIds = manualSelection ?? new Set(getValidMergeHRGroupIDs(policy));
     const [searchText, setSearchText] = useState('');
 
+    // The policy can load before its groups. Wait for rows before fixing their order so checkbox changes don't move them.
+    const [initialSelectedGroupIDs, setInitialSelectedGroupIDs] = useState<string[]>();
+    if (initialSelectedGroupIDs === undefined && hasAnyGroups) {
+        setInitialSelectedGroupIDs([...selectedIds]);
+    }
+
     const filteredGroups = tokenizedSearch(availableGroups, searchText, (group) => [group.name, group.type]);
 
     // Groups the HR system still has but that Merge sent back without a name or type are labelled with their ID,
     // so that ID is the only thing there is to search them by.
     const filteredNonRenderableGroupIDs = tokenizedSearch(nonRenderableGroupIDs, searchText, (groupID) => [groupID]);
 
-    const listData: GroupListItem[] = [
+    const filteredListData: GroupListItem[] = [
         ...filteredGroups.map((group) => ({
             text: group.name,
             alternateText: group.type.charAt(0).toUpperCase() + group.type.slice(1).toLowerCase(),
@@ -82,6 +89,12 @@ function MergeHRGroupsPage({
             itemStyle: styles.pv4,
         })),
     ];
+    // The search input is focused on open, so the keyboard can hide the saved groups. They move to the top when the
+    // full list is long enough, which keeps them first in the search results too.
+    const listData =
+        shouldMoveInitialSelectionToTop(availableGroups.length + nonRenderableGroupIDs.length) && initialSelectedGroupIDs
+            ? moveInitialSelectionToTop(filteredListData, initialSelectedGroupIDs, 0)
+            : filteredListData;
     const visibleGroupIDs = [...filteredGroups.map((group) => group.id), ...filteredNonRenderableGroupIDs];
 
     const toggleItem = (item: GroupListItem) => {
@@ -128,6 +141,8 @@ function MergeHRGroupsPage({
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             policyID={policyID}
             featureName={CONST.POLICY.MORE_FEATURES.IS_HR_ENABLED}
+            policyFeature={CONST.POLICY.POLICY_FEATURE.ACCOUNTING}
+            policyFeatureAccess={CONST.POLICY.POLICY_FEATURE_ACCESS.WRITE}
             shouldBeBlocked={!!policy && !isMergeConnected(policy, CONST.POLICY.CONNECTIONS.NAME.MERGE_HR)}
         >
             <ScreenWrapper
@@ -135,7 +150,7 @@ function MergeHRGroupsPage({
                 shouldEnableMaxHeight
                 testID="MergeHRGroupsPage"
             >
-                <HeaderWithBackButton title={translate('workspace.hr.mergeHR.groups.title')} />
+                <HeaderWithBackButtonAndTitle title={translate('workspace.hr.mergeHR.groups.title')} />
                 <View style={styles.flex1}>
                     <Text style={[styles.ph5, styles.mb5]}>{translate('workspace.hr.mergeHR.groups.description')}</Text>
                     <SelectionList
@@ -160,6 +175,7 @@ function MergeHRGroupsPage({
                         addBottomSafeAreaPadding
                     >
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.HR.MERGE_GROUPS_SAVE}
                             size={CONST.BUTTON_SIZE.LARGE}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             onPress={handleSave}

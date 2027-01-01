@@ -17,7 +17,11 @@ import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils
 
 import {
     exportExpensesDestinationSettingName,
+    getGuestReportExportSettingName,
+    isGuestReportExportEntityInactive,
+    isGuestVendorExport,
     isNonReimbursableCreditCardChargeExport,
+    shouldHideGuestReportExportEntity,
     shouldHideJournalPostingPreference,
     shouldHideNonReimbursableCreditCardAccount,
     shouldHideNonReimbursableJournalPostingAccount,
@@ -49,7 +53,7 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
     const exportDestination = config?.[exportDestinationSettingName];
     const helperTextType = isReimbursable ? 'reimbursableDescription' : 'nonReimbursableDescription';
 
-    const {vendors, payableList} = policy?.connections?.netsuite?.options?.data ?? {};
+    const {vendors, employees, payableList} = policy?.connections?.netsuite?.options?.data ?? {};
 
     const defaultVendor = vendors?.find(({id}) => id === config?.defaultVendor);
     const isDefaultVendorSet = !!defaultVendor?.name;
@@ -59,6 +63,20 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
     const selectedCreditCardAccount = getNetSuiteCreditCardAccounts(policy ?? undefined).find(({id}) => id === config?.creditCardAccount);
 
     const selectedReimbursablePayableAccount = payableList?.find(({id}) => id === config?.reimbursablePayableAccount);
+
+    const isGuestVendor = isGuestVendorExport(isReimbursable, config);
+    const guestSettingName = getGuestReportExportSettingName(isReimbursable, config);
+    const selectedGuestID = isGuestVendor ? config?.guestExportPoolVendor : config?.guestExportPoolEmployee;
+    const selectedGuestEntity = isGuestVendor ? vendors?.find(({id}) => id === selectedGuestID) : employees?.find(({id}) => id === selectedGuestID);
+    const isGuestEntityInactive = isGuestReportExportEntityInactive(isReimbursable, policy);
+    let guestEntityValue: string | undefined = translate('workspace.netsuite.matchEmail');
+    if (selectedGuestEntity?.name) {
+        guestEntityValue = selectedGuestEntity.name;
+    } else if (isGuestEntityInactive) {
+        guestEntityValue = translate('workspace.netsuite.inactiveGuestEntity');
+    } else if (selectedGuestID) {
+        guestEntityValue = undefined;
+    }
 
     const navigateToStep = (path: Parameters<typeof createDynamicRoute>[0]) => {
         if (!policyID) {
@@ -81,6 +99,7 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
         >
             <OfflineWithFeedback pendingAction={settingsPendingAction([exportDestinationSettingName], config?.pendingFields)}>
                 <MenuItemField
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.EXPORT_EXPENSES_EXPORT_AS}
                     name={translate('workspace.accounting.exportAs')}
                     value={exportDestination ? translate(`workspace.netsuite.exportDestination.values.${exportDestination}.label`) : undefined}
                     onPress={() => navigateToStep(DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_DESTINATION_SELECT.path)}
@@ -103,6 +122,7 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
             {!shouldHideReimbursableDefaultVendor(isReimbursable, config) && (
                 <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.NETSUITE_CONFIG.DEFAULT_VENDOR], config?.pendingFields)}>
                     <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.EXPORT_EXPENSES_DEFAULT_VENDOR}
                         name={translate('workspace.accounting.defaultVendor')}
                         value={defaultVendor?.name}
                         onPress={() => navigateToStep(DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_VENDOR_SELECT.path)}
@@ -117,6 +137,7 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
             {!shouldHideNonReimbursableCreditCardAccount(isReimbursable, config) && (
                 <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.NETSUITE_CONFIG.CREDIT_CARD_ACCOUNT], config?.pendingFields)}>
                     <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.EXPORT_EXPENSES_CREDIT_CARD_ACCOUNT}
                         name={translate('workspace.netsuite.creditCardAccount')}
                         value={selectedCreditCardAccount?.name}
                         onPress={() => navigateToStep(DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_CREDIT_CARD_ACCOUNT_SELECT.path)}
@@ -131,6 +152,7 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
             {!shouldHideNonReimbursableJournalPostingAccount(isReimbursable, config) && (
                 <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.NETSUITE_CONFIG.PAYABLE_ACCT], config?.pendingFields)}>
                     <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.EXPORT_EXPENSES_NON_REIMBURSABLE_JOURNAL_POSTING_ACCOUNT}
                         name={translate('workspace.netsuite.nonReimbursableJournalPostingAccount')}
                         value={selectedPayableAccount?.name}
                         onPress={() => navigateToStep(DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_PAYABLE_ACCOUNT_SELECT.path)}
@@ -144,6 +166,7 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
             {!shouldHideReimbursableJournalPostingAccount(isReimbursable, config) && (
                 <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.NETSUITE_CONFIG.REIMBURSABLE_PAYABLE_ACCOUNT], config?.pendingFields)}>
                     <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.EXPORT_EXPENSES_REIMBURSABLE_JOURNAL_POSTING_ACCOUNT}
                         name={translate('workspace.netsuite.reimbursableJournalPostingAccount')}
                         value={selectedReimbursablePayableAccount?.name}
                         onPress={() => navigateToStep(DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_PAYABLE_ACCOUNT_SELECT.path)}
@@ -157,6 +180,7 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
             {!shouldHideJournalPostingPreference(isReimbursable, config) && (
                 <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.NETSUITE_CONFIG.JOURNAL_POSTING_PREFERENCE], config?.pendingFields)}>
                     <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.EXPORT_EXPENSES_JOURNAL_POSTING_PREFERENCE}
                         name={translate('workspace.netsuite.journalPostingPreference.label')}
                         value={translate(
                             `workspace.netsuite.journalPostingPreference.values.${config?.journalPostingPreference ?? CONST.NETSUITE_JOURNAL_POSTING_PREFERENCE.JOURNALS_POSTING_INDIVIDUAL_LINE}`,
@@ -167,6 +191,25 @@ function DynamicNetSuiteExportExpensesPage({policy}: WithPolicyConnectionsProps)
                             <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
                         )}
                     </MenuItemField>
+                </OfflineWithFeedback>
+            )}
+            {!shouldHideGuestReportExportEntity(isReimbursable, config) && (
+                <OfflineWithFeedback pendingAction={settingsPendingAction([guestSettingName], config?.pendingFields)}>
+                    <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.EXPORT_EXPENSES_GUEST_REPORT_ENTITY}
+                        name={translate('workspace.netsuite.exportGuestReportsTo')}
+                        value={guestEntityValue}
+                        onPress={() => navigateToStep(DYNAMIC_ROUTES.POLICY_ACCOUNTING_NETSUITE_EXPORT_EXPENSES_GUEST_ENTITY_SELECT.path)}
+                    >
+                        {(areSettingsInErrorFields([guestSettingName], config?.errorFields) || isGuestEntityInactive) && (
+                            <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />
+                        )}
+                    </MenuItemField>
+                    {isGuestEntityInactive && (
+                        <MenuItem.HelpTextHTML>
+                            {translate(isGuestVendor ? 'workspace.netsuite.inactiveGuestVendorDescription' : 'workspace.netsuite.inactiveGuestEmployeeDescription')}
+                        </MenuItem.HelpTextHTML>
+                    )}
                 </OfflineWithFeedback>
             )}
         </ConnectionLayout>

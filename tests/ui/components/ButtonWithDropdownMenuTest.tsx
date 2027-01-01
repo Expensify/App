@@ -1,12 +1,15 @@
 import {fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 
 import CONST from '@src/CONST';
 
 import React from 'react';
+
+import {translateLocal} from '../../utils/TestHelper';
 
 describe('ButtonWithDropdownMenu (single option)', () => {
     const mockOnSelected = jest.fn();
@@ -19,6 +22,7 @@ describe('ButtonWithDropdownMenu (single option)', () => {
         text: 'Test Option',
         icon: icons.current.Checkbox,
         onSelected: mockOnSelected,
+        sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL,
     };
 
     afterEach(() => {
@@ -33,6 +37,7 @@ describe('ButtonWithDropdownMenu (single option)', () => {
                 onOptionSelected={mockOnOptionSelected}
                 onSubItemSelected={mockOnSubItemSelected}
                 shouldUseOptionIcon
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             />,
         );
         expect(screen.getByText('Test Option')).toBeTruthy();
@@ -46,6 +51,7 @@ describe('ButtonWithDropdownMenu (single option)', () => {
                 onOptionSelected={mockOnOptionSelected}
                 onSubItemSelected={mockOnSubItemSelected}
                 shouldUseOptionIcon
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             />,
         );
         fireEvent.press(screen.getByText('Test Option'));
@@ -64,6 +70,7 @@ describe('ButtonWithDropdownMenu (single option)', () => {
                 onSubItemSelected={mockOnSubItemSelected}
                 shouldUseOptionIcon
                 testID={CONST.ICON_TEST_ID}
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             />,
         );
         const iconNodes = screen.getAllByTestId(CONST.ICON_TEST_ID);
@@ -76,8 +83,8 @@ describe('ButtonWithDropdownMenu (dropdown arrow flip)', () => {
     const mockOnPress = jest.fn();
     const {result: icons} = renderHook(() => useMemoizedLazyExpensifyIcons(['Checkbox']));
     const options = [
-        {value: 'one', text: 'Option One', icon: icons.current.Checkbox},
-        {value: 'two', text: 'Option Two', icon: icons.current.Checkbox},
+        {value: 'one', text: 'Option One', icon: icons.current.Checkbox, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL},
+        {value: 'two', text: 'Option Two', icon: icons.current.Checkbox, sentryLabel: CONST.SENTRY_LABEL.TEST.LABEL},
     ];
 
     afterEach(() => {
@@ -90,6 +97,7 @@ describe('ButtonWithDropdownMenu (dropdown arrow flip)', () => {
                 options={options}
                 onPress={mockOnPress}
                 isSplitButton
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             />,
         );
 
@@ -110,6 +118,7 @@ describe('ButtonWithDropdownMenu (dropdown arrow flip)', () => {
                 options={options}
                 onPress={mockOnPress}
                 isSplitButton
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
             />,
         );
 
@@ -125,5 +134,23 @@ describe('ButtonWithDropdownMenu (dropdown arrow flip)', () => {
             fireEvent.press(buttonToPress);
         }
         expect(arrowIcon).not.toHaveStyle({transform: [{rotate: '180deg'}]});
+    });
+
+    it('names the split arrow after the main button so it does not read as a bare "More"', () => {
+        // Given a split button whose main button shows the first option, like the Submit split button in a report header
+        render(
+            <ButtonWithDropdownMenu
+                options={options}
+                onPress={mockOnPress}
+                isSplitButton
+                sentryLabel={CONST.SENTRY_LABEL.TEST.LABEL}
+            />,
+            {wrapper: LocaleContextProvider},
+        );
+
+        // When a screen reader reads the arrow half of the split button
+        // Then it hears which button the extra options belong to, so it differs from a nearby generic "More" menu
+        expect(screen.getByRole('button', {name: translateLocal('accessibilityHints.moreButtonOptions', 'Option One')})).toBeOnTheScreen();
+        expect(screen.queryByRole('button', {name: translateLocal('common.more')})).not.toBeOnTheScreen();
     });
 });

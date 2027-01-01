@@ -1,8 +1,12 @@
 import {addMiddleware} from '@libs/Request';
 
 import {
+    DiscardAnswersFromLeftServer,
+    DiscardStaleReadUpdates,
+    DiscardStaleSearchSnapshot,
     MembersNeedCategoryError,
     FailureTracking,
+    FlagSearchTransactionWrites,
     FraudMonitoring,
     GlobalReimbursementPayError,
     handleDeletedAccount,
@@ -13,11 +17,16 @@ import {
     Logging,
     Pagination,
     Reauthentication,
+    ReceiptTelemetry,
     RecordFullReconnectTime,
     ReconcileBulkEditReportAction,
+    ReconcileConciergeProcessingStatus,
     ReplaceOptimisticAgentAccountID,
+    ReplaceOptimisticMemberAccountID,
+    RestartConciergeTurnWindow,
     SaveResponseInOnyx,
     SentryServerTiming,
+    StampInsightsResponse,
     SupportalPermission,
 } from './index';
 
@@ -40,13 +49,28 @@ function registerMiddlewares() {
     // Logging - Logs request details and errors.
     addMiddleware(Logging);
 
+    // ReceiptTelemetry - Logs the sent and server result steps of the receipt trail. Right after Logging so each replayed attempt is logged too.
+    addMiddleware(ReceiptTelemetry);
+
+    // DiscardAnswersFromLeftServer - Drops answers to requests sent to a server whose database is separate from the active server's.
+    // Must run before Reauthentication, which would otherwise handle the old server's jsonCode 407 against the new server's state.
+    addMiddleware(DiscardAnswersFromLeftServer);
+
     // Duplicates API calls (tagged with mockRequest=true) when the server sends load-test parameters via the X-Load-Test response header.
     addMiddleware(LoadTest);
 
     // FailureTracking - Observes request outcomes and feeds them to FailureTracker for sustained failure detection.
     addMiddleware(FailureTracking);
 
+    // SentryServerTiming - Tracks server round-trip time for configured command groups via Sentry spans.
+    // Must run before Reauthentication so each attempt is timed on its own, without the time spent getting a new authToken.
+    addMiddleware(SentryServerTiming);
+
+    // RestartConciergeTurnWindow - Must run before Reauthentication so a message that is sent again restarts the window too.
+    addMiddleware(RestartConciergeTurnWindow);
+
     // Reauthentication - Handles jsonCode 407 which indicates an expired authToken. We need to reauthenticate and get a new authToken with our stored credentials.
+    // Queued writes and requests with side effects are then sent again through the middlewares up to this one. The ones below run once, on the final response.
     addMiddleware(Reauthentication);
 
     // Handles the case when the copilot has been deleted. The response contains jsonCode 408 and a message indicating account deletion
@@ -55,7 +79,7 @@ function registerMiddlewares() {
     // Handle supportal permission denial centrally
     addMiddleware(SupportalPermission);
 
-    // Handle the Corpay pay modal signal: when the backend signals that the workspace USD VBBA is not set up on Corpay, replace the optimistic PAY action-error with an action-null so no inline error shows.
+    // Handle the global reimbursements pay signal (Corpay or Wise): drop the failed PAY action and the report error, and hold the signal back for Search bulk pay, which lists its unpaid reports itself.
     addMiddleware(GlobalReimbursementPayError);
 
     // Show the "Cannot disable category" modal when the backend rejects disabling categories some members can't do without.
@@ -67,10 +91,10 @@ function registerMiddlewares() {
     // Rewrites the remaining serialized requests when the response maps an optimistic agent accountID to the server-assigned one.
     addMiddleware(ReplaceOptimisticAgentAccountID);
 
-    addMiddleware(Pagination);
+    // Rewrites the remaining serialized requests that send the generated accountID of a member invited offline, once the invite returns the real one.
+    addMiddleware(ReplaceOptimisticMemberAccountID);
 
-    // SentryServerTiming - Tracks server round-trip time for configured command groups via Sentry spans.
-    addMiddleware(SentryServerTiming);
+    addMiddleware(Pagination);
 
     // RecordFullReconnectTime - Records the full-reconnect time into an OpenApp/full-ReconnectApp response. Must run before SaveResponseInOnyx applies the response.
     addMiddleware(RecordFullReconnectTime);
@@ -82,8 +106,23 @@ function registerMiddlewares() {
     // with the report it created for them. Must run before SaveResponseInOnyx so its updates are applied with the response.
     addMiddleware(HandleMovedScanFailedExpenses);
 
+    // DiscardStaleSearchSnapshot - Drops snapshots explicitly invalidated before inline edits. Must run before SaveResponseInOnyx.
+    addMiddleware(DiscardStaleSearchSnapshot);
+
+    // DiscardStaleReadUpdates - Drops READ updates for keys that a WRITE changed while the READ was in flight. Must run before SaveResponseInOnyx.
+    addMiddleware(DiscardStaleReadUpdates);
+
     // Reconcile bulk-edit actions before successData can reinsert an action Auth skipped.
     addMiddleware(ReconcileBulkEditReportAction);
+
+    // FlagSearchTransactionWrites - Tells Search which transactions a successful user write changed, so it can fetch server-computed values again.
+    addMiddleware(FlagSearchTransactionWrites);
+
+    // Applies the server's Concierge decision for a sent message, so the optimistic indicator follows the real reply destination or clears.
+    addMiddleware(ReconcileConciergeProcessingStatus);
+
+    // StampInsightsResponse - Pairs headline summaries with their snapshots before SaveResponseInOnyx.
+    addMiddleware(StampInsightsResponse);
 
     // SaveResponseInOnyx - Merges either the successData or failureData (or finallyData, if included in place of the former two values) into Onyx depending on if the call was successful or not. This must be the last middleware that applies Onyx data
     // (middlewares after it, like FraudMonitoring, must not write Onyx), because the SequentialQueue depends on the result of this middleware to pause the queue (if needed) to bring the app to an up-to-date state.

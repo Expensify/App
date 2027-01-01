@@ -1,5 +1,7 @@
 import type {MoneyRequestReportPreviewStyleType} from '@components/ReportActionItem/MoneyRequestReportPreview/types';
 
+import {toViewStyle} from '@libs/WebOnlyStyleUtils';
+
 // eslint-disable-next-line no-restricted-imports
 import sizing from '@styles/utils/sizing';
 // eslint-disable-next-line no-restricted-imports
@@ -41,7 +43,7 @@ const desktopStyle = (currentWrapperWidth: number, transactionsCount: number) =>
     return {
         transactionPreviewCarouselStyle: {width: currentWrapperWidth > minimalWrapperWidth || currentWrapperWidth === 0 ? TRANSACTION_WIDTH_WIDE : transactionPreviewWidth},
         transactionPreviewStandaloneStyle: {width: `min(100%, ${TRANSACTION_WIDTH_WIDE}px)`, maxWidth: `min(100%, ${TRANSACTION_WIDTH_WIDE}px)`},
-        componentStyle: [{maxWidth: `min(${carouselExactMaxWidth}px, 100%)`}, {width: currentWrapperWidth > minimalWrapperWidth ? 'min-content' : '100%'}],
+        componentStyle: [toViewStyle({maxWidth: `min(${carouselExactMaxWidth}px, 100%)`}), toViewStyle({width: currentWrapperWidth > minimalWrapperWidth ? 'min-content' : '100%'})],
         expenseCountVisible: transactionPreviewWidth >= TRANSACTION_WIDTH_WIDE,
     };
 };

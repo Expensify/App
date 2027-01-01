@@ -11,7 +11,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorField} from '@libs/ErrorUtils';
-import {areSettingsInErrorFields, getCurrentSageIntacctEntityName, settingsPendingAction} from '@libs/PolicyUtils';
+import {areSettingsInErrorFields, getCurrentSageIntacctEntityName, isIntacctVendorMatchingActive, settingsPendingAction} from '@libs/PolicyUtils';
 
 import createDynamicRoute from '@navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@navigation/Navigation';
@@ -22,12 +22,13 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 
 import {
     updateSageIntacctApprovalMode,
+    updateSageIntacctCanCreateVendors,
     updateSageIntacctImportEmployees,
     updateSageIntacctSyncReimbursedReports,
     updateSageIntacctSyncReimbursementAccountID,
 } from '@userActions/connections/SageIntacct';
 import {clearSageIntacctErrorField} from '@userActions/Policy/Policy';
-import {callFunctionIfActionIsAllowed} from '@userActions/Session';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
@@ -50,55 +51,15 @@ function SageIntacctAdvancedPage({policy}: WithPolicyProps) {
     const policyID = policy?.id;
     const styles = useThemeStyles();
 
-    const {importEmployees, sync, pendingFields, errorFields} = policy?.connections?.intacct?.config ?? {};
+    const {importEmployees, canCreateVendors, sync, pendingFields, errorFields} = policy?.connections?.intacct?.config ?? {};
     const {data, config} = policy?.connections?.intacct ?? {};
     const accountingMethod = config?.export?.accountingMethod ?? COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH;
+    const shouldShowCreateVendorsToggle = isIntacctVendorMatchingActive(policy);
+
+    const createVendorsLabel = translate('workspace.accounting.createVendors', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
+    const createVendorsDescription = translate('workspace.accounting.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
 
     const {isAccordionExpanded, shouldAnimateAccordionSection} = useAccordionAnimation(!!sync?.syncReimbursedReports);
-
-    const toggleSections = [
-        {
-            label: translate('workspace.sageIntacct.inviteEmployees'),
-            description: translate('workspace.sageIntacct.inviteEmployeesDescription'),
-            switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.INVITE_EMPLOYEES_SWITCH,
-            isActive: !!importEmployees,
-            onToggle: (enabled: boolean) => {
-                if (!policyID) {
-                    return;
-                }
-                updateSageIntacctImportEmployees(policyID, enabled);
-                updateSageIntacctApprovalMode(policyID, enabled);
-            },
-            subscribedSettings: [CONST.SAGE_INTACCT_CONFIG.IMPORT_EMPLOYEES, CONST.SAGE_INTACCT_CONFIG.APPROVAL_MODE],
-            error: getLatestErrorField(config ?? {}, CONST.SAGE_INTACCT_CONFIG.IMPORT_EMPLOYEES) ?? getLatestErrorField(config ?? {}, CONST.SAGE_INTACCT_CONFIG.APPROVAL_MODE),
-            onCloseError: () => {
-                clearSageIntacctErrorField(policyID, CONST.SAGE_INTACCT_CONFIG.IMPORT_EMPLOYEES);
-                clearSageIntacctErrorField(policyID, CONST.SAGE_INTACCT_CONFIG.APPROVAL_MODE);
-            },
-        },
-        {
-            label: translate('workspace.sageIntacct.syncReimbursedReports'),
-            description: translate('workspace.sageIntacct.syncReimbursedReportsDescription'),
-            switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.SYNC_REIMBURSED_REPORTS_SWITCH,
-            isActive: !!sync?.syncReimbursedReports,
-            onToggle: (enabled: boolean) => {
-                if (!policyID) {
-                    return;
-                }
-                updateSageIntacctSyncReimbursedReports(policyID, enabled);
-
-                if (enabled && !sync?.reimbursementAccountID) {
-                    const reimbursementAccountID = data?.bankAccounts[0]?.id;
-                    updateSageIntacctSyncReimbursementAccountID(policyID, reimbursementAccountID);
-                }
-            },
-            subscribedSettings: [CONST.SAGE_INTACCT_CONFIG.SYNC_REIMBURSED_REPORTS],
-            error: getLatestErrorField(config ?? {}, CONST.SAGE_INTACCT_CONFIG.SYNC_REIMBURSED_REPORTS),
-            onCloseError: () => {
-                clearSageIntacctErrorField(policyID, CONST.SAGE_INTACCT_CONFIG.SYNC_REIMBURSED_REPORTS);
-            },
-        },
-    ];
 
     return (
         <ConnectionLayout
@@ -115,7 +76,8 @@ function SageIntacctAdvancedPage({policy}: WithPolicyProps) {
         >
             <OfflineWithFeedback pendingAction={settingsPendingAction([CONST.SAGE_INTACCT_CONFIG.AUTO_SYNC_ENABLED, CONST.SAGE_INTACCT_CONFIG.ACCOUNTING_METHOD], config?.pendingFields)}>
                 <MenuItem.Root
-                    onPress={callFunctionIfActionIsAllowed(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_AUTO_SYNC.path)), false, session)}
+                    onPress={callIfAuthenticated(() => Navigation.navigate(createDynamicRoute(DYNAMIC_ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_AUTO_SYNC.path)), session)}
+                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.AUTO_SYNC}
                 >
                     <MenuItemField.Row
                         name={translate('workspace.accounting.autoSync')}
@@ -131,22 +93,75 @@ function SageIntacctAdvancedPage({policy}: WithPolicyProps) {
                     )}
                 </MenuItem.Root>
             </OfflineWithFeedback>
-            {toggleSections.map((section) => (
+            <ToggleSettingOptionRow
+                title={translate('workspace.sageIntacct.inviteEmployees')}
+                subtitle={translate('workspace.sageIntacct.inviteEmployeesDescription')}
+                shouldPlaceSubtitleBelowSwitch
+                switchAccessibilityLabel={translate('workspace.sageIntacct.inviteEmployees')}
+                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.INVITE_EMPLOYEES_SWITCH}
+                isActive={!!importEmployees}
+                onToggle={(enabled: boolean) => {
+                    if (!policyID) {
+                        return;
+                    }
+                    updateSageIntacctImportEmployees(policyID, enabled);
+                    updateSageIntacctApprovalMode(policyID, enabled);
+                }}
+                wrapperStyle={[styles.ph5, styles.pv3]}
+                pendingAction={settingsPendingAction([CONST.SAGE_INTACCT_CONFIG.IMPORT_EMPLOYEES, CONST.SAGE_INTACCT_CONFIG.APPROVAL_MODE], pendingFields)}
+                errors={getLatestErrorField(config ?? {}, CONST.SAGE_INTACCT_CONFIG.IMPORT_EMPLOYEES) ?? getLatestErrorField(config ?? {}, CONST.SAGE_INTACCT_CONFIG.APPROVAL_MODE)}
+                onCloseError={() => {
+                    clearSageIntacctErrorField(policyID, CONST.SAGE_INTACCT_CONFIG.IMPORT_EMPLOYEES);
+                    clearSageIntacctErrorField(policyID, CONST.SAGE_INTACCT_CONFIG.APPROVAL_MODE);
+                }}
+            />
+            {shouldShowCreateVendorsToggle && (
                 <ToggleSettingOptionRow
-                    key={section.label}
-                    title={section.label}
-                    subtitle={section.description}
+                    title={createVendorsLabel}
+                    subtitle={createVendorsDescription}
                     shouldPlaceSubtitleBelowSwitch
-                    switchAccessibilityLabel={section.label}
-                    switchSentryLabel={section.switchSentryLabel}
-                    isActive={section.isActive}
-                    onToggle={section.onToggle}
+                    switchAccessibilityLabel={createVendorsDescription}
+                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.CAN_CREATE_VENDORS_SWITCH}
+                    isActive={!!canCreateVendors}
+                    onToggle={(enabled: boolean) => {
+                        if (!policyID) {
+                            return;
+                        }
+                        updateSageIntacctCanCreateVendors(policyID, enabled);
+                    }}
                     wrapperStyle={[styles.ph5, styles.pv3]}
-                    pendingAction={settingsPendingAction(section.subscribedSettings, pendingFields)}
-                    errors={section.error}
-                    onCloseError={section.onCloseError}
+                    pendingAction={settingsPendingAction([CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS], pendingFields)}
+                    errors={getLatestErrorField(config ?? {}, CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS)}
+                    onCloseError={() => {
+                        clearSageIntacctErrorField(policyID, CONST.SAGE_INTACCT_CONFIG.CAN_CREATE_VENDORS);
+                    }}
                 />
-            ))}
+            )}
+            <ToggleSettingOptionRow
+                title={translate('workspace.sageIntacct.syncReimbursedReports')}
+                subtitle={translate('workspace.sageIntacct.syncReimbursedReportsDescription')}
+                shouldPlaceSubtitleBelowSwitch
+                switchAccessibilityLabel={translate('workspace.sageIntacct.syncReimbursedReports')}
+                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.SYNC_REIMBURSED_REPORTS_SWITCH}
+                isActive={!!sync?.syncReimbursedReports}
+                onToggle={(enabled: boolean) => {
+                    if (!policyID) {
+                        return;
+                    }
+                    updateSageIntacctSyncReimbursedReports(policyID, enabled);
+
+                    if (enabled && !sync?.reimbursementAccountID) {
+                        const reimbursementAccountID = data?.bankAccounts[0]?.id;
+                        updateSageIntacctSyncReimbursementAccountID(policyID, reimbursementAccountID);
+                    }
+                }}
+                wrapperStyle={[styles.ph5, styles.pv3]}
+                pendingAction={settingsPendingAction([CONST.SAGE_INTACCT_CONFIG.SYNC_REIMBURSED_REPORTS], pendingFields)}
+                errors={getLatestErrorField(config ?? {}, CONST.SAGE_INTACCT_CONFIG.SYNC_REIMBURSED_REPORTS)}
+                onCloseError={() => {
+                    clearSageIntacctErrorField(policyID, CONST.SAGE_INTACCT_CONFIG.SYNC_REIMBURSED_REPORTS);
+                }}
+            />
             <Accordion
                 isExpanded={isAccordionExpanded}
                 isToggleTriggered={shouldAnimateAccordionSection}
@@ -156,6 +171,7 @@ function SageIntacctAdvancedPage({policy}: WithPolicyProps) {
                     pendingAction={settingsPendingAction([CONST.SAGE_INTACCT_CONFIG.REIMBURSEMENT_ACCOUNT_ID], pendingFields)}
                 >
                     <MenuItemField
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.PAYMENT_ACCOUNT}
                         name={translate('workspace.sageIntacct.paymentAccount')}
                         onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_PAYMENT_ACCOUNT.getRoute(policyID))}
                         value={getReimbursedAccountName(data?.bankAccounts ?? [], sync?.reimbursementAccountID)}
@@ -171,6 +187,7 @@ function SageIntacctAdvancedPage({policy}: WithPolicyProps) {
                         pendingAction={settingsPendingAction([CONST.SAGE_INTACCT_CONFIG.FX_EXPENSE_ACCOUNT], pendingFields)}
                     >
                         <MenuItemField
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.FX_EXPENSE_ACCOUNT}
                             name={translate('workspace.sageIntacct.fxExpenseAccount')}
                             onPress={() => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_FX_EXPENSE_ACCOUNT.getRoute(policyID))}
                             value={data?.expenseAccounts?.find((account) => account.id === config?.fxExpenseAccount)?.name}

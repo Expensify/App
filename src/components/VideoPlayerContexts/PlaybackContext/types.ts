@@ -1,4 +1,5 @@
 import type {Report} from '@src/types/onyx';
+import type {WebElement} from '@src/types/utils/PlatformTypes';
 
 import type {VideoPlayer, VideoPlayerStatus, VideoView} from 'expo-video';
 import type {ComponentRef, RefObject} from 'react';
@@ -20,7 +21,7 @@ type StopVideo = () => void;
  * Represents the original parent container of the video element.
  * Can be a React Native View, an HTML div, or null if not set.
  */
-type OriginalParent = ComponentRef<typeof View> | HTMLDivElement | null;
+type OriginalParent = ComponentRef<typeof View> | WebElement<HTMLDivElement> | null;
 
 /**
  * Metadata describing a video element instance.
@@ -53,12 +54,12 @@ type PlaybackStateContextValues = {
     /**
      * The original parent container of the shared video element.
      */
-    originalParent: ComponentRef<typeof View> | HTMLDivElement | null;
+    originalParent: ComponentRef<typeof View> | WebElement<HTMLDivElement> | null;
 
     /**
-     * The shared video element container, if one exists.
+     * Expo renders the web video directly, so this is the element moved between parent containers.
      */
-    sharedElement: ComponentRef<typeof View> | HTMLDivElement | null;
+    sharedElement: ComponentRef<typeof View> | HTMLVideoElement | null;
 
     /**
      * Array of currently mounted Video Player instances
@@ -94,15 +95,15 @@ type PlaybackActionsContextValues = {
      * @param playerRef Reference to the VideoPlayer instance.
      * @param viewRef Reference to the VideoView instance.
      * @param parent Parent container for the shared video element.
-     * @param child Child container for the shared video element.
+     * @param child Video element moved between parent containers on web, or a native View.
      * @param isUploading Whether the video is currently uploading.
      * @param videoElementData Metadata describing the video element.
      */
     shareVideoPlayerElements: (
         playerRef: VideoPlayer | null,
         viewRef: VideoView | null,
-        parent: ComponentRef<typeof View> | HTMLDivElement | null,
-        child: ComponentRef<typeof View> | HTMLDivElement | null,
+        parent: ComponentRef<typeof View> | WebElement<HTMLDivElement> | null,
+        child: PlaybackStateContextValues['sharedElement'],
         isUploading: boolean,
         videoElementData: VideoElementData,
     ) => void;

@@ -1,28 +1,32 @@
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
 import type {ListItem, ListItemPressableProps} from '@components/SelectionList/ListItem/types';
-import {ListItemContext, ListItemHoverContext} from '@components/SelectionList/ListItemContext';
+import {ListItemContext, ListItemHoverContext, useListItemOptionRole} from '@components/SelectionList/ListItemContext';
 import getListItemAccessibilityProps from '@components/SelectionList/utils/getListItemAccessibilityProps';
 import isListItemSelected from '@components/SelectionList/utils/isListItemSelected';
+import isRoleHandlingOwnEnter from '@components/SelectionList/utils/isRoleHandlingOwnEnter';
 
 import useCopyableTextRowPress, {isPressStartOnCopyableText} from '@hooks/useCopyableTextRowPress';
 import useHover from '@hooks/useHover';
+import useIsFSMasked from '@hooks/useIsFSMasked';
 import {useMouseActions, useMouseState} from '@hooks/useMouseContext';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useSyncFocus from '@hooks/useSyncFocus';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isTextFieldElement} from '@libs/FormElementUtils';
 import {COPYABLE_ROW_DATA_SET} from '@libs/SelectionScraper';
 
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import type {ViewKeyDownEvent, ViewMouseLeaveEvent} from '@src/types/utils/ReactNativeCompat';
 
 import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
 
-import React, {useRef} from 'react';
+import React, {useId, useRef} from 'react';
 
 /**
  * The interaction core every list item row builds on: offline/error feedback, press/hover/focus states,
@@ -43,6 +47,7 @@ function ListItemPressable<TItem extends ListItem>({
     isFocused,
     isFocusVisible = isFocused,
     shouldSyncFocus = true,
+    shouldHandBackFocusOnRecycle = false,
     onFocus = () => {},
     hoverStyle,
     onLongPressRow,
@@ -51,6 +56,7 @@ function ListItemPressable<TItem extends ListItem>({
     shouldAllowTextSelection = false,
     accessible,
     accessibilityLabel,
+    accessibilityDescribedBy,
     accessibilityRole = CONST.ROLE.BUTTON,
     shouldUseOptionRole,
     isSelected,
@@ -63,28 +69,37 @@ function ListItemPressable<TItem extends ListItem>({
         hovered,
         bind: {onMouseEnter, onMouseLeave},
     } = useHover();
+    const shouldListUseOptionRole = useListItemOptionRole();
     const {isMouseDownOnInput} = useMouseState();
     const {setMouseUp} = useMouseActions();
     const pressableRef = useRef<ComponentRef<typeof View>>(null);
     const {markMouseDownOnCopyableText, markTouchStartOnCopyableText, shouldSuppressCopyableTextRowFocus, shouldSuppressCopyableTextRowLongPress, shouldSuppressCopyableTextRowPress} =
         useCopyableTextRowPress();
 
+    // FullStory records attributes even on masked elements, and the item's key and text can be the masked value, like a state code and name.
+    // Without a label, screen readers name the row from its text.
+    const isMasked = useIsFSMasked();
+    const maskedRowID = useId();
+    const rowKey = isMasked ? maskedRowID : item.keyForList;
+
     // Sync focus on an item
-    useSyncFocus(pressableRef, !!isFocused, shouldSyncFocus);
+    useSyncFocus(pressableRef, !!isFocused, {shouldSyncFocus, shouldHandBackFocusOnRecycle});
 
     // List items use role="option" which doesn't natively respond to Enter key presses.
     // When the list-level keyboard shortcut is disabled (disableKeyboardShortcuts), we handle
     // Enter activation here at the item level so each row can still be activated individually
     // without interfering with other focusable controls (e.g. footer inputs) on the same screen.
-    const selectRowOnEnterKey = (event: React.KeyboardEvent) => {
+    const selectRowOnEnterKey = (event: ViewKeyDownEvent) => {
         if (
             shouldPreventEnterKeySubmit ||
             accessible === false ||
-            event.key !== CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey ||
-            event.shiftKey ||
-            event.metaKey ||
-            event.ctrlKey ||
-            item.isInteractive === false
+            event.nativeEvent.key !== CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey ||
+            event.nativeEvent.shiftKey ||
+            event.nativeEvent.metaKey ||
+            event.nativeEvent.ctrlKey ||
+            item.isInteractive === false ||
+            // Enter from a text field inside the row can bubble up here, and it belongs to the field (submit or newline)
+            isTextFieldElement(event.target)
         ) {
             return;
         }
@@ -93,7 +108,7 @@ function ListItemPressable<TItem extends ListItem>({
         onSelectRow(item);
     };
 
-    const clearHoverAndMouseDownState = (e: React.MouseEvent<Element, MouseEvent>) => {
+    const clearHoverAndMouseDownState = (e: ViewMouseLeaveEvent) => {
         onMouseLeave();
         e.stopPropagation();
         setMouseUp();
@@ -104,12 +119,12 @@ function ListItemPressable<TItem extends ListItem>({
     const {role, tabIndex, accessibilityState, accessibleAndAccessibilityLabel, ariaCurrent} = getListItemAccessibilityProps({
         role: accessibilityRole,
         accessible,
-        accessibilityLabel,
+        accessibilityLabel: accessibilityLabel ?? (isMasked ? '' : undefined),
         tabIndex: item.tabIndex,
         item,
         isFocused,
         canSelectMultiple,
-        shouldUseOptionRole,
+        shouldUseOptionRole: shouldUseOptionRole ?? shouldListUseOptionRole,
         isSelected: isRowSelected,
     });
 
@@ -138,12 +153,13 @@ function ListItemPressable<TItem extends ListItem>({
                         e?.stopPropagation(); // Preventing the click action
                         return;
                     }
-                    if (shouldPreventEnterKeySubmit && e && 'key' in e && e.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
+                    // The list's Enter shortcut stands aside while a row with such a role is focused, so the row presses itself.
+                    if (shouldPreventEnterKeySubmit && !isRoleHandlingOwnEnter(role) && e && 'key' in e && e.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
                         return;
                     }
                     onSelectRow(item, undefined, e);
                 }}
-                disabled={isDisabled && !isRowSelected}
+                disabled={!!isDisabled && !isRowSelected}
                 interactive={item.isInteractive}
                 isNested
                 shouldAllowTextSelection={shouldAllowTextSelection}
@@ -165,8 +181,8 @@ function ListItemPressable<TItem extends ListItem>({
                 onTouchStart={(event) => {
                     markTouchStartOnCopyableText(event, shouldAllowTextSelection && isPressStartOnCopyableText(event));
                 }}
-                id={item.keyForList ?? ''}
-                testID={`${CONST.BASE_LIST_ITEM_TEST_ID}${item.keyForList}`}
+                id={rowKey ?? ''}
+                testID={`${CONST.BASE_LIST_ITEM_TEST_ID}${rowKey}`}
                 style={[
                     pressableStyle,
                     isFocusVisible &&
@@ -187,6 +203,7 @@ function ListItemPressable<TItem extends ListItem>({
                 role={role}
                 tabIndex={tabIndex}
                 {...accessibleAndAccessibilityLabel}
+                aria-describedby={accessibilityDescribedBy}
                 accessibilityState={accessibilityState}
                 aria-current={ariaCurrent}
                 onMouseLeave={clearHoverAndMouseDownState}

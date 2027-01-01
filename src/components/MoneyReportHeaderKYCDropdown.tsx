@@ -12,8 +12,6 @@ import ROUTES from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
-import type {ValueOf} from 'type-fest';
-
 import React from 'react';
 
 import type {ButtonWithDropdownMenuRef, DropdownOption} from './ButtonWithDropdownMenu/types';
@@ -23,8 +21,6 @@ import ButtonWithDropdownMenu from './ButtonWithDropdownMenu';
 import KYCWall from './KYCWall';
 
 type MoneyReportHeaderKYCDropdownProps = Omit<KYCWallProps, 'children' | 'enablePaymentsRoute'> & {
-    primaryAction: ValueOf<typeof CONST.REPORT.PRIMARY_ACTIONS> | '';
-
     applicableSecondaryActions: Array<DropdownOption<string>>;
 
     onPaymentSelect: (event: KYCFlowEvent, iouPaymentType: PaymentMethodType, triggerKYCFlow: TriggerKYCFlow) => void;
@@ -44,6 +40,9 @@ type MoneyReportHeaderKYCDropdownProps = Omit<KYCWallProps, 'children' | 'enable
     shouldShowSuccessStyle?: boolean;
     dropdownMenuRef?: React.Ref<ButtonWithDropdownMenuRef>;
 
+    /** Callback fired when the dropdown menu shows */
+    onOptionsMenuShow?: () => void;
+
     /** Callback fired when the dropdown menu hides */
     onOptionsMenuHide?: () => void;
 
@@ -53,7 +52,6 @@ type MoneyReportHeaderKYCDropdownProps = Omit<KYCWallProps, 'children' | 'enable
 
 function MoneyReportHeaderKYCDropdown({
     onSuccessfulKYC,
-    primaryAction,
     chatReportID,
     applicableSecondaryActions,
     iouReport,
@@ -62,6 +60,7 @@ function MoneyReportHeaderKYCDropdown({
     customText,
     shouldShowSuccessStyle,
     dropdownMenuRef,
+    onOptionsMenuShow,
     onOptionsMenuHide,
     isDisabled,
     ref,
@@ -71,7 +70,7 @@ function MoneyReportHeaderKYCDropdown({
 }: MoneyReportHeaderKYCDropdownProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {shouldUseNarrowLayout, isMediumScreenWidth, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout, isMediumScreenWidth} = useResponsiveLayout();
     const {isOffline} = useNetwork();
 
     const shouldDisplayNarrowVersion = shouldUseNarrowLayout || isMediumScreenWidth;
@@ -117,9 +116,9 @@ function MoneyReportHeaderKYCDropdown({
                     customText={customText ?? translate('common.more')}
                     options={applicableSecondaryActions}
                     isSplitButton={false}
-                    wrapperStyle={shouldDisplayNarrowVersion && [!primaryAction && !customText && !isInLandscapeMode && styles.w100, !!customText && styles.w100]}
-                    style={shouldDisplayNarrowVersion && !primaryAction && !customText && !isInLandscapeMode ? styles.w100 : undefined}
+                    wrapperStyle={shouldDisplayNarrowVersion && customText ? styles.w100 : undefined}
                     shouldUseModalPaddingStyle
+                    onOptionsMenuShow={onOptionsMenuShow}
                     onOptionsMenuHide={onOptionsMenuHide}
                     sentryLabel={CONST.SENTRY_LABEL.MORE_MENU.MORE_BUTTON}
                     menuHeaderText={headerText}

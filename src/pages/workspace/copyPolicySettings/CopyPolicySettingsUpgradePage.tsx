@@ -1,7 +1,8 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
+import useControlOnlyCopyReasons from '@hooks/useControlOnlyCopyReasons';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -9,7 +10,7 @@ import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {bulkUpgradeToCorporate} from '@libs/actions/Policy/Policy';
-import {FEATURE_ROWS, getCollectTargetsToUpgrade, getControlOnlySelectedParts} from '@libs/CopyPolicySettingsUtils';
+import {getCollectTargetsToUpgrade, getControlOnlyLabelKeys} from '@libs/CopyPolicySettingsUtils';
 import {formatList} from '@libs/Localize';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
@@ -23,7 +24,6 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useRoute} from '@react-navigation/native';
 import React, {useEffect, useState} from 'react';
@@ -37,30 +37,23 @@ function CopyPolicySettingsUpgradePage() {
     const {isOffline} = useNetwork();
     const illustrations = useMemoizedLazyIllustrations(['ShieldYellow']);
 
-    const [policies, policiesMetadata] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
-    const [copyPolicySettingsState, copyPolicySettingsMetadata] = useOnyx(ONYXKEYS.COPY_POLICY_SETTINGS);
+    const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
+    const [copyPolicySettingsState] = useOnyx(ONYXKEYS.COPY_POLICY_SETTINGS);
 
     const sourcePolicy = sourcePolicyID ? policies?.[`${ONYXKEYS.COLLECTION.POLICY}${sourcePolicyID}`] : undefined;
     const targetPolicyIDs = copyPolicySettingsState?.targetPolicyIDs ?? [];
     const parts = copyPolicySettingsState?.parts ?? [];
 
     const targetPolicies = targetPolicyIDs.map((id) => policies?.[`${ONYXKEYS.COLLECTION.POLICY}${id}`]);
-    const policiesToUpgrade = getCollectTargetsToUpgrade(targetPolicies, parts, sourcePolicy);
+    const controlOnlyReasons = useControlOnlyCopyReasons(sourcePolicy, parts, targetPolicyIDs);
+    const policiesToUpgrade = getCollectTargetsToUpgrade(targetPolicies, parts, sourcePolicy, controlOnlyReasons);
 
-    // Don't trust an "all targets are Corporate" reading until both Onyx keys have loaded and every
-    // target policy has actually resolved. Otherwise unresolved targets look like `undefined` (not
-    // Collect), policiesToUpgrade collapses to 0, and the redirect below skips a required upgrade.
+    // Don't trust an "all targets are Corporate" reading until every target policy has actually resolved.
+    // Otherwise unresolved targets look like `undefined` (not Collect), policiesToUpgrade collapses to 0,
+    // and the redirect below skips a required upgrade.
     const areAllTargetPoliciesResolved = targetPolicies.every((policy) => !!policy);
-    const isDataLoaded = !isLoadingOnyxValue(copyPolicySettingsMetadata, policiesMetadata) && areAllTargetPoliciesResolved;
 
-    const controlOnlyFeatures = formatList(
-        getControlOnlySelectedParts(targetPolicies, parts, sourcePolicy)
-            .map((part) => {
-                const labelKey = FEATURE_ROWS.find((row) => row.part === part)?.labelKey;
-                return labelKey ? translate(labelKey) : undefined;
-            })
-            .filter((label): label is string => label !== undefined),
-    );
+    const controlOnlyFeatures = formatList(getControlOnlyLabelKeys(targetPolicies, parts, sourcePolicy, controlOnlyReasons).map((labelKey) => translate(labelKey)));
 
     // Track that the user requested the upgrade and remember the names captured at request time (the
     // targets flip to Corporate optimistically, emptying policiesToUpgrade, so we can't read them later).
@@ -83,12 +76,12 @@ function CopyPolicySettingsUpgradePage() {
     // lands here without that condition (e.g. back navigation after upgrading), skip to Confirm. We
     // never auto-redirect once an upgrade has been requested - the success view drives navigation then.
     useEffect(() => {
-        if (!sourcePolicyID || !isDataLoaded || hasRequestedUpgrade || policiesToUpgrade.length > 0) {
+        if (!sourcePolicyID || !areAllTargetPoliciesResolved || hasRequestedUpgrade || policiesToUpgrade.length > 0) {
             return;
         }
         // This step is no longer valid, so replace it instead of leaving it beneath Confirm in the navigation stack.
         Navigation.navigate(ROUTES.POLICY_COPY_SETTINGS_CONFIRM.getRoute(sourcePolicyID), {forceReplace: true});
-    }, [isDataLoaded, hasRequestedUpgrade, policiesToUpgrade.length, sourcePolicyID]);
+    }, [areAllTargetPoliciesResolved, hasRequestedUpgrade, policiesToUpgrade.length, sourcePolicyID]);
 
     const onUpgrade = () => {
         if (!sourcePolicyID || policiesToUpgrade.length === 0) {
@@ -118,15 +111,21 @@ function CopyPolicySettingsUpgradePage() {
                 shouldEnableMaxHeight
                 testID={CopyPolicySettingsUpgradePage.displayName}
             >
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate('common.upgrade')}
-                    shouldShowBackButton={!showSuccess}
-                    onBackButtonPress={() => Navigation.goBack(sourcePolicyID ? ROUTES.POLICY_COPY_SETTINGS_SELECT_FEATURES.getRoute(sourcePolicyID) : undefined)}
+                    onBackButtonPress={() => {
+                        if (showSuccess) {
+                            navigateToConfirm();
+                            return;
+                        }
+                        Navigation.goBack(sourcePolicyID ? ROUTES.POLICY_COPY_SETTINGS_SELECT_FEATURES.getRoute(sourcePolicyID) : undefined);
+                    }}
                 />
                 {showSuccess ? (
                     <UpgradeConfirmation
                         policyName={upgradedWorkspacesName}
                         afterUpgradeAcknowledged={navigateToConfirm}
+                        confirmSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.UPGRADE.COPY_SETTINGS_CONFIRMATION_CONTINUE}
                         buttonText={translate('common.continue')}
                     />
                 ) : (
@@ -138,6 +137,7 @@ function CopyPolicySettingsUpgradePage() {
                             description={translate('workspace.copyPolicySettings.upgrade.description', {workspaceName: sourcePolicy?.name ?? '', features: displayedControlOnlyFeatures})}
                             buttonText={translate('common.upgrade')}
                             onUpgrade={onUpgrade}
+                            upgradeSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.UPGRADE.COPY_SETTINGS_UPGRADE}
                             buttonDisabled={isOffline || policiesToUpgrade.length === 0}
                             loading={isUpgradePending}
                             unlockBadgeText={translate('workspace.upgrade.unlockFeatures')}

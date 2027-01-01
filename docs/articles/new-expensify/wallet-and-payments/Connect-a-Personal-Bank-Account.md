@@ -1,17 +1,21 @@
 ---
 title: Connect a Personal Bank Account
-description: Learn how to connect your personal bank account to receive reimbursements in Expensify, including support for both US and international accounts.
+description: Learn how to connect your personal bank account for reimbursement through Expensify or share bank details with an employer that reimburses you elsewhere.
 keywords: [New Expensify, bank account, personal bank account, reimbursements, wallet, US bank account, global reimbursements, manual bank connection, add bank account for reimbursement, reimbursement account setup, wallet, deposit account, direct deposit, update bank account, review badge, missing info, validate your account, security code, log into your bank, connect manually, edit nickname, bank account nickname]
-internalScope: Audience is members receiving reimbursements. Covers connecting and updating personal bank accounts, does not cover business bank accounts or workspace-level payment settings.
+internalScope: Audience is members receiving reimbursements. Covers connecting and updating personal bank accounts and providing collection-only bank details for external reimbursement, does not cover business bank accounts or workspace-level payment settings.
 ---
 
 # Connect a Personal Bank Account
 
-You can add a personal bank account to receive reimbursements in over **190 countries**. All personal accounts are managed under **Account > Wallet > Bank accounts**. The steps differ depending on whether you're connecting a **US** or **non-US** account.
+You can connect a personal bank account for reimbursement through Expensify or provide bank details for an employer that pays you outside Expensify. Manage personal accounts under **Account > Wallet > Bank accounts**.
+
+For reimbursement through Expensify, personal bank accounts are supported in over **190 countries**. The steps differ for U.S. and non-U.S. accounts. Collection-only accounts use a separate form and cannot be used for direct reimbursement through Expensify.
 
 ---
 
-## How to add personal bank account 
+## How to add a personal bank account for direct reimbursement
+
+Use these steps if your default workspace does not collect bank details for external reimbursement. For a non-U.S. account, learn how to [add a deposit account for Global Reimbursement](/articles/new-expensify/wallet-and-payments/Global-Reimbursement-Add-a-Deposit-Account).
 
 For U.S. accounts, Expensify offers two ways to connect your bank account:
 
@@ -34,13 +38,32 @@ To connect a U.S. bank account:
      - Click **Confirm** to complete setup. 
 6. Your bank account will appear in the **Bank accounts** section.
 
-Whether or not you had to validate your account, you always reach the same **Log into your bank** and **Connect manually** choice before entering any bank details.
+For this U.S. direct-reimbursement flow, you reach the **Log into your bank** and **Connect manually** choice before entering bank details, whether or not you had to validate your account.
 
 ![Click Add bank account on the Wallet page]({{site.url}}/assets/images/ExpensiHelp-DepositAccount-1.png){:width="100%"}
 
 ![Select United States, tap Next, and then choose Log into your bank or Connect manually]({{site.url}}/assets/images/ExpensiHelp-DepositAccount-2.png){:width="100%"}
 
 ![After connecting with Plaid, your account is shown in the Bank accounts section]({{site.url}}/assets/images/ExpensiHelp-DepositAccount-3.png){:width="100%"}
+
+---
+
+## How to provide bank details for reimbursement outside Expensify
+
+If your default workspace has **Collect bank account details** enabled, adding a personal bank account opens a collection-only form instead of the direct-reimbursement flow.
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Account > Wallet**.
+2. Under **Bank accounts**, select **Add bank account**.
+3. If asked what the account is for, choose **Get reimbursed**.
+4. Complete account validation if prompted.
+5. On **Where's your bank account located?**, choose your bank's country and select **Next**.
+6. Enter the requested bank details. If **Currency** is shown, choose the currency for your account, then select **Next**.
+7. Review your details and select **Confirm**.
+8. Select **Continue** to return to Wallet.
+
+Required details vary by country, currency, and the countries where your workspaces can reimburse locally. You may be asked for international wire details if a workspace collecting your details cannot reimburse locally in your bank's country.
+
+Your employer can export the collected details to reimburse you outside Expensify. Completing this form does not send a payment or enable direct reimbursement through Expensify. If your default workspace does not collect bank details, adding a bank account from Wallet keeps the existing direct-reimbursement setup flow.
 
 ---
 
@@ -68,7 +91,7 @@ Yes. You can add multiple accounts, but only one can be selected as the default 
 
 ## Why am I asked for a security code when I add a bank account?
 
-Your Expensify account must be validated before you can add a bank account. When it isn't, a **Validate your account** screen appears and Expensify emails you a security code. Enter the code to continue. After you enter it, you go on to the **Log into your bank** or **Connect manually** choice — you are not dropped into your bank's login.
+Your Expensify account must be validated before you can add a bank account. When it isn't, a **Validate your account** screen appears and Expensify emails you a security code. Enter the code to continue. For U.S. direct reimbursement, you then reach the **Log into your bank** or **Connect manually** choice. If your default workspace collects bank details for external reimbursement, adding an account from Wallet opens the collection-only form instead.
 
 ## Why does my bank account show a "Review" badge?
 
@@ -89,4 +112,3 @@ Yes. Expensify supports personal bank accounts from 190+ countries, but there’
 ## Why can't I add my HSBC bank account details in Singapore?
 
 You can. HSBC typically includes the **branch code** which is the final three digits of the Swift Code (HSBCSGS2XXX) in their "Account Number". If you see figures like "146172002492", please drop first 3 digit (146) which is the Branch Code.
-

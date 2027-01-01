@@ -6,7 +6,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {CurrentReportIDContextProvider} from '@hooks/useCurrentReportID';
 
-import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import {navigationRef} from '@libs/Navigation/Navigation';
 import createPlatformStackNavigator from '@libs/Navigation/PlatformStackNavigation/createPlatformStackNavigator';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
@@ -15,32 +15,35 @@ import PersonalAddressPage from '@pages/settings/Profile/PersonalDetails/Persona
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import {useSplashScreenState} from '@src/SplashScreenStateContext';
 
 import {PortalProvider} from '@gorhom/portal';
 import {NavigationContainer} from '@react-navigation/native';
+import React from 'react';
+import {TextInput} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import * as TestHelper from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-jest.mock('@rnmapbox/maps', () => {
-    return {
-        default: jest.fn(),
-        MarkerView: jest.fn(),
-        setAccessToken: jest.fn(),
-    };
-});
+jest.mock('@src/SplashScreenStateContext', () => ({useSplashScreenState: jest.fn()}));
+jest.mock('@libs/isWindowReadyToFocus', () => () => Promise.resolve());
+
+jest.mock('@rnmapbox/maps', () => ({default: jest.fn(), MarkerView: jest.fn(), setAccessToken: jest.fn()}));
 
 const Stack = createPlatformStackNavigator<SettingsNavigatorParamList>();
 
-const renderPage = (initialRouteName: typeof SCREENS.SETTINGS.PROFILE.ADDRESS) => {
+function renderPage() {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrentReportIDContextProvider]}>
             <PortalProvider>
-                <NavigationContainer ref={navigationRef}>
-                    <Stack.Navigator initialRouteName={initialRouteName}>
+                <NavigationContainer
+                    ref={navigationRef}
+                    initialState={{routes: [{name: SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS}]}}
+                >
+                    <Stack.Navigator initialRouteName={SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS}>
                         <Stack.Screen
-                            name={SCREENS.SETTINGS.PROFILE.ADDRESS}
+                            name={SCREENS.SETTINGS.PREFERENCES.HOME_ADDRESS}
                             component={PersonalAddressPage}
                         />
                     </Stack.Navigator>
@@ -48,91 +51,50 @@ const renderPage = (initialRouteName: typeof SCREENS.SETTINGS.PROFILE.ADDRESS) =
             </PortalProvider>
         </ComposeProviders>,
     );
-};
+}
 
-describe('AddressPageTest', () => {
+describe('Home address focus', () => {
     beforeAll(async () => {
-        Onyx.init({
-            keys: ONYXKEYS,
-        });
-
+        Onyx.init({keys: ONYXKEYS});
         await act(async () => {
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.EN);
         });
         await waitForBatchedUpdatesWithAct();
     });
-    it('should not reset state', async () => {
-        await TestHelper.signInWithTestUser();
-        await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.PRIVATE_PERSONAL_DETAILS}`, {
-                addresses: [
-                    {
-                        state: 'Test',
-                        country: 'VN',
-                        street: 'Test',
-                    },
-                ],
-            });
-            await Onyx.merge(`${ONYXKEYS.IS_LOADING_APP}`, false);
-        });
 
-        await waitForBatchedUpdatesWithAct();
-
-        renderPage(SCREENS.SETTINGS.PROFILE.ADDRESS);
-
-        await waitForBatchedUpdatesWithAct();
-        const stateInput = screen.getByLabelText('State / Province');
-        expect(stateInput.props.value).toEqual('Test');
-        Navigation.setParams({
-            country: 'VN',
-        });
-        await waitForBatchedUpdatesWithAct();
-        const stateInputAfterParams = screen.getByLabelText('State / Province');
-        expect(stateInputAfterParams.props.value).toEqual('Test');
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.restoreAllMocks();
     });
 
-    it('should prefill address line 2 from explicit street2', async () => {
+    it('focuses Address line 1 after the page transition without validating the empty field', async () => {
+        // Given autofocus belongs to the destination, regardless of which entry point opened it
+        jest.clearAllMocks();
+        const focus = jest.spyOn(TextInput.prototype, 'focus');
+        jest.mocked(useSplashScreenState).mockReturnValue({splashScreenState: CONST.BOOT_SPLASH_STATE.HIDDEN});
         await TestHelper.signInWithTestUser();
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.PRIVATE_PERSONAL_DETAILS}`, {
-                addresses: [
-                    {
-                        country: 'US',
-                        street: '123 Main St\nLegacy Suite',
-                        street2: 'Suite 500',
-                    },
-                ],
-            });
-            await Onyx.merge(`${ONYXKEYS.IS_LOADING_APP}`, false);
+            await Onyx.set(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {addresses: []});
+            await Onyx.set(ONYXKEYS.IS_LOADING_APP, false);
         });
 
-        await waitForBatchedUpdatesWithAct();
-
-        renderPage(SCREENS.SETTINGS.PROFILE.ADDRESS);
-
-        await waitForBatchedUpdatesWithAct();
-        expect(screen.getByDisplayValue('Suite 500')).toBeDefined();
-    });
-
-    it('should prefill address line 2 from legacy newline when street2 is missing', async () => {
-        await TestHelper.signInWithTestUser();
+        // When the home address page opens
+        jest.useFakeTimers();
+        renderPage();
         await act(async () => {
-            await Onyx.merge(`${ONYXKEYS.PRIVATE_PERSONAL_DETAILS}`, {
-                addresses: [
-                    {
-                        country: 'US',
-                        street: '123 Main St\nLegacy Suite',
-                    },
-                ],
-            });
-            await Onyx.merge(`${ONYXKEYS.IS_LOADING_APP}`, false);
+            await Promise.resolve();
         });
 
-        await waitForBatchedUpdatesWithAct();
-
-        renderPage(SCREENS.SETTINGS.PROFILE.ADDRESS);
-
-        await waitForBatchedUpdatesWithAct();
-        expect(screen.getByDisplayValue('Legacy Suite')).toBeDefined();
+        // Then the destination defers focus instead of focusing during its mounting transition
+        const input = screen.getByLabelText('Address line 1');
+        expect(input.props.autoFocus).not.toBe(true);
+        expect(focus).not.toHaveBeenCalled();
+        expect(screen.queryByText('This field is required')).toBeNull();
+        await act(async () => {
+            jest.advanceTimersByTime(CONST.SCREEN_TRANSITION_END_TIMEOUT);
+        });
+        expect(focus).toHaveBeenCalled();
+        expect(focus.mock.contexts.at(-1)).toHaveProperty('props.accessibilityLabel', 'Address line 1');
+        expect(screen.queryByText('This field is required')).toBeNull();
     });
 });

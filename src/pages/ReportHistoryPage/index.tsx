@@ -9,8 +9,8 @@ import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
+import useNextStep from '@hooks/useNextStep';
 import useOnyx from '@hooks/useOnyx';
-import useOptimisticNextStep from '@hooks/useOptimisticNextStep';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {openReportStatusPage} from '@libs/actions/Report';
@@ -19,7 +19,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {ReportHistoryNavigatorParamList} from '@libs/Navigation/types';
 import {hasDynamicExternalWorkflow} from '@libs/PolicyUtils';
-import {isGroupPolicyExpenseReport, isOpenExpenseReport, shouldShowMarkAsDone} from '@libs/ReportUtils';
+import {isGroupPolicyExpenseOrBillReport, isOpenExpenseReport, shouldShowMarkAsDone} from '@libs/ReportUtils';
 
 import type {WithReportOrNotFoundProps} from '@pages/inbox/report/withReportOrNotFound';
 import withReportOrNotFound from '@pages/inbox/report/withReportOrNotFound';
@@ -53,7 +53,7 @@ function ReportHistoryPage({report}: ReportHistoryPageProps) {
     const [reportMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report.reportID}`);
     const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const nextStep = useOptimisticNextStep(report.reportID);
+    const nextStep = useNextStep(report.reportID);
     const {isOffline} = useNetwork({onReconnect: () => openReportStatusPage(report.reportID)});
 
     useEffect(() => {
@@ -83,7 +83,7 @@ function ReportHistoryPage({report}: ReportHistoryPageProps) {
             testID="ReportHistoryPage"
             shouldShowOfflineIndicator={false}
         >
-            <FullPageNotFoundView shouldShow={!isGroupPolicyExpenseReport(report, policy?.type)}>
+            <FullPageNotFoundView shouldShow={!isGroupPolicyExpenseOrBillReport(report, policy?.type)}>
                 <HeaderWithBackButtonAndTitle
                     title={translate('reportHistoryPage.title')}
                     onBackButtonPress={() => Navigation.goBack(backPath)}

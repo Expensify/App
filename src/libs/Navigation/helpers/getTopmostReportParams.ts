@@ -1,4 +1,4 @@
-import type {ReportsSplitNavigatorParamList, RootNavigatorParamList} from '@libs/Navigation/types';
+import type {RootNavigatorParamList} from '@libs/Navigation/types';
 
 import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
@@ -16,7 +16,24 @@ import type {NavigationState, PartialState} from '@react-navigation/native';
 
 type State = NavigationState | NavigationState<RootNavigatorParamList> | PartialState<NavigationState>;
 
-function getTopmostReportParams(state: State): ReportsSplitNavigatorParamList[typeof SCREENS.REPORT] | undefined {
+type FocusedReportParams = {
+    reportID: string;
+    reportActionID?: string;
+};
+
+function getReportParamsFromRoute(route: {params?: unknown} | undefined): FocusedReportParams | undefined {
+    const params = route?.params;
+    if (!params || typeof params !== 'object' || !('reportID' in params) || typeof params.reportID !== 'string') {
+        return;
+    }
+
+    return {
+        reportID: params.reportID,
+        reportActionID: 'reportActionID' in params && typeof params.reportActionID === 'string' ? params.reportActionID : undefined,
+    };
+}
+
+function getTopmostReportParams(state: State): FocusedReportParams | undefined {
     if (!state) {
         return;
     }
@@ -38,7 +55,9 @@ function getTopmostReportParams(state: State): ReportsSplitNavigatorParamList[ty
         return;
     }
 
-    return topmostReport?.params as ReportsSplitNavigatorParamList[typeof SCREENS.REPORT];
+    return getReportParamsFromRoute(topmostReport);
 }
 
 export default getTopmostReportParams;
+export {getReportParamsFromRoute};
+export type {FocusedReportParams};

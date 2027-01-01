@@ -3,8 +3,10 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
+import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -71,17 +73,15 @@ function QuickbooksNonReimbursableVendorSelectPage({policy, configKey, updateVen
         isSelected: !currentVendor || currentVendor === CONST.INTEGRATION_ENTITY_MAP_TYPES.NONE,
     };
     const shouldShowClearOption = canClear && (!!currentVendor || vendorOptions.length > 0);
-    const data: CardListItem[] = shouldShowClearOption ? [clearOption, ...vendorOptions] : vendorOptions;
+    const searchableOptions: CardListItem[] = shouldShowClearOption ? [clearOption, ...vendorOptions] : vendorOptions;
+    const {filteredData: data, textInputOptions} = useSelectionListSearch(searchableOptions, translate('common.noResultsFound'), true);
 
     const selectVendor = (row: CardListItem) => {
-        const isCurrentVendorNone = !currentVendor || currentVendor === CONST.INTEGRATION_ENTITY_MAP_TYPES.NONE;
-        const isAlreadySelected = row.value === currentVendor || (row.value === CONST.INTEGRATION_ENTITY_MAP_TYPES.NONE && isCurrentVendorNone);
-        if (isAlreadySelected) {
-            return;
-        }
         updateVendor(policyID, row.value, currentVendor);
         Navigation.goBack();
     };
+
+    const draft = useAccountingSelectionDraft(data, selectVendor, searchableOptions);
 
     const listHeaderContent = (
         <View style={[styles.pb2, styles.ph5]}>
@@ -108,11 +108,13 @@ function QuickbooksNonReimbursableVendorSelectPage({policy, configKey, updateVen
             displayName={displayName}
             title="workspace.accounting.defaultVendor"
             headerContent={listHeaderContent}
-            data={data}
-            onSelectRow={selectVendor}
-            shouldSingleExecuteRowSelect
-            initiallyFocusedOptionKey={data.find((mode) => mode.isSelected)?.keyForList}
+            data={draft.data}
+            textInputOptions={textInputOptions}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
+            initiallyFocusedOptionKey={searchableOptions.find((mode) => mode.isSelected)?.keyForList}
             listEmptyContent={listEmptyContent}
+            shouldShowListEmptyContent={!textInputOptions.value}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.QBO}
             onBackButtonPress={() => Navigation.goBack()}
             pendingAction={settingsPendingAction([configKey], qboConfig?.pendingFields)}

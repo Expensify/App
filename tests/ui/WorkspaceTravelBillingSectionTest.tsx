@@ -1,12 +1,15 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
+import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {deactivateTravelBilling, payTravelBillingSpend} from '@libs/actions/TravelBilling';
+import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import Navigation from '@libs/Navigation/Navigation';
 import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
 
 import WorkspaceTravelBillingSection from '@pages/workspace/travel/WorkspaceTravelBillingSection';
@@ -15,12 +18,14 @@ import {updateGeneralSettings} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomPolicy from '../utils/collections/policies';
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 // Test constants - these values MUST match the literals used in jest.mock() below
@@ -28,6 +33,9 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 const POLICY_ID = 'testPolicy123';
 const WORKSPACE_ACCOUNT_ID = 999888;
 const DOMAIN_ACCOUNT_ID = 8309850;
+const OTHER_POLICY_ID = 'otherPolicy456';
+const ADMIN_ACCOUNT_ID = 1001;
+const ADMIN_ACCESS_KEY = `${CONST.DOMAIN.EXPENSIFY_ADMIN_ACCESS_PREFIX}${ADMIN_ACCOUNT_ID}` as const;
 
 // jest.mock() factories are hoisted and run before imports/variables are defined.
 // Therefore, they cannot reference variables like POLICY_ID or WORKSPACE_ACCOUNT_ID.
@@ -106,7 +114,7 @@ const mockPolicy: Policy = {
 
 const renderWorkspaceTravelBillingSection = () => {
     return render(
-        <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
+        <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <WorkspaceTravelBillingSection policyID={POLICY_ID} />
         </ComposeProviders>,
     );
@@ -127,7 +135,7 @@ describe('WorkspaceTravelBillingSection', () => {
         });
     });
 
-    describe('When Travel Invoicing is not configured', () => {
+    describe('When Travel Billing is not configured', () => {
         it('should render sections when card settings are not available', async () => {
             // Given no Travel Billing card settings exist
             await act(async () => {
@@ -166,7 +174,7 @@ describe('WorkspaceTravelBillingSection', () => {
         });
     });
 
-    describe('When Travel Invoicing is configured', () => {
+    describe('When Travel Billing is configured', () => {
         const travelBillingKey = getTravelBillingCardSettingsKey(WORKSPACE_ACCOUNT_ID);
         const bankAccountKey = ONYXKEYS.BANK_ACCOUNT_LIST;
 
@@ -332,6 +340,42 @@ describe('WorkspaceTravelBillingSection', () => {
             await waitForBatchedUpdatesWithAct();
             expect(screen.getByText('Monthly')).toBeTruthy();
             expect(screen.getByText('Settlement frequency')).toBeTruthy();
+        });
+
+        it('should show only the server message when a settlement frequency change is refused', async () => {
+            const genericMessage = translateLocal('common.genericErrorMessage');
+            const serverErrorKey = '1770000000000000';
+            const serverMessage = 'You do not have permission to change this setting. Only domain admins can change the settlement frequency.';
+
+            // Given a settlement frequency change that failed without a reason from the server
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, mockPolicy);
+                await Onyx.merge(travelBillingKey, {
+                    TRAVEL_US: {
+                        paymentBankAccountID: 12345,
+                        monthlySettlementDate: 1,
+                    },
+                    errorFields: {
+                        monthlySettlementDate: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage', 0),
+                    },
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            renderWorkspaceTravelBillingSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the generic error is shown, because there is nothing more specific to say
+            expect(screen.getByText(genericMessage)).toBeOnTheScreen();
+
+            // When the server also sends the reason
+            await act(async () => {
+                await Onyx.merge(travelBillingKey, {errorFields: {monthlySettlementDate: {[serverErrorKey]: serverMessage}}});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then only the reason is shown, because the generic error adds nothing to it
+            expect(screen.getByText(serverMessage)).toBeOnTheScreen();
+            expect(screen.queryByText(genericMessage)).not.toBeOnTheScreen();
         });
     });
 
@@ -602,7 +646,44 @@ describe('WorkspaceTravelBillingSection', () => {
         });
     });
 
-    describe('Turning Travel Invoicing off', () => {
+    describe('Turning Travel Billing on', () => {
+        it.each([
+            {host: 'another workspace', hostPolicyAccountID: DOMAIN_ACCOUNT_ID, domainEmail: undefined, shouldOfferFeed: false},
+            {host: 'a company domain', hostPolicyAccountID: undefined, domainEmail: '+@company.com', shouldOfferFeed: true},
+        ])('should handle a travel feed hosted on $host', async ({hostPolicyAccountID, domainEmail, shouldOfferFeed}) => {
+            // Given an admin with a bank account whose workspace has no travel feed, and an enabled travel feed they administer elsewhere
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {...mockPolicy, outputCurrency: CONST.CURRENCY.USD});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${OTHER_POLICY_ID}`, {...mockPolicy, id: OTHER_POLICY_ID, policyAccountID: hostPolicyAccountID});
+                await Onyx.merge(ONYXKEYS.SESSION, {accountID: ADMIN_ACCOUNT_ID});
+                await Onyx.merge(ONYXKEYS.PRIVATE_PERSONAL_DETAILS, {legalFirstName: 'Test', legalLastName: 'Admin', phoneNumber: '+15005550006'});
+                await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {
+                    12345: {accountData: {bankAccountID: 12345, type: CONST.BANK_ACCOUNT.TYPE.BUSINESS, state: CONST.BANK_ACCOUNT.STATE.OPEN, allowDebit: true}},
+                });
+                if (domainEmail) {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {accountID: DOMAIN_ACCOUNT_ID, email: domainEmail, [ADMIN_ACCESS_KEY]: ADMIN_ACCOUNT_ID});
+                }
+                await Onyx.merge(getTravelBillingCardSettingsKey(DOMAIN_ACCOUNT_ID), {
+                    [CONST.TRAVEL.PROGRAM_TRAVEL_US]: {isEnabled: true, paymentBankAccountID: 67890, linkedPolicyIDs: [OTHER_POLICY_ID]},
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the admin turns travel billing on
+            renderWorkspaceTravelBillingSection();
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByRole('switch'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then they pick from existing feeds only when there's one to join, and otherwise go straight to their own setup
+            const selectFeedRoute: unknown = expect.stringContaining(DYNAMIC_ROUTES.WORKSPACE_TRAVEL_BILLING_SELECT_FEED.path);
+            const setUpRoute = ROUTES.WORKSPACE_TRAVEL_SETTINGS_ACCOUNT.getRoute(POLICY_ID);
+            expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).toHaveBeenCalledWith(shouldOfferFeed ? selectFeedRoute : setUpRoute);
+        });
+    });
+
+    describe('Turning Travel Billing off', () => {
         const cardSettingsKey = getTravelBillingCardSettingsKey(WORKSPACE_ACCOUNT_ID);
 
         it('should confirm before deactivating when there is no outstanding balance', async () => {

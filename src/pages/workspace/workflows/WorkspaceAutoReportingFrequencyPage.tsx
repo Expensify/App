@@ -98,7 +98,7 @@ function WorkspaceAutoReportingFrequencyPage({policy, route}: WorkspaceAutoRepor
         }
         const reviewWorkspaceSettingsTaskData = getReviewWorkspaceSettingsTaskCompletion();
         if (!isSavedFrequencySelected) {
-            setWorkspaceAutoReportingFrequency(policyID, selectedFrequency, policy?.autoReportingFrequency, policy?.harvesting, reviewWorkspaceSettingsTaskData);
+            setWorkspaceAutoReportingFrequency(policyID, selectedFrequency, policy, reviewWorkspaceSettingsTaskData);
         }
         if (offset !== undefined && hasChanges) {
             setWorkspaceAutoReportingOffset(
@@ -191,6 +191,7 @@ function WorkspaceAutoReportingFrequencyPage({policy, route}: WorkspaceAutoRepor
                             />
                         )}
                         <Button
+                            sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.AUTO_REPORTING_FREQUENCY_SAVE}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
                             size={CONST.BUTTON_SIZE.LARGE}
                             onPress={save}

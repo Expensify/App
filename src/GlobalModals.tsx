@@ -1,5 +1,6 @@
 import React, {startTransition, useEffect, useState} from 'react';
 
+import useCloudflareChallengeModal from './components/CloudflareChallengeModal/useCloudflareChallengeModal';
 import DelegateNoAccessModalProvider from './components/DelegateNoAccessModalProvider';
 import EmojiPicker from './components/EmojiPicker/EmojiPicker';
 import ExpenseAddedGrowl from './components/ExpenseAddedGrowl';
@@ -25,6 +26,7 @@ function GlobalModals() {
     const [shouldRenderContextMenu, setShouldRenderContextMenu] = useState(false);
     const [shouldRenderDeferredModals, setShouldRenderDeferredModals] = useState(false);
     const isAuthenticated = useIsAuthenticated();
+    useCloudflareChallengeModal();
 
     // Defer loading the context menu and rare-condition modals until after startup to avoid
     // pulling in their dependencies (ContextMenuActions, ReportUtils, ModifiedExpenseMessage,
@@ -55,12 +57,10 @@ function GlobalModals() {
             <DelegateNoAccessModalProvider>
                 {shouldRenderContextMenu && (
                     <LazyModalSlot>
-                        {/* eslint-disable-next-line react-hooks/refs -- module-level createRef, safe to pass as ref prop */}
                         <LazyPopoverReportActionContextMenu ref={ReportActionContextMenu.contextMenuRef} />
                     </LazyModalSlot>
                 )}
             </DelegateNoAccessModalProvider>
-            {/* eslint-disable-next-line react-hooks/refs -- module-level createRef, safe to pass as ref prop */}
             <EmojiPicker ref={EmojiPickerAction.emojiPickerRef} />
             {shouldRenderDeferredModals && (
                 <LazyModalSlot>

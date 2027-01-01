@@ -1,4 +1,4 @@
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
 import Switch from '@components/Switch';
@@ -29,14 +29,12 @@ function TimezoneInitialPage({currentUserPersonalDetails}: TimezoneInitialPagePr
 
     const {translate} = useLocalize();
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Intl can return a time zone outside SelectedTimezone. Automatic updates map known aliases and keep unmapped device values.
     const currentTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone as SelectedTimezone;
 
     return (
         <ScreenWrapper testID="TimezoneInitialPage">
-            <HeaderWithBackButton
-                title={translate('timezonePage.timezone')}
-                onBackButtonPress={() => Navigation.goBack()}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('timezonePage.timezone')} />
             <View style={styles.flex1}>
                 <View style={[styles.ph5]}>
                     <Text style={[styles.mb5]}>{translate('timezonePage.isShownOnProfile')}</Text>
@@ -67,8 +65,10 @@ function TimezoneInitialPage({currentUserPersonalDetails}: TimezoneInitialPagePr
                     </View>
                 </View>
                 <MenuItemField
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.TIMEZONE_SELECT}
                     name={translate('timezonePage.timezone')}
                     onPress={() => Navigation.navigate(ROUTES.SETTINGS_TIMEZONE_SELECT)}
+                    linkRoute={ROUTES.SETTINGS_TIMEZONE_SELECT}
                     isDisabled={!!timezone.automatic}
                     value={timezone.selected}
                 />

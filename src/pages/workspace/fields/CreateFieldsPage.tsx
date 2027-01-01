@@ -2,13 +2,14 @@ import FormProvider from '@components/Form/FormProvider';
 import FormValueWatcher from '@components/Form/FormValueWatcher';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues, FormRef} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextPicker from '@components/TextPicker';
 
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setDraftValues} from '@libs/actions/FormActions';
@@ -53,6 +54,7 @@ function CreateFieldsPage({policy, policyID, isInvoiceField, listValuesRoute, ge
     const {translate, localeCompare} = useLocalize();
     const formRef = useRef<FormRef>(null);
     const [formDraft] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM_DRAFT);
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
 
     const reportTypeForTarget = isInvoiceField ? CONST.REPORT.TYPE.INVOICE : CONST.REPORT.TYPE.EXPENSE;
     const fieldTarget = isInvoiceField ? CONST.REPORT_FIELD_TARGETS.INVOICE : CONST.REPORT_FIELD_TARGETS.EXPENSE;
@@ -77,6 +79,7 @@ function CreateFieldsPage({policy, policyID, isInvoiceField, listValuesRoute, ge
             disabledListValues: formDraft?.[INPUT_IDS.DISABLED_LIST_VALUES] ?? [],
             policyReportIDs,
             isInvoiceField,
+            reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion(),
         });
         setInitialCreateReportFieldsForm();
         Navigation.goBack();
@@ -169,10 +172,7 @@ function CreateFieldsPage({policy, policyID, isInvoiceField, listValuesRoute, ge
                 testID={testID}
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButton
-                    title={translate(isInvoiceField ? 'workspace.invoiceFields.addField' : 'workspace.reportFields.addField')}
-                    onBackButtonPress={Navigation.goBack}
-                />
+                <HeaderWithBackButtonAndTitle title={translate(isInvoiceField ? 'workspace.invoiceFields.addField' : 'workspace.reportFields.addField')} />
                 <FormProvider
                     ref={formRef}
                     style={[styles.mh5, styles.flex1]}
@@ -222,6 +222,7 @@ function CreateFieldsPage({policy, policyID, isInvoiceField, listValuesRoute, ge
 
                             {inputValues[INPUT_IDS.TYPE] === CONST.REPORT_FIELD_TYPES.LIST && (
                                 <MenuItemField
+                                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.REPORT_FIELDS.CREATE_LIST_VALUES}
                                     name={translate('workspace.reportFields.listValues')}
                                     value={listValues}
                                     numberOfLinesValue={5}

@@ -1,19 +1,21 @@
 import Button from '@components/Button';
 import ErrorMessageRow from '@components/ErrorMessageRow';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import Section from '@components/Section';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
-import type {BaseTextInputRef} from '@components/TextInput/BaseTextInput/types';
 
+import useFetchAfterAppLoaded from '@hooks/useFetchAfterAppLoaded';
+import useKeyboardDrivenScroll from '@hooks/useKeyboardDrivenScroll';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearAgentPromptUpdateError, openProfilePage, updateAgentPrompt} from '@libs/actions/Agent';
-import getPlatform from '@libs/getPlatform';
 import {containsHtmlTag} from '@libs/ValidationUtils';
 
 import variables from '@styles/variables';
@@ -21,38 +23,26 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import type {ComponentRef, RefObject} from 'react';
+import type {ComponentRef} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import type {ScrollView as RNScrollView, TextInputKeyPressEvent} from 'react-native';
+import type {AnimatedRef} from 'react-native-reanimated';
 
 import {Str} from 'expensify-common';
 import React, {useEffect, useRef, useState} from 'react';
-import {Keyboard} from 'react-native';
+import {Keyboard, View} from 'react-native';
+
+import type {ScrollAgentPromptOptions} from './scrollAgentPromptIntoView/types';
+
+import scrollAgentPromptIntoView from './scrollAgentPromptIntoView';
 
 const MAX_VISIBLE_PROMPT_LINES = 15;
 const SAVED_CONFIRMATION_DURATION_MS = 2000;
 
 type AgentAIPromptSectionProps = {
     accountID: number;
-    parentScrollViewRef?: RefObject<ComponentRef<typeof RNScrollView> | null>;
+    parentScrollViewRef: AnimatedRef<ComponentRef<typeof RNScrollView>>;
 };
-
-function scrollInputIntoView(parentScrollViewRef: RefObject<ComponentRef<typeof RNScrollView> | null>) {
-    if (getPlatform() !== CONST.PLATFORM.IOS) {
-        return;
-    }
-
-    const scrollView = parentScrollViewRef.current;
-    if (!scrollView) {
-        return;
-    }
-
-    requestAnimationFrame(() => {
-        setTimeout(() => {
-            scrollView.scrollToEnd({animated: true});
-        }, CONST.ANIMATED_TRANSITION);
-    });
-}
 
 function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSectionProps) {
     const {translate} = useLocalize();
@@ -60,13 +50,13 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
     const styles = useThemeStyles();
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark']);
     const [agentPrompt] = useOnyx(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`);
-    const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const [draftPrompt, setDraftPrompt] = useState('');
     const [showEmptyError, setShowEmptyError] = useState(false);
     const [showHtmlError, setShowHtmlError] = useState(false);
     const [showSavedConfirmation, setShowSavedConfirmation] = useState(false);
     const [isUserInitiatedSave, setIsUserInitiatedSave] = useState(false);
-    const inputRef = useRef<BaseTextInputRef>(null);
+    const inputRef = useRef<AnimatedTextInputRef>(null);
+    const scrollWithKeyboard = useKeyboardDrivenScroll(parentScrollViewRef);
     const wasSavingRef = useRef(false);
     const savedConfirmationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const isSaving = agentPrompt?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE;
@@ -83,15 +73,7 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
     }
     const storedPrompt = Str.htmlDecode(agentPrompt?.prompt ?? '');
 
-    // Delegate.connect seeds IS_LOADING_APP=true via clearOnyxForDelegateTransition and OpenApp's optimisticData,
-    // then flips it back to false in OpenApp's finallyData. By that point NetworkStore.authToken is the delegate.
-    // Waiting on this transition prevents firing OpenProfilePage with the owner authToken during a copilot switch.
-    useEffect(() => {
-        if (isLoadingApp) {
-            return;
-        }
-        openProfilePage();
-    }, [isLoadingApp, accountID]);
+    useFetchAfterAppLoaded(openProfilePage, accountID);
 
     useEffect(() => {
         // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -155,11 +137,19 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
         Keyboard.dismiss();
     };
 
-    const handleInputFocus = () => {
-        if (!parentScrollViewRef) {
-            return;
-        }
-        scrollInputIntoView(parentScrollViewRef);
+    const promptWrapperRef = useRef<ComponentRef<typeof View>>(null);
+    const scrollPromptIntoView = (options?: ScrollAgentPromptOptions) => {
+        scrollAgentPromptIntoView(scrollWithKeyboard, promptWrapperRef.current, parentScrollViewRef.current?.getInnerViewRef?.(), options);
+    };
+
+    const isInputFocusedRef = useRef(false);
+    // Android reopens the keyboard for a prompt that kept focus without a new focus event, so the page must scroll again
+    const resetScrollOnKeyboardReopen = useScrollOnKeyboardReopen(inputRef, () => scrollPromptIntoView({isRepeatScroll: true, shouldIgnoreEarlierDrag: true}), true);
+
+    const scrollInputIntoView = () => {
+        isInputFocusedRef.current = true;
+        resetScrollOnKeyboardReopen();
+        scrollPromptIntoView();
     };
 
     const handleSave = () => {
@@ -192,6 +182,8 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
 
     const handleChangeText = (text: string) => {
         setDraftPrompt(text);
+        // Typing sends no focus, so the first change after a drag brings Save and the typed line back
+        scrollPromptIntoView({isRepeatScroll: true, shouldScrollOnlyAfterDrag: true});
         if (showEmptyError && text.trim()) {
             setShowEmptyError(false);
         }
@@ -201,10 +193,13 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
     };
 
     const handleKeyPress = (e: TextInputKeyPressEvent) => {
-        const event = e as unknown as KeyboardEvent;
-        if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        // On web the markdown input passes React's keyboard event, which carries the key and modifiers; native key press events do not.
+        if (!('key' in e && 'metaKey' in e && 'ctrlKey' in e)) {
+            return;
+        }
+        if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             // The markdown input inserts a line break for any Enter keydown whose default is not already prevented, so the submit combo has to claim it first.
-            event.preventDefault();
+            e.preventDefault();
             handleSave();
         }
     };
@@ -219,26 +214,45 @@ function AgentAIPromptSection({accountID, parentScrollViewRef}: AgentAIPromptSec
             titleStyles={styles.accountSettingsSectionTitle}
         >
             <OfflineWithFeedback pendingAction={agentPrompt?.pendingAction}>
-                <TextInput
-                    ref={inputRef}
-                    label={translate('profilePage.aiPromptSection.prompt')}
-                    accessibilityLabel={translate('profilePage.aiPromptSection.prompt')}
-                    type="markdown"
-                    excludedMarkdownStyles={['mentionReport']}
-                    value={draftPrompt}
-                    onChangeText={handleChangeText}
-                    onKeyPress={handleKeyPress}
-                    multiline
-                    autoGrowHeight
-                    maxAutoGrowHeight={variables.lineHeightNormal * MAX_VISIBLE_PROMPT_LINES}
-                    errorText={errorText}
-                    containerStyles={[styles.mb3]}
-                    testID="ai-prompt-input"
-                    onFocus={handleInputFocus}
-                />
+                <View
+                    ref={promptWrapperRef}
+                    // The prompt grows as the user types and changes height on rotation, which pushes the typed line and Save under the keyboard
+                    onLayout={() => {
+                        if (!isInputFocusedRef.current) {
+                            return;
+                        }
+                        // Typing brings the typed line back into view even after the user dragged the page, as the native caret scroll would
+                        scrollPromptIntoView({isRepeatScroll: true, shouldIgnoreEarlierDrag: true});
+                    }}
+                >
+                    <TextInput
+                        ref={inputRef}
+                        label={translate('profilePage.aiPromptSection.prompt')}
+                        accessibilityLabel={translate('profilePage.aiPromptSection.prompt')}
+                        type="markdown"
+                        excludedMarkdownStyles={['mentionReport']}
+                        value={draftPrompt}
+                        onChangeText={handleChangeText}
+                        onKeyPress={handleKeyPress}
+                        maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
+                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.AI_PROMPT}
+                        multiline
+                        autoGrowHeight
+                        maxAutoGrowHeight={variables.lineHeightNormal * MAX_VISIBLE_PROMPT_LINES}
+                        errorText={errorText}
+                        containerStyles={[styles.mb3]}
+                        testID="ai-prompt-input"
+                        onFocus={scrollInputIntoView}
+                        onBlur={() => {
+                            isInputFocusedRef.current = false;
+                            resetScrollOnKeyboardReopen();
+                        }}
+                    />
+                </View>
             </OfflineWithFeedback>
             <Text style={[styles.textMicroSupporting, styles.mt1, styles.mb5]}>{translate('workspace.rules.agentRules.disclaimer')}</Text>
             <Button
+                sentryLabel={CONST.SENTRY_LABEL.SETTINGS_PROFILE.AI_PROMPT_SAVE}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
                 onPress={handleSave}
                 isLoading={isSaving && isUserInitiatedSave}

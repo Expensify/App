@@ -50,11 +50,14 @@ function useLiveRowCapabilities<T extends LiveRowItem>(params: UseLiveRowCapabil
     const {item, reportID, itemKey, snapshotData, snapshotActions, enabled} = params;
     const {currentSearchKey} = useSearchQueryContext();
     const {currentSearchTransactionsByReportID, currentSearchViolations} = useSearchResultsContext();
+    const policyID = snapshotData?.[`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`]?.policyID;
+    const [approvalRulesByPolicyID] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {
+        selector: (allRulesByPolicyID) => (policyID && allRulesByPolicyID?.[policyID] ? {[policyID]: allRulesByPolicyID[policyID]} : undefined),
+    });
     const currentUserDetails = useCurrentUserPersonalDetails();
     const [liveReportActions] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`);
     const [liveReportMetadata] = useOnyxWithoutSnapshots(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${getNonEmptyStringOnyxID(reportID)}`);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
 
     if (!enabled || !snapshotData) {
         return item;
@@ -71,7 +74,7 @@ function useLiveRowCapabilities<T extends LiveRowItem>(params: UseLiveRowCapabil
         currentUserDetails.accountID ?? CONST.DEFAULT_NUMBER_ID,
         bankAccountList,
         liveReportMetadata,
-        rules,
+        approvalRulesByPolicyID,
         liveActionsArray,
         transactionsForReport,
     );

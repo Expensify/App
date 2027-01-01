@@ -1,3 +1,5 @@
+import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
+
 import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import * as API from '@libs/API';
@@ -10,7 +12,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import {buildOptimisticNextStep} from '@libs/NextStepUtils';
 import * as NumberUtils from '@libs/NumberUtils';
-import {getAllReportActions, getIOUActionForReportID, getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
+import {getAllReportActions, getIOUActionForReportID, getIOUActionsByTransactionID, getOriginalMessage, isMoneyRequestAction} from '@libs/ReportActionsUtils';
 import type {Ancestor} from '@libs/ReportUtils';
 import {
     buildOptimisticCreatedReportAction,
@@ -47,10 +49,9 @@ import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-nat
 
 import Onyx from 'react-native-onyx';
 
-import {getAllTransactions} from '.';
-
 /**
  * Put expense on HOLD
+ * @returns The report with updated unheld totals, so bulk actions can pass them to the next call without waiting for Onyx.
  */
 function putOnHold({
     transactionID,
@@ -97,7 +98,8 @@ function putOnHold({
     // If there is no existing transaction thread report, we should create one
     // This way we ensure every held request has a dedicated thread for comments
     if (!initialReportID) {
-        const moneyRequestReport = getReportOrDraftReport({reportID: transaction?.reportID});
+        // Only chats of a workspace being created are ever drafts, so an expense report has none to resolve
+        const moneyRequestReport = getReportOrDraftReport({reportID: transaction?.reportID, reportDraft: {}});
         createdThread = buildTransactionThread(iouAction, moneyRequestReport, currentUserAccountID, undefined, reportID);
     }
 
@@ -144,20 +146,21 @@ function putOnHold({
         },
     ];
 
+    let updatedTransactionReport = transactionReport;
     if (transactionReport && transactionReport.currency === transaction?.currency) {
         const isExpenseReportLocal = isExpenseReport(transactionReport);
         const coefficient = isExpenseReportLocal ? -1 : 1;
         const transactionAmount = getAmount(transaction, isExpenseReportLocal) * coefficient;
+        const updatedUnheldTotals = {
+            unheldTotal: (transactionReport.unheldTotal ?? 0) - transactionAmount,
+            unheldNonReimbursableTotal: !transaction?.reimbursable ? (transactionReport.unheldNonReimbursableTotal ?? 0) - transactionAmount : transactionReport.unheldNonReimbursableTotal,
+            unheldReimbursableTotal: transaction?.reimbursable ? getUnheldReimbursableTotal(transactionReport) - transactionAmount : getUnheldReimbursableTotal(transactionReport),
+        };
+        updatedTransactionReport = {...transactionReport, ...updatedUnheldTotals};
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${transactionReport.reportID}`,
-            value: {
-                unheldTotal: (transactionReport.unheldTotal ?? 0) - transactionAmount,
-                unheldNonReimbursableTotal: !transaction?.reimbursable
-                    ? (transactionReport.unheldNonReimbursableTotal ?? 0) - transactionAmount
-                    : transactionReport.unheldNonReimbursableTotal,
-                unheldReimbursableTotal: transaction?.reimbursable ? getUnheldReimbursableTotal(transactionReport) - transactionAmount : getUnheldReimbursableTotal(transactionReport),
-            },
+            value: updatedUnheldTotals,
         });
     }
 
@@ -368,6 +371,7 @@ function putOnHold({
 
     const currentReportID = getDisplayedReportID(reportID, isOffline, transactionReportActions);
     Navigation.setNavigationActionToMicrotaskQueue(() => notifyNewAction(currentReportID, undefined, true));
+    return updatedTransactionReport;
 }
 
 function putTransactionsOnHold({
@@ -402,19 +406,24 @@ function putTransactionsOnHold({
     ancestors?: Ancestor[];
 }) {
     const transactionsByID = new Map(transactions.map((t) => [t.transactionID, t]));
+    const iouActionsByTransactionID = reportID ? getIOUActionsByTransactionID(getAllReportActions(reportID)) : undefined;
+    // allReports was read before the loop, so each hold starts from the totals the previous hold on the same report
+    // returned. Otherwise every hold subtracts from the original totals and the last one overwrites the others.
+    const updatedReports = new Map<string, OnyxTypes.Report>();
 
     for (const transactionID of transactionsID) {
-        const {childReportID} = getIOUActionForReportID(reportID, transactionID) ?? {};
+        const {childReportID} = iouActionsByTransactionID?.get(transactionID) ?? {};
         const transactionViolations = allTransactionViolations?.[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`];
         const transaction = transactionsByID.get(transactionID);
+        const transactionReportKey = `${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`;
 
-        putOnHold({
+        const updatedReport = putOnHold({
             transactionID,
             transaction,
             comment,
             initialReportID: childReportID,
             initialReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`],
-            transactionReport: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`],
+            transactionReport: updatedReports.get(transactionReportKey) ?? allReports?.[transactionReportKey],
             transactionReportActions: reportActions,
             isOffline,
             currentUserLogin,
@@ -425,11 +434,15 @@ function putTransactionsOnHold({
             rules,
             ancestors,
         });
+        if (updatedReport) {
+            updatedReports.set(transactionReportKey, updatedReport);
+        }
     }
 }
 
 /**
  * Remove expense from HOLD
+ * @returns The report with updated unheld totals, so bulk actions can pass them to the next call without waiting for Onyx.
  */
 function unholdRequest({
     transactionID,
@@ -499,18 +512,21 @@ function unholdRequest({
         },
     ];
 
+    let updatedTransactionReport = iouReport;
     if (iouReport && iouReport.currency === transaction?.currency) {
         const isExpenseReportLocal = isExpenseReport(iouReport);
         const coefficient = isExpenseReportLocal ? -1 : 1;
         const transactionAmount = getAmount(transaction, isExpenseReportLocal) * coefficient;
+        const updatedUnheldTotals = {
+            unheldTotal: (iouReport.unheldTotal ?? 0) + transactionAmount,
+            unheldNonReimbursableTotal: !transaction?.reimbursable ? (iouReport.unheldNonReimbursableTotal ?? 0) + transactionAmount : iouReport.unheldNonReimbursableTotal,
+            unheldReimbursableTotal: transaction?.reimbursable ? getUnheldReimbursableTotal(iouReport) + transactionAmount : getUnheldReimbursableTotal(iouReport),
+        };
+        updatedTransactionReport = {...iouReport, ...updatedUnheldTotals};
         optimisticData.push({
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
-            value: {
-                unheldTotal: (iouReport.unheldTotal ?? 0) + transactionAmount,
-                unheldNonReimbursableTotal: !transaction?.reimbursable ? (iouReport.unheldNonReimbursableTotal ?? 0) + transactionAmount : iouReport.unheldNonReimbursableTotal,
-                unheldReimbursableTotal: transaction?.reimbursable ? getUnheldReimbursableTotal(iouReport) + transactionAmount : getUnheldReimbursableTotal(iouReport),
-            },
+            value: updatedUnheldTotals,
         });
     }
 
@@ -627,6 +643,7 @@ function unholdRequest({
 
     const currentReportID = getDisplayedReportID(reportID, isOffline);
     notifyNewAction(currentReportID, undefined, true);
+    return updatedTransactionReport;
 }
 
 type OptimisticHoldReportExpenseActionID = {
@@ -636,11 +653,12 @@ type OptimisticHoldReportExpenseActionID = {
 
 function getHoldReportActionsAndTransactions(
     reportID: string | undefined,
-    iouReport?: OnyxEntry<OnyxTypes.Report>,
+    iouReport: OnyxEntry<OnyxTypes.Report>,
+    iouReportTransactions: OnyxTypes.Transaction[],
     shouldMoveHeldTransactions = true,
     shouldMoveScanFailedTransactions = false,
 ) {
-    const allTransactions = getAllTransactions();
+    const iouReportTransactionsByID = new Map(iouReportTransactions.map((transaction) => [transaction.transactionID, transaction]));
     const iouReportActions = getAllReportActions(reportID);
     const holdReportActions: Array<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>> = [];
     const holdTransactions: OnyxTypes.Transaction[] = [];
@@ -651,7 +669,7 @@ function getHoldReportActionsAndTransactions(
         }
 
         const transactionID = getOriginalMessage(action)?.IOUTransactionID;
-        const transaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
+        const transaction = transactionID ? iouReportTransactionsByID.get(transactionID) : undefined;
 
         if (!transaction) {
             continue;
@@ -699,22 +717,7 @@ function getDuplicateActionsForPartialReport(
 
     const sourceReportActions = getAllReportActions(sourceReportID);
 
-    // Match the backend's WORKFLOW_ACTIONS list
-    const workflowActionTypes = [
-        CONST.REPORT.ACTIONS.TYPE.SUBMITTED,
-        CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED,
-        CONST.REPORT.ACTIONS.TYPE.APPROVED,
-        CONST.REPORT.ACTIONS.TYPE.UNAPPROVED,
-        CONST.REPORT.ACTIONS.TYPE.REJECTED,
-        CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER,
-        CONST.REPORT.ACTIONS.TYPE.RETRACTED,
-        CONST.REPORT.ACTIONS.TYPE.CLOSED,
-        CONST.REPORT.ACTIONS.TYPE.REOPENED,
-        CONST.REPORT.ACTIONS.TYPE.FORWARDED,
-        CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL,
-        CONST.REPORT.ACTIONS.TYPE.REROUTE,
-        CONST.REPORT.ACTIONS.TYPE.REASSIGN_APPROVER,
-    ] as const;
+    const workflowActionTypes = CONST.REPORT.WORKFLOW_ACTIONS;
 
     const copiedActions: Record<string, OnyxTypes.ReportAction> = {};
     const copiedActionsSuccess: OnyxCollection<NullishDeep<OnyxTypes.ReportAction>> = {};
@@ -773,9 +776,14 @@ function getReportFromHoldRequestsOnyxData({
     shouldMoveHeldTransactions = true,
     shouldMoveScanFailedTransactions = false,
     rules,
+    personalDetailsByLogins,
+    iouReportTransactions,
 }: {
-    chatReport: OnyxTypes.Report;
+    chatReport: OnyxEntry<OnyxTypes.Report>;
     iouReport: OnyxEntry<OnyxTypes.Report>;
+
+    /** All transactions on the IOU report. The held and scan-failed ones are picked from these. */
+    iouReportTransactions: OnyxTypes.Transaction[];
     recipient: Participant;
     policy: OnyxEntry<OnyxTypes.Policy>;
     createdTimestamp?: string;
@@ -786,6 +794,7 @@ function getReportFromHoldRequestsOnyxData({
     shouldMoveHeldTransactions?: boolean;
     shouldMoveScanFailedTransactions?: boolean;
     rules: OnyxCollection<OnyxTypes.Rule>;
+    personalDetailsByLogins: PersonalDetailsByLogin | undefined;
 }): {
     optimisticHoldReportID: string;
     optimisticHoldActionID: string;
@@ -796,12 +805,22 @@ function getReportFromHoldRequestsOnyxData({
     successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>>;
     failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>>;
 } {
-    const {holdReportActions, holdTransactions} = getHoldReportActionsAndTransactions(iouReport?.reportID, iouReport, shouldMoveHeldTransactions, shouldMoveScanFailedTransactions);
+    const {holdReportActions, holdTransactions} = getHoldReportActionsAndTransactions(
+        iouReport?.reportID,
+        iouReport,
+        iouReportTransactions,
+        shouldMoveHeldTransactions,
+        shouldMoveScanFailedTransactions,
+    );
     const firstHoldTransaction = holdTransactions.at(0);
     const newParentReportActionID = NumberUtils.rand64();
 
     const coefficient = isExpenseReport(iouReport) ? -1 : 1;
-    const isPolicyExpenseChat = isPolicyExpenseChatReportUtil(chatReport);
+    // In the approve-held-expenses flow chatReport can be missing, so fall back to the iouReport:
+    // an expense report still needs an optimistic expense report built from iouReport's chatReportID,
+    // and the chat-report Onyx updates below are skipped entirely when chatReport is undefined.
+    const isPolicyExpenseChat = isPolicyExpenseChatReportUtil(chatReport) || isExpenseReport(iouReport);
+    const chatReportID = chatReport?.reportID ?? iouReport?.chatReportID;
     const holdReimbursable = getReimbursableTotal(iouReport) - getUnheldReimbursableTotal(iouReport);
     const holdNonReimbursable = (iouReport?.nonReimbursableTotal ?? 0) - (iouReport?.unheldNonReimbursableTotal ?? 0);
 
@@ -820,8 +839,8 @@ function getReportFromHoldRequestsOnyxData({
 
     const optimisticExpenseReport = isPolicyExpenseChat
         ? buildOptimisticExpenseReport({
-              chatReportID: chatReport.reportID,
-              policyID: chatReport.policyID ?? iouReport?.policyID,
+              chatReportID,
+              policyID: chatReport?.policyID ?? iouReport?.policyID,
               payeeAccountID: recipient.accountID ?? 1,
               total: holdAmount,
               currency: iouReport?.currency ?? '',
@@ -832,12 +851,13 @@ function getReportFromHoldRequestsOnyxData({
               createdTimestamp,
               getCurrencyDecimals,
               rules,
+              personalDetailsByLogins: personalDetailsByLogins ?? {},
           })
         : buildOptimisticIOUReport(
               iouReport?.ownerAccountID ?? CONST.DEFAULT_NUMBER_ID,
               iouReport?.managerID ?? CONST.DEFAULT_NUMBER_ID,
               holdAmount,
-              chatReport.reportID,
+              chatReportID,
               iouReport?.currency ?? '',
               getCurrencyDecimals,
               false,
@@ -846,16 +866,65 @@ function getReportFromHoldRequestsOnyxData({
               createdTimestamp,
           );
 
-    const optimisticExpenseReportPreview = buildOptimisticReportPreview(
-        chatReport,
-        optimisticExpenseReport,
-        getCurrencyDecimals,
-        delegateAccountID,
-        '',
-        firstHoldTransaction,
-        optimisticExpenseReport.reportID,
-        newParentReportActionID,
-    );
+    const optimisticExpenseReportPreview = chatReport
+        ? buildOptimisticReportPreview(
+              chatReport,
+              optimisticExpenseReport,
+              getCurrencyDecimals,
+              delegateAccountID,
+              '',
+              firstHoldTransaction,
+              optimisticExpenseReport.reportID,
+              newParentReportActionID,
+          )
+        : undefined;
+
+    const optimisticChatReportData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [];
+    const optimisticChatReportActionData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
+    const successChatReportActionData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
+    const failureChatReportData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [];
+    const failureChatReportActionData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [];
+    if (chatReport && optimisticExpenseReportPreview) {
+        optimisticChatReportData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
+            value: {
+                iouReportID: optimisticExpenseReport.reportID,
+                lastVisibleActionCreated: optimisticExpenseReportPreview.created,
+            },
+        });
+        optimisticChatReportActionData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`,
+            value: {
+                [optimisticExpenseReportPreview.reportActionID]: optimisticExpenseReportPreview,
+            },
+        });
+        successChatReportActionData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`,
+            value: {
+                [optimisticExpenseReportPreview.reportActionID]: {
+                    pendingAction: null,
+                },
+            },
+        });
+        failureChatReportData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
+            value: {
+                iouReportID: chatReport.iouReportID,
+                lastVisibleActionCreated: chatReport.lastVisibleActionCreated,
+            },
+        });
+        failureChatReportActionData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`,
+            value: {
+                [optimisticExpenseReportPreview.reportActionID]: null,
+            },
+        });
+    }
 
     let optimisticCreatedReportForUnapprovedAction: OnyxTypes.ReportAction | null = null;
     if (isApprovalFlow) {
@@ -896,7 +965,7 @@ function getReportFromHoldRequestsOnyxData({
 
         optimisticHoldReportExpenseActionIDs.push({optimisticReportActionID: reportActionID, oldReportActionID: holdReportAction.reportActionID});
 
-        const heldReport = getReportOrDraftReport({reportID: holdReportAction.childReportID});
+        const heldReport = getReportOrDraftReport({reportID: holdReportAction.childReportID, reportDraft: {}});
         if (heldReport) {
             updateHeldReports[`${ONYXKEYS.COLLECTION.REPORT}${heldReport.reportID}`] = {
                 parentReportActionID: reportActionID,
@@ -926,14 +995,7 @@ function getReportFromHoldRequestsOnyxData({
     const shouldUpdateOriginalReportTotals = !shouldMoveScanFailedTransactions && holdTransactions.length > 0 && iouReport?.unheldTotal !== undefined;
 
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
-            value: {
-                iouReportID: optimisticExpenseReport.reportID,
-                lastVisibleActionCreated: optimisticExpenseReportPreview.created,
-            },
-        },
+        ...optimisticChatReportData,
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${optimisticExpenseReport.reportID}`,
@@ -950,13 +1012,7 @@ function getReportFromHoldRequestsOnyxData({
                     : {}),
             },
         },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`,
-            value: {
-                [optimisticExpenseReportPreview.reportActionID]: optimisticExpenseReportPreview,
-            },
-        },
+        ...optimisticChatReportActionData,
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport?.reportID}`,
@@ -1002,15 +1058,7 @@ function getReportFromHoldRequestsOnyxData({
     }
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`,
-            value: {
-                [optimisticExpenseReportPreview.reportActionID]: {
-                    pendingAction: null,
-                },
-            },
-        },
+        ...successChatReportActionData,
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${optimisticExpenseReport.reportID}`,
@@ -1019,26 +1067,13 @@ function getReportFromHoldRequestsOnyxData({
     ];
 
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`,
-            value: {
-                iouReportID: chatReport.iouReportID,
-                lastVisibleActionCreated: chatReport.lastVisibleActionCreated,
-            },
-        },
+        ...failureChatReportData,
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${optimisticExpenseReport.reportID}`,
             value: null,
         },
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`,
-            value: {
-                [optimisticExpenseReportPreview.reportActionID]: null,
-            },
-        },
+        ...failureChatReportActionData,
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport?.reportID}`,
@@ -1116,7 +1151,7 @@ function getReportFromHoldRequestsOnyxData({
 
     return {
         optimisticData,
-        optimisticHoldActionID: optimisticExpenseReportPreview.reportActionID,
+        optimisticHoldActionID: optimisticExpenseReportPreview?.reportActionID ?? newParentReportActionID,
         optimisticCreatedReportForUnapprovedTransactionsActionID: optimisticCreatedReportForUnapprovedAction?.reportActionID,
         failureData,
         successData,
@@ -1161,7 +1196,7 @@ function changeMoneyRequestHoldStatus({
     }
     const moneyRequestReportID = reportAction?.reportID;
 
-    const moneyRequestReport = getReportOrDraftReport({reportID: String(moneyRequestReportID)});
+    const moneyRequestReport = getReportOrDraftReport({reportID: String(moneyRequestReportID), reportDraft: {}});
     if (!moneyRequestReportID || !moneyRequestReport) {
         return;
     }

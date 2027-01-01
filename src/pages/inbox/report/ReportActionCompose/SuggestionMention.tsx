@@ -13,7 +13,7 @@ import usePolicy from '@hooks/usePolicy';
 
 import {areEmailsFromSamePrivateDomain} from '@libs/LoginUtils';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
-import {canReportBeMentionedWithinPolicy, doesReportBelongToWorkspace, isGroupChat, isReportParticipant} from '@libs/ReportUtils';
+import {canReportBeMentionedWithinPolicy, doesReportBelongToWorkspace, getReportParticipantAccountIDSet, isGroupChat} from '@libs/ReportUtils';
 import StringUtils from '@libs/StringUtils';
 import {getSortedPersonalDetails, trimLeadingSpace} from '@libs/SuggestionUtils';
 import {isValidRoomName} from '@libs/ValidationUtils';
@@ -32,6 +32,7 @@ import lodashMapValues from 'lodash/mapValues';
 import lodashSortBy from 'lodash/sortBy';
 import React, {useCallback, useEffect, useImperativeHandle, useRef, useState} from 'react';
 
+import type {SuggestionHotkeyEvent} from './ComposerContext';
 import type {SuggestionProps} from './Suggestions';
 
 type SuggestionValues = {
@@ -75,6 +76,7 @@ function SuggestionMention({
     updateComment,
     isAutoSuggestionPickerLarge,
     measureParentContainerAndReportCursor,
+    parentContainerSize,
     isComposerFocused,
     isGroupPolicyReport,
     policyID,
@@ -90,16 +92,13 @@ function SuggestionMention({
     // Filter reports to only include those that can be mentioned within the current policy
     const mentionableReportsSelector = useCallback(
         (reports: OnyxCollection<Report>) => {
-            return Object.keys(reports ?? {}).reduce(
-                (acc, reportID) => {
-                    const report = reports?.[reportID];
-                    if (report && canReportBeMentionedWithinPolicy(report, policyID)) {
-                        acc[reportID] = report;
-                    }
-                    return acc;
-                },
-                {} as Record<string, Report>,
-            );
+            return Object.keys(reports ?? {}).reduce<Record<string, Report>>((acc, reportID) => {
+                const report = reports?.[reportID];
+                if (report && canReportBeMentionedWithinPolicy(report, policyID)) {
+                    acc[reportID] = report;
+                }
+                return acc;
+            }, {});
         },
         [policyID],
     );
@@ -334,7 +333,7 @@ function SuggestionMention({
      * Listens for keyboard shortcuts and applies the action
      */
     const triggerHotkeyActions = useCallback(
-        (event: KeyboardEvent) => {
+        (event: SuggestionHotkeyEvent) => {
             const suggestionsExist = suggestionValues.suggestedMentions.length > 0;
 
             if (((!event.shiftKey && event.key === CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) || event.key === CONST.KEYBOARD_SHORTCUTS.TAB.shortcutKey) && suggestionsExist) {
@@ -374,9 +373,11 @@ function SuggestionMention({
                     const policyEmployee = policy?.employeeList?.[detail.login];
                     return !!policyEmployee && isEmptyObject(policyEmployee.errors);
                 };
+                // Build the participant set once per lookup, so checking every personal detail stays cheap in rooms with many participants
+                const reportParticipantAccountIDs = getReportParticipantAccountIDSet(currentReport);
                 // Smaller weight means higher order in suggestion list
                 const getPersonalDetailsWeight = (detail: PersonalDetails): number => {
-                    if (isReportParticipant(detail.accountID, currentReport)) {
+                    if (reportParticipantAccountIDs.has(detail.accountID)) {
                         return 0;
                     }
                     if (isPolicyEmployee(detail)) {
@@ -404,7 +405,7 @@ function SuggestionMention({
 
             // Create a set to track logins that have already been seen
             const seenLogins = new Set<string>();
-            const filteredPersonalDetails = Object.values(personalDetailsParam ?? {}).filter((detail) => {
+            const filteredPersonalDetails = Object.values(personalDetailsParam ?? {}).filter((detail): detail is PersonalDetails & {weight?: number} => {
                 // If we don't have user's primary login, that member is not known to the current user and hence we do not allow them to be mentioned
                 if (!detail?.login || detail.isOptimisticPersonalDetail) {
                     return false;
@@ -435,7 +436,7 @@ function SuggestionMention({
                 }
                 seenLogins.add(detail.login);
                 return true;
-            }) as Array<PersonalDetails & {weight: number}>;
+            });
 
             // At this point we are sure that the details are not null, since empty user details have been filtered in the previous step
             const sortedPersonalDetails = getSortedPersonalDetails(filteredPersonalDetails, localeCompare, formatPhoneNumber, translate);
@@ -633,6 +634,7 @@ function SuggestionMention({
             onSelect={insertSelectedMention}
             isMentionPickerLarge={!!isAutoSuggestionPickerLarge}
             measureParentContainerAndReportCursor={measureParentContainerAndReportCursor}
+            parentContainerSize={parentContainerSize}
             resetSuggestions={resetSuggestions}
         />
     );

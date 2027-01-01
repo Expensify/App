@@ -4,7 +4,7 @@ import React, {createContext, useContext} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {Animated} from 'react-native';
 
-import type {WideRHPActionsContextType, WideRHPStateContextType} from './types';
+import type {GetRHPRouteWidth, SubscribeToRHPRouteKeys, WideRHPActionsContextType, WideRHPStateContextType} from './types';
 
 import {defaultWideRHPActionsContextValue, defaultWideRHPStateContextValue} from './default';
 
@@ -38,6 +38,19 @@ function useWideRHPActions() {
     return useContext(WideRHPActionsContext);
 }
 
+// Nothing is displayed wide on native. These only mirror the web exports.
+const subscribeToRHPRouteKeys: SubscribeToRHPRouteKeys = () => {
+    return () => {};
+};
+
+const getRHPRouteWidth: GetRHPRouteWidth = () => {
+    return undefined;
+};
+
+const getDisplayedRHPRouteWidth: GetRHPRouteWidth = () => {
+    return undefined;
+};
+
 export default WideRHPContextProvider;
 export {
     animatedReceiptPaneRHPWidth,
@@ -50,5 +63,10 @@ export {
     thirdOverlayProgress,
     useWideRHPState,
     useWideRHPActions,
+    WideRHPStateContext,
+    subscribeToRHPRouteKeys,
+    getRHPRouteWidth,
+    getDisplayedRHPRouteWidth,
 };
 export type {WideRHPStateContextType, WideRHPActionsContextType};
+export type {RHPWidth} from './types';

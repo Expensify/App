@@ -3,10 +3,10 @@ import getVictoryChartTreeTypeface from '@components/Charts/utils/getVictoryChar
 import processVictoryChartTree from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/parsers/processVictoryChartTree';
 import resolveVictoryChartType from '@components/HTMLEngineProvider/HTMLRenderers/VictoryChartRenderer/utils/resolveVictoryChartType';
 
-import type {TNode} from 'react-native-render-html';
+import type {TNode} from '@native-html/render';
 
-import {Skia} from '@shopify/react-native-skia';
-import {drawOffscreen, makeOffscreenSurface} from '@shopify/react-native-skia/lib/module/headless';
+import {Skia} from 'react-native-skia';
+import {drawOffscreen, makeOffscreenSurface} from 'react-native-skia/lib/module/headless';
 
 import type CanvasSize from './types/CanvasSize';
 

@@ -9,11 +9,10 @@ import {buildCannedSearchQuery} from '@libs/SearchQueryUtils';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
-import type {TextStyle} from 'react-native';
-import type {CustomRendererProps, TPhrasing, TText} from 'react-native-render-html';
+import type {CustomRendererProps, TPhrasing, TText} from '@native-html/render';
 
+import {TNodeChildrenRenderer} from '@native-html/render';
 import React from 'react';
-import {TNodeChildrenRenderer} from 'react-native-render-html';
 
 type TransactionHistoryLinkRendererProps = CustomRendererProps<TText | TPhrasing>;
 
@@ -32,8 +31,9 @@ function TransactionHistoryLinkRenderer({tnode, style}: TransactionHistoryLinkRe
 
     return (
         <Text
-            style={[style as TextStyle, styles.link]}
+            style={[style, styles.link]}
             onPress={navigateToTransactionHistory}
+            sentryLabel={CONST.SENTRY_LABEL.HTML_RENDERER.TRANSACTION_HISTORY_LINK}
             onKeyDown={handleKeyDown}
             suppressHighlighting
             accessible

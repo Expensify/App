@@ -37,28 +37,29 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
     const currentUserDetails = useCurrentUserPersonalDetails();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {currentSearchKey} = useSearchQueryContext();
-    const {currentSearchResults} = useSearchResultsContext();
+    const {currentSearchResults, currentSearchTransactionsByReportID, currentSearchViolations} = useSearchResultsContext();
 
     const snapshotReport = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`] as OnyxEntry<Report>;
     const snapshotPolicy = currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`] as OnyxEntry<Policy>;
+    const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
 
     // The button reads the report and transactions from the hook, so its options match what gets approved.
     const {
-        onApprove,
+        approveExpenseReport,
         isAnyTransactionOnHold,
         moneyRequestReport: iouReport,
         transactions,
-    } = useConfirmApproval(reportID, () => {}, {
+    } = useConfirmApproval(reportID, () => {}, isChatReportArchived, {
         getAdditionalOnyxData: hash === undefined ? undefined : () => getSearchApproveOnyxData(hash, reportID, currentSearchKey),
         fallbackReport: snapshotReport,
         fallbackPolicy: snapshotPolicy,
-        fallbackTransactions: snapshotTransactions,
+        fallbackTransactions: currentSearchTransactionsByReportID.get(reportID) ?? snapshotTransactions,
+        fallbackViolations: currentSearchViolations,
     });
 
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const activePolicy = usePolicy(activePolicyID);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
-    const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
 
     const invoiceReceiverPolicyID = iouReport?.invoiceReceiver && 'policyID' in iouReport.invoiceReceiver ? iouReport.invoiceReceiver.policyID : undefined;
     const invoiceReceiverPolicy = usePolicy(invoiceReceiverPolicyID);
@@ -70,8 +71,7 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
         bankAccountList,
         currentUserDetails.login ?? '',
         currentUserDetails.accountID,
-        // Matches ApprovePrimaryAction so Spend and the report header show the same approval amounts.
-        undefined,
+        transactions,
         false,
         isChatReportArchived,
         invoiceReceiverPolicy,
@@ -85,7 +85,7 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
             bankAccountList,
             currentUserDetails.login ?? '',
             currentUserDetails.accountID,
-            undefined,
+            transactions,
             true,
             isChatReportArchived,
             invoiceReceiverPolicy,
@@ -95,7 +95,8 @@ function ApproveActionCell({isLoading, reportID, policyID, hash, shouldDisablePo
         <ExpenseHeaderApprovalButton
             isAnyTransactionOnHold={isAnyTransactionOnHold}
             isDelegateAccessRestricted={isDelegateAccessRestricted}
-            onApprove={onApprove}
+            onApprove={approveExpenseReport}
+            shouldPassMenuHidden
             anchorAlignment={{
                 horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
                 vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP,

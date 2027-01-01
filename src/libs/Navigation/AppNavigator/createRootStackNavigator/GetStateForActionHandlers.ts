@@ -6,11 +6,12 @@ import buildTabNavigatorNestedState from '@libs/Navigation/helpers/buildTabNavig
 import getModalRouteOnTop from '@libs/Navigation/helpers/getModalRouteOnTop';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 import hasNativeSwipeBackGesture from '@libs/Navigation/helpers/hasNativeSwipeBackGesture';
+import isNavigationStateWithRoutes from '@libs/Navigation/helpers/isNavigationStateWithRoutes';
 import {isFullScreenName, isPreMountBufferHostName} from '@libs/Navigation/helpers/isNavigatorName';
-import {isStaleWideTabPreMountPreloadedRouteKey, isStaleWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPreMountRouteKey';
+import {isLiveWideTabPreMountRouteKey, isStaleWideTabPreMountPreloadedRouteKey, isStaleWideTabPreMountRouteKey} from '@libs/Navigation/helpers/wideTabPreMountRouteKey';
 import {SIDEBAR_TO_SPLIT, SPLIT_TO_SIDEBAR} from '@libs/Navigation/linkingConfig/RELATIONS';
 import type {NavigationPartialRoute, ReportsSplitNavigatorParamList} from '@libs/Navigation/types';
-import {isRecord} from '@libs/ObjectUtils';
+import {hasKey, isRecord} from '@libs/ObjectUtils';
 
 import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
@@ -67,7 +68,7 @@ const MODAL_ROUTES_TO_DISMISS = new Set<string>([
 
 const screensWithEnteringAnimation = new Set<string>();
 function getSidebarRouteName(routeName: string): string | undefined {
-    return routeName in SPLIT_TO_SIDEBAR ? SPLIT_TO_SIDEBAR[routeName as keyof typeof SPLIT_TO_SIDEBAR] : undefined;
+    return hasKey(SPLIT_TO_SIDEBAR, routeName) ? SPLIT_TO_SIDEBAR[routeName] : undefined;
 }
 
 // RN's deep-link initial-state hint keys, per `getStateFromParams` in
@@ -141,8 +142,13 @@ type TabNavigatorPushPayloadParams = {
     params?: Record<string, unknown>;
 };
 
-type TabRouteForReplacement = NavigationState['routes'][number] | NavigationPartialRoute;
-type TabStateForReplacement = Omit<NavigationState, 'routes' | 'stale'> & {routes: TabRouteForReplacement[]; stale?: true | false; preloadedRouteKeys?: string[]};
+type TabRouteForReplacement = Omit<NavigationState['routes'][number], 'key'> & {key?: string};
+type TabStateForReplacement = Partial<Omit<NavigationState, 'routes' | 'stale' | 'index'>> & {
+    routes: TabRouteForReplacement[];
+    index: number;
+    stale?: true | false;
+    preloadedRouteKeys?: string[];
+};
 type StaleTabStateOverrides = {routes: TabRouteForReplacement[]; index: number; routeNames?: string[]};
 
 function toStaleTabState(existingTabState: NavigationState | PartialState<NavigationState> | undefined, overrides: StaleTabStateOverrides): TabStateForReplacement {
@@ -158,18 +164,16 @@ function toStaleTabState(existingTabState: NavigationState | PartialState<Naviga
 }
 
 /**
- * True when this push is `TAB_NAVIGATOR` with nested `{ screen, params }`. That combination is the case we patch below:
+ * Returns the nested `{ screen, params }` when this push is `TAB_NAVIGATOR` with a nested screen. That combination is the case we patch below:
  * the stack route can carry `screen`/`params` as *initial* child navigation hints, which is not the same as having a
  * full `params.state` subtree computed up front.
  */
-function isPushTabNavigatorWithScreenParam(action: PushActionType): boolean {
-    return (
-        action.payload.name === NAVIGATORS.TAB_NAVIGATOR &&
-        !!action.payload.params &&
-        typeof action.payload.params === 'object' &&
-        'screen' in action.payload.params &&
-        typeof (action.payload.params as {screen?: unknown}).screen === 'string'
-    );
+function getTabNavigatorPushParams(action: PushActionType): TabNavigatorPushPayloadParams | undefined {
+    const pushParams = action.payload.params;
+    if (action.payload.name !== NAVIGATORS.TAB_NAVIGATOR || !isRecord(pushParams) || typeof pushParams.screen !== 'string') {
+        return undefined;
+    }
+    return {screen: pushParams.screen, params: isRecord(pushParams.params) ? pushParams.params : undefined};
 }
 
 /**
@@ -185,27 +189,26 @@ function getRehydratedTabNavigatorStateAfterPush(rehydratedState: StackNavigatio
     }
 
     const {screen: screenName, params: nestedParams} = tabPushParams;
-    const existingTabState = rehydratedLastRoute.state as NavigationState | undefined;
+    const existingTabState = rehydratedLastRoute.state;
     const existingTabRoute = existingTabState?.routes?.find((r) => r.name === screenName);
-    const tabParams = (nestedParams ?? existingTabRoute?.params) as Record<string, unknown> | undefined;
+    const tabParams = nestedParams ?? existingTabRoute?.params;
 
-    const selectedTabRoute: NavigationPartialRoute = {
+    const selectedTabRoute = {
         name: screenName,
         ...(tabParams ? {params: tabParams} : {}),
-        ...(existingTabRoute?.state ? {state: existingTabRoute.state as PartialState<NavigationState>} : {}),
+        ...(existingTabRoute?.state ? {state: existingTabRoute.state} : {}),
     };
 
     const tabNavigatorNestedState = buildTabNavigatorNestedState(selectedTabRoute);
     const paramsWithoutNestedTarget = Object.fromEntries(
-        Object.entries((rehydratedLastRoute.params ?? {}) as Record<string, unknown>).filter(([key]) => key !== 'screen' && key !== 'params'),
+        Object.entries(isRecord(rehydratedLastRoute.params) ? rehydratedLastRoute.params : {}).filter(([key]) => key !== 'screen' && key !== 'params'),
     ) as Record<string, unknown>;
 
     const updatedLastRoute = {
         ...rehydratedLastRoute,
         params: {
             ...paramsWithoutNestedTarget,
-            // RN tab partial state is wider than NavigationState; params.state accepts PartialState.
-            state: tabNavigatorNestedState as unknown as PartialState<NavigationState>,
+            state: tabNavigatorNestedState,
         },
     };
 
@@ -233,10 +236,6 @@ function isNavigationPartialRoute(route: unknown): route is NavigationPartialRou
 
 function isRealizedNavigationState(state: unknown): state is NavigationState {
     return isRecord(state) && state.stale === false && typeof state.key === 'string' && Array.isArray(state.routes);
-}
-
-function isNavigationStateWithRoutes(state: unknown): state is PartialState<NavigationState> {
-    return typeof state === 'object' && state !== null && 'routes' in state && Array.isArray(state.routes);
 }
 
 function hasReportParams(params: unknown): params is ReportsSplitNavigatorParamList[typeof SCREENS.REPORT] {
@@ -273,6 +272,7 @@ function getTargetTabRoute(
     existingTabRoute: TabRouteForReplacement | undefined,
     focusedTargetTab: NavigationPartialRoute,
     shouldPreserveFocusedReportsStack = false,
+    shouldKeepExistingTabScreens = false,
 ): TabRouteForReplacement {
     // Prepend a back-target route beneath the incoming screen when the incoming state starts with a
     // different screen, so back navigation lands somewhere sensible: the existing sidebar/root route
@@ -333,6 +333,16 @@ function getTargetTabRoute(
         mergedNestedState = {...focusedTargetTab.state, routes: prependedRoutes, index: prependedRoutes.length - 1};
     }
 
+    // Browser history entries made on the screens already in the tab need those routes for browser Back to walk through them
+    const incomingRoutes = mergedNestedState?.routes;
+    if (shouldKeepExistingTabScreens && incomingRoutes?.length && existingNestedRoutes?.length && existingFirstRoute?.name === newFirstRoute?.name) {
+        // Drop the hidden pre-mount and screens the incoming state brings, keep pre-mounts revealed by earlier submits
+        const incomingKeys = new Set(incomingRoutes.map((route) => route.key));
+        const keptRoutes = existingNestedRoutes.filter((route) => !isLiveWideTabPreMountRouteKey(route.key) && !incomingKeys.has(route.key));
+        const stackedRoutes = [...keptRoutes, ...incomingRoutes];
+        mergedNestedState = {...mergedNestedState, routes: stackedRoutes, index: stackedRoutes.length - 1};
+    }
+
     if (!existingTabRoute) {
         return {
             name: focusedTargetTab.name,
@@ -350,7 +360,10 @@ function getTargetTabRoute(
     };
 }
 
-function getTabStateWithExistingFocusedTarget(existingTabState: NavigationState, focusedTargetTab: NavigationPartialRoute): TabStateForReplacement | undefined {
+function getTabStateWithExistingFocusedTarget(
+    existingTabState: NavigationState | PartialState<NavigationState>,
+    focusedTargetTab: NavigationPartialRoute,
+): TabStateForReplacement | undefined {
     const targetTabIndex = existingTabState.routes.findIndex((r) => r.name === focusedTargetTab.name);
 
     if (targetTabIndex < 0) {
@@ -363,16 +376,23 @@ function getTabStateWithExistingFocusedTarget(existingTabState: NavigationState,
     // this on web would make browser Back skip that report while React Navigation keeps it.
     const shouldPreserveFocusedReportsStack = isNativePlatform && targetTabIndex === existingTabState.index;
 
+    // Spend screens have no sidebar to duplicate. Skipped when Spend is focused, so submits made on Spend do not grow its stack
+    const shouldKeepExistingTabScreens =
+        !isNativePlatform && !getIsNarrowLayout() && focusedTargetTab.name === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR && targetTabIndex !== existingTabState.index;
+
     const updatedTabRoutes = existingTabState.routes.map((route, index) => {
         if (index !== targetTabIndex) {
             return route;
         }
-        return getTargetTabRoute(route, focusedTargetTab, shouldPreserveFocusedReportsStack);
+        return getTargetTabRoute(route, focusedTargetTab, shouldPreserveFocusedReportsStack, shouldKeepExistingTabScreens);
     });
     return {...existingTabState, routes: updatedTabRoutes, index: targetTabIndex};
 }
 
-function getTabStateWithFocusedTarget(existingTabState: NavigationState | undefined, focusedTargetTab: NavigationPartialRoute): TabStateForReplacement | undefined {
+function getTabStateWithFocusedTarget(
+    existingTabState: NavigationState | PartialState<NavigationState> | undefined,
+    focusedTargetTab: NavigationPartialRoute,
+): TabStateForReplacement | undefined {
     if (existingTabState?.routes?.length) {
         const tabStateWithExistingTarget = getTabStateWithExistingFocusedTarget(existingTabState, focusedTargetTab);
         if (tabStateWithExistingTarget) {
@@ -420,8 +440,9 @@ function handlePushFullscreenAction(
     action: PushActionType,
     configOptions: RouterConfigOptions,
     stackRouter: Router<StackNavigationState<ParamListBase>, CommonActions.Action | StackActionType>,
-): StackNavigationState<ParamListBase> | null {
-    const targetScreen = action.payload?.params && 'screen' in action.payload.params ? (action.payload?.params?.screen as string) : undefined;
+): StackNavigationState<ParamListBase> | PartialState<StackNavigationState<ParamListBase>> | null {
+    const pushParams = action.payload?.params;
+    const targetScreen = isRecord(pushParams) && typeof pushParams.screen === 'string' ? pushParams.screen : undefined;
     const navigatorName = action.payload.name;
 
     const stateWithNavigator = stackRouter.getStateForAction(state, action, configOptions);
@@ -431,15 +452,15 @@ function handlePushFullscreenAction(
         return null;
     }
 
-    let resultState = stateWithNavigator as StackNavigationState<ParamListBase>;
+    let resultState = stateWithNavigator;
 
     // Pushing TAB_NAVIGATOR with only { screen, params } makes useNavigationBuilder apply a follow-up
     // NAVIGATE after mount; with backBehavior="fullHistory" that appends an extra tab history entry.
     // getRehydratedTabNavigatorStateAfterPush sets params.state like deep links and avoids that.
     // Rehydrate only in this branch — other fullscreen pushes rely on addRootHistoryRouterExtension alone.
-    if (isPushTabNavigatorWithScreenParam(action)) {
+    const tabPushParams = getTabNavigatorPushParams(action);
+    if (tabPushParams) {
         const rehydratedState = stackRouter.getRehydratedState(stateWithNavigator, configOptions);
-        const tabPushParams = action.payload.params as TabNavigatorPushPayloadParams;
         resultState = getRehydratedTabNavigatorStateAfterPush(rehydratedState, tabPushParams);
     }
 
@@ -485,14 +506,14 @@ function handleReplaceReportsSplitNavigatorAction(
  * The original tab history is preserved so valid non-focused tab back entries survive
  * rehydration; TabRouter filters out any entry whose route key no longer exists.
  */
-function markFocusedTabRouteForRemount(tabState: TabStateForReplacement, existingTabState: NavigationState): TabStateForReplacement {
+function markFocusedTabRouteForRemount(tabState: TabStateForReplacement, existingTabState: NavigationState | PartialState<NavigationState>): TabStateForReplacement {
     const focusedRoute = tabState.routes[tabState.index];
     if (!focusedRoute || !('key' in focusedRoute)) {
         return tabState;
     }
 
     const patchedRoutes = [...tabState.routes];
-    patchedRoutes[tabState.index] = getKeylessRoute(focusedRoute) as TabRouteForReplacement;
+    patchedRoutes[tabState.index] = getKeylessRoute(focusedRoute);
 
     return toStaleTabState(existingTabState, {
         routes: patchedRoutes,
@@ -520,7 +541,11 @@ function withFocusedTabInHistory(tabState: TabStateForReplacement): TabStateForR
  * Puts the wide pre-mounted destination screen in place of the freshly built one, so the reveal shows the mounted instance.
  * Everything else comes from the regular replace, so the stack, tab history and back navigation end up the same as without it.
  */
-function withPreMountedDestination(builtTabState: TabStateForReplacement, existingTabState: NavigationState | undefined, preMountedRouteKey: string): TabStateForReplacement | undefined {
+function withPreMountedDestination(
+    builtTabState: TabStateForReplacement,
+    existingTabState: NavigationState | PartialState<NavigationState> | undefined,
+    preMountedRouteKey: string,
+): TabStateForReplacement | undefined {
     const targetTabRoute = builtTabState.routes[builtTabState.index];
     const existingTargetTabRoute = existingTabState?.routes.find((route) => route.name === targetTabRoute?.name);
     const existingNestedState = isNavigationStateWithRoutes(existingTargetTabRoute?.state) ? existingTargetTabRoute.state : undefined;
@@ -639,7 +664,7 @@ function handleReplaceFullscreenUnderRHP(
             return null;
         }
         const existingTabRoute = routesWithoutRHP.at(tabNavIndex);
-        const existingTabState = existingTabRoute?.state as NavigationState | undefined;
+        const existingTabState = existingTabRoute?.state;
         if (!existingTabRoute) {
             return null;
         }
@@ -675,15 +700,14 @@ function handleReplaceFullscreenUnderRHP(
         }
 
         // Drop consumed deep-link hints before remounting, or React Navigation can replay the old target over the new state.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Permanent React Navigation type gap: its partial state allows keyless routes only with partial child states, and its full state needs every key, but this tab state keeps the mounted child states of the kept tabs next to the keyless rebuilt route. A key or stale child states would change the remount, so no app type fits; getRehydratedState below accepts it.
         const updatedTabRoute = {...withSanitizedDeepLinkParams(existingTabRoute, undefined), state: tabStateForReplace} as StackNavigationState<ParamListBase>['routes'][number];
         // Save original route so handleRemoveFullscreenUnderRHP can fully restore it on cancel.
         // In the cold-start fallback the tab navigator has no nested state yet, so saving the raw
         // route would leave it stateless and the dismiss-restore path (removePreInsertedFullscreenIfNeeded)
         // couldn't derive a tab to jump back to, stranding the user on the pre-inserted tab. Synthesize
         // the default Home tab state in that case so the restore lands on the tab the user started on.
-        preInsertedOriginalTabRoute = existingTabState?.routes?.length
-            ? existingTabRoute
-            : ({...existingTabRoute, state: buildTabNavigatorNestedState({name: TAB_SCREENS[0]})} as StackNavigationState<ParamListBase>['routes'][number]);
+        preInsertedOriginalTabRoute = existingTabState?.routes?.length ? existingTabRoute : {...existingTabRoute, state: buildTabNavigatorNestedState({name: TAB_SCREENS[0]})};
         // Add Buffer to the routes this call returns, rather than as a separate dispatch afterward. A
         // second dispatch would re-run state rehydration on top of the placeholder tab state built
         // above, permanently locking in that placeholder instead of letting it resolve normally.
@@ -703,7 +727,7 @@ function handleReplaceFullscreenUnderRHP(
         return null;
     }
 
-    let pushParams = targetRoute.params as Record<string, unknown> | undefined;
+    let pushParams = targetRoute.params;
     const nestedRoute = getFocusedRouteFromNavigatorState(targetRoute.state);
     if (nestedRoute) {
         pushParams = {

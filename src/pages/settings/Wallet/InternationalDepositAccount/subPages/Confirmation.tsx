@@ -1,5 +1,6 @@
 import CheckboxWithLabel from '@components/CheckboxWithLabel';
 import CollapsibleHeaderOnKeyboardGroupMember from '@components/CollapsibleHeaderOnKeyboard/GroupMember';
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
@@ -22,18 +23,19 @@ import type CustomSubPageProps from '@pages/settings/Wallet/InternationalDeposit
 import {clearReimbursementAccountBankCreation, createCorpayBankAccountForWalletFlow, hideBankAccountErrors} from '@userActions/BankAccounts';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {CorpayFormField} from '@src/types/onyx';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import React, {useEffect} from 'react';
+import Onyx from 'react-native-onyx';
 
 const STEP_INDEXES = CONST.CORPAY_FIELDS.INDEXES.MAPPING;
 
 type MenuItemProps = {
     id: string;
     description: string;
-    title: string;
+    title: string | undefined;
     onPress: () => void;
     interactive?: boolean;
     disabled?: boolean;
@@ -42,7 +44,6 @@ type MenuItemProps = {
 function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
-    const [corpayFields] = useOnyx(ONYXKEYS.CORPAY_FIELDS);
     const [reimbursementAccount] = useOnyx(ONYXKEYS.REIMBURSEMENT_ACCOUNT);
     const {isOffline} = useNetwork();
     const {getCurrencySymbol} = useCurrencyListActions();
@@ -59,7 +60,10 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
         return formValues[fieldName];
     };
 
-    const getDataAndGoToNextStep = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>) => {
+    const bankCountryName = isCountryCode(formValues.bankCountry) ? translate(`allCountries.${formValues.bankCountry}`) : formValues.bankCountry;
+
+    const getDataAndGoToNextStep = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.INTERNATIONAL_BANK_ACCOUNT_FORM>) => {
+        const corpayFields = await Onyx.get(ONYXKEYS.CORPAY_FIELDS);
         createCorpayBankAccountForWalletFlow({...formValues, ...values}, corpayFields?.classification ?? '', corpayFields?.destinationCountry ?? '', corpayFields?.preferredMethod ?? '');
     };
 
@@ -85,11 +89,12 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
         };
     }, []);
 
-    const summaryItems: MenuItemProps[] = [
+    const summaryItems: Array<MenuItemProps & WithRequiredSentryLabel> = [
         {
             id: 'bankCountry',
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.INTERNATIONAL_CONFIRMATION_EDIT.COUNTRY,
             description: translate('common.country'),
-            title: translate(`allCountries.${formValues.bankCountry}` as TranslationPaths),
+            title: bankCountryName,
             onPress: () => {
                 onMove(STEP_INDEXES.COUNTRY_SELECTOR);
             },
@@ -97,8 +102,9 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
         },
         {
             id: 'bankCurrency',
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.INTERNATIONAL_CONFIRMATION_EDIT.BANK_ACCOUNT_DETAILS,
             description: translate('common.currency'),
-            title: `${formValues.bankCurrency} - ${getCurrencySymbol(formValues.bankCurrency)}`,
+            title: `${formValues.bankCurrency} - ${getCurrencySymbol(formValues.bankCurrency ?? '')}`,
             onPress: () => {
                 onMove(STEP_INDEXES.BANK_ACCOUNT_DETAILS);
             },
@@ -109,6 +115,7 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
     for (const [fieldName, field] of Object.entries(fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_DETAILS] ?? {})) {
         summaryItems.push({
             id: `${CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_DETAILS}-${fieldName}`,
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.INTERNATIONAL_CONFIRMATION_EDIT.BANK_ACCOUNT_DETAILS,
             description: field.label + (field.isRequired ? '' : ` (${translate('common.optional')})`),
             title: getTitle(field, fieldName),
             onPress: () => {
@@ -120,6 +127,7 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
     for (const [fieldName, field] of Object.entries(fieldsMap[CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE] ?? {})) {
         summaryItems.push({
             id: `${CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_TYPE}-${fieldName}`,
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.INTERNATIONAL_CONFIRMATION_EDIT.ACCOUNT_TYPE,
             description: field.label + (field.isRequired ? '' : ` (${translate('common.optional')})`),
             title: getTitle(field, fieldName),
             onPress: () => {
@@ -133,6 +141,7 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
     )) {
         summaryItems.push({
             id: `${CONST.CORPAY_FIELDS.PAGE_NAME.BANK_INFORMATION}-${fieldName}`,
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.INTERNATIONAL_CONFIRMATION_EDIT.BANK_INFORMATION,
             description: field.label + (field.isRequired ? '' : ` (${translate('common.optional')})`),
             title: getTitle(field, fieldName),
             onPress: () => {
@@ -146,8 +155,9 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
     )) {
         summaryItems.push({
             id: `${CONST.CORPAY_FIELDS.PAGE_NAME.ACCOUNT_HOLDER_DETAILS}-${fieldName}`,
+            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_WALLET.INTERNATIONAL_CONFIRMATION_EDIT.ACCOUNT_HOLDER_INFORMATION,
             description: field.label + (field.isRequired ? '' : ` (${translate('common.optional')})`),
-            title: fieldName === CONST.CORPAY_FIELDS.ACCOUNT_HOLDER_COUNTRY_KEY ? translate(`allCountries.${formValues.bankCountry}` as TranslationPaths) : getTitle(field, fieldName),
+            title: fieldName === CONST.CORPAY_FIELDS.ACCOUNT_HOLDER_COUNTRY_KEY ? bankCountryName : getTitle(field, fieldName),
             onPress: () => {
                 onMove(STEP_INDEXES.ACCOUNT_HOLDER_INFORMATION);
             },
@@ -171,14 +181,16 @@ function Confirmation({onNext, onMove, formValues, fieldsMap}: CustomSubPageProp
                 <Text style={[styles.textHeadlineLineHeightXXL, styles.ph5, styles.mb3]}>{translate('addPersonalBankAccount.confirmationStepHeader')}</Text>
                 <Text style={[styles.mb6, styles.ph5, styles.textSupporting]}>{translate('addPersonalBankAccount.confirmationStepSubHeader')}</Text>
             </CollapsibleHeaderOnKeyboardGroupMember>
-            {summaryItems.map(({id, description, title, interactive, disabled, onPress}) => (
+            {summaryItems.map(({id, description, title, interactive, disabled, onPress, sentryLabel}) => (
                 <MenuItemField
+                    sentryLabel={sentryLabel}
                     key={id}
                     name={description}
                     onPress={interactive === false ? undefined : onPress}
                     isDisabled={disabled}
                     testID={id}
                     value={title}
+                    forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}
                 />
             ))}
             <FormProvider

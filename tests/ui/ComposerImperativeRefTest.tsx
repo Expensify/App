@@ -8,8 +8,10 @@ import type {ComposerProps, ComposerRef} from '@components/Composer/types';
 import RNMarkdownTextInput from '@components/RNMarkdownTextInput';
 
 import type * as UseBlurOnKeyboardHideModule from '@hooks/useBlurOnKeyboardHide';
-import type * as UseHtmlPasteModule from '@hooks/useHtmlPaste/index.ts';
+import type * as UseHtmlPasteModule from '@hooks/useHtmlPaste/index.web.ts';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
+import useMarkdownStyle from '@hooks/useMarkdownStyle';
+import type * as UsePersonalDetailsModule from '@hooks/usePersonalDetails';
 
 import {composerFocusKeepFocusOn} from '@libs/actions/InputFocus/index.web';
 import {getBrowser, isMobileChrome} from '@libs/Browser';
@@ -30,27 +32,37 @@ import type * as UseDebouncedSaveDraftModule from '@pages/inbox/report/useDeboun
 import type * as UseDebouncedSaveReportActionDraftModule from '@pages/inbox/report/useDebouncedSaveReportActionDraft';
 
 import type * as ReportModule from '@userActions/Report';
+import {saveReportActionDraft, saveReportDraftComment} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Modal} from '@src/types/onyx';
+import type {Modal, PersonalDetailsList, ReportAction, ReportAttributesDerivedValue} from '@src/types/onyx';
 
 import type * as MarkdownTextInputWebModule from '@expensify/react-native-live-markdown/lib/typescript/src/MarkdownTextInput.web';
 import type * as ReactNavigationModule from '@react-navigation/native';
+import type {ComponentRef} from 'react';
 import type {TextInput, TextInputKeyPressEvent, TextInputSelectionChangeEvent} from 'react-native';
 import type * as UseAnimatedRefModule from 'react-native-reanimated/lib/typescript/hook/useAnimatedRef';
 
 import React, {act as actDOM} from 'react';
 import {createRoot} from 'react-dom/client';
+import {DeviceEventEmitter} from 'react-native';
 import Onyx from 'react-native-onyx';
 import {dispatchCommand, useAnimatedRef} from 'react-native-reanimated';
 
 import createMock from '../utils/createMock';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 let mockShouldMountComposer = true;
 let mockShouldUseNativeComposer = false;
-let mockMarkdownInput: TextInput | (HTMLDivElement & Pick<TextInput, 'clear' | 'isFocused'>) | null = null;
-const WebComposer = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.tsx').default;
+let mockMarkdownInput: ComponentRef<typeof TextInput> | (HTMLDivElement & Pick<ComponentRef<typeof TextInput>, 'clear' | 'isFocused'>) | null = null;
+let mockLastEditableAction: ReportAction | undefined;
+let mockPersonalDetailsList: PersonalDetailsList | undefined;
+let mockReportAttributes: ReportAttributesDerivedValue = {reports: {}, locale: null};
+// The mocked useOnyx reads its values from here, so a test can change a key and see which components render again, as after an Onyx write
+const mockOnyxValues = new Map<string, unknown>();
+const mockOnyxListeners = new Set<() => void>();
+const WebComposer = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.web.tsx').default;
 const {forceClearInput: clearWebInput} = jest.requireActual<typeof ComponentUtilsModule>('@libs/ComponentUtils/index.ts');
 const mockResetScroll = jest.fn<
     ReturnType<ReturnType<typeof UseComposerSuggestionsModule.default>['resetScrollPosition']>,
@@ -61,7 +73,7 @@ const {forceClearInput: clearNativeInput} = jest.requireActual<typeof ComponentU
 
 jest.mock('@components/Composer', () => {
     const ReactModule = jest.requireActual<typeof React>('react');
-    const Web = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.tsx').default;
+    const Web = jest.requireActual<typeof ImplementationModule>('@components/Composer/implementation/index.web.tsx').default;
     const Native = jest.requireActual<typeof ImplementationNativeModule>('@components/Composer/implementation/index.native').default;
     return (props: ComposerProps) => (mockShouldMountComposer ? ReactModule.createElement(mockShouldUseNativeComposer ? Native : Web, {...props, key: props.placeholder}) : null);
 });
@@ -79,18 +91,47 @@ jest.mock('@hooks/useStyleUtils', () => () => ({
     getComposerMaxHeightStyle: () => ({}),
     getContainerComposeStyles: () => ({paddingVertical: 0}),
 }));
-jest.mock('@hooks/useMarkdownStyle', () => () => ({}));
+// The web composer calls this hook on every render, so its calls count how often the composer renders
+jest.mock('@hooks/useMarkdownStyle', () => jest.fn(() => ({})));
 jest.mock('@hooks/useIsScrollBarVisible', () => () => false);
 jest.mock('@hooks/useBlurOnKeyboardHide', () => jest.fn<ReturnType<typeof UseBlurOnKeyboardHideModule.default>, Parameters<typeof UseBlurOnKeyboardHideModule.default>>());
 jest.mock('@hooks/useIsInLandscapeMode', () => jest.fn(() => false));
-jest.mock('@hooks/useOnyx', () => () => [undefined]);
-jest.mock('@hooks/useHtmlPaste', () => jest.requireActual<typeof UseHtmlPasteModule>('@hooks/useHtmlPaste/index.ts'));
+jest.mock('@hooks/useOnyx', () => {
+    const ReactModule = jest.requireActual<typeof React>('react');
+    const subscribe = (listener: () => void) => {
+        mockOnyxListeners.add(listener);
+        return () => {
+            mockOnyxListeners.delete(listener);
+        };
+    };
+    return (key: string) => [ReactModule.useSyncExternalStore(subscribe, () => mockOnyxValues.get(key))];
+});
+// The real selector runs on this list, so the ArrowUp test can check which users the composer resolves
+jest.mock('@hooks/usePersonalDetails', () => ({
+    ...jest.requireActual<typeof UsePersonalDetailsModule>('@hooks/usePersonalDetails'),
+    // Reads the list like the mocked useOnyx reads its keys, so a test can change the list and see which components render again
+    useAllPersonalDetails: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => {
+        const personalDetailsList = jest.requireActual<typeof React>('react').useSyncExternalStore(
+            (listener: () => void) => {
+                mockOnyxListeners.add(listener);
+                return () => {
+                    mockOnyxListeners.delete(listener);
+                };
+            },
+            () => mockPersonalDetailsList,
+        );
+        return [selector ? selector(personalDetailsList) : personalDetailsList];
+    },
+    // Mention names resolve against the live list, so the composer's name map reads this one
+    useAllPersonalDetailsWithoutSnapshots: (selector?: (personalDetailsList: PersonalDetailsList | undefined) => unknown) => [
+        selector ? selector(mockPersonalDetailsList) : mockPersonalDetailsList,
+    ],
+}));
+jest.mock('@hooks/useHtmlPaste', () => jest.requireActual<typeof UseHtmlPasteModule>('@hooks/useHtmlPaste/index.web.ts'));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useIsInSidePanel', () => () => false);
-jest.mock('@hooks/useKeyboardState', () => () => ({isKeyboardShown: false}));
-jest.mock('@hooks/useLocalize', () => () => ({preferredLocale: 'en'}));
+jest.mock('@hooks/useLocalize', () => () => ({preferredLocale: 'en', translate: (key: string) => key}));
 jest.mock('@hooks/useNetwork', () => () => ({isOffline: false}));
-jest.mock('@hooks/useReportIDToNameMap', () => () => ({}));
 jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: false}));
 jest.mock('@hooks/useSidePanelState', () => () => ({isSidePanelHiddenOrLargeScreen: true, shouldHideSidePanel: false}));
 jest.mock('@react-navigation/native', () => ({
@@ -105,6 +146,7 @@ jest.mock('@libs/Navigation/TransitionTracker', () => ({runAfterTransitions: jes
 jest.mock('@libs/canFocusInputOnScreenFocus', () => () => false);
 jest.mock('@libs/willBlurTextInputOnTapOutside', () => () => false);
 jest.mock('@pages/Share/getFileSize', () => () => Promise.resolve(7));
+jest.mock('@libs/ReportAttributesCache', () => ({getLastComputedReportAttributes: () => mockReportAttributes}));
 const mockGetImageSize = jest.fn<Promise<{width: number; height: number; rotation?: number}>, [string]>(() => Promise.resolve({width: 640, height: 480}));
 jest.mock('react-native-image-size', () => ({
     __esModule: true,
@@ -149,6 +191,7 @@ jest.mock('@pages/inbox/report/ReportActionCompose/ComposerContext', () => ({
         >(),
     }),
     useComposerEditState: () => ({editingState: 'off', effectiveDraft: null}),
+    toSuggestionHotkeyEvent: jest.requireActual<typeof ComposerContextModule>('@pages/inbox/report/ReportActionCompose/ComposerContext').toSuggestionHotkeyEvent,
 }));
 jest.mock('@pages/inbox/report/ReportActionCompose/useComposerSuggestions', () => () => ({
     measureParentContainerAndReportCursor: jest.fn<
@@ -168,7 +211,7 @@ jest.mock('@pages/inbox/report/ReportActionCompose/useComposerSuggestions', () =
 jest.mock('@pages/inbox/report/ReportActionCompose/useEditComposerToggle', () =>
     jest.fn<ReturnType<typeof UseEditComposerToggleModule.default>, Parameters<typeof UseEditComposerToggleModule.default>>(),
 );
-jest.mock('@pages/inbox/report/ReportActionCompose/useLastEditableAction', () => () => undefined);
+jest.mock('@pages/inbox/report/ReportActionCompose/useLastEditableAction', () => () => mockLastEditableAction);
 jest.mock('@pages/inbox/report/ReportActionCompose/Suggestions', () => () => null);
 jest.mock('@pages/inbox/report/ReportActionCompose/SilentCommentUpdater', () => () => null);
 jest.mock('@userActions/Report', () => ({
@@ -177,6 +220,22 @@ jest.mock('@userActions/Report', () => ({
     saveReportDraftComment: jest.fn<ReturnType<typeof ReportModule.saveReportDraftComment>, Parameters<typeof ReportModule.saveReportDraftComment>>(),
 }));
 jest.mock('@userActions/Modal', () => ({areAllModalsHidden: () => true}));
+
+/** Changes what the mocked useOnyx returns for a key, and renders again every component that reads it. */
+function setMockOnyxValue(key: string, value: unknown) {
+    mockOnyxValues.set(key, value);
+    for (const listener of mockOnyxListeners) {
+        listener();
+    }
+}
+
+/** Changes the list the mocked useAllPersonalDetails returns, and renders again every component that reads it. */
+function setMockPersonalDetailsList(personalDetailsList: PersonalDetailsList | undefined) {
+    mockPersonalDetailsList = personalDetailsList;
+    for (const listener of mockOnyxListeners) {
+        listener();
+    }
+}
 
 function markdownProps() {
     const props = jest.mocked(RNMarkdownTextInput).mock.calls.at(-1)?.[0];
@@ -187,7 +246,7 @@ function markdownProps() {
 }
 
 function renderNativeComposerForPaste(onPasteFile: NonNullable<ComposerProps['onPasteFile']>) {
-    mockMarkdownInput = createMock<TextInput>({isFocused: () => false});
+    mockMarkdownInput = createMock<ComponentRef<typeof TextInput>>({isFocused: () => false});
     render(<NativeComposer onPasteFile={onPasteFile} />, {createNodeMock: () => mockMarkdownInput});
     const paste = markdownProps().onPaste;
     if (!paste) {
@@ -248,14 +307,20 @@ describe('Composer imperative refs', () => {
         jest.clearAllMocks();
         mockShouldMountComposer = true;
         mockShouldUseNativeComposer = false;
+        mockLastEditableAction = undefined;
+        mockPersonalDetailsList = undefined;
+        mockReportAttributes = {reports: {}, locale: null};
+        mockOnyxValues.clear();
         jest.mocked(useIsInLandscapeMode).mockReturnValue(false);
         jest.mocked(useAnimatedRef).mockImplementation(jest.requireActual<typeof UseAnimatedRefModule>('react-native-reanimated/src/hook/useAnimatedRef.ts').useAnimatedRef);
         jest.mocked(isMobileChrome).mockReturnValue(false);
         jest.mocked(getBrowser).mockReturnValue(CONST.BROWSER.CHROME);
         jest.spyOn(Onyx, 'set').mockResolvedValue();
     });
-    afterEach(() => {
+    afterEach(async () => {
         jest.restoreAllMocks();
+        await Onyx.clear();
+        await waitForBatchedUpdates();
         document.body.replaceChildren();
         ReportActionComposeFocusManager.composerRef.current = null;
         ReportActionComposeFocusManager.sidePanelComposerRef.current = null;
@@ -353,15 +418,18 @@ describe('Composer imperative refs', () => {
 
     it('preserves raw native identity, top-level commands and non-null callback timing', () => {
         // Given the native markdown input owns the real input commands at its top level.
-        const inputClear = jest.fn<ReturnType<TextInput['clear']>, Parameters<TextInput['clear']>>();
-        const inputSetNativeProps = jest.fn<ReturnType<TextInput['setNativeProps']>, Parameters<TextInput['setNativeProps']>>();
-        const inputPreventFocusOnFirstResponderOnce = jest.fn<ReturnType<TextInput['preventFocusOnFirstResponderOnce']>, Parameters<TextInput['preventFocusOnFirstResponderOnce']>>();
-        const input = createMock<TextInput>({
+        const inputClear = jest.fn<ReturnType<ComponentRef<typeof TextInput>['clear']>, Parameters<ComponentRef<typeof TextInput>['clear']>>();
+        const inputSetNativeProps = jest.fn<ReturnType<ComponentRef<typeof TextInput>['setNativeProps']>, Parameters<ComponentRef<typeof TextInput>['setNativeProps']>>();
+        const inputPreventFocusOnFirstResponderOnce = jest.fn<
+            ReturnType<ComponentRef<typeof TextInput>['preventFocusOnFirstResponderOnce']>,
+            Parameters<ComponentRef<typeof TextInput>['preventFocusOnFirstResponderOnce']>
+        >();
+        const input = createMock<ComponentRef<typeof TextInput>>({
             clear: inputClear,
-            blur: jest.fn<ReturnType<TextInput['blur']>, Parameters<TextInput['blur']>>(),
-            focus: jest.fn<ReturnType<TextInput['focus']>, Parameters<TextInput['focus']>>(),
+            blur: jest.fn<ReturnType<ComponentRef<typeof TextInput>['blur']>, Parameters<ComponentRef<typeof TextInput>['blur']>>(),
+            focus: jest.fn<ReturnType<ComponentRef<typeof TextInput>['focus']>, Parameters<ComponentRef<typeof TextInput>['focus']>>(),
             isFocused: () => false,
-            setSelection: jest.fn<ReturnType<TextInput['setSelection']>, Parameters<TextInput['setSelection']>>(),
+            setSelection: jest.fn<ReturnType<ComponentRef<typeof TextInput>['setSelection']>, Parameters<ComponentRef<typeof TextInput>['setSelection']>>(),
             setNativeProps: inputSetNativeProps,
             preventFocusOnFirstResponderOnce: inputPreventFocusOnFirstResponderOnce,
         });
@@ -388,9 +456,9 @@ describe('Composer imperative refs', () => {
 
     it('keeps the landscape proxy focus suppression and object-ref behavior', () => {
         // Given native landscape mode suppresses programmatic focus through its existing proxy.
-        const inputFocus = jest.fn<ReturnType<TextInput['focus']>, Parameters<TextInput['focus']>>();
-        const inputClear = jest.fn<ReturnType<TextInput['clear']>, Parameters<TextInput['clear']>>();
-        const input = createMock<TextInput>({
+        const inputFocus = jest.fn<ReturnType<ComponentRef<typeof TextInput>['focus']>, Parameters<ComponentRef<typeof TextInput>['focus']>>();
+        const inputClear = jest.fn<ReturnType<ComponentRef<typeof TextInput>['clear']>, Parameters<ComponentRef<typeof TextInput>['clear']>>();
+        const input = createMock<ComponentRef<typeof TextInput>>({
             focus: inputFocus,
             clear: inputClear,
             isFocused: () => false,
@@ -427,13 +495,13 @@ describe('Composer imperative refs', () => {
     it('keeps the outer commands tied to the current input and safely handles an absent input', () => {
         // Given the outer handle exposes only the commands its consumers use.
         mockShouldUseNativeComposer = true;
-        const firstBlur = jest.fn<ReturnType<TextInput['blur']>, Parameters<TextInput['blur']>>();
-        const firstFocus = jest.fn<ReturnType<TextInput['focus']>, Parameters<TextInput['focus']>>();
-        const firstSetSelection = jest.fn<ReturnType<TextInput['setSelection']>, Parameters<TextInput['setSelection']>>();
-        const firstIsFocused = jest.fn<ReturnType<TextInput['isFocused']>, Parameters<TextInput['isFocused']>>(() => false);
-        const first = createMock<TextInput>({blur: firstBlur, focus: firstFocus, isFocused: firstIsFocused, setSelection: firstSetSelection});
-        const secondBlur = jest.fn<ReturnType<TextInput['blur']>, Parameters<TextInput['blur']>>();
-        const second = createMock<TextInput>({blur: secondBlur, isFocused: () => false});
+        const firstBlur = jest.fn<ReturnType<ComponentRef<typeof TextInput>['blur']>, Parameters<ComponentRef<typeof TextInput>['blur']>>();
+        const firstFocus = jest.fn<ReturnType<ComponentRef<typeof TextInput>['focus']>, Parameters<ComponentRef<typeof TextInput>['focus']>>();
+        const firstSetSelection = jest.fn<ReturnType<ComponentRef<typeof TextInput>['setSelection']>, Parameters<ComponentRef<typeof TextInput>['setSelection']>>();
+        const firstIsFocused = jest.fn<ReturnType<ComponentRef<typeof TextInput>['isFocused']>, Parameters<ComponentRef<typeof TextInput>['isFocused']>>(() => false);
+        const first = createMock<ComponentRef<typeof TextInput>>({blur: firstBlur, focus: firstFocus, isFocused: firstIsFocused, setSelection: firstSetSelection});
+        const secondBlur = jest.fn<ReturnType<ComponentRef<typeof TextInput>['blur']>, Parameters<ComponentRef<typeof TextInput>['blur']>>();
+        const second = createMock<ComponentRef<typeof TextInput>>({blur: secondBlur, isFocused: () => false});
         mockMarkdownInput = first;
         const ref = React.createRef<ComposerWithSuggestionsRef>();
         const props = forwardingProps(ref);
@@ -483,7 +551,7 @@ describe('Composer imperative refs', () => {
 
     it('preserves native clear values and MIME-derived attachment filenames', async () => {
         // Given clipboard files without extensions rely on their MIME type, while plain text is ignored.
-        mockMarkdownInput = createMock<TextInput>({isFocused: () => false});
+        mockMarkdownInput = createMock<ComponentRef<typeof TextInput>>({isFocused: () => false});
         const onClear = jest.fn<ReturnType<NonNullable<ComposerProps['onClear']>>, Parameters<NonNullable<ComposerProps['onClear']>>>();
         const onPasteFile = jest.fn<ReturnType<NonNullable<ComposerProps['onPasteFile']>>, Parameters<NonNullable<ComposerProps['onPasteFile']>>>();
         render(
@@ -511,6 +579,38 @@ describe('Composer imperative refs', () => {
         await waitFor(() => expect(onPasteFile).toHaveBeenCalledTimes(1));
         expect(onClear).toHaveBeenCalledWith('draft');
         expect(onPasteFile).toHaveBeenCalledWith({uri: 'file:///photo', name: 'photo.png', type: 'image/png', size: 7, width: 640, height: 480});
+    });
+
+    it('uploads a copied HTML document as a file', async () => {
+        // Given Android reports a copied HTML document as a content URI, because native converts only inline HTML and never sends it here
+        const onPasteFile = jest.fn<ReturnType<NonNullable<ComposerProps['onPasteFile']>>, Parameters<NonNullable<ComposerProps['onPasteFile']>>>();
+        const paste = renderNativeComposerForPaste(onPasteFile);
+
+        // When that document is pasted
+        await act(async () => {
+            paste(createMock<Parameters<typeof paste>[0]>({nativeEvent: {items: [{type: 'text/html', data: 'content://docs/page'}]}}));
+        });
+
+        // Then it still reaches the attachment flow, which is its only upload path
+        await waitFor(() => expect(onPasteFile).toHaveBeenCalledTimes(1));
+        expect(onPasteFile).toHaveBeenCalledWith(expect.objectContaining({uri: 'content://docs/page', type: 'text/html', name: 'page.html'}));
+    });
+
+    it('names a pasted room mention from the derived report names', async () => {
+        // Given a room whose name is known only through the report attributes, which Search snapshots never replace
+        const roomReportID = '42';
+        mockReportAttributes = createMock<ReportAttributesDerivedValue>({reports: {[roomReportID]: {reportName: '#admins'}}, locale: null});
+        renderNativeComposerForPaste(jest.fn<ReturnType<NonNullable<ComposerProps['onPasteFile']>>, Parameters<NonNullable<ComposerProps['onPasteFile']>>>());
+        const transform = markdownProps().transformPastedHTML;
+        if (!transform) {
+            throw new Error('Expected native HTML paste callback');
+        }
+
+        // When copied HTML that mentions that room is pasted
+        const markdown = await transform('Ask <mention-report reportID="42"/> for an update', 'Ask for an update');
+
+        // Then the draft keeps the room name, because a missing name would paste as #Hidden
+        expect(markdown).toBe('Ask #admins for an update');
     });
 
     it('passes a pasted image on without dimensions when they cannot be read', async () => {
@@ -557,7 +657,7 @@ describe('Composer imperative refs', () => {
         jest.mocked(isMobileChrome).mockReturnValue(mobile);
         const onKeyPress = jest.fn<ReturnType<NonNullable<ComposerProps['onKeyPress']>>, Parameters<NonNullable<ComposerProps['onKeyPress']>>>();
         render(<WebComposer onKeyPress={onKeyPress} />, {createNodeMock: () => mockMarkdownInput});
-        const event = createMock<TextInputKeyPressEvent>({nativeEvent: new KeyboardEvent('keydown', {key: 'Enter', isComposing, keyCode})});
+        const event = Object.assign(createMock<TextInputKeyPressEvent>({}), {nativeEvent: new KeyboardEvent('keydown', {key: 'Enter', isComposing, keyCode})});
 
         // When Enter is delivered through the actual web Composer handler and unchanged IME helper.
         act(() => markdownProps().onKeyPress?.(event));
@@ -567,6 +667,34 @@ describe('Composer imperative refs', () => {
         if (calls) {
             expect(onKeyPress).toHaveBeenCalledWith(event);
         }
+    });
+
+    it('seeds the ArrowUp edit draft with the names of the mentioned user and room', async () => {
+        // Given the last editable message mentions a user and a room, and both exist in Onyx, because ArrowUp converts that message back to markdown
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}42`, {reportID: '42', reportName: '#admins'});
+        const aliceAccountID = 123;
+        mockPersonalDetailsList = {[aliceAccountID]: {accountID: aliceAccountID, login: 'alice@example.com'}};
+        await waitForBatchedUpdates();
+        mockLastEditableAction = createMock<ReportAction>({
+            reportActionID: '1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: `hi <mention-user accountID="${aliceAccountID}"/> see <mention-report reportID="42"/>`, text: ''}],
+        });
+        webMarkdownInput('');
+        render(<ComposerWithSuggestions {...forwardingProps(React.createRef<ComposerWithSuggestionsRef>())} />, {createNodeMock: () => mockMarkdownInput});
+        await waitForBatchedUpdates();
+        const preventDefault = jest.fn<void, []>();
+        const event = Object.assign(createMock<TextInputKeyPressEvent>({nativeEvent: {key: CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey}}), {
+            key: CONST.KEYBOARD_SHORTCUTS.ARROW_UP.shortcutKey,
+            preventDefault,
+        });
+
+        // When ArrowUp is pressed in the empty composer, because ArrowUp only opens the last message for editing when the composer is empty
+        act(() => markdownProps().onKeyPress?.(event));
+
+        // Then the default is prevented right away and the draft is saved with both names, which only resolve when the composer passes the name maps
+        expect(preventDefault).toHaveBeenCalled();
+        await waitFor(() => expect(saveReportActionDraft).toHaveBeenCalledWith('1', mockLastEditableAction, undefined, 'hi @alice@example.com see #admins', false));
     });
 
     it('retains paste ownership for another input and accepts attachments from the composer itself', () => {
@@ -598,6 +726,73 @@ describe('Composer imperative refs', () => {
         // Then ownership preserves other input paste while handling the composer's attachment once.
         expect(ownEvent.defaultPrevented).toBe(true);
         expect(onPasteFile).toHaveBeenCalledWith([file]);
+    });
+
+    it('does not render the web composer again when a report changes', () => {
+        // Given a web composer that has rendered
+        webMarkdownInput();
+        render(<WebComposer checkComposerVisibility={() => true} />, {createNodeMock: () => mockMarkdownInput});
+        const composerRenderCount = jest.mocked(useMarkdownStyle).mock.calls.length;
+
+        // When a report changes, which happens on most server responses and has nothing to do with the draft
+        act(() => setMockOnyxValue(ONYXKEYS.COLLECTION.REPORT, {[`${ONYXKEYS.COLLECTION.REPORT}1`]: {reportID: '1', reportName: '#general'}}));
+
+        // Then the composer does not render again, because only a paste reads the reports, and the paste handling renders as its own child
+        expect(jest.mocked(useMarkdownStyle).mock.calls.length).toBe(composerRenderCount);
+    });
+
+    it('does not render the web composer again when personal details change', () => {
+        // Given a web composer that has rendered
+        webMarkdownInput();
+        render(<WebComposer checkComposerVisibility={() => true} />, {createNodeMock: () => mockMarkdownInput});
+        const composerRenderCount = jest.mocked(useMarkdownStyle).mock.calls.length;
+
+        // When someone's personal details change, which happens whenever any user in the account updates a profile
+        const aliceAccountID = 2;
+        act(() => setMockPersonalDetailsList({[aliceAccountID]: {accountID: aliceAccountID, login: 'alice@example.com', displayName: 'Alice'}}));
+
+        // Then the composer does not render again, because only a paste reads the personal details, and the paste handling renders as its own child
+        expect(jest.mocked(useMarkdownStyle).mock.calls.length).toBe(composerRenderCount);
+    });
+
+    it('names a room mention pasted into the web composer from the reports at the time of the paste', async () => {
+        // Given a focused web composer, and a room that only reaches Onyx after the composer rendered.
+        // jsdom has no range geometry, which the paste reads to scroll the caret into view.
+        const rangeGeometryDescriptor = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect');
+        Object.defineProperty(Range.prototype, 'getBoundingClientRect', {configurable: true, value: () => createMock<DOMRect>({left: 0, top: 0})});
+        try {
+            const input = webMarkdownInput();
+            input.focus();
+            const selection = window.getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(document.createRange());
+            selection?.getRangeAt(0).selectNodeContents(input);
+            render(<WebComposer checkComposerVisibility={() => true} />, {createNodeMock: () => mockMarkdownInput});
+            act(() => setMockOnyxValue(ONYXKEYS.COLLECTION.REPORT, {[`${ONYXKEYS.COLLECTION.REPORT}1`]: {reportID: '1', reportName: '#general'}}));
+            const event = new Event('paste', {bubbles: true, cancelable: true});
+            Object.defineProperty(event, 'clipboardData', {
+                value: {files: [], types: ['text/html'], getData: (type: string) => (type === 'text/html' ? 'Hey <mention-report reportID="1"/> team' : '')},
+            });
+
+            // When copied HTML that mentions that room is pasted into the composer
+            act(() => input.dispatchEvent(event));
+            await act(
+                () =>
+                    new Promise<void>((resolve) => {
+                        requestAnimationFrame(() => resolve());
+                    }),
+            );
+
+            // Then the mention lands as the room name, because a missing room would paste as #Hidden
+            expect(input.textContent).toBe('Hey #general team');
+        } finally {
+            // Restore the range geometry even when the check fails, so later tests see jsdom's own Range
+            if (rangeGeometryDescriptor) {
+                Object.defineProperty(Range.prototype, 'getBoundingClientRect', rangeGeometryDescriptor);
+            } else {
+                Reflect.deleteProperty(Range.prototype, 'getBoundingClientRect');
+            }
+        }
     });
 
     it('retains caret coordinates on real selection notifications', () => {
@@ -701,7 +896,9 @@ describe('composerFocusKeepFocusOn actual focus commands', () => {
 
     it('updates Onyx before immediate focus and safely skips a missing ref', () => {
         // Given the helper consumes only a focus command, not a DOM element.
-        const ref = {focus: jest.fn<ReturnType<TextInput['focus']>, Parameters<TextInput['focus']>>()} satisfies NonNullable<Parameters<typeof composerFocusKeepFocusOn>[0]>;
+        const ref = {focus: jest.fn<ReturnType<ComponentRef<typeof TextInput>['focus']>, Parameters<ComponentRef<typeof TextInput>['focus']>>()} satisfies NonNullable<
+            Parameters<typeof composerFocusKeepFocusOn>[0]
+        >;
 
         // When initial focus executes and a missing ref reaches the same immediate branch.
         composerFocusKeepFocusOn(ref, true, hiddenModal, false);
@@ -721,8 +918,8 @@ describe('composerFocusKeepFocusOn actual focus commands', () => {
 
     it('defers focus against the latest saved command object and respects modal/manager gates', () => {
         // Given a saved composer loses focus while all modals are hidden.
-        const first = {focus: jest.fn<ReturnType<TextInput['focus']>, Parameters<TextInput['focus']>>()};
-        const second = {focus: jest.fn<ReturnType<TextInput['focus']>, Parameters<TextInput['focus']>>()};
+        const first = {focus: jest.fn<ReturnType<ComponentRef<typeof TextInput>['focus']>, Parameters<ComponentRef<typeof TextInput>['focus']>>()};
+        const second = {focus: jest.fn<ReturnType<ComponentRef<typeof TextInput>['focus']>, Parameters<ComponentRef<typeof TextInput>['focus']>>()};
         composerFocusKeepFocusOn(first, true, hiddenModal, true);
         composerFocusKeepFocusOn(null, false, {isVisible: true}, false);
         composerFocusKeepFocusOn(null, false, {willAlertModalBecomeVisible: true}, false);
@@ -745,5 +942,46 @@ describe('composerFocusKeepFocusOn actual focus commands', () => {
         jest.mocked(ReportActionComposeFocusManager.isFocused).mockReturnValue(false);
         composerFocusKeepFocusOn(null, false, hiddenModal, false);
         expect(TransitionTracker.runAfterTransitions).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Switching to a preexisting report', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockShouldMountComposer = true;
+        mockShouldUseNativeComposer = false;
+    });
+
+    it('lets only the focused composer save when another pane shows the same report', () => {
+        // Given an unfocused composer with text while Help and the main pane both show the optimistic report
+        const callback = jest.fn();
+        webMarkdownInput();
+        render(<ComposerWithSuggestions {...forwardingProps(React.createRef<ComposerWithSuggestionsRef>())} />, {createNodeMock: () => mockMarkdownInput});
+        act(() => markdownProps().onChangeText?.('Older text'));
+
+        // When the server says the report already exists under another ID
+        act(() => {
+            DeviceEventEmitter.emit('switchToPreExistingReport_1', {preexistingReportID: '2', reportToCopyDraftTo: '2', isSharedWithOtherComposer: true, callback});
+        });
+
+        // Then it skips saving, because its text can be older than the focused composer's
+        expect(saveReportDraftComment).not.toHaveBeenCalled();
+        expect(callback).toHaveBeenCalled();
+    });
+
+    it('saves the focused composer even when it is empty, so a cleared draft stays cleared', () => {
+        // Given the focused, empty composer while Help and the main pane both show the optimistic report
+        const callback = jest.fn();
+        const input = webMarkdownInput();
+        render(<ComposerWithSuggestions {...forwardingProps(React.createRef<ComposerWithSuggestionsRef>())} />, {createNodeMock: () => mockMarkdownInput});
+        input.focus();
+
+        // When the server says the report already exists under another ID
+        act(() => {
+            DeviceEventEmitter.emit('switchToPreExistingReport_1', {preexistingReportID: '2', reportToCopyDraftTo: '2', isSharedWithOtherComposer: true, callback});
+        });
+
+        // Then it saves its text over the copied draft
+        expect(saveReportDraftComment).toHaveBeenCalledWith('2', '', callback);
     });
 });

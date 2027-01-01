@@ -130,6 +130,11 @@ function buildColumnLayout(spreadsheet: ImportedSpreadsheet, cardName: string, c
     };
 }
 
+/** Keep row eligibility consistent between tag validation and the actual import. */
+function getImportableDate(date: string | undefined, amount: string | undefined): string | null {
+    return date && amount ? parseCSVDate(date) : null;
+}
+
 /**
  * Converts spreadsheet data to transaction objects based on column mapping
  */
@@ -158,15 +163,7 @@ function buildTransactionListFromSpreadsheet(spreadsheet: ImportedSpreadsheet, s
         const categoryValue = categoryColumnIndex >= 0 ? data.at(categoryColumnIndex)?.at(rowIndex) : undefined;
         const tagValue = tagColumnIndex >= 0 ? data.at(tagColumnIndex)?.at(rowIndex) : undefined;
 
-        // Skip rows with missing required fields
-        if (!dateValue || !amountValue) {
-            continue;
-        }
-
-        // Parse the date using our multi-format parser
-        const parsedDate = parseCSVDate(dateValue);
-
-        // Skip rows with invalid dates
+        const parsedDate = getImportableDate(dateValue, amountValue);
         if (!parsedDate) {
             continue;
         }
@@ -205,11 +202,32 @@ function buildTransactionListFromSpreadsheet(spreadsheet: ImportedSpreadsheet, s
  * Rows that buildTransactionListFromSpreadsheet skips (for example a footer or a row with an invalid date) are never sent, so their tags are not checked.
  */
 function hasTagExceedingMaxLength(spreadsheet: ImportedSpreadsheet | undefined): boolean {
-    if (!spreadsheet || getColumnIndexes(spreadsheet.columns).tag < 0) {
+    if (!spreadsheet?.data?.length) {
         return false;
     }
 
-    return buildTransactionListFromSpreadsheet(spreadsheet, {}).some((transaction) => [...(transaction.tag ?? '')].length > CONST.API_TRANSACTION_TAG_MAX_LENGTH);
+    const {data, columns, containsHeader = true} = spreadsheet;
+    const {tag, date, amount} = getColumnIndexes(columns);
+    if (tag < 0 || date < 0 || amount < 0) {
+        return false;
+    }
+
+    const tags = data.at(tag);
+    const dates = data.at(date);
+    const amounts = data.at(amount);
+    const numRows = data.at(0)?.length ?? 0;
+    const limit = CONST.API_TRANSACTION_TAG_MAX_LENGTH;
+    for (let row = containsHeader ? 1 : 0; row < numRows; row++) {
+        const value = tags?.at(row) ?? '';
+        // UTF-16 length is an upper bound. Count code points only when the tag might be too long.
+        if (value.length <= limit || [...value].length <= limit) {
+            continue;
+        }
+        if (getImportableDate(dates?.at(row), amounts?.at(row))) {
+            return true;
+        }
+    }
+    return false;
 }
 
 /**
@@ -247,24 +265,22 @@ function buildOptimisticCard(cardDisplayName: string, accountID: number, isReimb
  * Creates optimistic transaction objects from the CSV data
  */
 function buildOptimisticTransactions(transactionList: TransactionFromCSV[], cardID: number, currency: string, isReimbursable: boolean): Transaction[] {
-    return transactionList.map(
-        (csvTransaction): Transaction => ({
-            transactionID: csvTransaction.transactionID,
-            cardID,
-            created: csvTransaction.created,
-            merchant: csvTransaction.merchant,
-            amount: csvTransaction.amount,
-            currency,
-            category: csvTransaction.category ?? '',
-            tag: csvTransaction.tag ?? '',
-            reimbursable: isReimbursable,
-            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
-            comment: {
-                comment: '',
-            },
-            reportID: '0',
-        }),
-    );
+    return transactionList.map((csvTransaction): Transaction => ({
+        transactionID: csvTransaction.transactionID,
+        cardID,
+        created: csvTransaction.created,
+        merchant: csvTransaction.merchant,
+        amount: csvTransaction.amount,
+        currency,
+        category: csvTransaction.category ?? '',
+        tag: csvTransaction.tag ?? '',
+        reimbursable: isReimbursable,
+        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+        comment: {
+            comment: '',
+        },
+        reportID: '0',
+    }));
 }
 
 /**

@@ -41,11 +41,17 @@ const DOMAIN_ADMIN_ACCESS = {
 const apiReadSpy = jest.spyOn(API, 'read').mockImplementation(() => {});
 const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
 // Runs the follow-up right away so the redirect target can be asserted without a real dismiss transition
-const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => afterTransition?.());
+const dismissModalSpy = jest.spyOn(Navigation, 'dismissModal').mockImplementation(({afterTransition} = {}) => {
+    afterTransition?.();
+});
 
 const Stack = createPlatformStackNavigator<WorkspacesDomainModalNavigatorParamList>();
 
-function renderVerifyDomainPage() {
+function renderVerifyDomainPage(
+    {initialParams}: {initialParams?: Partial<WorkspacesDomainModalNavigatorParamList[typeof SCREENS.WORKSPACES_VERIFY_DOMAIN]>} = {
+        initialParams: {domainAccountID: DOMAIN_ACCOUNT_ID},
+    },
+) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
             <PortalProvider>
@@ -54,7 +60,7 @@ function renderVerifyDomainPage() {
                         <Stack.Screen
                             name={SCREENS.WORKSPACES_VERIFY_DOMAIN}
                             component={WorkspacesVerifyDomainPage}
-                            initialParams={{domainAccountID: DOMAIN_ACCOUNT_ID}}
+                            initialParams={initialParams}
                         />
                     </Stack.Navigator>
                 </NavigationContainer>
@@ -92,6 +98,20 @@ describe('BaseVerifyDomainPage', () => {
         apiReadSpy.mockClear();
         navigateSpy.mockClear();
         dismissModalSpy.mockClear();
+    });
+
+    it.each([undefined, {}])('renders NotFoundPage when verification params are %p', async (initialParams) => {
+        // Given navigation state without the required domain ID, which must not reach domain validation
+
+        // When the verification screen is mounted directly, rather than through URL matching
+        renderVerifyDomainPage({initialParams});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user gets a recoverable fallback without mounting the verification flow or fetching a code
+        expect(screen.getByText(TestHelper.translateLocal('notFound.notHere'))).toBeTruthy();
+        expect(screen.queryByTestId('BaseVerifyDomainPage')).toBeNull();
+        expect(navigateSpy).not.toHaveBeenCalled();
+        expect(apiReadSpy).not.toHaveBeenCalledWith(READ_COMMANDS.GET_DOMAIN_VALIDATE_CODE, expect.anything(), expect.anything());
     });
 
     it('renders the DNS verification screen for a non-admin on an already-validated domain instead of NotFoundPage', async () => {
@@ -163,7 +183,7 @@ describe('BaseVerifyDomainPage', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
                 accountID: DOMAIN_ACCOUNT_ID,
                 email: DOMAIN_EMAIL,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[TEST_USER_ACCOUNT_ID]: 'read'},
             });
         });
@@ -191,7 +211,7 @@ describe('BaseVerifyDomainPage', () => {
                 accountID: DOMAIN_ACCOUNT_ID,
                 email: DOMAIN_EMAIL,
                 validated: true,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[TEST_USER_ACCOUNT_ID]: 'read'},
             });
         });
@@ -203,7 +223,7 @@ describe('BaseVerifyDomainPage', () => {
         // When an admin approves the request, which makes the requester an admin
         await act(async () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.DOMAIN}${DOMAIN_ACCOUNT_ID}`, {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 domain_adminRequesters: {[TEST_USER_ACCOUNT_ID]: null},
                 ...DOMAIN_ADMIN_ACCESS,
             });

@@ -118,7 +118,7 @@ function BeneficialOwnersStep({onBackButtonPress, onSubmit, currentSubPage, poli
     };
 
     const handleBeneficialOwnerDetailsFormSubmit = () => {
-        const shouldAddBeneficialOwner = !beneficialOwnerKeys.find((beneficialOwnerID) => beneficialOwnerID === beneficialOwnerBeingModifiedID) && canAddMoreUBOS;
+        const shouldAddBeneficialOwner = !beneficialOwnerKeys.includes(beneficialOwnerBeingModifiedID) && canAddMoreUBOS;
 
         if (shouldAddBeneficialOwner && beneficialOwnerBeingModifiedID) {
             addBeneficialOwner(beneficialOwnerBeingModifiedID);

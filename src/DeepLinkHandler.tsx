@@ -1,4 +1,4 @@
-import type {NativeEventSubscription} from 'react-native';
+import type {EventSubscription} from 'react-native';
 
 import {useEffect, useRef} from 'react';
 import {Linking} from 'react-native';
@@ -11,13 +11,13 @@ import {openReportFromDeepLink} from './libs/actions/Link';
 import * as Report from './libs/actions/Report';
 import {hasAuthToken, isAnonymousUser} from './libs/actions/Session';
 import Log from './libs/Log';
+import isNativeAuthCallbackURL from './libs/Navigation/linkingConfig/isNativeAuthCallbackURL';
 import {getReportIDFromLink} from './libs/ReportUtils';
 import {endSpan} from './libs/telemetry/activeSpans';
 import {hasSecureLinkKey} from './libs/Url';
 import ONYXKEYS from './ONYXKEYS';
 import {guidedSetupAndTourStatusSelector} from './selectors/Onboarding';
 import {isEmptyObject} from './types/utils/EmptyObject';
-import isLoadingOnyxValue from './types/utils/isLoadingOnyxValue';
 
 type DeepLinkHandlerProps = {
     /** Callback to set the initial URL resolved from deep linking */
@@ -30,21 +30,20 @@ type DeepLinkHandlerProps = {
  * entire navigation tree on every report change.
  */
 function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
-    const linkingChangeListener = useRef<NativeEventSubscription | null>(null);
+    const linkingChangeListener = useRef<EventSubscription | null>(null);
     const initialUrlProcessed = useRef(false);
     const pendingPublicRoomReportID = useRef('');
     const hasRefetchedPublicRoom = useRef(false);
 
-    const [allReports, allReportsMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
-    const [reportNameValuePairs, reportNameValuePairsMetadata] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
+    const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
+    const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const reportNameValuePairsRef = useRef(reportNameValuePairs);
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
-    const [session, sessionMetadata] = useOnyx(ONYXKEYS.SESSION);
-    const [conciergeReportID, conciergeReportIDMetadata] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const [session] = useOnyx(ONYXKEYS.SESSION);
+    const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-    const [introSelected, introSelectedMetadata] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
-    const [guidedSetupAndTourStatus, guidedSetupAndTourStatusMetadata] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
-    const [, betasMetadata] = useOnyx(ONYXKEYS.BETAS);
+    const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
+    const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     // Only Concierge's personal detail is needed to create the Concierge chat when a deep link points to a missing report.
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
     // Read through a ref so a Concierge personal detail update (e.g. OpenApp loading it) does not re-run deep link handling.
@@ -71,20 +70,6 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
     };
 
     useEffect(() => {
-        if (
-            isLoadingOnyxValue(
-                allReportsMetadata,
-                reportNameValuePairsMetadata,
-                sessionMetadata,
-                conciergeReportIDMetadata,
-                introSelectedMetadata,
-                guidedSetupAndTourStatusMetadata,
-                betasMetadata,
-            )
-        ) {
-            return;
-        }
-
         // Guard against stale closures: when deps change and the effect re-runs, the previous
         // getInitialURL() promise may still be in-flight. Without this guard, its .then() would
         // fire with stale conciergeReportID/introSelected values, causing a duplicate
@@ -101,10 +86,12 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                 timeoutId = setTimeout(() => resolve(null), CONST.TIMING.GET_INITIAL_URL_TIMEOUT);
             }),
         ])
-            .then((url) => {
+            .then((initialUrl) => {
                 if (cancelled) {
                     return;
                 }
+                // The auth session owns these URLs, and their query parameters must stay out of diagnostics.
+                const url = initialUrl && isNativeAuthCallbackURL(initialUrl) ? null : initialUrl;
 
                 // Use hasAuthToken() for the latest auth state at call time, since the isAuthenticated
                 // closure value may be stale on cold start (useOnyx reports 'loaded' before storage completes).
@@ -120,7 +107,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
                 }
 
                 initialUrlProcessed.current = true;
-                onInitialUrl(url);
+                onInitialUrl(url ?? null);
 
                 if (url) {
                     if (conciergeReportID === undefined) {
@@ -164,6 +151,9 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
 
         // Open chat report from a deep link (only mobile native)
         linkingChangeListener.current = Linking.addEventListener('url', (state) => {
+            if (isNativeAuthCallbackURL(state.url)) {
+                return;
+            }
             if (conciergeReportID === undefined) {
                 Log.info('[Deep link] conciergeReportID is undefined when processing URL change', false, {url: state.url});
             }
@@ -201,17 +191,7 @@ function DeepLinkHandler({onInitialUrl}: DeepLinkHandlerProps) {
             linkingChangeListener.current?.remove();
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps -- intentionally excluding allReports, isAuthenticated, and onInitialUrl to avoid re-triggering deep link handling on every report update
-    }, [
-        conciergeReportID,
-        introSelected,
-        allReportsMetadata.status,
-        reportNameValuePairsMetadata.status,
-        sessionMetadata.status,
-        conciergeReportIDMetadata.status,
-        introSelectedMetadata.status,
-        guidedSetupAndTourStatusMetadata.status,
-        betasMetadata.status,
-    ]);
+    }, [conciergeReportID, introSelected]);
 
     // Safety net: if getInitialURL() resolves before the session loads, hasAuthToken() may return false
     // for an authenticated user, causing openReportFromDeepLink to take the wrong path. Once isAuthenticated

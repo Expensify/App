@@ -5,8 +5,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {ThemeStyles} from '@styles/index';
 
+import type {TDefaultRendererProps} from '@native-html/render';
 import type {StyleProp, TextStyle} from 'react-native';
-import type {TDefaultRendererProps} from 'react-native-render-html';
 
 import React from 'react';
 import {StyleSheet} from 'react-native';
@@ -61,7 +61,7 @@ function renderElements(defaultRendererProps: TDefaultRendererProps<TTextOrTPhra
 
 function InlineCodeBlock<TComponent extends TTextOrTPhrasing>({TDefaultRenderer, textStyle, defaultRendererProps, boxModelStyle}: InlineCodeBlockProps<TComponent>) {
     const styles = useThemeStyles();
-    const flattenTextStyle = StyleSheet.flatten(textStyle);
+    const flattenTextStyle = StyleSheet.flatten(textStyle) ?? {};
     const {textDecorationLine, ...textStyles} = flattenTextStyle;
 
     const elements = renderElements(defaultRendererProps, textStyles, styles);

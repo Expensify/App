@@ -1,3 +1,4 @@
+import ImageLoadEventContext from '@components/ImageLoadEventContext';
 import ReceiptImage from '@components/ReceiptImage';
 import ReceiptPreview from '@components/TransactionItemRow/ReceiptPreview';
 import type {AnchorPosition} from '@components/TransactionItemRow/types';
@@ -10,6 +11,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getThumbnailAndImageURIs} from '@libs/ReceiptUtils';
+import {createReceiptImageLoadReporter} from '@libs/telemetry/ReceiptImageLoadLog';
 import {hasReceiptSource, isPerDiemRequest} from '@libs/TransactionUtils';
 import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
@@ -76,9 +78,10 @@ function ReceiptCell({
     const {thumbnailUri: localThumbnail} = useLocalReceiptThumbnail(isLocalReceipt ? localImageUri : undefined, isLocalReceipt);
     const source = isLocalReceipt ? (localThumbnail ?? '') : tryResolveUrlFromApiRoot(serverThumbnail ?? receiptURIs.image ?? '');
 
-    // Use full size receipt image for the hovered preview
-    const previewImageURI = Str.isImage(filename) ? receiptURIs.image : receiptURIs.thumbnail;
+    // The hovered preview is 380px wide, so the 1024px thumbnail is enough unless the receipt is long. A receipt that hasn't been uploaded yet only has its local file.
+    const previewImageURI = receiptURIs.isLocalFile && Str.isImage(filename) ? receiptURIs.image : receiptURIs.thumbnail;
     const previewSource = tryResolveUrlFromApiRoot(previewImageURI ?? '');
+    const previewFallbackSource = Str.isImage(filename) ? tryResolveUrlFromApiRoot(receiptURIs.image ?? '') : undefined;
 
     return (
         <View
@@ -95,27 +98,31 @@ function ReceiptCell({
             onMouseEnter={handleMouseEnter}
             onMouseLeave={bind.onMouseLeave}
         >
-            <ReceiptImage
-                source={source}
-                isEReceipt={isEReceipt}
-                transactionID={transactionItem.transactionID}
-                shouldUseThumbnailImage
-                thumbnailContainerStyles={styles.bgTransparent}
-                isAuthTokenRequired
-                fallbackIcon={icons.Receipt}
-                fallbackIconSize={20}
-                fallbackIconColor={theme.icon}
-                fallbackIconBackground={isSelected ? theme.buttonHoveredBG : undefined}
-                iconSize="x-small"
-                loadingIconSize="small"
-                loadingIndicatorStyles={styles.receiptCellLoadingContainer}
-                transactionItem={transactionItem}
-                shouldUseInitialObjectPosition
-                isPerDiemRequest={isPerDiem}
-            />
+            <ImageLoadEventContext.Provider value={createReceiptImageLoadReporter(transactionItem, 'list')}>
+                <ReceiptImage
+                    source={source}
+                    isEReceipt={isEReceipt}
+                    transactionID={transactionItem.transactionID}
+                    shouldUseThumbnailImage
+                    thumbnailContainerStyles={styles.bgTransparent}
+                    isAuthTokenRequired
+                    fallbackIcon={icons.Receipt}
+                    fallbackIconSize={20}
+                    fallbackIconColor={theme.icon}
+                    fallbackIconBackground={isSelected ? theme.buttonHoveredBG : undefined}
+                    iconSize="x-small"
+                    loadingIconSize="small"
+                    loadingIndicatorStyles={styles.receiptCellLoadingContainer}
+                    transactionItem={transactionItem}
+                    shouldUseInitialObjectPosition
+                    isPerDiemRequest={isPerDiem}
+                />
+            </ImageLoadEventContext.Provider>
             {shouldMountPreview && (
                 <ReceiptPreview
                     source={previewSource}
+                    placeholderSource={source}
+                    fallbackSource={previewFallbackSource}
                     hovered={hovered && shouldShowPreview}
                     isEReceipt={!!isEReceipt}
                     transactionItem={transactionItem}

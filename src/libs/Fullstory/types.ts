@@ -10,7 +10,7 @@ type FSClass = ValueOf<typeof CONST.FULLSTORY.CLASS>;
 
 type PropertiesWithoutPageName = Record<string, unknown> & {pageName?: never};
 
-/* eslint-disable @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys. */
+/* eslint-disable hosted/naming-convention -- FullStory schema uses external snake_case keys. */
 type FullstoryUserVars = {
     user_type_path?: string;
     account_type?: 'personal' | 'business';
@@ -29,6 +29,7 @@ type FullstoryUserVars = {
     paid_member?: boolean;
     nps_score?: number;
     nps_response_date?: Date;
+    nudged_date?: Date;
     auth_method?: 'email' | 'google' | 'apple';
     reg_method?: 'Google signup' | 'email/phone signup';
     login_status?: 'success' | 'failure';
@@ -112,6 +113,9 @@ type FullstoryEventPropertiesMap = {
         attachment_types?: string;
         upload_method?: string;
     };
+    Merge_reports_suggestion: {
+        outcome: ValueOf<typeof CONST.FULLSTORY.MERGE_REPORTS_SUGGESTION_OUTCOME>;
+    };
     Chatbot_response_received: {
         error_type?: string;
     };
@@ -143,7 +147,7 @@ type FullstoryEventPropertiesMap = {
 };
 
 type FullstoryEventName = keyof FullstoryEventPropertiesMap;
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 /**
  * Represents the common FSPage class signature that will be used in both platform implementations.
@@ -283,4 +287,4 @@ type ForwardedFSClassProps = {
     forwardedFSClass?: FSClass;
 };
 
-export type {FSPageLike, Fullstory, FullstoryEventName, FullstoryEventPropertiesMap, FullstoryUserVars, GetChatFSClass, ForwardedFSClassProps, ShouldInitialize};
+export type {FSClass, FSPageLike, Fullstory, FullstoryEventName, FullstoryEventPropertiesMap, FullstoryUserVars, GetChatFSClass, ForwardedFSClassProps, ShouldInitialize};

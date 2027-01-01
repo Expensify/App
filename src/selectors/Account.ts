@@ -10,7 +10,7 @@ const isUserValidatedSelector = (account: OnyxEntry<Account>) => account?.valida
 
 const primaryLoginSelector = (account: OnyxEntry<Account>) => account?.primaryLogin;
 
-const delegatesSelector = (account: OnyxEntry<Account>) => account?.delegatedAccess?.delegates;
+const delegatesSelector = (account: OnyxEntry<Account>) => account?.delegatedAccess;
 
 const canSwitchAccountsSelector = (account: OnyxEntry<Account>) => (account?.delegatedAccess?.delegators?.length ?? 0) > 0 || !!account?.delegatedAccess?.delegate;
 
@@ -22,7 +22,11 @@ const mfaCredentialIDsSelector = (data: OnyxEntry<Account>) => data?.multifactor
 
 const isFromInternalDomainSelector = (account: OnyxEntry<Account>) => account?.isFromInternalDomain;
 
+const isFromPublicDomainSelector = (account: OnyxEntry<Account>) => account?.isFromPublicDomain;
+
 const canSupportLoginSelector = (account: OnyxEntry<Account>) => !!account?.canSupportLogin;
+
+const isTravelOptedOutSelector = (account: OnyxEntry<Account>) => !!account?.isTravelOptedOut;
 
 const canDowngradeSelector = (account: OnyxEntry<Account>) => !!account?.canDowngrade;
 
@@ -37,6 +41,8 @@ export {
     accountGuideDetailsSelector,
     mfaCredentialIDsSelector,
     isFromInternalDomainSelector,
+    isFromPublicDomainSelector,
     canDowngradeSelector,
     canSupportLoginSelector,
+    isTravelOptedOutSelector,
 };

@@ -5,7 +5,8 @@ import Button from '@components/Button';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapperWithRef from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
@@ -41,6 +42,7 @@ import {useNavigation} from '@react-navigation/native';
 import lodashIsEmpty from 'lodash/isEmpty';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import type {WithWritableReportOrNotFoundProps} from './withWritableReportOrNotFound';
 
@@ -102,7 +104,6 @@ function DynamicIOURequestStepWaypoint({
 
     const [userLocation] = useOnyx(ONYXKEYS.USER_LOCATION);
     const [recentWaypoints] = useOnyx(ONYXKEYS.NVP_RECENT_WAYPOINTS, {selector: recentWaypointsSelector});
-    const [allRecentWaypoints] = useOnyx(ONYXKEYS.NVP_RECENT_WAYPOINTS);
 
     const waypointDescriptionKey: TranslationPaths = parsedWaypointIndex === 0 ? 'distance.waypointDescription.start' : 'distance.waypointDescription.stop';
 
@@ -132,7 +133,8 @@ function DynamicIOURequestStepWaypoint({
         return errors;
     };
 
-    const save = (waypoint: FormOnyxValues<'waypointForm'>) => {
+    const save = async (waypoint: FormOnyxValues<'waypointForm'>) => {
+        const allRecentWaypoints = await Onyx.get(ONYXKEYS.NVP_RECENT_WAYPOINTS);
         saveWaypoint({
             transactionID,
             index: pageIndex,
@@ -143,7 +145,7 @@ function DynamicIOURequestStepWaypoint({
         });
     };
 
-    const submit = (values: FormOnyxValues<'waypointForm'>) => {
+    const submit = async (values: FormOnyxValues<'waypointForm'>) => {
         const waypointValue = values[`waypoint${pageIndex}`] ?? '';
         // Allows letting you set a waypoint to an empty value
         if (waypointValue === '') {
@@ -158,16 +160,17 @@ function DynamicIOURequestStepWaypoint({
                 name: values.name,
                 lat: values.lat,
                 lng: values.lng,
-                keyForList: `${(values.name ?? 'waypoint') as string}_${Date.now()}`,
+                keyForList: `${typeof values.name === 'string' ? values.name : 'waypoint'}_${Date.now()}`,
             };
-            save(waypoint);
+            await save(waypoint);
         }
 
         // Other flows will be handled by selecting a waypoint with selectWaypoint as this is mainly for the offline flow
         goBack();
     };
 
-    const selectWaypoint = (values: Waypoint) => {
+    const selectWaypoint = async (values: Waypoint) => {
+        const allRecentWaypoints = await Onyx.get(ONYXKEYS.NVP_RECENT_WAYPOINTS);
         const waypoint = {
             lat: values.lat,
             lng: values.lng,
@@ -212,11 +215,9 @@ function DynamicIOURequestStepWaypoint({
             testID="DynamicIOURequestStepWaypoint"
         >
             <FullPageNotFoundView shouldShow={shouldDisableEditor}>
-                <HeaderWithBackButton
+                <HeaderWithBackButtonAndTitle
                     title={translate(waypointDescriptionKey)}
-                    shouldShowBackButton
                     onBackButtonPress={goBack}
-                    shouldSetModalVisibility={false}
                 />
                 <FormProvider
                     style={[styles.flexGrow1, styles.mh5]}
@@ -252,8 +253,8 @@ function DynamicIOURequestStepWaypoint({
                             locationBias={locationBias}
                             canUseCurrentLocation
                             inputID={`waypoint${pageIndex}`}
-                            ref={(e: HTMLElement | null) => {
-                                textInput.current = e as unknown as ComponentRef<typeof TextInput>;
+                            ref={(e: AnimatedTextInputRef | null) => {
+                                textInput.current = e;
                             }}
                             hint={!isOffline ? translate('distance.error.selectSuggestedAddress') : ''}
                             containerStyles={[styles.mt4]}

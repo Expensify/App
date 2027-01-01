@@ -1,3 +1,4 @@
+import isCountryCode from '@components/DynamicForm/utils/isCountryCode';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 
 import useLocalize from '@hooks/useLocalize';
@@ -10,7 +11,6 @@ import CountrySelectionList from '@pages/settings/Wallet/CountrySelectionList';
 
 import {navigateToBankAccountRoute, prepareStandaloneBankAccountSetup} from '@userActions/ReimbursementAccount';
 
-import type {Country} from '@src/CONST';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
@@ -57,12 +57,12 @@ function CountrySelection() {
     };
 
     const onConfirm = () => {
-        if (!selectedCountry) {
+        if (!selectedCountry || !isCountryCode(selectedCountry)) {
             setShouldShowError(true);
             return;
         }
         startWithLoading(() => {
-            prepareStandaloneBankAccountSetup(CONST.BBA_COUNTRY_CURRENCY_MAP[selectedCountry], selectedCountry as Country);
+            prepareStandaloneBankAccountSetup(CONST.BBA_COUNTRY_CURRENCY_MAP[selectedCountry], selectedCountry);
             navigateToBankAccountRoute({backTo: ROUTES.SETTINGS_BANK_ACCOUNT_PURPOSE});
         });
     };
@@ -75,6 +75,7 @@ function CountrySelection() {
             onConfirm={onConfirm}
             footerContent={
                 <FormAlertWithSubmitButton
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_WALLET.BANK_ACCOUNT_COUNTRY_NEXT}
                     buttonText={translate('common.next')}
                     shouldShowLoadingImmediatelyOnPress={false}
                     isLoading={isLoading}

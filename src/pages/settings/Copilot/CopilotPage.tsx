@@ -1,13 +1,13 @@
+import UserAvatar from '@components/Avatar/UserAvatar';
 import Badge from '@components/Badge';
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MenuItem from '@components/MenuItem';
-import type {MenuItemProps} from '@components/MenuItem';
 import MenuItemSectionRoot from '@components/MenuItem/presets/MenuItemSectionRoot';
-import MenuItemList from '@components/MenuItemList';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import PopoverMenu from '@components/PopoverMenu';
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -41,20 +41,23 @@ import type {AnchorPosition} from '@styles/index';
 import colors from '@styles/theme/colors';
 
 import {close as modalClose} from '@userActions/Modal';
+import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {PersonalDetails} from '@src/types/onyx';
 import type Account from '@src/types/onyx/Account';
 import type {Delegate, DelegateRole} from '@src/types/onyx/Account';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import type {ComponentRef, RefObject} from 'react';
-import type {GestureResponderEvent} from 'react-native';
+import type {ComponentRef, ReactNode} from 'react';
 
+import {authTokenTypeSelector, emailSelector} from '@selectors/Session';
 import debounce from 'lodash/debounce';
 import React, {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {Dimensions, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 const accountDelegationSelector = (accountValue: Account | undefined) => ({
     delegatedAccess: accountValue?.delegatedAccess,
@@ -80,6 +83,54 @@ function getCopilotRowText(displayName: string | undefined, email: string, forma
     return {titleText, descriptionText: titleText === formattedEmail ? '' : formattedEmail};
 }
 
+type CopilotRowContentProps = {
+    /** Login of the account the row shows */
+    email: string;
+
+    /** Personal details of the account, undefined until they load, so the row falls back to the login and the default avatar */
+    personalDetail: PersonalDetails | undefined;
+
+    /** Access level the copilot has, shown as a badge next to the name */
+    role: DelegateRole | undefined;
+
+    /** Trailing elements of the row, such as the button that opens its actions menu */
+    children?: ReactNode;
+};
+
+/** The content of a copilot row: the account's avatar, its name with the copilot's role, and its login */
+function CopilotRowContent({email, personalDetail, role, children}: CopilotRowContentProps) {
+    const styles = useThemeStyles();
+    const {translate, formatPhoneNumber} = useLocalize();
+    const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
+    const {titleText, descriptionText} = getCopilotRowText(personalDetail?.displayName, email, formatPhoneNumber);
+
+    return (
+        <MenuItem.Row>
+            <MenuItem.Leading>
+                <UserAvatar
+                    source={personalDetail?.avatar ?? (personalDetail ? getDefaultAvatarURL({accountID: personalDetail.accountID, accountEmail: email}) : undefined)}
+                    accountID={personalDetail?.accountID ?? CONST.DEFAULT_NUMBER_ID}
+                    fallbackIcon={icons.FallbackAvatar}
+                />
+            </MenuItem.Leading>
+            <MenuItem.Content>
+                <View style={[styles.flexRow, styles.alignItemsCenter, styles.flexShrink1]}>
+                    <MenuItem.Title>{titleText}</MenuItem.Title>
+                    {!!role && (
+                        <Badge
+                            text={translate('delegate.role', role)}
+                            isCondensed
+                            badgeStyles={[styles.copilotRoleBadge, styles.flexShrink0]}
+                        />
+                    )}
+                </View>
+                {!!descriptionText && <MenuItem.Description numberOfLines={1}>{descriptionText}</MenuItem.Description>}
+            </MenuItem.Content>
+            {!!children && <MenuItem.Trailing>{children}</MenuItem.Trailing>}
+        </MenuItem.Row>
+    );
+}
+
 function CopilotPage() {
     const icons = useMemoizedLazyExpensifyIcons(['ArrowCircleClockwise', 'CircleSlash', 'Pencil', 'ThreeDots', 'UserPlus']);
     const illustrations = useMemoizedLazyIllustrations(['Copilots']);
@@ -91,11 +142,12 @@ function CopilotPage() {
     const [account] = useOnyx(ONYXKEYS.ACCOUNT, {selector: accountDelegationSelector});
     const isAgentAccount = useIsAgentAccount();
     const actingDelegateEmail = account?.delegatedAccess?.delegate?.toLowerCase();
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const [stashedCredentials = CONST.EMPTY_OBJECT] = useOnyx(ONYXKEYS.STASHED_CREDENTIALS);
-    const [stashedSession] = useOnyx(ONYXKEYS.STASHED_SESSION);
+    const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
+    const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isUserValidated = account?.validated;
-    const delegateButtonRef = useRef<HTMLDivElement | null>(null);
+    const delegateButtonRef = useRef<ComponentRef<typeof View> | null>(null);
+    const delegateRowRefs = useRef(new Map<string, ComponentRef<typeof View>>());
+    const delegatorRowRefs = useRef(new Map<string, ComponentRef<typeof View>>());
     const switchToDelegator = useSwitchToDelegator();
 
     const [shouldShowDelegatePopoverMenu, setShouldShowDelegatePopoverMenu] = useState(false);
@@ -156,12 +208,17 @@ function CopilotPage() {
         });
     };
 
-    const captureDelegateButtonRef = (nativeEvent: GestureResponderEvent | KeyboardEvent) => {
-        delegateButtonRef.current = nativeEvent?.currentTarget as HTMLDivElement;
+    /** Keeps each mounted row's pressable in `rowRefs`, so a pressed row can anchor its popover. React Native Web ignores ref cleanups and passes `null` on detach, so `null` removes the entry. */
+    const updateRowRef = (rowRefs: Map<string, ComponentRef<typeof View>>, email: string, element: ComponentRef<typeof View> | null) => {
+        if (element) {
+            rowRefs.set(email, element);
+            return;
+        }
+        rowRefs.delete(email);
     };
 
-    const showPopoverMenu = (nativeEvent: GestureResponderEvent | KeyboardEvent, delegate: Delegate) => {
-        captureDelegateButtonRef(nativeEvent);
+    const showPopoverMenu = (delegate: Delegate) => {
+        delegateButtonRef.current = delegateRowRefs.current.get(delegate.email) ?? null;
         setMenuPosition();
         setShouldShowDelegatePopoverMenu(true);
         setSelectedDelegate(delegate);
@@ -181,41 +238,13 @@ function CopilotPage() {
         };
     }, [setMenuPosition]);
 
-    const showDelegatorPopoverMenu = (nativeEvent: GestureResponderEvent | KeyboardEvent, delegator: Delegate) => {
-        captureDelegateButtonRef(nativeEvent);
+    const showDelegatorPopoverMenu = (delegator: Delegate) => {
+        delegateButtonRef.current = delegatorRowRefs.current.get(delegator.email) ?? null;
         setMenuPosition();
         setShouldShowDelegatorPopoverMenu(true);
         setSelectedDelegator(delegator);
         setSelectedEmail(delegator.email);
     };
-
-    const renderTitleWithRole = (titleText: string, descriptionText: string, role: DelegateRole | undefined) => (
-        <View style={[styles.flexShrink1, styles.ml3]}>
-            <View style={[styles.flexRow, styles.alignItemsCenter, styles.flexShrink1]}>
-                <Text
-                    style={[styles.textStrong, styles.flexShrink1]}
-                    numberOfLines={1}
-                >
-                    {titleText}
-                </Text>
-                {!!role && (
-                    <Badge
-                        text={translate('delegate.role', role)}
-                        isCondensed
-                        badgeStyles={[styles.copilotRoleBadge, styles.flexShrink0]}
-                    />
-                )}
-            </View>
-            {!!descriptionText && (
-                <Text
-                    style={[styles.textLabelSupporting, styles.mt1]}
-                    numberOfLines={1}
-                >
-                    {descriptionText}
-                </Text>
-            )}
-        </View>
-    );
 
     const sortedDelegates = sortAlphabetically(
         delegates
@@ -252,17 +281,19 @@ function CopilotPage() {
     const hasDelegators = filteredDelegators.length > 0;
     const hasDelegates = filteredDelegates.length > 0;
 
-    const delegateMenuItems: MenuItemProps[] = filteredDelegates.map(({email, role, pendingAction, pendingFields}) => {
+    // The rows check sign-in on press instead of during render, since opening their menu reads the anchor ref
+    const delegateRows = filteredDelegates.map(({email, role, pendingAction, pendingFields}) => {
         const personalDetail = personalDetailsByLogin[email.toLowerCase()];
         const addDelegateError = getLatestError(errorFields?.addDelegate?.[email]);
         const removeDelegateError = getLatestError(errorFields?.removeDelegate?.[email]);
-        const error = getLatestError({...addDelegateError, ...removeDelegateError});
+        const updateDelegateRoleError = getLatestError(errorFields?.updateDelegateRole?.[email]);
+        const error = getLatestError({...addDelegateError, ...removeDelegateError, ...updateDelegateRoleError});
         const isOwnerRow = isAgentAccount === true && !!actingDelegateEmail && email.toLowerCase() === actingDelegateEmail;
         const isPendingDelete = pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
 
-        const onPress = (e: GestureResponderEvent | KeyboardEvent) => {
+        const onPress = () => {
             if (isEmptyObject(pendingAction)) {
-                showPopoverMenu(e, {email, role});
+                showPopoverMenu({email, role});
                 return;
             }
             if (!role) {
@@ -277,63 +308,94 @@ function CopilotPage() {
             Navigation.navigate(ROUTES.SETTINGS_DELEGATE_CONFIRM.getRoute(email, role));
         };
 
-        const {titleText, descriptionText} = getCopilotRowText(personalDetail?.displayName, email, formatPhoneNumber);
-        return {
-            key: email,
-            titleComponent: renderTitleWithRole(titleText, descriptionText, role),
-            avatarID: personalDetail?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-            icon: personalDetail?.avatar ?? (personalDetail ? getDefaultAvatarURL({accountID: personalDetail.accountID, accountEmail: email}) : undefined),
-            iconType: CONST.ICON_TYPE_AVATAR,
-            wrapperStyle: [styles.sectionMenuItemTopDescription],
-            iconRight: isOwnerRow || isPendingDelete ? undefined : icons.ThreeDots,
-            shouldShowRightIcon: !isOwnerRow && !isPendingDelete,
-            pendingAction,
-            shouldForceOpacity: !!pendingAction,
-            onPendingActionDismiss: () => {
-                clearDelegateErrorsByField({email, fieldName: 'addDelegate', delegatedAccess: account?.delegatedAccess});
-                clearDelegateErrorsByField({email, fieldName: 'removeDelegate', delegatedAccess: account?.delegatedAccess});
-            },
-            error,
-            disabled: isPendingDelete,
-            onPress: isOwnerRow ? undefined : onPress,
-            interactive: !isOwnerRow,
-            success: selectedEmail === email,
-            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_SECURITY.DELEGATE_ITEM,
-        };
+        const rowContent = (
+            <CopilotRowContent
+                email={email}
+                personalDetail={personalDetail}
+                role={role}
+            >
+                {!isOwnerRow && !isPendingDelete && (
+                    <MenuItem.TrailingIcon
+                        src={icons.ThreeDots}
+                        isComplete={selectedEmail === email}
+                    />
+                )}
+            </CopilotRowContent>
+        );
+
+        return (
+            <OfflineWithFeedback
+                key={email}
+                pendingAction={pendingAction}
+                onClose={() => {
+                    clearDelegateErrorsByField({email, fieldName: 'addDelegate', delegatedAccess: account?.delegatedAccess});
+                    clearDelegateErrorsByField({email, fieldName: 'removeDelegate', delegatedAccess: account?.delegatedAccess});
+                    clearDelegateErrorsByField({email, fieldName: 'updateDelegateRole', delegatedAccess: account?.delegatedAccess});
+                }}
+                errors={error}
+                shouldForceOpacity={!!pendingAction}
+            >
+                {isOwnerRow ? (
+                    <MenuItemSectionRoot
+                        ref={(element) => updateRowRef(delegateRowRefs.current, email, element)}
+                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SECURITY.DELEGATE_ITEM}
+                    >
+                        {rowContent}
+                    </MenuItemSectionRoot>
+                ) : (
+                    <MenuItemSectionRoot
+                        ref={(element) => updateRowRef(delegateRowRefs.current, email, element)}
+                        sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SECURITY.DELEGATE_ITEM}
+                        onPress={() => callIfAuthenticated(onPress, session)()}
+                        isDisabled={isPendingDelete}
+                    >
+                        {rowContent}
+                    </MenuItemSectionRoot>
+                )}
+            </OfflineWithFeedback>
+        );
     });
 
-    const delegatorMenuItems: MenuItemProps[] = filteredDelegators.map(({email, role, pendingAction}) => {
+    const delegatorRows = filteredDelegators.map(({email, role, pendingAction}) => {
         const personalDetail = personalDetailsByLogin[email.toLowerCase()];
         const connectError = getLatestError(errorFields?.connect?.[email]);
         const removeDelegatorError = getLatestError(errorFields?.removeDelegator?.[email]);
         const error = getLatestError({...connectError, ...removeDelegatorError});
-        const isCurrentUser = email === session?.email;
+        const isCurrentUser = email === sessionEmail;
         const isPending = !!pendingAction;
-        const {titleText, descriptionText} = getCopilotRowText(personalDetail?.displayName, email, formatPhoneNumber);
 
-        return {
-            key: email,
-            titleComponent: renderTitleWithRole(titleText, descriptionText, role),
-            avatarID: personalDetail?.accountID ?? CONST.DEFAULT_NUMBER_ID,
-            icon: personalDetail?.avatar ?? (personalDetail ? getDefaultAvatarURL({accountID: personalDetail.accountID, accountEmail: email}) : undefined),
-            iconType: CONST.ICON_TYPE_AVATAR,
-            wrapperStyle: [styles.sectionMenuItemTopDescription],
-            disabled: isPending || isCurrentUser,
-            onPress: (e: GestureResponderEvent | KeyboardEvent) => {
-                showDelegatorPopoverMenu(e, {email, role});
-            },
-            pendingAction,
-            shouldForceOpacity: !!pendingAction,
-            error,
-            onPendingActionDismiss: () => {
-                clearDelegateErrorsByField({email, fieldName: 'connect', delegatedAccess: account?.delegatedAccess});
-                clearDelegateErrorsByField({email, fieldName: 'removeDelegator', delegatedAccess: account?.delegatedAccess});
-            },
-            iconRight: icons.ThreeDots,
-            shouldShowRightIcon: !isCurrentUser,
-            success: selectedEmail === email,
-            sentryLabel: CONST.SENTRY_LABEL.SETTINGS_SECURITY.DELEGATOR_ITEM,
-        };
+        return (
+            <OfflineWithFeedback
+                key={email}
+                pendingAction={pendingAction}
+                onClose={() => {
+                    clearDelegateErrorsByField({email, fieldName: 'connect', delegatedAccess: account?.delegatedAccess});
+                    clearDelegateErrorsByField({email, fieldName: 'removeDelegator', delegatedAccess: account?.delegatedAccess});
+                }}
+                errors={error}
+                shouldForceOpacity={!!pendingAction}
+            >
+                <MenuItemSectionRoot
+                    ref={(element) => updateRowRef(delegatorRowRefs.current, email, element)}
+                    sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SECURITY.DELEGATOR_ITEM}
+                    onPress={() => callIfAuthenticated(showDelegatorPopoverMenu, session)({email, role})}
+                    isDisabled={isPending || isCurrentUser}
+                >
+                    <CopilotRowContent
+                        email={email}
+                        personalDetail={personalDetail}
+                        role={role}
+                    >
+                        {!isCurrentUser && (
+                            <MenuItem.TrailingIcon
+                                src={icons.ThreeDots}
+                                isComplete={selectedEmail === email}
+                            />
+                        )}
+                    </CopilotRowContent>
+                </MenuItemSectionRoot>
+            </OfflineWithFeedback>
+        );
     });
 
     const delegatePopoverMenuItems: PopoverMenuItem[] = [
@@ -369,30 +431,30 @@ function CopilotPage() {
                     modalClose(() => showLockedAccountModal());
                     return;
                 }
-                modalClose(() => {
+                modalClose(async () => {
                     setShouldShowDelegatePopoverMenu(false);
                     setSelectedEmail(undefined);
-                    showRemoveCopilotModal().then((result) => {
-                        if (result.action === ModalActions.CLOSE) {
-                            setSelectedDelegate(undefined);
-                        } else {
-                            if (selectedDelegate?.email !== account?.delegatedAccess?.delegate && isActingAsDelegate) {
-                                showDelegateNoAccessModal();
-                                return;
-                            }
-                            if (selectedDelegate?.email === account?.delegatedAccess?.delegate && isActingAsDelegate) {
-                                removeSelfAsDelegate({
-                                    delegatorEmail: session?.email ?? '',
-                                    delegateEmail: selectedDelegate?.email ?? '',
-                                    stashedCredentials,
-                                    stashedSession,
-                                });
-                            } else {
-                                removeDelegate({email: selectedDelegate?.email ?? '', delegatedAccess: account?.delegatedAccess});
-                            }
-                            setSelectedDelegate(undefined);
+                    const result = await showRemoveCopilotModal();
+                    if (result.action === ModalActions.CLOSE) {
+                        setSelectedDelegate(undefined);
+                    } else {
+                        if (selectedDelegate?.email !== account?.delegatedAccess?.delegate && isActingAsDelegate) {
+                            showDelegateNoAccessModal();
+                            return;
                         }
-                    });
+                        if (selectedDelegate?.email === account?.delegatedAccess?.delegate && isActingAsDelegate) {
+                            const [stashedCredentials = CONST.EMPTY_OBJECT, stashedSession] = await Onyx.multiGet([ONYXKEYS.STASHED_CREDENTIALS, ONYXKEYS.STASHED_SESSION]);
+                            removeSelfAsDelegate({
+                                delegatorEmail: sessionEmail ?? '',
+                                delegateEmail: selectedDelegate?.email ?? '',
+                                stashedCredentials,
+                                stashedSession,
+                            });
+                        } else {
+                            removeDelegate({email: selectedDelegate?.email ?? '', delegatedAccess: account?.delegatedAccess});
+                        }
+                        setSelectedDelegate(undefined);
+                    }
                 });
             },
         },
@@ -435,8 +497,6 @@ function CopilotPage() {
         openSecuritySettingsPage();
     }, []);
 
-    const delegateAnchorRef = delegateButtonRef as RefObject<ComponentRef<typeof View> | null>;
-
     return (
         <ScreenWrapper
             testID="CopilotPage"
@@ -446,13 +506,9 @@ function CopilotPage() {
         >
             {({safeAreaPaddingBottomStyle}) => (
                 <>
-                    <HeaderWithBackButton
+                    <HeaderCentralPane
                         title={translate('delegate.copilot')}
-                        shouldShowBackButton={shouldUseNarrowLayout}
-                        onBackButtonPress={Navigation.goBack}
-                        shouldUseHeadlineHeader
                         shouldDisplaySearchRouter
-                        shouldDisplayHelpButton
                     />
                     <ScrollView contentContainerStyle={styles.pt3}>
                         <View style={[styles.flex1, shouldUseNarrowLayout ? styles.workspaceSectionMobile : styles.workspaceSection, safeAreaPaddingBottomStyle]}>
@@ -462,6 +518,7 @@ function CopilotPage() {
                                     <Text style={[styles.textNormal, styles.colorMuted, styles.mt2]}>
                                         {translate('delegate.copilotDelegatedAccessDescription')}{' '}
                                         <TextLink
+                                            sentryLabel={CONST.SENTRY_LABEL.SETTINGS_SECURITY.COPILOT_LEARN_MORE_LINK}
                                             href={CONST.COPILOT_HELP_URL}
                                             accessibilityLabel={translate('delegate.learnMoreAboutDelegatedAccess')}
                                         >
@@ -492,13 +549,13 @@ function CopilotPage() {
                                 {hasDelegators && (
                                     <>
                                         <Text style={[styles.textLabelSupporting, styles.pv1]}>{translate('delegate.youCanAccessTheseAccounts')}</Text>
-                                        <MenuItemList menuItems={delegatorMenuItems} />
+                                        {delegatorRows}
                                     </>
                                 )}
                                 {hasDelegates && (
                                     <>
                                         <Text style={[styles.textLabelSupporting, styles.pv1, hasDelegators && styles.mt5]}>{translate('delegate.membersCanAccessYourAccount')}</Text>
-                                        <MenuItemList menuItems={delegateMenuItems} />
+                                        {delegateRows}
                                     </>
                                 )}
                                 {isAgentAccount === false ? (
@@ -534,7 +591,7 @@ function CopilotPage() {
                             </Section>
                             <PopoverMenu
                                 isVisible={shouldShowDelegatePopoverMenu}
-                                anchorRef={delegateAnchorRef}
+                                anchorRef={delegateButtonRef}
                                 anchorPosition={anchorPosition}
                                 anchorAlignment={{
                                     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,
@@ -549,7 +606,7 @@ function CopilotPage() {
                             />
                             <PopoverMenu
                                 isVisible={shouldShowDelegatorPopoverMenu}
-                                anchorRef={delegateAnchorRef}
+                                anchorRef={delegateButtonRef}
                                 anchorPosition={anchorPosition}
                                 anchorAlignment={{
                                     horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT,

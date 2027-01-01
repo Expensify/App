@@ -4,6 +4,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import EnableGlobalReimbursementsPayModal from '@components/EnableGlobalReimbursementsPayModal';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import LockedAccountModalProvider from '@components/LockedAccountModalProvider';
+import {ModalActions} from '@components/Modal/Global/ModalContext';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -18,6 +19,7 @@ import type {ValueOf} from 'type-fest';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import {translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -26,10 +28,19 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 }));
 
 // The confirm modal is UI the global modal host renders, so the test only checks what it was asked to show
-const mockShowConfirmModal = jest.fn(() => Promise.resolve({action: 'CLOSE'}));
+const mockShowConfirmModal = jest.fn<Promise<{action: string}>, [{id?: string; title?: string; subtitle?: string; prompt?: string; shouldShowCancelButton?: boolean}]>(() =>
+    Promise.resolve({action: 'CLOSE'}),
+);
 jest.mock('@hooks/useConfirmModal', () => jest.fn(() => ({showConfirmModal: mockShowConfirmModal})));
 
+// The bulk pay modal waits for the pay popover to dismiss, which never happens under Jest
+jest.mock('@libs/deferModalPresentationAfterPopoverDismiss', () => ({
+    __esModule: true,
+    default: (presentModal: () => void) => presentModal(),
+}));
+
 const BANK_ACCOUNT_ID = 9053192;
+const ACCOUNT_NUMBER = 'XXXXXX1234';
 const INTRO_ROUTE = `r/123/global-reimbursements/${BANK_ACCOUNT_ID}`;
 
 function createBusinessBankAccount(globalReimbursementProvider: ValueOf<typeof CONST.GLOBAL_REIMBURSEMENT_PROVIDER> | undefined, wise: BankAccountAdditionalData['wise']): BankAccount {
@@ -46,7 +57,13 @@ function createBusinessBankAccount(globalReimbursementProvider: ValueOf<typeof C
 }
 
 // Renders the prompt the way the app mounts it, then blocks a Pay from the bank account
-async function blockPay({betas = [CONST.BETAS.WISE_REIMBURSEMENTS], isAccountLocked = false, bankAccount = createBusinessBankAccount(undefined, undefined)} = {}) {
+async function blockPay({
+    betas = [CONST.BETAS.WISE_REIMBURSEMENTS],
+    isAccountLocked = false,
+    bankAccount = createBusinessBankAccount(undefined, undefined),
+    unpaidReportNames = undefined as string[] | undefined,
+    nothingOwedReportNames = undefined as string[] | undefined,
+} = {}) {
     await act(async () => {
         await Onyx.set(ONYXKEYS.BETAS, betas);
         await Onyx.set(ONYXKEYS.NVP_PRIVATE_LOCK_ACCOUNT_DETAILS, {isLocked: isAccountLocked});
@@ -60,7 +77,13 @@ async function blockPay({betas = [CONST.BETAS.WISE_REIMBURSEMENTS], isAccountLoc
     await waitForBatchedUpdatesWithAct();
 
     await act(async () => {
-        await Onyx.set(ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL, {bankAccountID: BANK_ACCOUNT_ID, bankCountry: CONST.COUNTRY.US, bankCurrency: CONST.CURRENCY.USD});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_ENABLE_GLOBAL_REIMBURSEMENTS_MODAL, {
+            bankAccountID: BANK_ACCOUNT_ID,
+            bankCountry: CONST.COUNTRY.US,
+            bankCurrency: CONST.CURRENCY.USD,
+            ...(unpaidReportNames ? {unpaidReportNames, accountNumber: ACCOUNT_NUMBER} : {}),
+            ...(nothingOwedReportNames ? {nothingOwedReportNames, accountNumber: ACCOUNT_NUMBER} : {}),
+        });
     });
     await waitForBatchedUpdatesWithAct();
 }
@@ -111,5 +134,60 @@ describe('EnableGlobalReimbursementsPayModal', () => {
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
         expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.not.objectContaining({id: 'corpayPayModal'}));
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    describe('Search bulk pay', () => {
+        it('lists the reports bulk pay left unpaid instead of opening the intro', async () => {
+            // Given an admin on the Wise beta
+            // When bulk pay paid some reports and left two unpaid because the account needs global reimbursements
+            await blockPay({unpaidReportNames: ['Report B', 'Report C']});
+
+            // Then one modal lists them under the last four digits of the paying account, and the intro waits for the admin to ask for it
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            const modalOptions = mockShowConfirmModal.mock.calls.at(0)?.at(0);
+            expect(modalOptions?.title).toContain('1234');
+            expect(modalOptions?.prompt).toBe(`${CONST.DOT_SEPARATOR} Report B\n${CONST.DOT_SEPARATOR} Report C`);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+
+        it('lists the reports with nothing owed under the reports that need global reimbursements', async () => {
+            // Given an admin on the Wise beta
+            // When bulk pay left one report unpaid because the account needs global reimbursements, and skipped another because nothing is owed on it
+            await blockPay({unpaidReportNames: ['Report B'], nothingOwedReportNames: ['Card lunch']});
+
+            // Then one modal lists both, each under its own reason, so the admin doesn't get a second modal for the report with nothing owed
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(mockShowConfirmModal.mock.calls.at(0)?.at(0)?.prompt).toBe(
+                `${CONST.DOT_SEPARATOR} Report B\n\n${translateLocal('iou.bankPaySkippedReportsDescription')}\n${CONST.DOT_SEPARATOR} Card lunch`,
+            );
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+
+        it('lists only the reports with nothing owed when no report needs global reimbursements', async () => {
+            // Given an admin on the Wise beta
+            // When every payment of a bulk pay went through, and it skipped a report because nothing is owed on it
+            await blockPay({unpaidReportNames: [], nothingOwedReportNames: ['Card lunch']});
+
+            // Then the modal explains why that report wasn't paid, without offering to set up global reimbursements
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            const modalOptions = mockShowConfirmModal.mock.calls.at(0)?.at(0);
+            expect(modalOptions?.subtitle).toBe(translateLocal('iou.bankPaySkippedReportsDescription'));
+            expect(modalOptions?.prompt).toBe(`${CONST.DOT_SEPARATOR} Card lunch`);
+            expect(modalOptions?.shouldShowCancelButton).toBe(false);
+            expect(Navigation.navigate).not.toHaveBeenCalled();
+        });
+
+        it('opens the intro when the admin picks Get started', async () => {
+            // Given an admin who confirms the list of unpaid reports
+            mockShowConfirmModal.mockReturnValueOnce(Promise.resolve({action: ModalActions.CONFIRM}));
+
+            // When bulk pay left a report unpaid
+            await blockPay({unpaidReportNames: ['Report B']});
+
+            // Then the intro opens once for the paying account, without listing the reports again
+            expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+            expect(Navigation.navigate).toHaveBeenCalledWith(INTRO_ROUTE, {skipMatchingFullScreenRoute: true});
+        });
     });
 });

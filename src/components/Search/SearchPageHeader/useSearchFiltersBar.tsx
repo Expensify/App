@@ -13,14 +13,16 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import {shouldShowInitialCategoryFilterLoading} from '@hooks/useSearchFilterSync';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
 import {close} from '@libs/actions/Modal';
-import {setSearchContext} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
+import {getAmountFilterFormValues, getAmountFilterValues} from '@libs/SearchAmountFilterUtils';
+import {isSearchQuerySavable} from '@libs/SearchDisplayUtils';
 import {searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
-import {buildQueryStringWithResetFilters, hasFiltersChangedFromDefault, isSearchQuerySavable, removeNegation} from '@libs/SearchQueryUtils';
+import {removeNegation} from '@libs/SearchQueryUtils';
 import {
     FILTER_VIEW_MAP,
     getFiltersFormWithTripRoomStatuses,
@@ -39,15 +41,16 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
 import {getEmptyObject} from '@src/types/utils/EmptyObject';
-import type WithSentryLabel from '@src/types/utils/SentryLabel';
+import type {WithRequiredSentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {ReactNode} from 'react';
 
 import React from 'react';
 
 import DatePickerFilterPopup from './DatePickerFilterPopup';
+import useSearchFiltersReset from './useSearchFiltersReset';
 
-type FilterItem = WithSentryLabel & {
+type FilterItem = WithRequiredSentryLabel & {
     PopoverComponent: (props: PopoverComponentProps) => ReactNode;
     onClosePress: (() => void) | undefined;
     onLandscapePress?: () => void;
@@ -80,11 +83,7 @@ function FilterPopup({baseFilterKey, isDefault, searchAdvancedFiltersForm, close
     };
 
     if (isAmountFilterKey(baseFilterKey)) {
-        const value = {
-            [CONST.SEARCH.AMOUNT_MODIFIERS.EQUAL_TO]: searchAdvancedFiltersForm[`${baseFilterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.EQUAL_TO}`],
-            [CONST.SEARCH.AMOUNT_MODIFIERS.GREATER_THAN]: searchAdvancedFiltersForm[`${baseFilterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.GREATER_THAN}`],
-            [CONST.SEARCH.AMOUNT_MODIFIERS.LESS_THAN]: searchAdvancedFiltersForm[`${baseFilterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.LESS_THAN}`],
-        };
+        const value = getAmountFilterValues(baseFilterKey, searchAdvancedFiltersForm);
         return (
             <AmountPopup
                 baseFilterKey={baseFilterKey}
@@ -174,6 +173,8 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON): UseSearchFiltersBarRes
     const {currentSearchQueryJSON, currentSearchKey, currentDefaultSearchQueryJSON, currentDefaultSearchQueryFilterKeys} = useSearchQueryContext();
     const {updateFilterQueryParams} = useUpdateFilterQuery(queryJSON);
     const isSavedSearch = !!searchKeyToSavedSearchID(currentSearchKey);
+    const {isBetaEnabled} = usePermissions();
+    const isBillPayBetaEnabled = !!isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
     const filters = mapFiltersFormToLabelValueList(
         shouldReturnTripRooms ? getFiltersFormWithTripRoomStatuses(searchAdvancedFiltersForm) : searchAdvancedFiltersForm,
@@ -203,10 +204,7 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON): UseSearchFiltersBarRes
                     ? undefined
                     : () => {
                           if (isAmountFilterKey(filterKey)) {
-                              const equalToKey = `${filterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.EQUAL_TO}`;
-                              const greaterThanKey = `${filterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.GREATER_THAN}`;
-                              const lessThanKey = `${filterKey}${CONST.SEARCH.AMOUNT_MODIFIERS.LESS_THAN}`;
-                              updateFilterQueryParams({[equalToKey]: undefined, [greaterThanKey]: undefined, [lessThanKey]: undefined});
+                              updateFilterQueryParams(getAmountFilterFormValues(filterKey));
                               return;
                           }
 
@@ -235,23 +233,15 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON): UseSearchFiltersBarRes
         }),
     );
 
-    const resetFilters = () => {
-        if (!currentSearchQueryJSON) {
-            return;
-        }
-
-        Navigation.setParams({q: buildQueryStringWithResetFilters(currentSearchQueryJSON, currentDefaultSearchQueryJSON), rawQuery: undefined});
-        setSearchContext(false);
-    };
+    const {canReset, resetFilters} = useSearchFiltersReset();
     const isCategoryFilterLoading = shouldShowInitialCategoryFilterLoading(queryJSON, areCategoriesLoaded, isLoadingCategories, isOffline);
-    const hasDefaultQuery = !!currentDefaultSearchQueryJSON && !!currentSearchQueryJSON;
 
     return {
         filters,
         hasErrors: Object.keys(currentSearchResults?.errors ?? {}).length > 0 && !isOffline,
         shouldShowFiltersBarLoading: shouldShowFiltersBarLoading || isCategoryFilterLoading,
-        canReset: hasDefaultQuery ? hasFiltersChangedFromDefault(currentSearchQueryJSON, currentDefaultSearchQueryJSON) : filters.length > 0,
-        canSave: isSearchQuerySavable(currentSearchQueryJSON, currentDefaultSearchQueryJSON),
+        canReset,
+        canSave: isSearchQuerySavable(currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms, isBillPayBetaEnabled),
         resetFilters,
     };
 }

@@ -95,7 +95,10 @@ function OnboardingModalNavigator() {
         gestureDirection: 'horizontal',
         web: {
             // The .forHorizontalIOS interpolator from `@react-navigation` is misbehaving on Safari, so we override it with Expensify custom interpolator
-            cardStyleInterpolator: isMobileSafari() ? (props) => customInterpolator({props, enter: {kind: 'slide-from-width'}}) : CardStyleInterpolators.forHorizontalIOS,
+            // A step pinned to the viewport is as tall as the window, so in the padded centered card its bottom would be cut off.
+            cardStyleInterpolator: isMobileSafari()
+                ? (props) => customInterpolator({props, enter: {kind: 'slide-from-width'}, shouldPinCardToViewport: !onboardingIsMediumOrLargerScreenWidth})
+                : CardStyleInterpolators.forHorizontalIOS,
             gestureDirection: 'horizontal',
             cardStyle: {
                 height: '100%',
@@ -110,7 +113,10 @@ function OnboardingModalNavigator() {
             <View
                 ref={outerViewRef}
                 onClick={handleOuterClick}
-                style={styles.onboardingNavigatorOuterView}
+                // Lets FullStory exclude clicks outside the modal from the dead-click metric; the flow intentionally can't be skipped.
+                dataSet={{sentryLabel: CONST.SENTRY_LABEL.ONBOARDING.OUTER_AREA}}
+                // Keeps the backdrop visible around the card on a window smaller than the card.
+                style={[styles.onboardingNavigatorOuterView, onboardingIsMediumOrLargerScreenWidth && styles.p8]}
             >
                 <FocusTrapForScreens>
                     <OnboardingModalNavigatorContentWrapper onboardingIsMediumOrLargerScreenWidth={onboardingIsMediumOrLargerScreenWidth}>

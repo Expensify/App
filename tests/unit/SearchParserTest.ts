@@ -93,6 +93,17 @@ const tests = [
         },
     },
     {
+        // cspell:disable-next-line
+        query: 'type:expense reportid:1234',
+        expected: {
+            type: 'expense',
+            sortBy: 'date',
+            sortOrder: 'desc',
+            view: 'table',
+            filters: {operator: 'eq', left: 'reportID', right: '1234'},
+        },
+    },
+    {
         query: parserCommonTests.complex,
         expected: {
             type: 'expense',
@@ -644,6 +655,20 @@ const tests = [
         },
     },
     {
+        query: 'type:expense transaction-id:4611686018427387905',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
+                left: CONST.SEARCH.SYNTAX_FILTER_KEYS.TRANSACTION_ID,
+                right: '4611686018427387905',
+            },
+        },
+    },
+    {
         query: 'type:expense withdrawal-status:pending',
         expected: {
             type: CONST.SEARCH.DATA_TYPES.EXPENSE,
@@ -710,6 +735,48 @@ const tests = [
                 operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
                 left: CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS,
                 right: [CONST.SEARCH.PAID_STATUS.MARKED_AS_PAID, CONST.SEARCH.PAID_STATUS.WITHDRAWING, CONST.SEARCH.PAID_STATUS.CONFIRMED],
+            },
+        },
+    },
+    {
+        query: 'type:expense-report approval-change:add,reassign',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
+                left: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE,
+                right: [CONST.SEARCH.APPROVAL_CHANGE.ADD, CONST.SEARCH.APPROVAL_CHANGE.REASSIGN],
+            },
+        },
+    },
+    {
+        query: 'type:expense-report approvalChange:none',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
+                left: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE,
+                right: CONST.SEARCH.APPROVAL_CHANGE.NONE,
+            },
+        },
+    },
+    {
+        query: 'type:expense-report ApprovalChange:none',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
+                left: CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE,
+                right: CONST.SEARCH.APPROVAL_CHANGE.NONE,
             },
         },
     },
@@ -830,6 +897,56 @@ const tests = [
                 operator: CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO,
                 left: CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL,
                 right: CONST.SEARCH.DATE_PRESETS.LAST_MONTH,
+            },
+        },
+    },
+    {
+        query: 'type:expense-report export-failed>=2026-11-08',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO,
+                left: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+                right: '2026-11-08',
+            },
+        },
+    },
+    {
+        query: 'type:expense-report -exportFailed:never',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO,
+                left: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+                right: CONST.SEARCH.DATE_PRESETS.NEVER,
+            },
+        },
+    },
+    {
+        query: 'type:expense-report policyID:ABC123 export-failed>=2026-11-08',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT,
+            sortBy: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+            sortOrder: CONST.SEARCH.SORT_ORDER.DESC,
+            view: 'table',
+            filters: {
+                operator: CONST.SEARCH.SYNTAX_OPERATORS.AND,
+                left: {
+                    operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
+                    left: CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID,
+                    right: 'ABC123',
+                },
+                right: {
+                    operator: CONST.SEARCH.SYNTAX_OPERATORS.GREATER_THAN_OR_EQUAL_TO,
+                    left: CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
+                    right: '2026-11-08',
+                },
             },
         },
     },
@@ -974,6 +1091,29 @@ const tests = [
             view: 'table',
             groupBy: CONST.SEARCH.GROUP_BY.APPROVER,
             columns: [CONST.SEARCH.TABLE_COLUMNS.GROUP_APPROVER, CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES, CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL],
+            filters: null,
+        },
+    },
+    {
+        query: 'type:expense group-by:violation',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION,
+            sortOrder: CONST.SEARCH.SORT_ORDER.ASC,
+            view: 'table',
+            groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
+            filters: null,
+        },
+    },
+    {
+        query: 'type:expense group-by:violation columns:group-violation,group-expenses,group-total',
+        expected: {
+            type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+            sortBy: CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION,
+            sortOrder: CONST.SEARCH.SORT_ORDER.ASC,
+            view: 'table',
+            groupBy: CONST.SEARCH.GROUP_BY.VIOLATION,
+            columns: [CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION, CONST.SEARCH.TABLE_COLUMNS.GROUP_EXPENSES, CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL],
             filters: null,
         },
     },
@@ -1383,6 +1523,48 @@ const keywordTests = [
         },
     },
     {
+        query: 'violation:missingCategory,overLimit',
+        expected: {
+            type: 'expense',
+            sortBy: 'date',
+            sortOrder: 'desc',
+            view: 'table',
+            filters: {
+                operator: 'eq',
+                left: 'violationName',
+                right: ['missingCategory', 'overLimit'],
+            },
+        },
+    },
+    {
+        query: '-violation:missingCategory,overLimit',
+        expected: {
+            type: 'expense',
+            sortBy: 'date',
+            sortOrder: 'desc',
+            view: 'table',
+            filters: {
+                operator: 'neq',
+                left: 'violationName',
+                right: ['missingCategory', 'overLimit'],
+            },
+        },
+    },
+    {
+        query: 'violationName:overLimit',
+        expected: {
+            type: 'expense',
+            sortBy: 'date',
+            sortOrder: 'desc',
+            view: 'table',
+            filters: {
+                operator: 'eq',
+                left: 'violationName',
+                right: 'overLimit',
+            },
+        },
+    },
+    {
         query: 'transaction-status:pending',
         expected: {
             type: 'expense',
@@ -1421,6 +1603,20 @@ const keywordTests = [
                 operator: 'neq',
                 left: 'transactionStatus',
                 right: 'pending',
+            },
+        },
+    },
+    {
+        query: 'declinedUnresolved:yes',
+        expected: {
+            type: 'expense',
+            sortBy: 'date',
+            sortOrder: 'desc',
+            view: 'table',
+            filters: {
+                operator: 'eq',
+                left: 'declinedUnresolved',
+                right: 'yes',
             },
         },
     },
@@ -1488,9 +1684,9 @@ const keywordTests = [
             sortOrder: 'desc',
             view: 'table',
             columns: [
-                'perDiem',
+                'per-diem',
                 'drafts',
-                'drafts',
+                'draft',
                 CONST.SEARCH.TABLE_COLUMNS.TAX_RATE,
                 CONST.SEARCH.TABLE_COLUMNS.POLICY_NAME,
                 CONST.SEARCH.TABLE_COLUMNS.WITHDRAWAL_ID,
@@ -1517,6 +1713,17 @@ const keywordTests = [
         },
     },
     {
+        query: 'columns:report-id,transaction-id',
+        expected: {
+            type: 'expense',
+            sortBy: 'date',
+            sortOrder: 'desc',
+            view: 'table',
+            columns: [CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID, CONST.SEARCH.TABLE_COLUMNS.TRANSACTION_ID],
+            filters: null,
+        },
+    },
+    {
         query: 'columns:purchase-amount,tax,report-id',
         expected: {
             type: 'expense',
@@ -1525,6 +1732,35 @@ const keywordTests = [
             view: 'table',
             columns: [CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT, CONST.SEARCH.TABLE_COLUMNS.TAX_AMOUNT, CONST.SEARCH.TABLE_COLUMNS.BASE_62_REPORT_ID],
             filters: null,
+        },
+    },
+    {
+        query: 'columns:converted-amount,purchase-amount converted-amount>1250',
+        expected: {
+            type: 'expense',
+            sortBy: 'date',
+            sortOrder: 'desc',
+            view: 'table',
+            columns: [CONST.SEARCH.TABLE_COLUMNS.CONVERTED_AMOUNT, CONST.SEARCH.TABLE_COLUMNS.ORIGINAL_AMOUNT],
+            filters: {
+                operator: 'gt',
+                left: 'convertedAmount',
+                right: '1250',
+            },
+        },
+    },
+    {
+        query: 'ConvertedAMOUNT>1250',
+        expected: {
+            type: 'expense',
+            sortBy: 'date',
+            sortOrder: 'desc',
+            view: 'table',
+            filters: {
+                operator: 'gt',
+                left: 'convertedAmount',
+                right: '1250',
+            },
         },
     },
     {
@@ -2079,5 +2315,84 @@ describe('search parser - Spend footer selections', () => {
 describe('search parser - compare root key', () => {
     test.each(compareTests)('$description: $query', ({query, expected}) => {
         expect(parseSearchQueryWithoutRawFilters(query)).toEqual(expected);
+    });
+});
+
+describe('search parser - keyword values', () => {
+    test.each([
+        {query: 'expense-type:Per-Diem,cash', expected: {filters: {operator: 'eq', left: 'expenseType', right: ['perDiem', 'cash']}}},
+        {query: 'status:Draft', expected: {filters: {operator: 'eq', left: 'status', right: 'drafts'}}},
+        {query: 'category:Per-Diem', expected: {filters: {operator: 'eq', left: 'category', right: 'Per-Diem'}}},
+        {query: 'merchant=Draft', expected: {filters: {operator: 'eq', left: 'merchant', right: 'Draft'}}},
+        {query: 'tag:A tagLevel:2 tagParent:Per-Diem', expected: {tagParent: 'Per-Diem'}},
+    ])('parses $query', ({query, expected}) => {
+        // Given a value spelled like the per diem or drafts keyword
+        // When the query is parsed
+        const result: unknown = parse(`type:expense ${query}`);
+
+        // Then only expense type and status read the value as the keyword, so every other key keeps the exact name
+        expect(result).toMatchObject(expected);
+    });
+});
+
+describe('search parser - sortBy list', () => {
+    test.each([
+        {query: 'type:expense-report sortBy:total,date', expected: {sortBy: 'date', sortOrder: 'desc'}},
+        {query: 'type:expense-report sortBy:reportField-a,-b', expected: {sortBy: 'date', sortOrder: 'desc'}},
+        {query: 'type:expense groupBy:merchant sortBy:total,date', expected: {sortBy: 'groupMerchant', sortOrder: 'asc'}},
+    ])('keeps the default sort for $query', ({query, expected}) => {
+        // Given a sortBy typed as a list, as an unquoted report field name with a comma reads
+        // When the query is parsed
+        const result: unknown = parse(query);
+
+        // Then the search keeps its default sort, since a sort needs one column
+        expect(result).toMatchObject(expected);
+    });
+});
+
+describe('search parser - bare short report references', () => {
+    test.each([
+        {query: 'R00321AGdhZN', expectedReportIDs: 'R00321AGdhZN', expectedOtherFilter: undefined},
+        {query: 'type:expense R00321AGdhZN R00XfZH8CO33', expectedReportIDs: ['R00321AGdhZN', 'R00XfZH8CO33'], expectedOtherFilter: undefined},
+        {query: 'R00321AGdhZN type:expense', expectedReportIDs: 'R00321AGdhZN', expectedOtherFilter: undefined},
+        {query: 'type:expense category:Travel R00321AGdhZN', expectedReportIDs: 'R00321AGdhZN', expectedOtherFilter: {operator: 'eq', left: 'category', right: 'Travel'}},
+    ])('reads $query as a report filter', ({query, expectedReportIDs, expectedOtherFilter}) => {
+        // Given an expense search whose bare words are all short report references
+        // When the query is parsed
+        const result: unknown = parse(query);
+
+        // Then they become one reportID filter matching any of them, since Auth finds those through the report's index
+        const reportIDFilter = {operator: 'eq', left: 'reportID', right: expectedReportIDs};
+        expect(result).toHaveProperty('filters', expectedOtherFilter ? {operator: 'and', left: expectedOtherFilter, right: reportIDFilter} : reportIDFilter);
+        expect(result).toHaveProperty('rawFilterList', expect.arrayContaining([{key: 'reportID', operator: 'eq', value: expectedReportIDs, isDefault: false}]));
+    });
+
+    test.each([
+        {description: 'a keyword: value', query: 'type:expense keyword:R00321AGdhZN', expectedKeywords: ['R00321AGdhZN']},
+        {description: 'a quoted word', query: 'type:expense "R00321AGdhZN"', expectedKeywords: ['R00321AGdhZN']},
+        {description: 'a reference next to other words', query: 'type:expense lunch R00321AGdhZN', expectedKeywords: ['lunch', 'R00321AGdhZN']},
+        {description: 'another search type', query: 'type:expense-report R00321AGdhZN', expectedKeywords: ['R00321AGdhZN']},
+        {description: 'the unreported reference', query: 'type:expense R00000000000', expectedKeywords: ['R00000000000']},
+        {description: 'a lowercase prefix', query: 'type:expense r00321AGdhZN', expectedKeywords: ['r00321AGdhZN']},
+        {description: 'a reference of the wrong length', query: 'type:expense R00321AGdhZ', expectedKeywords: ['R00321AGdhZ']},
+    ])('keeps $description as a keyword search', ({query, expectedKeywords}) => {
+        // Given a reference the user marked as text, mixed with other words, or outside an expense search
+        // When the query is parsed
+        const result: unknown = parse(query);
+
+        // Then it stays a keyword search, which also matches the reference in names and descriptions
+        expect(result).toHaveProperty('filters', {operator: 'eq', left: 'keyword', right: expectedKeywords});
+    });
+
+    test.each([
+        {query: 'in:123456 R00321AGdhZN', expectedKey: 'keyword'},
+        {query: 'type:expense in:123456 R00321AGdhZN', expectedKey: 'reportID'},
+    ])('reads $query with an in: filter as a $expectedKey filter', ({query, expectedKey}) => {
+        // Given a reference next to an `in:` filter, which makes a search without `type:` a chat search
+        // When the query is parsed
+        const result: unknown = parse(query);
+
+        // Then the reference stays message text in that chat search, and becomes a report filter only when `type:expense` is explicit
+        expect(result).toHaveProperty('rawFilterList', expect.arrayContaining([{key: expectedKey, operator: 'eq', value: 'R00321AGdhZN', isDefault: false}]));
     });
 });

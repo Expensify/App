@@ -10,7 +10,7 @@ import type * as SearchActions from '@libs/actions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {TransactionViolation} from '@src/types/onyx';
+import type {Transaction, TransactionViolation} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -30,6 +30,11 @@ jest.mock('@libs/actions/SplitExpenses.ts', () => ({
     default: jest.fn(),
 }));
 
+jest.mock('@libs/actions/PaymentMethods', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/actions/PaymentMethods'),
+    openPaymentMethods: jest.fn(),
+}));
+
 jest.mock('@libs/actions/Report', () => ({
     deleteAppReport: jest.fn(),
     moveIOUReportToPolicy: jest.fn(),
@@ -39,6 +44,7 @@ jest.mock('@libs/actions/Report', () => ({
 }));
 
 jest.mock('@libs/actions/Search', () => ({
+    getPolicyFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getPolicyFromSearchSnapshot,
     // The hook and shouldShowDeleteOption resolve report actions through this helper, so the real implementation has to stay available
     getReportActionsFromSearchSnapshot: jest.requireActual<typeof SearchActions>('@libs/actions/Search').getReportActionsFromSearchSnapshot,
     openSearchCardFiltersPage: jest.fn(),
@@ -186,7 +192,8 @@ const mockClearSelectedTransactions = jest.fn();
 const mockSelectAllMatchingItems = jest.fn();
 let mockSelectedReports: SelectedReports[] = [];
 let mockSelectedTransactions: SelectedTransactions = {};
-let mockCurrentSearchResults: {data: Record<string, {reportName: string}>; search: {type: string}} | undefined;
+// eslint-disable-next-line hosted/naming-convention -- The backend names this name value pair
+let mockCurrentSearchResults: {data: Record<string, {reportName?: string; expensify_statementCardID?: number} | Transaction>; search: {type: string}} | undefined;
 
 jest.mock('@components/Search/SearchContext', () => ({
     useSearchSelectionContext: () => ({
@@ -258,6 +265,7 @@ function makeSelectedReport(reportID: string, policyID = POLICY_ID): SelectedRep
         canApprove: false,
         canSubmit: true,
         canChangeApprover: false,
+        canReject: false,
         total: 100,
         currency: 'USD',
         chatReportID: `chat-${reportID}`,
@@ -282,7 +290,6 @@ async function mergeTransaction(transactionID: string, reportID: string, overrid
         canHold: false,
         canSplit: false,
         hasBeenSplit: false,
-        canChangeReport: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.SUBMIT,
@@ -383,6 +390,83 @@ describe('useSearchBulkActions - bulk submit with blocked reports', () => {
                 shouldShowCancelButton: false,
             }),
         );
+    });
+
+    it('skips a card statement report with a held corporate card expense and lists it', async () => {
+        // Given a card statement report with a held corporate card expense next to an unheld one, and a regular report
+        mockSelectedReports = [makeSelectedReport(REPORT_A_ID), makeSelectedReport(REPORT_B_ID)];
+        mockCurrentSearchResults = {
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
+            // eslint-disable-next-line hosted/naming-convention -- The backend names this name value pair
+            data: {...mockCurrentSearchResults?.data, [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_A_ID}`]: {expensify_statementCardID: 1234}},
+        };
+        await mergeTransaction('txHeldCard', REPORT_A_ID, {managedCard: true, comment: {hold: 'holdReportAction1'}});
+        await mergeTransaction('txCard', REPORT_A_ID, {managedCard: true});
+        await mergeTransaction('txNormal', REPORT_B_ID);
+
+        // When the user bulk submits both reports
+        await triggerBulkSubmit();
+
+        // Then only the regular report submits, and the statement report is listed, because the backend rejects
+        // moving its held corporate card expense off the statement
+        await waitFor(() => {
+            expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledTimes(1);
+        });
+        expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledWith(expect.objectContaining({reportList: [expect.objectContaining({reportID: REPORT_B_ID})]}));
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: `${CONST.DOT_SEPARATOR} Report A & travel`}));
+    });
+
+    it('blocks a mixed pending statement, including unselected pending expenses', async () => {
+        // Given a statement with a pending corporate expense outside the selected rows and a submittable report
+        mockSelectedReports = [makeSelectedReport(REPORT_A_ID), makeSelectedReport(REPORT_B_ID)];
+        mockCurrentSearchResults = {
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
+            // eslint-disable-next-line hosted/naming-convention -- The backend names this name value pair
+            data: {...mockCurrentSearchResults?.data, [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_A_ID}`]: {expensify_statementCardID: 1234}},
+        };
+        await mergeTransaction('txPendingCard', REPORT_A_ID, {managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING});
+        delete mockSelectedTransactions.txPendingCard;
+        await mergeTransaction('txPostedCard', REPORT_A_ID, {managedCard: true, status: CONST.TRANSACTION.STATUS.POSTED});
+        await mergeTransaction('txNormal', REPORT_B_ID);
+
+        // When submitting the selection
+        await triggerBulkSubmit();
+
+        // Then the whole statement is checked and skipped, while the other report submits
+        await waitFor(() => expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledTimes(1));
+        expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledWith(expect.objectContaining({reportList: [expect.objectContaining({reportID: REPORT_B_ID})]}));
+        expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: `${CONST.DOT_SEPARATOR} Report A & travel`}));
+    });
+
+    it('does not block a selected statement when a pending expense has moved to another report', async () => {
+        // Given a stale statement snapshot whose unselected pending expense now belongs to another report
+        mockSelectedReports = [makeSelectedReport(REPORT_A_ID)];
+        const pendingTransaction = createMock<Transaction>({
+            transactionID: 'txPendingCard',
+            reportID: REPORT_A_ID,
+            managedCard: true,
+            status: CONST.TRANSACTION.STATUS.PENDING,
+        });
+        mockCurrentSearchResults = {
+            search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT},
+            data: {
+                ...mockCurrentSearchResults?.data,
+                // eslint-disable-next-line hosted/naming-convention -- The backend names this name value pair
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_A_ID}`]: {expensify_statementCardID: 1234},
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${pendingTransaction.transactionID}`]: pendingTransaction,
+            },
+        };
+        await mergeTransaction(pendingTransaction.transactionID, REPORT_B_ID, {managedCard: true, status: CONST.TRANSACTION.STATUS.PENDING});
+        delete mockSelectedTransactions[pendingTransaction.transactionID];
+        await mergeTransaction('txPostedCard', REPORT_A_ID, {managedCard: true, status: CONST.TRANSACTION.STATUS.POSTED});
+
+        // When submitting the original statement
+        await triggerBulkSubmit();
+
+        // Then only the selected statement submits, without a warning about the moved pending expense
+        await waitFor(() => expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledTimes(1));
+        expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledWith(expect.objectContaining({reportList: [expect.objectContaining({reportID: REPORT_A_ID})]}));
+        expect(mockShowConfirmModal).not.toHaveBeenCalled();
     });
 
     it('lists every skipped report when the selection mixes held-only and pending-only reports', async () => {

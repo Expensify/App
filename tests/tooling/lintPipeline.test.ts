@@ -1,12 +1,13 @@
-import {describe, expect, it} from 'bun:test';
+import {describe, expect, it, setDefaultTimeout} from 'bun:test';
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 
 import type {OxlintConfig, OxlintDiagnostic} from '../../scripts/lint/oxlint/OxlintLinter';
 import type {LintMessage, LinterResult} from '../../scripts/lint/types';
 
-import {oxlintCodeToESLintRuleID} from '../../config/oxlint/ruleNames.mjs';
+import oxlintCodeToESLintRuleID from '../../config/oxlint/ruleNames.mjs';
 import JSONFormatter from '../../scripts/lint/formatters/JSONFormatter';
 import StylishFormatter from '../../scripts/lint/formatters/StylishFormatter';
 import Linter from '../../scripts/lint/Linter';
@@ -26,8 +27,11 @@ import {
 } from '../../scripts/lint/oxlint/OxlintLinter';
 import {filterReactCompilerMessages, shouldPersistCompilerCache} from '../../scripts/lint/processors/ReactCompilerFilter';
 import Seatbelt, {SEATBELT_TSV_RELATIVE, parseSeatbeltTSV, resolveSeatbeltOptions} from '../../scripts/lint/processors/Seatbelt';
-import {NO_DEPRECATED_RULE_ID, stratifyMessages} from '../../scripts/lint/processors/StratifyNoDeprecated';
+import {NO_DEPRECATED_RULE_ID, stratifyMessages, stratifyNoDeprecated} from '../../scripts/lint/processors/StratifyNoDeprecated';
 import {LINT_SEVERITY} from '../../scripts/lint/types';
+
+// The first import of oxlint.config.mts loads the full eslint config. On a busy CI machine that import can take longer than Bun's 5 second default.
+setDefaultTimeout(30000);
 
 function makeMessage(overrides: Partial<LintMessage> = {}): LintMessage {
     return {
@@ -154,15 +158,20 @@ describe('filterReactCompilerMessages', () => {
     });
 
     it('drops suppressible messages when the compiler memoizes the file', async () => {
+        // Given two reports that ask for manual memoization, one of them exhaustive-deps for a dependency that changes every render
         const messages = [
             makeMessage({ruleID: 'react/jsx-no-constructed-context-values'}),
             makeMessage({
                 ruleID: 'react-hooks/exhaustive-deps',
-                message: 'React Hook useCallback() Hook is missing a dependency',
+                message: 'React hook useEffect depends on `onChange`, which changes every render\nTry memoizing this variable with `useRef` or `useCallback`.',
             }),
             makeMessage({ruleID: 'no-console'}),
         ];
+
+        // When React Compiler memoizes the file
         const result = await filterReactCompilerMessages(messages, '/tmp', () => true);
+
+        // Then only no-console is left, since manual memoization is banned in memoized files
         expect(result.map((message) => message.ruleID)).toEqual(['no-console']);
     });
 
@@ -173,13 +182,18 @@ describe('filterReactCompilerMessages', () => {
     });
 
     it('does not suppress genuine exhaustive-deps missing-deps warnings', async () => {
+        // Given an exhaustive-deps report for a missing dependency, whose fix still applies when React Compiler memoizes the file
         const messages = [
             makeMessage({
                 ruleID: 'react-hooks/exhaustive-deps',
-                message: 'React Hook useEffect has a missing dependency: "foo"',
+                message: "React Hook useEffect has a missing dependency: 'foo'\nEither include it or remove the dependency array.",
             }),
         ];
+
+        // When React Compiler memoizes the file
         const result = await filterReactCompilerMessages(messages, '/tmp', () => true);
+
+        // Then the report is kept
         expect(result).toEqual(messages);
     });
 
@@ -207,6 +221,32 @@ describe('filterReactCompilerMessages', () => {
         expect(shouldPersistCompilerCache({filename: 'a.tsx', memoized: false, cacheable: true})).toBe(true);
         expect(shouldPersistCompilerCache({filename: 'a.tsx', memoized: true, cacheable: true})).toBe(true);
         expect(shouldPersistCompilerCache(undefined)).toBe(false);
+    });
+
+    it('passes unsaved editor text to a custom compiler check', async () => {
+        // Given a file with a compiler-dependent message and unsaved text in the editor
+        const messages = [makeMessage({ruleID: 'rulesdir/no-manual-memoization'})];
+        const sources = new Map([['/tmp/src/file.ts', 'const unsaved = useMemo(() => 1, []);\n']]);
+        const checkedSources: string[] = [];
+
+        // When the filter runs with that text, and again without it
+        await filterReactCompilerMessages(
+            messages,
+            '/tmp',
+            (source) => {
+                checkedSources.push(source);
+                return true;
+            },
+            1,
+            sources,
+        );
+        await filterReactCompilerMessages(messages, '/tmp', (source) => {
+            checkedSources.push(source);
+            return true;
+        });
+
+        // Then the editor wrapper's check compiles what is on screen, and callers without sources still get an empty string
+        expect(checkedSources).toEqual(['const unsaved = useMemo(() => 1, []);\n', '']);
     });
 });
 
@@ -239,6 +279,178 @@ describe('stratifyMessages', () => {
         const messages = [makeMessage({ruleID: 'no-console'})];
         expect(stratifyMessages(messages, 'console.log(1)\n')).toEqual(messages);
     });
+
+    it('drops findings on object literal keys, which set a deprecated property instead of reading it', () => {
+        // Given findings on an object literal key and on two reads of the same property
+        const source = ['const action = {originalMessage: {}};', 'const read = action.originalMessage;', 'const {originalMessage} = action;', ''].join('\n');
+        const finding = (line: number, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`originalMessage` is deprecated.', line, column});
+        const messages = [finding(1, 17), finding(2, 21), finding(3, 8)];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then only the reads are left, since the key sets the property instead of reading it
+        expect(result.map((message) => [message.line, message.ruleID])).toEqual([
+            [2, `${NO_DEPRECATED_RULE_ID}/action.originalMessage`],
+            [3, `${NO_DEPRECATED_RULE_ID}/originalMessage`],
+        ]);
+    });
+
+    it('keeps findings on computed keys and JSX props', () => {
+        // Given a deprecated value used as a computed key and a deprecated JSX prop
+        const source = ['const map = {[LEGACY_KEY]: 1};', 'const el = <Text fontSize={12} />;', ''].join('\n');
+        const messages = [
+            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`LEGACY_KEY` is deprecated.', line: 1, column: 15}),
+            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`fontSize` is deprecated.', line: 2, column: 18}),
+        ];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then both are kept, since a computed key reads the deprecated value and a JSX prop isn't an object literal key
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/LEGACY_KEY`, `${NO_DEPRECATED_RULE_ID}/fontSize`]);
+    });
+
+    it('keeps a read when non-ASCII text shifts its column onto a later object key', () => {
+        // Given a read of `dep` after Japanese text, whose CLI column counts UTF-8 bytes and so lands on the `dep` key
+        const source = ["const c = [String('日本語'), dep, {dep: 1}];", ''].join('\n');
+        const messages = [makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`dep` is deprecated.', line: 1, column: 33})];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then the finding is kept, since after non-ASCII text the column can't tell a read from a key
+        expect(result.map((message) => message.line)).toEqual([1]);
+    });
+
+    it('keeps shorthand keys that read default or namespace imports and other deprecated declaration forms', () => {
+        // Given shorthand reads of default and namespace imports, and of names declared deprecated in forms other than a plain const or function
+        const lines = [
+            "import def, * as legacyNs from './a';",
+            'const /** @deprecated */ inner = 1;',
+            '/** @deprecated */ declare function declared(): number;',
+            '/** @deprecated */ namespace Legacy {}',
+            '/** @deprecated */ enum OldEnum {}',
+            '/** @deprecated */ export default class OldClass {',
+            '    constructor(/** @deprecated */ private prop: number, /** @deprecated */ ...rest: number[]) {',
+            '        const o = {def, legacyNs, inner, declared, Legacy, OldEnum, OldClass, prop, rest};',
+            '    }',
+            '}',
+            '',
+        ];
+        const names = ['def', 'legacyNs', 'inner', 'declared', 'Legacy', 'OldEnum', 'OldClass', 'prop', 'rest'];
+        const messages = names.map((name) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 8, column: lines[7].indexOf(name) + 1}));
+
+        // When the processor runs
+        const result = stratifyMessages(messages, lines.join('\n'));
+
+        // Then all are kept, since each shorthand reads a value that may be deprecated
+        expect(result.map((message) => message.ruleID)).toEqual(names.map((name) => `${NO_DEPRECATED_RULE_ID}/${name}`));
+    });
+
+    it('keeps shorthand keys that read an import or a deprecated declaration but drops one that reads a plain local', () => {
+        // Given shorthand keys that read an import, a deprecated local, a deprecated export and a plain local
+        const source = [
+            "import {dep} from './a';",
+            '/** @deprecated */',
+            'const localDep = 1;',
+            '/** @deprecated use newFn */',
+            'export function oldFn() {}',
+            'const originalMessage = {};',
+            'const o = {dep, localDep, oldFn, originalMessage};',
+            '',
+        ].join('\n');
+        const finding = (name: string, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 7, column});
+        const messages = [finding('dep', 12), finding('localDep', 17), finding('oldFn', 27), finding('originalMessage', 34)];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then only `originalMessage` is dropped, since its value can't be deprecated and the finding is about the key
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/dep`, `${NO_DEPRECATED_RULE_ID}/localDep`, `${NO_DEPRECATED_RULE_ID}/oldFn`]);
+    });
+
+    it('keeps a shorthand key that reads an import in a file without any @deprecated JSDoc', () => {
+        // Given a file whose only possibly deprecated name is an import, with no @deprecated JSDoc at all
+        const source = ["import {dep} from './a';", 'const local = 1;', 'const o = {dep, local};', ''].join('\n');
+        const messages = [
+            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`dep` is deprecated.', line: 3, column: 12}),
+            makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: '`local` is deprecated.', line: 3, column: 17}),
+        ];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then the import is kept and the plain local is dropped
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/dep`]);
+    });
+
+    it('keeps a shorthand key that reads a deprecated parameter but ignores a line comment', () => {
+        // Given a deprecated parameter, and a local marked by a line comment, which TypeScript doesn't read as JSDoc
+        const source = ['function f(/** @deprecated */ oldParam = 1) {', '    // @deprecated', '    const originalMessage = {};', '    return {oldParam, originalMessage};', '}', ''].join(
+            '\n',
+        );
+        const finding = (name: string, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line: 4, column});
+        const messages = [finding('oldParam', 13), finding('originalMessage', 23)];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then only the parameter is kept, since a line comment doesn't mark `originalMessage` as deprecated
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/oldParam`]);
+    });
+
+    it('keeps a shorthand key that reads an undeclared global but drops parameters, destructured names and catch bindings', () => {
+        // Given shorthand reads of the deprecated globals `escape` and `unescape`, which the file never declares (the second next to
+        // a bare read that must not count as a declaration), and shorthand keys that read names the file does declare
+        const source = [
+            'const o = {escape};',
+            'function f(value: number, {name}: {name: string}, [first]: number[]) {',
+            '    return {value, name, first};',
+            '}',
+            'try {} catch (event) { void {event}; }',
+            'const p = unescape && {unescape};',
+            '',
+        ].join('\n');
+        const finding = (name: string, line: number, column: number) => makeMessage({ruleID: NO_DEPRECATED_RULE_ID, message: `\`${name}\` is deprecated.`, line, column});
+        const messages = [finding('escape', 1, 12), finding('value', 3, 13), finding('name', 3, 20), finding('first', 3, 26), finding('event', 5, 30), finding('unescape', 6, 24)];
+
+        // When the processor runs
+        const result = stratifyMessages(messages, source);
+
+        // Then only the globals are kept, since they read deprecated values; the other keys read local names and only set properties
+        expect(result.map((message) => message.ruleID)).toEqual([`${NO_DEPRECATED_RULE_ID}/escape`, `${NO_DEPRECATED_RULE_ID}/unescape`]);
+    });
+});
+
+describe('stratifyNoDeprecated', () => {
+    it('reads unsaved editor text instead of the file on disk', async () => {
+        // Given a saved file that uses one deprecated API, and unsaved text that uses another at the same spot
+        const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'stratify-'));
+        const filePath = path.join(directory, 'file.ts');
+        fs.writeFileSync(filePath, 'const x = LegacySheet.absoluteFillObject;\n');
+        const messages = [
+            makeMessage({
+                filePath,
+                ruleID: NO_DEPRECATED_RULE_ID,
+                message: '`absoluteFillObject` is deprecated.',
+                line: 1,
+                column: 11,
+            }),
+        ];
+
+        try {
+            // When the processor runs with the unsaved text, and again without it
+            const unsaved = await stratifyNoDeprecated(messages, new Map([[filePath, 'const x = StyleSheet.absoluteFillObject;\n']]));
+            const saved = await stratifyNoDeprecated(messages);
+
+            // Then the editor gets the API it shows, while `npm run lint` still reads the file
+            expect(unsaved.at(0)?.ruleID).toBe(`${NO_DEPRECATED_RULE_ID}/StyleSheet.absoluteFillObject`);
+            expect(saved.at(0)?.ruleID).toBe(`${NO_DEPRECATED_RULE_ID}/LegacySheet.absoluteFillObject`);
+        } finally {
+            fs.rmSync(directory, {recursive: true, force: true});
+        }
+    });
 });
 
 function oxlintDiagnostic(overrides: Partial<OxlintDiagnostic> = {}): OxlintDiagnostic {
@@ -261,14 +473,14 @@ describe('normalizeOxlintDiagnostics', () => {
         const expected: Array<[string, string]> = [
             ['typescript(no-unsafe-type-assertion)', '@typescript-eslint/no-unsafe-type-assertion'],
             ['import(no-cycle)', 'import/no-cycle'],
-            ['rc(set-state-in-effect)', 'react-hooks/set-state-in-effect'],
+            ['react(set-state-in-effect)', 'react-hooks/set-state-in-effect'],
             ['core(no-restricted-syntax)', 'no-restricted-syntax'],
             ['rulesdir(no-onyx-connect)', 'rulesdir/no-onyx-connect'],
             ['unicorn(prefer-at)', 'unicorn/prefer-at'],
             ['eslint(no-restricted-imports)', 'no-restricted-imports'],
             ['react(jsx-key)', 'react/jsx-key'],
             ['hosted(naming-convention)', '@typescript-eslint/naming-convention'],
-            ['eslint(no-object-constructor)', 'no-new-object'],
+            ['core(no-new-object)', 'no-new-object'],
             ['react-hooks(rules-of-hooks)', 'react-hooks/rules-of-hooks'],
         ];
         const diagnostics = expected.map(([code]) => oxlintDiagnostic({code}));
@@ -312,6 +524,25 @@ describe('normalizeOxlintDiagnostics', () => {
 
     it('throws on a hosted rule with no known ESLint origin rather than emitting an unmatchable id', () => {
         expect(() => normalizeOxlintDiagnostics([oxlintDiagnostic({code: 'hosted(not-a-hosted-rule)'})], '/repo', ['src/a.ts'])).toThrow(/not-a-hosted-rule/);
+    });
+
+    it('sets disableID to the oxlint name for hosted and core findings, and leaves it unset otherwise', () => {
+        // Given hosted, core and native-plugin findings plus an unused-directive diagnostic
+        const diagnostics = [
+            oxlintDiagnostic({code: 'hosted(naming-convention)'}),
+            oxlintDiagnostic({code: 'core(no-restricted-syntax)'}),
+            oxlintDiagnostic(),
+            oxlintDiagnostic({code: undefined, message: 'Unused eslint-disable directive (no problems were reported).'}),
+        ];
+
+        // When the diagnostics normalize
+        const [file] = normalizeOxlintDiagnostics(diagnostics, '/repo', ['src/a.ts']);
+
+        // Then only hosted and core findings carry the comment name, since an ESLint ID in a comment for those rules
+        // is reported as unused
+        expect(file.messages.map((message) => message.disableID)).toEqual(['hosted/naming-convention', 'core/no-restricted-syntax', undefined, undefined]);
+        expect(file.messages[2]).not.toHaveProperty('disableID');
+        expect(file.messages[3]).not.toHaveProperty('disableID');
     });
 });
 
@@ -372,6 +603,37 @@ describe('parseOxlintStdout', () => {
             {filePath: '/repo/src/bad.ts', ruleID: null, severity: LINT_SEVERITY.ERROR, message: 'Parsing error: Unexpected token', line: 1, column: 7},
         ]);
         expect(byFile['/repo/src/good.ts']?.map((message) => message.ruleID)).toEqual(['no-console']);
+    });
+
+    it('reports an unused-directive diagnostic with a null ruleID and its own message, not as a parse error', () => {
+        // Given unused-directive diagnostics, which carry no code, like parse errors
+        const unusedDisable = oxlintDiagnostic({code: undefined, severity: 'warning', message: 'Unused eslint-disable directive (no problems were reported from no-console).'});
+        const unusedEnable = oxlintDiagnostic({
+            code: undefined,
+            severity: 'warning',
+            filename: 'src/b.ts',
+            message: 'Unused eslint-enable directive (no matching eslint-disable directives were found).',
+        });
+
+        // When the report is parsed
+        const parsed = parseOxlintStdout(oxlintStdout([unusedDisable, unusedEnable], 2), '', 1, '/repo', ['src/a.ts', 'src/b.ts']);
+
+        // Then each keeps its own message and a null ruleID, with no "Parsing error" prefix, as ESLint reports them,
+        // and the message carries the byte range of its label
+        const byFile = Object.fromEntries(parsed.files.map((file) => [file.filePath, file.messages]));
+        expect(byFile['/repo/src/a.ts']).toEqual([
+            {
+                filePath: '/repo/src/a.ts',
+                ruleID: null,
+                severity: LINT_SEVERITY.WARNING,
+                message: 'Unused eslint-disable directive (no problems were reported from no-console).',
+                line: 3,
+                column: 4,
+                range: [42, 49],
+            },
+        ]);
+        expect(byFile['/repo/src/b.ts']?.[0]?.message).toBe('Unused eslint-enable directive (no matching eslint-disable directives were found).');
+        expect(byFile['/repo/src/b.ts']?.[0]?.ruleID).toBe(null);
     });
 
     it('rejects a JSON object that is not an oxlint report', () => {
@@ -443,7 +705,7 @@ describe('oxlint sharding', () => {
         expect(jsPluginName('@scope/eslint-plugin')).toBe('@scope');
     });
 
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     it('splits the config into a JS-plugin leg without type information and a type-aware leg without JS plugins', () => {
         const config: OxlintConfig = {
             plugins: ['typescript', 'import'],
@@ -492,7 +754,7 @@ describe('oxlint sharding', () => {
         expect(config.jsPlugins).toHaveLength(2);
         expect(config.options).toEqual({typeAware: true});
     });
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 
     it('drops a finding a later leg repeats for the same file, but keeps one a single leg reports twice', () => {
         const native = makeMessage({ruleID: 'no-console', line: 3, column: 4});
@@ -511,9 +773,194 @@ describe('oxlint sharding', () => {
         expect(merged.files.at(0)?.messages).toEqual([native, twiceInOneLeg, twiceInOneLeg, typeAwareOnly]);
     });
 
+    it('keeps a whole-comment unused-directive message once when every leg reports it', () => {
+        // Given a directive whose only rule is unused, reported by both legs as one whole-comment message
+        const wholeComment = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 2,
+            column: 1,
+            range: [13, 50],
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [wholeComment]), shardResult('/repo/a.ts', 1, [wholeComment])]);
+
+        // Then the message appears once, because both legs agree the comment is stale
+        expect(merged.files.at(0)?.messages).toEqual([wholeComment]);
+    });
+
+    it('keeps only the per-rule message when a mixed directive has one stale rule and one used rule', () => {
+        // Given a directive naming a hosted rule (used) and a type-aware rule (stale). The shard skips type-aware
+        // rules, so it reports the stale rule by name. The type-aware process skips JS plugins, so it reports the
+        // whole comment
+        const perRule = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported from @typescript-eslint/no-explicit-any).',
+            line: 2,
+            column: 55,
+            range: [67, 104],
+        });
+        const wholeComment = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 2,
+            column: 1,
+            range: [13, 104],
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [perRule]), shardResult('/repo/a.ts', 1, [wholeComment])]);
+
+        // Then only the per-rule message stays: the whole-comment message overstates it, since the hosted rule is used
+        expect(merged.files.at(0)?.messages).toEqual([perRule]);
+    });
+
+    it('does not match a per-rule message to a whole-directive message of another comment', () => {
+        // Given the shard flags one rule of the directive on line 2, and the type-aware process flags two other
+        // directives as wholly unused, one before it and one after
+        const perRule = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported from @typescript-eslint/no-explicit-any).',
+            line: 2,
+            column: 55,
+            range: [67, 104],
+        });
+        const before = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 1,
+            column: 1,
+            range: [20, 50],
+        });
+        const after = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 5,
+            column: 1,
+            range: [200, 240],
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [perRule]), shardResult('/repo/a.ts', 1, [before, after])]);
+
+        // Then nothing stays: the type-aware process used the rule on line 2, and the shard used both other directives
+        expect(merged.files.at(0)?.messages).toEqual([]);
+    });
+
+    it('matches a per-rule message to the whole-directive message that contains it across lines', () => {
+        // Given a block directive whose stale type-aware rule is named on line 3. The shard reports that rule on line 3,
+        // and the type-aware process reports the whole comment from line 2
+        const perRule = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported from @typescript-eslint/no-explicit-any).',
+            line: 3,
+            column: 4,
+            range: [60, 97],
+        });
+        const wholeComment = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 2,
+            column: 1,
+            range: [13, 100],
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [perRule]), shardResult('/repo/a.ts', 1, [wholeComment])]);
+
+        // Then only the per-rule message stays, because the rule name sits inside the whole comment's range, whatever line it is on
+        expect(merged.files.at(0)?.messages).toEqual([perRule]);
+    });
+
+    it("keeps nothing when each leg flags only the other leg's rule of a used directive", () => {
+        // Given a directive naming a hosted rule and a type-aware rule, both used. Each leg runs only one of them, so
+        // each flags the other's rule as unused
+        const shardFlagsTypeAware = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported from @typescript-eslint/no-explicit-any).',
+            line: 2,
+            column: 55,
+            range: [67, 104],
+        });
+        const typeAwareFlagsHosted = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported from hosted/naming-convention).',
+            line: 2,
+            column: 29,
+            range: [41, 65],
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [shardFlagsTypeAware]), shardResult('/repo/a.ts', 1, [typeAwareFlagsHosted])]);
+
+        // Then nothing stays: the leg that runs each rule uses it, so either message would flag a working comment
+        expect(merged.files.at(0)?.messages).toEqual([]);
+    });
+
+    it('drops a bare directive the type-aware leg used', () => {
+        // Given a bare directive over a type-aware finding. The type-aware process suppresses it and reports nothing.
+        // The shard does not run the rule, so it sees an unused comment
+        const wholeComment = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 2,
+            column: 1,
+            range: [13, 50],
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [wholeComment]), shardResult('/repo/a.ts', 0, [])]);
+
+        // Then it is dropped, because the leg that runs the rule uses the comment
+        expect(merged.files.at(0)?.messages).toEqual([]);
+    });
+
+    it('keeps an unused-directive message of a file only one leg linted', () => {
+        // Given a file only the shard lints, because the type-aware process left it out
+        const wholeComment = makeMessage({
+            ruleID: null,
+            severity: LINT_SEVERITY.WARNING,
+            message: 'Unused eslint-disable directive (no problems were reported).',
+            line: 2,
+            column: 1,
+            range: [13, 50],
+        });
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [wholeComment]), shardResult('/repo/b.ts', 0, [])]);
+
+        // Then the message stays: the only leg that linted the file reported it
+        expect(merged.files.at(0)?.messages).toEqual([wholeComment]);
+    });
+
+    it('still dedupes an unused-directive message both sharded legs report, and keeps parse errors as today', () => {
+        // Given two legs for one file: both report one unused-directive message, and only the first reports a
+        // parse-error-shaped message with a null ruleID
+        const unused = makeMessage({ruleID: null, message: 'Unused oxlint-disable directive (no problems were reported from no-console).', line: 10, column: 1, range: [80, 90]});
+        const parseError = makeMessage({ruleID: null, message: 'Parsing error: Unexpected token', line: 11, column: 1});
+
+        // When the legs merge
+        const merged = mergeShardResults([shardResult('/repo/a.ts', 1, [unused, parseError]), shardResult('/repo/a.ts', 1, [unused])]);
+
+        // Then the unused message appears once, because both legs report it, and the parse error is deduped as before
+        expect(merged.files.at(0)?.messages).toEqual([unused, parseError]);
+    });
+
     it('retries a leg that died, not one that failed deterministically', () => {
         expect(isTransientFailure('', 137)).toBe(true);
-        expect(isTransientFailure('Error running tsgolint: "exit status: exit status: 1"\n', 1)).toBe(true);
+        expect(isTransientFailure('Error running tsgolint: "exit status: signal: 9 (SIGKILL)"\n', 1)).toBe(true);
         expect(isTransientFailure(oxlintStdout([]), 137)).toBe(true);
         expect(isTransientFailure(oxlintStdout([]), 134)).toBe(true);
         expect(isTransientFailure(oxlintStdout([oxlintDiagnostic({code: undefined, labels: [], message: 'Error running JS plugin.\nError: plugin blew up'})]), 1)).toBe(false);
@@ -620,6 +1067,22 @@ describe('JSONFormatter', () => {
             errorCount: 0,
             warningCount: 0,
         });
+    });
+});
+
+describe('StylishFormatter', () => {
+    it('shows the disable comment name next to the ESLint rule ID when they differ', () => {
+        // Given a finding whose disable comment needs the oxlint name and one that does not
+        const hosted = makeMessage({ruleID: '@typescript-eslint/naming-convention', disableID: 'hosted/naming-convention'});
+        const native = makeMessage();
+
+        // When the report is formatted
+        const result = new StylishFormatter('/tmp', false).format([hosted, native]);
+
+        // Then the hosted line shows the name to write in the comment and nothing else changes
+        expect(result.text).toContain('src/file.ts:1:1\n  error  x  @typescript-eslint/naming-convention (disable as hosted/naming-convention)');
+        expect(result.text).toContain('src/file.ts:1:1\n  error  x  no-console\n');
+        expect(result.text).not.toContain('no-console (disable as');
     });
 });
 

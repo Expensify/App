@@ -2,6 +2,8 @@ import {render} from '@testing-library/react-native';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
+import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
+import useVerifyAccountAndResume from '@hooks/useVerifyAccountAndResume';
 
 import {AGENT_AVATARS} from '@libs/Avatars/AgentAvatarCatalog';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -52,7 +54,6 @@ const mockSetNewAgentAvatarPreset = jest.fn<void, unknown[]>();
 const mockClearNewAgentAvatarDraft = jest.fn<void, unknown[]>();
 const mockClearNewAgentTemplate = jest.fn<void, unknown[]>();
 let mockAvatarDraft: {customExpensifyAvatarID?: string; uploadedAvatar?: {uri: string; name: string; type: string}} | undefined;
-let mockAvatarDraftStatus: 'loading' | 'loaded' = 'loaded';
 let mockIsNarrowLayout = true;
 let mockTemplate: {name: string; prompt: string; avatarID: string} | undefined;
 let mockPolicy: {id: string; policyAccountID: number; employeeList: PolicyEmployeeList} | undefined;
@@ -75,8 +76,9 @@ jest.mock('@expensify/react-native-hybrid-app', () => ({
 jest.mock('@hooks/useLocalize', () => jest.fn(() => ({translate: mockTranslate})));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => jest.fn(() => ({})));
+jest.mock('@hooks/useVerifyAccountAndResume', () => jest.fn());
 
-jest.mock('@hooks/useTheme', () => jest.fn(() => ({textLight: '#fff'})));
+jest.mock('@hooks/useTheme', () => jest.fn(() => ({textLight: '#fff', colorScheme: 'light'})));
 
 jest.mock('@hooks/useThemeStyles', () =>
     jest.fn(
@@ -101,7 +103,7 @@ jest.mock('@hooks/useOnyx', () => {
         __esModule: true,
         default: jest.fn((key: string) => {
             if (key === onyxKeys.AGENT_NEW_AVATAR_DRAFT) {
-                return [mockAvatarDraft, {status: mockAvatarDraftStatus}] as const;
+                return [mockAvatarDraft, {status: 'loaded'}] as const;
             }
             if (key === onyxKeys.NEW_AGENT_TEMPLATE) {
                 return [mockTemplate, {status: 'loaded'}] as const;
@@ -159,25 +161,55 @@ jest.mock('@components/ScreenWrapper', () => {
     return MockScreenWrapper;
 });
 
-jest.mock('@components/HeaderWithBackButton', () => {
-    function MockHeader({title}: {title: string}) {
-        return title;
-    }
-    return MockHeader;
-});
+const mockScrollWithKeyboard = jest.fn();
+jest.mock('@hooks/useKeyboardDrivenScroll', () => jest.fn(() => mockScrollWithKeyboard));
+jest.mock('@hooks/useScrollOnKeyboardReopen', () => jest.fn(() => jest.fn()));
 
 let mockFormOnSubmit: ((values: {firstName: string; prompt: string; role?: ValueOf<typeof CONST.POLICY.ROLE>}) => void) | undefined;
+let mockShouldScrollChildToFocus: boolean | undefined;
 
 jest.mock('@components/Form/FormProvider', () => {
-    function MockFormProvider({children, onSubmit}: {children: React.ReactNode; onSubmit: (values: {firstName: string; prompt: string}) => void}) {
+    function MockFormProvider({
+        children,
+        onSubmit,
+        shouldScrollChildToFocus,
+    }: {
+        children: React.ReactNode;
+        onSubmit: (values: {firstName: string; prompt: string}) => void;
+        shouldScrollChildToFocus?: boolean;
+    }) {
         mockFormOnSubmit = onSubmit;
+        mockShouldScrollChildToFocus = shouldScrollChildToFocus;
         return children;
     }
     return MockFormProvider;
 });
 
+const mockInputWrapperProps = jest.fn<void, [{inputID: string; maxLength?: number}]>();
+const mockInputRefs: Record<string, unknown> = {};
+const mockInputOnFocus: Record<string, (() => void) | undefined> = {};
+const mockInputOnValueChange: Record<string, ((value: unknown) => void) | undefined> = {};
+
 jest.mock('@components/Form/InputWrapper', () => {
-    function MockInputWrapper({inputID, defaultValue}: {inputID: string; defaultValue?: string}) {
+    function MockInputWrapper({
+        inputID,
+        defaultValue,
+        maxLength,
+        ref,
+        onFocus,
+        onValueChange,
+    }: {
+        inputID: string;
+        defaultValue?: string;
+        maxLength?: number;
+        ref?: unknown;
+        onFocus?: () => void;
+        onValueChange?: (value: unknown) => void;
+    }) {
+        mockInputWrapperProps({inputID, maxLength});
+        mockInputRefs[inputID] = ref;
+        mockInputOnFocus[inputID] = onFocus;
+        mockInputOnValueChange[inputID] = onValueChange;
         return `${inputID}::${defaultValue ?? ''}`;
     }
     return MockInputWrapper;
@@ -197,6 +229,7 @@ const mockNavigate = jest.mocked(Navigation.navigate);
 const mockRevealRouteBeforeDismissingModal = jest.mocked(Navigation.revealRouteBeforeDismissingModal);
 const mockUseCurrentUserPersonalDetails = jest.mocked(useCurrentUserPersonalDetails);
 const mockUseOnyx = jest.mocked(useOnyx);
+const mockVerifyAccountAndResume = jest.fn<void, [submitAgent?: () => void]>();
 
 function getRevealAfterTransition(): () => void {
     const afterTransition = mockRevealRouteBeforeDismissingModal.mock.calls.at(0)?.[1]?.afterTransition;
@@ -225,13 +258,48 @@ describe('AddAgentPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockAvatarDraft = undefined;
-        mockAvatarDraftStatus = 'loaded';
         mockIsNarrowLayout = true;
         mockTemplate = undefined;
         mockPolicy = undefined;
         mockUseCurrentUserPersonalDetails.mockReturnValue({accountID: OWNER_ACCOUNT_ID, login: OWNER_LOGIN});
+        jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: true, verifyAccountAndResume: mockVerifyAccountAndResume});
         mockAvatarOnPress = undefined;
         resolveOptimisticPersonalDetail = undefined;
+    });
+
+    it("keeps Android's own scroll to the focused input, for Tab and for a window shorter than the prompt", () => {
+        // Given the Build custom agent form, whose prompt leaves a window shorter than itself, e.g. landscape, to Android's own scroll to the caret
+        // When the page renders
+        renderAddAgentPage();
+
+        // Then the form keeps the default, so Android also brings the name, avatar, Role and Create agent into view on hardware Tab
+        expect(mockShouldScrollChildToFocus).toBeUndefined();
+    });
+
+    it('scrolls to the prompt again when Android reopens the keyboard without a new focus', () => {
+        // Given the Build custom agent form
+        renderAddAgentPage();
+
+        // When Back closes the keyboard and a tap on the still-focused prompt reopens it, which sends no focus event
+        const [promptRef, scrollToReopenedInput, isActive] = jest.mocked(useScrollOnKeyboardReopen).mock.lastCall ?? [];
+        scrollToReopenedInput?.(false);
+
+        // Then the prompt's own ref is watched, and the prompt goes to the keyboard-driven scroll again so Create agent is back above the keyboard
+        expect(isActive).toBe(true);
+        expect(promptRef).toBe(mockInputRefs.prompt);
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldIgnoreEarlierDrag: true, minVisibleHeight: 0});
+    });
+
+    it('brings the prompt back on typing, once the user dragged it away', () => {
+        // Given the Build custom agent form
+        renderAddAgentPage();
+        mockScrollWithKeyboard.mockClear();
+
+        // When the user types in the prompt, which sends no focus event
+        mockInputOnValueChange.prompt?.('New text');
+
+        // Then the prompt asks for a scroll that only runs after a drag, so typing in place leaves the form still
+        expect(mockScrollWithKeyboard).toHaveBeenLastCalledWith(0, {shouldScrollOnlyAfterDrag: true, minVisibleHeight: 0});
     });
 
     it('renders page title', () => {
@@ -275,6 +343,15 @@ describe('AddAgentPage', () => {
         expect(JSON.stringify(toJSON())).toContain('prompt::addAgentPage.defaultPrompt');
     });
 
+    it('allows a prompt longer than a chat comment', () => {
+        // Given the agent builder, whose markdown prompt input otherwise falls back to the chat comment limit
+        // When the page renders
+        renderAddAgentPage();
+
+        // Then the prompt input uses the agent prompt limit, so a prompt longer than a chat comment is not cut off
+        expect(mockInputWrapperProps).toHaveBeenCalledWith({inputID: 'prompt', maxLength: CONST.AGENT_PROMPT_MAX_LENGTH});
+    });
+
     it('seeds a random default avatar into the draft on mount when it is empty', () => {
         renderAddAgentPage();
 
@@ -292,14 +369,6 @@ describe('AddAgentPage', () => {
 
         expect(mockSetNewAgentAvatarPreset).not.toHaveBeenCalled();
         expect(mockNavigate).toHaveBeenCalledWith(createDynamicRoute(DYNAMIC_ROUTES.AGENT_ADD_AVATAR.getRoute()));
-    });
-
-    it('does not seed a default while the draft is still loading (avoids clobbering a saved avatar on refresh)', () => {
-        mockAvatarDraftStatus = 'loading';
-
-        renderAddAgentPage();
-
-        expect(mockSetNewAgentAvatarPreset).not.toHaveBeenCalled();
     });
 
     it('does not seed a default when a draft already exists (e.g. after a refresh)', () => {
@@ -373,13 +442,37 @@ describe('AddAgentPage', () => {
             expect(mockClearNewAgentAvatarDraft).toHaveBeenCalledTimes(1);
         });
 
-        it('forwards policyID from route params to createCompanyAgent', async () => {
+        it('creates the submitted personal agent after the owner verifies their primary login', () => {
+            // Given an unverified owner with a name, instructions, and avatar for their agent
+            jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: false, verifyAccountAndResume: mockVerifyAccountAndResume});
+            renderAddAgentPage();
+
+            // When the owner submits, keep the draft while they verify
+            mockFormOnSubmit?.({firstName: 'Travel', prompt: 'Check my travel expenses.'});
+            expect(mockVerifyAccountAndResume).toHaveBeenCalledTimes(1);
+            expect(mockCreateAgent).not.toHaveBeenCalled();
+            expect(mockClearNewAgentTemplate).not.toHaveBeenCalled();
+            expect(mockClearNewAgentAvatarDraft).not.toHaveBeenCalled();
+
+            // Then successful verification creates the original agent without a second submit
+            const resume = jest.mocked(useVerifyAccountAndResume).mock.lastCall?.[0];
+            resume?.(mockVerifyAccountAndResume.mock.lastCall?.[0]);
+            expect(mockCreateAgent).toHaveBeenCalledTimes(1);
+            expect(mockCreateAgent).toHaveBeenCalledWith('Travel', 'Check my travel expenses.', OWNER_ACCOUNT_ID, OWNER_LOGIN, 'bot-avatar--blue', undefined, undefined);
+        });
+
+        it('creates a workspace agent for an unverified admin', async () => {
+            // Given an unverified workspace admin
+            jest.mocked(useVerifyAccountAndResume).mockReturnValue({isUserValidated: false, verifyAccountAndResume: mockVerifyAccountAndResume});
             mockPolicy = {id: 'POL_42', policyAccountID: 5444, employeeList: {[OWNER_LOGIN]: {role: CONST.POLICY.ROLE.ADMIN}}};
 
             renderAddAgentPage({policyID: 'POL_42'});
 
+            // When the admin submits the workspace agent
             mockFormOnSubmit?.({firstName: 'Bot', prompt: 'Reject gambling.', role: CONST.POLICY.ROLE.ADMIN});
 
+            // Then the agent is created on the workspace immediately
+            expect(mockVerifyAccountAndResume).not.toHaveBeenCalled();
             expect(mockCreateCompanyAgent).toHaveBeenCalledWith(
                 OWNER_ACCOUNT_ID,
                 OWNER_LOGIN,

@@ -11,12 +11,23 @@ import type {Policy, Report, ReportAction, ReportAttributesDerivedValue, Transac
 import type {ReportAttributes} from '@src/types/onyx/DerivedValues';
 import type {ACHAccount} from '@src/types/onyx/Policy';
 
+import type * as ReportTransactionsAndViolationsSelectors from '@selectors/ReportTransactionsAndViolations';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+// Onyx seeds the transactions collection before any test runs, so the not-yet-loaded state is simulated
+let mockAreTransactionsLoaded = true;
+jest.mock('@selectors/ReportTransactionsAndViolations', () => {
+    const actual = jest.requireActual<typeof ReportTransactionsAndViolationsSelectors>('@selectors/ReportTransactionsAndViolations');
+    return {
+        ...actual,
+        areTransactionsLoadedSelector: (state: Parameters<typeof actual.areTransactionsLoadedSelector>[0]) => actual.areTransactionsLoadedSelector(state) && mockAreTransactionsLoaded,
+    };
+});
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const CURRENT_USER_EMAIL = 'tester@mail.com';
@@ -127,8 +138,8 @@ const createHoldAction = (holderAccountID: number): ReportAction => ({
     actorAccountID: holderAccountID,
 });
 
-const renderTodoCounts = async (enabled = true) => {
-    const hook = renderHook(({isEnabled}: {isEnabled: boolean}) => useTodoCounts(isEnabled), {initialProps: {isEnabled: enabled}});
+const renderTodoCounts = async (enabled = true, shouldExcludeEmptySubmitReports = false) => {
+    const hook = renderHook(({isEnabled}: {isEnabled: boolean}) => useTodoCounts(isEnabled, shouldExcludeEmptySubmitReports), {initialProps: {isEnabled: enabled}});
     await act(async () => {
         await waitForBatchedUpdates();
     });
@@ -141,11 +152,12 @@ describe('useTodoCounts', () => {
     });
 
     beforeEach(async () => {
+        mockAreTransactionsLoaded = true;
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
 
-    it('returns zero counts and no single report IDs when dependencies are not set', async () => {
+    it('returns zero counts and no report IDs when dependencies are not set', async () => {
         const {result} = await renderTodoCounts();
 
         expect(result.current.counts).toEqual({
@@ -153,12 +165,94 @@ describe('useTodoCounts', () => {
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: 0,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: 0,
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: 0,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 0,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 0,
         });
-        expect(result.current.singleReportIDs).toEqual({
-            [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: undefined,
-            [CONST.SEARCH.SEARCH_KEYS.APPROVE]: undefined,
-            [CONST.SEARCH.SEARCH_KEYS.PAY]: undefined,
-            [CONST.SEARCH.SEARCH_KEYS.EXPORT]: undefined,
+        expect(result.current.reportIDs).toEqual({
+            [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: [],
+            [CONST.SEARCH.SEARCH_KEYS.APPROVE]: [],
+            [CONST.SEARCH.SEARCH_KEYS.PAY]: [],
+            [CONST.SEARCH.SEARCH_KEYS.EXPORT]: [],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: [],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: [],
+        });
+    });
+
+    describe('Home submission eligibility', () => {
+        beforeEach(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID});
+            await setPolicies([createMockPolicy(POLICY_ID)]);
+        });
+
+        it('excludes empty drafts from Home counts and Begin IDs without hiding them from Spend', async () => {
+            // Given an empty draft and a zero-net report whose expenses still need submission
+            await setReports([createMockReport('empty'), createMockReport('zero_net', {total: 0})]);
+            await setTransactions([
+                createMockTransaction('expense', 'zero_net', {amount: -100, modifiedAmount: undefined}),
+                createMockTransaction('refund', 'zero_net', {amount: 100, modifiedAmount: undefined}),
+            ]);
+
+            // When Home and Spend read the same shared classification
+            const home = await renderTodoCounts(true, true);
+            const spend = await renderTodoCounts();
+
+            // Then only Home excludes the empty draft, not the report with a zero total
+            expect(home.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(1);
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['zero_net']);
+            expect(spend.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(2);
+            expect(spend.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['empty', 'zero_net']);
+        });
+
+        it('removes a report from Home when its last expense is moved out', async () => {
+            // Given a report that Home currently offers to submit
+            await setReports([createMockReport('submit')]);
+            await setTransactions([createMockTransaction('expense', 'submit')]);
+            const home = await renderTodoCounts(true, true);
+            const spend = await renderTodoCounts();
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['submit']);
+
+            // When removing its last expense leaves the original report open and empty
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}expense`, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}submit`, {total: 0});
+                await waitForBatchedUpdates();
+            });
+
+            // Then Home has no submission target, while Spend still exposes the empty draft
+            expect(home.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(0);
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual([]);
+            expect(spend.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(1);
+            expect(spend.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['submit']);
+        });
+
+        it('preserves submission hydration behavior for Home and Spend', async () => {
+            // Given a draft whose transactions have not loaded yet
+            mockAreTransactionsLoaded = false;
+            await setReports([createMockReport('draft')]);
+            const home = await renderTodoCounts(true, true);
+            const spend = await renderTodoCounts();
+            expect(home.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(0);
+            expect(spend.result.current.counts[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBe(0);
+
+            // When a transaction arrives before the hydration marker
+            await act(async () => {
+                await setTransactions([createMockTransaction('expense', 'draft')]);
+                await waitForBatchedUpdates();
+            });
+
+            // Then known expenses remain actionable without requiring full collection hydration
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['draft']);
+
+            // When hydration completes with the expense no longer on the report
+            await act(async () => {
+                mockAreTransactionsLoaded = true;
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}expense`, null);
+                await waitForBatchedUpdates();
+            });
+
+            // Then the confirmed empty draft is discoverable only in Spend
+            expect(home.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual([]);
+            expect(spend.result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toEqual(['draft']);
         });
     });
 
@@ -385,14 +479,16 @@ describe('useTodoCounts', () => {
             expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.EXPORT]).toBe(1);
         });
 
-        it('exposes the report ID only for buckets that contain exactly one report', async () => {
+        it('exposes the report IDs of every bucket', async () => {
+            // Given the fixture reports set up for each bucket
+            // When the hook classifies them
             const {result} = await renderTodoCounts();
 
-            // Only the export bucket has a single report, so only it surfaces an ID.
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.EXPORT]).toBe(EXPORT_REPORT_ID);
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.SUBMIT]).toBeUndefined();
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.APPROVE]).toBeUndefined();
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.PAY]).toBeUndefined();
+            // Then each bucket lists as many report IDs as it counts, so the Home row can page through all of them
+            expect(result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.EXPORT]).toEqual([EXPORT_REPORT_ID]);
+            for (const key of [CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY] as const) {
+                expect(result.current.reportIDs[key]).toHaveLength(result.current.counts[key]);
+            }
         });
 
         it('keeps a stable result reference when an Onyx write does not change the counts', async () => {
@@ -513,7 +609,7 @@ describe('useTodoCounts', () => {
 
             // The report should count toward pay because the primary login matches the reimburser.
             expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.PAY]).toBe(1);
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.PAY]).toBe('pay_report');
+            expect(result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.PAY]).toEqual(['pay_report']);
         });
 
         it('falls back to the session email when personalDetailsList is not available', async () => {
@@ -535,7 +631,7 @@ describe('useTodoCounts', () => {
             const {result} = await renderTodoCounts();
 
             expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.PAY]).toBe(1);
-            expect(result.current.singleReportIDs[CONST.SEARCH.SEARCH_KEYS.PAY]).toBe('pay_report');
+            expect(result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.PAY]).toEqual(['pay_report']);
         });
 
         it('does not count a pay todo when the secondary login does not match the reimburser and personalDetailsList is missing', async () => {
@@ -684,7 +780,7 @@ describe('useTodoCounts', () => {
                 chatReports.map((chatReport) => [
                     chatReport.reportID,
                     createMock<ReportAttributes>({
-                        requiresAttention: requiresAttentionFromCurrentUser(chatReport, CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, undefined),
+                        requiresAttention: requiresAttentionFromCurrentUser(chatReport, CURRENT_USER_EMAIL, CURRENT_USER_ACCOUNT_ID, undefined, undefined),
                     }),
                 ]),
             );
@@ -762,6 +858,150 @@ describe('useTodoCounts', () => {
 
             // Then the shared chat appears exactly once
             expect(todoTabReportIDs.filter((reportID) => reportID === CHAT_WITH_TWO_ACTIONS_ID)).toHaveLength(1);
+        });
+    });
+
+    describe('bill to-do counts', () => {
+        const BILL_TO_APPROVE_ID = 'bill_approve';
+        const SELF_OWNED_BILL_ID = 'bill_self_approve';
+        const BILL_TO_PAY_ID = 'bill_pay';
+        const BILL_UNPAYABLE_ID = 'bill_unpayable';
+
+        beforeEach(async () => {
+            await Onyx.set(ONYXKEYS.SESSION, {email: CURRENT_USER_EMAIL, accountID: CURRENT_USER_ACCOUNT_ID});
+            await setPolicies([
+                createMockPolicy(POLICY_ID, {
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    approver: CURRENT_USER_EMAIL,
+                    reimburser: CURRENT_USER_EMAIL,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
+                }),
+            ]);
+        });
+
+        it('counts bills the current user can approve and pay without mixing them into expense report counts', async () => {
+            // Given a submitted bill awaiting the user's approval, an approved bill ready to pay, and a bill managed by someone else
+            const billToApprove = createMockReport(BILL_TO_APPROVE_ID, {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -1500,
+            });
+            const billToPay = createMockReport(BILL_TO_PAY_ID, {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -2500,
+            });
+            const billForOtherApprover = createMockReport(BILL_UNPAYABLE_ID, {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -1000,
+            });
+            await setReports([billToApprove, billToPay, billForOtherApprover]);
+            await setTransactions([createMockTransaction('tx_bill_approve', BILL_TO_APPROVE_ID), createMockTransaction('tx_bill_pay', BILL_TO_PAY_ID)]);
+            await waitForBatchedUpdates();
+
+            // When the hook classifies to-do reports
+            const {result} = await renderTodoCounts();
+
+            // Then only the bill buckets include those bills and expense report buckets stay at zero
+            expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBe(1);
+            expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toBe(1);
+            expect(result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toEqual([BILL_TO_APPROVE_ID]);
+            expect(result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toEqual([BILL_TO_PAY_ID]);
+            expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.APPROVE]).toBe(0);
+            expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.PAY]).toBe(0);
+        });
+
+        it('excludes bills blocked by preventSelfApproval or disabled policy payments', async () => {
+            // Given a policy that blocks self-approval and turns payments off
+            await setPolicies([
+                createMockPolicy(POLICY_ID, {
+                    type: CONST.POLICY.TYPE.CORPORATE,
+                    role: CONST.POLICY.ROLE.ADMIN,
+                    approver: CURRENT_USER_EMAIL,
+                    reimburser: CURRENT_USER_EMAIL,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                    preventSelfApproval: true,
+                    reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_NO,
+                }),
+            ]);
+            const selfOwnedBill = createMockReport(SELF_OWNED_BILL_ID, {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                total: -1500,
+            });
+            const approvedBill = createMockReport(BILL_TO_PAY_ID, {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -2500,
+            });
+            await setReports([selfOwnedBill, approvedBill]);
+            await setTransactions([createMockTransaction('tx_self_bill', SELF_OWNED_BILL_ID)]);
+            await waitForBatchedUpdates();
+
+            // When the hook classifies to-do reports
+            const {result} = await renderTodoCounts();
+
+            // Then neither bill is counted because self-approval and payments are blocked on the policy
+            expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBe(0);
+            expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toBe(0);
+        });
+
+        it('counts payable standalone received invoices alongside payable bills in BILLS_PAY', async () => {
+            // Given one payable bill, one payable standalone received invoice, and one invoice hidden behind a linked bill
+            const billToPay = createMockReport(BILL_TO_PAY_ID, {
+                type: CONST.REPORT.TYPE.BILL,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: OTHER_USER_ACCOUNT_ID,
+                total: -2500,
+            });
+            const standaloneInvoiceToPay = createMockReport('standalone_invoice_pay', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                isBillPayReport: true,
+                total: -1800,
+            });
+            const linkedInvoice = createMockReport('linked_invoice', {
+                type: CONST.REPORT.TYPE.INVOICE,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                ownerAccountID: OTHER_USER_ACCOUNT_ID,
+                managerID: CURRENT_USER_ACCOUNT_ID,
+                isHiddenForBillReceiver: true,
+                total: -1000,
+            });
+            await setReports([billToPay, standaloneInvoiceToPay, linkedInvoice]);
+            await waitForBatchedUpdates();
+
+            // When the hook computes the to-do counts
+            const {result} = await renderTodoCounts();
+
+            // Then Ready to pay counts both the bill and the standalone invoice, and excludes the linked invoice
+            expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toBe(2);
+            expect(result.current.reportIDs[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]).toEqual(expect.arrayContaining([BILL_TO_PAY_ID, 'standalone_invoice_pay']));
+            expect(result.current.counts[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]).toBe(0);
         });
     });
 });

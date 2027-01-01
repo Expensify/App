@@ -14,7 +14,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setSearchContext} from '@libs/actions/Search';
-import {getAutocompleteCategories, getAutocompleteTags, parseForLiveMarkdown} from '@libs/SearchAutocompleteUtils';
+import {getAutocompleteCategories, getAutocompletePolicyData, getAutocompleteTags, parseForAutocomplete, parseForLiveMarkdown} from '@libs/SearchAutocompleteUtils';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
 
 import CONST from '@src/CONST';
@@ -101,6 +101,7 @@ function SearchAutocompleteInput({
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
     const isTravelApprovalBetaEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_APPROVAL);
+    const isBillPayBetaEnabled = isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const inputRef = useRef<BaseTextInputRef>(null);
     const inputEventTimeStampRef = useRef<number | undefined>(undefined);
     const autoFocusAfterNav = useFocusAfterNav(inputRef, shouldDelayFocus);
@@ -116,7 +117,9 @@ function SearchAutocompleteInput({
     const [loginList] = useOnyx(ONYXKEYS.LOGINS, {selector: expensifyLoginsSelector});
     const userLogins = new Set(Object.keys(loginList ?? {}));
 
-    const {exportedToFilterOptions} = useExportedToFilterOptions();
+    const ranges = parseForAutocomplete(value)?.ranges ?? [];
+    const [typedPolicyFilter] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: (policies) => getAutocompletePolicyData(value, ranges, policies, substitutionMap).policyFilter});
+    const {exportedToFilterOptions} = useExportedToFilterOptions(typedPolicyFilter ?? getAutocompletePolicyData(value, ranges, undefined, substitutionMap).policyFilter);
     const exportedTo = new Set(exportedToFilterOptions);
 
     const offlineMessage: string = isOffline && shouldShowOfflineMessage ? `${translate('common.youAppearToBeOffline')} ${translate('search.resultsAreLimited')}` : '';
@@ -143,7 +146,14 @@ function SearchAutocompleteInput({
     const parser = (input: string) => {
         'worklet';
 
-        return parseForLiveMarkdown(input, currentUserDisplayName, substitutionMap, {userLogins, currencies, categories, tags, exportedTo}, isTravelApprovalBetaEnabled);
+        return parseForLiveMarkdown(
+            input,
+            currentUserDisplayName,
+            substitutionMap,
+            {userLogins, currencies, categories, tags, exportedTo},
+            isTravelApprovalBetaEnabled,
+            isBillPayBetaEnabled,
+        );
     };
 
     const clearInput = () => {

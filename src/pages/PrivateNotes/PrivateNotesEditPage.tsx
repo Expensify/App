@@ -1,6 +1,7 @@
+import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContainer';
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import type {AnimatedTextInputRef} from '@components/RNTextInput';
@@ -25,19 +26,17 @@ import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import type {WithReportAndPrivateNotesOrNotFoundProps} from '@pages/inbox/report/withReportAndPrivateNotesOrNotFound';
 import withReportAndPrivateNotesOrNotFound from '@pages/inbox/report/withReportAndPrivateNotesOrNotFound';
 
-import variables from '@styles/variables';
-
 import {clearPrivateNotesError, handleUserDeletedLinksInHtml, savePrivateNotesDraft, updatePrivateNotes} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
+import {shortMentionLoginsSelector} from '@src/selectors/PersonalDetails';
 import INPUT_IDS from '@src/types/form/PrivateNotesForm';
 import type {Report} from '@src/types/onyx';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
 import type {Note} from '@src/types/onyx/Report';
-import isLoadingOnyxValue from '@src/types/utils/isLoadingOnyxValue';
 
 import {useFocusEffect} from '@react-navigation/native';
 import {Str} from 'expensify-common';
@@ -50,11 +49,8 @@ type PrivateNotesEditPageProps = WithReportAndPrivateNotesOrNotFoundProps &
         report: Report;
     };
 
-type PrivateNotesEditPageInternalProps = PrivateNotesEditPageProps & {
-    privateNoteDraft: string;
-};
-
-function PrivateNotesEditPageInternal({route, report, accountID, privateNoteDraft}: PrivateNotesEditPageInternalProps) {
+function PrivateNotesEditPage({route, report, accountID}: PrivateNotesEditPageProps) {
+    const [privateNoteDraft] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_NOTES_DRAFT}${report.reportID}`);
     const privateNotesListBackPath = useDynamicBackPath(DYNAMIC_ROUTES.PRIVATE_NOTES_EDIT.path);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -97,7 +93,12 @@ function PrivateNotesEditPageInternal({route, report, accountID, privateNoteDraf
     const savePrivateNote = () => {
         let editedNote = '';
         if (privateNote.trim() !== originalNote.trim()) {
-            editedNote = handleUserDeletedLinksInHtml(privateNote.trim(), Parser.htmlToMarkdown(originalNote, {accountIDToName}).trim(), login ?? '', personalDetailsList);
+            editedNote = handleUserDeletedLinksInHtml(
+                privateNote.trim(),
+                Parser.htmlToMarkdown(originalNote, {accountIDToName}).trim(),
+                login ?? '',
+                shortMentionLoginsSelector(login ?? '')(personalDetailsList),
+            );
             updatePrivateNotes(report.reportID, Number(route.params.accountID), editedNote);
         }
 
@@ -131,13 +132,13 @@ function PrivateNotesEditPageInternal({route, report, accountID, privateNoteDraf
             includeSafeAreaPaddingBottom
             testID="PrivateNotesEditPageInternal"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('privateNotes.title')}
                 onBackButtonPress={() => goBackFromPrivateNotes(report, accountID)}
-                shouldShowBackButton
-                onCloseButtonPress={() => Navigation.dismissModal()}
             />
             <FormProvider
+                shouldConstrainWebContentHeight
+                submitFlexEnabled={false}
                 formID={ONYXKEYS.FORMS.PRIVATE_NOTES_FORM}
                 onSubmit={savePrivateNote}
                 validate={validate}
@@ -153,61 +154,48 @@ function PrivateNotesEditPageInternal({route, report, accountID, privateNoteDraf
                             : 'privateNotes.personalNoteMessage',
                     )}
                 </Text>
-                <OfflineWithFeedback
-                    errors={{
-                        ...(report?.privateNotes?.[Number(route.params.accountID)]?.errors ?? ''),
-                    }}
-                    onClose={() => clearPrivateNotesError(report.reportID, Number(route.params.accountID))}
-                    style={[styles.mb3]}
-                >
-                    <InputWrapper
-                        InputComponent={TextInput}
-                        role={CONST.ROLE.PRESENTATION}
-                        inputID={INPUT_IDS.PRIVATE_NOTES}
-                        label={translate('privateNotes.composerLabel')}
-                        accessibilityLabel={translate('privateNotes.title')}
-                        autoCompleteType="off"
-                        autoCorrect={false}
-                        autoGrowHeight
-                        maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
-                        defaultValue={privateNote}
-                        value={privateNote}
-                        onChangeText={(text: string) => {
-                            debouncedSavePrivateNote(text);
-                            setPrivateNote(text);
-                        }}
-                        ref={(el: AnimatedTextInputRef | null) => {
-                            if (!el) {
-                                return;
-                            }
-                            if (!privateNotesInput.current) {
-                                updateMultilineInputRange(el);
-                            }
-                            privateNotesInput.current = el;
-                        }}
-                        type="markdown"
-                    />
-                </OfflineWithFeedback>
+                <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
+                    {(maxAutoGrowHeight) => (
+                        <OfflineWithFeedback
+                            errors={{
+                                ...(report?.privateNotes?.[Number(route.params.accountID)]?.errors ?? ''),
+                            }}
+                            onClose={() => clearPrivateNotesError(report.reportID, Number(route.params.accountID))}
+                            style={[styles.mb3]}
+                        >
+                            <InputWrapper
+                                InputComponent={TextInput}
+                                role={CONST.ROLE.PRESENTATION}
+                                inputID={INPUT_IDS.PRIVATE_NOTES}
+                                label={translate('privateNotes.composerLabel')}
+                                accessibilityLabel={translate('privateNotes.title')}
+                                autoComplete="off"
+                                autoCorrect={false}
+                                autoGrowHeight
+                                shouldSubmitForm
+                                maxAutoGrowHeight={maxAutoGrowHeight}
+                                defaultValue={privateNote}
+                                value={privateNote}
+                                onChangeText={(text: string) => {
+                                    debouncedSavePrivateNote(text);
+                                    setPrivateNote(text);
+                                }}
+                                ref={(el: AnimatedTextInputRef | null) => {
+                                    if (!el) {
+                                        return;
+                                    }
+                                    if (!privateNotesInput.current) {
+                                        updateMultilineInputRange(el);
+                                    }
+                                    privateNotesInput.current = el;
+                                }}
+                                type="markdown"
+                            />
+                        </OfflineWithFeedback>
+                    )}
+                </AutoGrowHeightInputContainer>
             </FormProvider>
         </ScreenWrapper>
-    );
-}
-
-function PrivateNotesEditPage({report, ...rest}: PrivateNotesEditPageProps) {
-    const [privateNoteDraft, privateNoteDraftMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.PRIVATE_NOTES_DRAFT}${report.reportID}`);
-
-    if (isLoadingOnyxValue(privateNoteDraftMetadata)) {
-        return null;
-    }
-
-    // We have used HOC component approach here as we need the correct value from `useOnyx` hook for initial useState value
-    // and onyx value might not available immediately in the mount cycle of the component.
-    return (
-        <PrivateNotesEditPageInternal
-            report={report}
-            privateNoteDraft={privateNoteDraft ?? ''}
-            {...rest}
-        />
     );
 }
 

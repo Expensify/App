@@ -3,7 +3,7 @@ import type {MultifactorAuthenticationScenario, MultifactorAuthenticationScenari
 import type NativeBiometricsHSMKeyInfo from '@libs/MultifactorAuthentication/NativeBiometricsHSM/types';
 import type NATIVE_BIOMETRICS_HSM_VALUES from '@libs/MultifactorAuthentication/NativeBiometricsHSM/VALUES';
 import type {PasskeyRegistrationKeyInfo} from '@libs/MultifactorAuthentication/Passkeys/types';
-import type {PASSKEY_AUTH_TYPE} from '@libs/MultifactorAuthentication/Passkeys/WebAuthn';
+import type {PASSKEY_AUTH_TYPE} from '@libs/MultifactorAuthentication/Passkeys/VALUES';
 
 /**
  * Shared type definitions for multifactor authentication operations.
@@ -94,6 +94,7 @@ export type {
     ChallengeType,
     AuthTypeName,
     AuthTypeInfo,
+    MarqetaAuthTypeName,
     MultifactorAuthenticationCallbackResponse,
     MultifactorAuthenticationCallbackInput,
     MultifactorAuthenticationScenarioCallback,

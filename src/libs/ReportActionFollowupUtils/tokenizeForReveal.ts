@@ -2,6 +2,7 @@ import type {AnyNode, Document} from 'domhandler';
 
 import render from 'dom-serializer';
 import {ElementType} from 'domelementtype';
+import {Str} from 'expensify-common';
 import {parseDocument} from 'htmlparser2';
 
 /**
@@ -100,24 +101,86 @@ function buildClippedNodes(doc: Document, anchor: Anchor): AnyNode[] {
 }
 
 /**
- * Pre-computes progressive HTML stages at character granularity. Atomic
+ * Progressive HTML stages of a reveal. Stage 0 is empty, and each next stage
+ * adds one character or one atomic tag. `at` works like `Array.prototype.at`.
+ */
+type RevealStages = {
+    length: number;
+    at: (index: number) => string | undefined;
+};
+
+/**
+ * Splits HTML into progressive stages at character granularity. Atomic
  * primitives (mentions, emoji, links, code, images) stay whole.
  */
-function tokenizeForReveal(html: string): string[] {
-    if (!html) {
-        return [''];
-    }
+function tokenizeForReveal(html: string): RevealStages {
     // `recognizeSelfClosing` defaults to false in HTML mode, which makes the parser ignore the trailing slash on
-    // custom tags like `<victorypie … />` and nest each following sibling inside the previous one. `decodeEntities`
-    // keeps `&amp;`, `&lt;` and `&gt;` escaped on the way back out, so escaped markup in a comment stays text
-    // instead of being re-serialized as live markup.
+    // custom tags like `<victorypie … />` and nest each following sibling inside the previous one.
     const doc = parseDocument(html, {recognizeSelfClosing: true});
     const anchors = collectAnchors(doc);
-    const stages: string[] = [''];
-    for (const anchor of anchors) {
-        stages.push(render(buildClippedNodes(doc, anchor), {decodeEntities: true}));
-    }
-    return stages;
+    const length = anchors.length + 1;
+
+    // A long reply has thousands of stages and its reveal shows a few hundred, so a stage is serialized only when asked for.
+    const at = (index: number): string | undefined => {
+        const truncated = Math.trunc(index);
+        const stageIndex = truncated < 0 ? length + truncated : truncated;
+        if (stageIndex === 0) {
+            return '';
+        }
+        const anchor = stageIndex > 0 ? anchors.at(stageIndex - 1) : undefined;
+        if (!anchor) {
+            return undefined;
+        }
+        // `decodeEntities` keeps `&amp;`, `&lt;` and `&gt;` escaped on the way back out, so escaped markup in a
+        // comment stays text instead of being re-serialized as live markup.
+        return render(buildClippedNodes(doc, anchor), {decodeEntities: true});
+    };
+
+    return {length, at};
 }
 
+/**
+ * Index of the first stage whose `measure` is at least `target`, or the last stage when none is. Each stage
+ * only adds to the one before it, so its measure never shrinks and a binary search finds it.
+ */
+function findFirstStageAtLeast(stages: RevealStages, measure: (stage: string) => number, target: number): number {
+    let low = 0;
+    let high = stages.length - 1;
+    while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (measure(stages.at(middle) ?? '') < target) {
+            low = middle + 1;
+        } else {
+            high = middle;
+        }
+    }
+    return low;
+}
+
+/**
+ * Index of the stage whose HTML is `html`, or -1 when no stage matches. Every stage is longer than the
+ * one before it, so the first stage at least as long as `html` is the only one that can match.
+ */
+function findRevealStage(stages: RevealStages, html: string): number {
+    const index = findFirstStageAtLeast(stages, (stage) => stage.length, html.length);
+    return stages.at(index) === html ? index : -1;
+}
+
+function getVisibleTextLength(html: string): number {
+    return Str.htmlDecode(Str.stripHTML(html)).length;
+}
+
+/**
+ * Index of the first stage that shows at least as much text as `html`. Use it when `html` comes from another
+ * renderer, like a draft rendered from Markdown, whose markup can't match a stage exactly.
+ */
+function findRevealStageByText(stages: RevealStages, html: string): number {
+    return findFirstStageAtLeast(stages, getVisibleTextLength, getVisibleTextLength(html));
+}
+
+/** Stages of an empty reply, where the empty stage 0 is the only one. */
+const EMPTY_REVEAL_STAGES = tokenizeForReveal('');
+
 export default tokenizeForReveal;
+export {EMPTY_REVEAL_STAGES, findRevealStage, findRevealStageByText};
+export type {RevealStages};

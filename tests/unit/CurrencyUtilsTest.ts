@@ -9,6 +9,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import Onyx from 'react-native-onyx';
 
 import initCurrencyListContext from '../utils/initCurrencyListContext';
+import {getCurrencyDecimalsLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 // This file can get outdated. In that case, you can follow these steps to update it:
 // - open your browser console and navigate to the Network tab
@@ -61,7 +62,7 @@ describe('CurrencyUtils', () => {
             await IntlStore.load(CONST.LOCALES.EN);
 
             // When the inline editor asks whether the preview inserts a space
-            const hasSpace = CurrencyUtils.hasSpaceBetweenSymbolAndAmount(CONST.LOCALES.EN, CONST.CURRENCY.USD);
+            const hasSpace = CurrencyUtils.hasSpaceBetweenSymbolAndAmount(CONST.LOCALES.EN, CONST.CURRENCY.USD, getCurrencyDecimalsLocal);
 
             // Then no extra padding is applied, so English USD does not gain a gap the preview does not have
             expect(hasSpace).toBe(false);
@@ -72,7 +73,7 @@ describe('CurrencyUtils', () => {
             await IntlStore.load(CONST.LOCALES.EN);
 
             // When the inline editor asks whether the preview inserts a space
-            const hasSpace = CurrencyUtils.hasSpaceBetweenSymbolAndAmount(CONST.LOCALES.EN, 'CZK');
+            const hasSpace = CurrencyUtils.hasSpaceBetweenSymbolAndAmount(CONST.LOCALES.EN, 'CZK', getCurrencyDecimalsLocal);
 
             // Then the editor can pad the symbol so edit mode matches the preview
             expect(hasSpace).toBe(true);

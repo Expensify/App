@@ -1,8 +1,11 @@
+import type {DropdownFieldRenderProps} from '@components/DropdownField';
 import {useConfirmationFields} from '@components/MoneyRequestConfirmationFields/context';
 import TaxPickerModal from '@components/TaxPicker/TaxPickerModal';
 
 import useOnyx from '@hooks/useOnyx';
 import useUpdateTransactionTaxRate from '@hooks/useUpdateTransactionTaxRate';
+
+import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -12,9 +15,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 
-import type {ExpenseFieldDropdownRenderProps} from './ExpenseFieldDropdown';
-
-type TaxFieldDropdownProps = ExpenseFieldDropdownRenderProps & {
+type TaxFieldDropdownProps = DropdownFieldRenderProps & {
     /** ID of the expense the picked tax rate is written to */
     transactionID: string;
 
@@ -39,7 +40,7 @@ function TaxFieldDropdown({transactionID, policy, selectedTaxRate, onClose, ...p
 
     const {updateTaxRate} = useUpdateTransactionTaxRate({
         transactionID,
-        transaction: draftTransaction ?? transaction,
+        transaction: shouldUseTransactionDraft(action, iouType) ? (draftTransaction ?? transaction) : transaction,
         report,
         policy,
         isEditing: action === CONST.IOU.ACTION.EDIT,

@@ -15,7 +15,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {PropsWithChildren} from 'react';
 
 // This component is memoized by the React Compiler
-/* eslint-disable react/jsx-no-constructed-context-values */
+/* eslint-disable hosted/jsx-no-constructed-context-values */
 import {createContext, useContext} from 'react';
 import {View} from 'react-native';
 
@@ -49,6 +49,7 @@ function DelegateNoAccessModalProvider({children}: PropsWithChildren) {
         );
 
         showConfirmModal({
+            settleOnSessionChange: true,
             id: 'delegate-no-access-modal',
             title: translate('delegate.notAllowed'),
             prompt: delegateNoAccessPrompt,

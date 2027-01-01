@@ -1,7 +1,7 @@
 import ActivityIndicator from '@components/ActivityIndicator';
 import FullPageOfflineBlockingView from '@components/BlockingViews/FullPageOfflineBlockingView';
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useCardFeeds from '@hooks/useCardFeeds';
@@ -65,7 +65,13 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
     const [isConnectionCompleted, setConnectionCompleted] = useState(false);
     const prevFeedsData = usePrevious(cardFeeds);
     const isFeedExpired = feed ? isSelectedFeedExpired(cardFeeds?.[feed]) : false;
-    const {isNewFeedConnected, newFeed} = checkIfNewFeedConnected(prevFeedsData ?? {}, cardFeeds ?? {}, addNewCard?.data?.plaidConnectedFeed);
+    const {isNewFeedConnected, newFeed, reconnectedFeed} = checkIfNewFeedConnected(
+        prevFeedsData ?? {},
+        cardFeeds ?? {},
+        addNewCard?.data?.plaidConnectedFeed,
+        feed ? undefined : selectedBank,
+    );
+    const connectedFeed = newFeed ?? reconnectedFeed;
     const headerTitleAddCards = translate('workspace.companyCards.addCards');
     const headerTitle = feed ? translate('workspace.companyCards.assignCard') : headerTitleAddCards;
     const onImportPlaidAccounts = useImportPlaidAccounts(policyID);
@@ -139,13 +145,13 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
         }
 
         // Handle add new card flow
-        if (isNewFeedConnected) {
+        if (isNewFeedConnected || reconnectedFeed) {
             if (checkForDuplicateFeed(newFeed)) {
                 return;
             }
 
-            if (newFeed) {
-                updateSelectedFeed(newFeed, policyID);
+            if (connectedFeed) {
+                updateSelectedFeed(connectedFeed, policyID);
             }
 
             Navigation.closeRHPFlow();
@@ -158,6 +164,8 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
     }, [
         isNewFeedConnected,
         newFeed,
+        reconnectedFeed,
+        connectedFeed,
         policyID,
         url,
         feed,
@@ -186,7 +194,7 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
             shouldEnablePickerAvoiding={false}
             shouldEnableMaxHeight
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={title ?? headerTitle}
                 onBackButtonPress={handleBackButtonPress}
             />
@@ -220,6 +228,7 @@ function BankConnection({policyID, feed, title}: BankConnectionProps) {
                         illustration={illustrations.BrokenCompanyCardBankConnection}
                         illustrationStyle={styles.errorStateCardIllustration}
                         buttonText={translate('common.buttonConfirm')}
+                        buttonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.COMPANY_CARDS.FEED_LOAD_ERROR_CONFIRM}
                         onButtonPress={() => Navigation.goBack(ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID))}
                     />
                 )}

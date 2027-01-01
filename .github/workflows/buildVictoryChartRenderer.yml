@@ -25,12 +25,14 @@ jobs:
       BINARY_FILENAME: victory-chart-renderer-linux-x64
     steps:
       - name: Checkout
-        uses: useblacksmith/checkout@0647fdbab2614a5eb86d2971070e325060d91056 # v1.7.0
+        uses: useblacksmith/checkout@v1.7.0
         with:
           ref: ${{ inputs.ref }}
 
       - name: Setup Node
-        uses: ./.github/actions/composite/setupNode
+        uses: $/.github/actions/composite/setupNode
+        with:
+          WORKSPACES: '["server/victory-chart-renderer"]'
 
       - name: Build victory-chart-renderer Linux x64 binary
         run: npm run server:vcr:build:linux
@@ -42,8 +44,7 @@ jobs:
         run: ./server/victory-chart-renderer/dist/victory-chart-renderer-linux-x64 --chart-xml "$(cat server/victory-chart-renderer/tests/fixtures/top-categories-6.xml)" --out /tmp/vcr-smoke.png && test -s /tmp/vcr-smoke.png
 
       - name: Upload victory-chart-renderer Linux x64 artifact
-        # v6
-        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        uses: actions/upload-artifact@v6.0.0
         with:
           name: victory-chart-renderer-linux-x64-artifact
           path: server/victory-chart-renderer/dist/victory-chart-renderer-linux-x64
@@ -55,8 +56,7 @@ jobs:
 
       - name: Announce victory-chart-renderer build failure in Slack
         if: failure() || cancelled()
-        # v3
-        uses: 8398a7/action-slack@1750b5085f3ec60384090fb7c52965ef822e869e
+        uses: 8398a7/action-slack@v3.18.0
         with:
           status: custom
           custom_payload: |
@@ -73,8 +73,7 @@ jobs:
 
       - name: Announce victory-chart-renderer build failure in deployer Slack
         if: failure()
-        # v3
-        uses: 8398a7/action-slack@1750b5085f3ec60384090fb7c52965ef822e869e
+        uses: 8398a7/action-slack@v3.18.0
         with:
           status: custom
           custom_payload: |

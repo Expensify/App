@@ -1,6 +1,3 @@
-import type {SearchKey} from '@libs/SearchKeyUtils';
-import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
-
 import CONST from '@src/CONST';
 
 import React from 'react';
@@ -28,13 +25,14 @@ const defaultSearchQueryContext: SearchQueryContextValue = {
     currentSearchQueryJSON: undefined,
     currentDefaultSearchQueryJSON: undefined,
     currentDefaultSearchQueryFilterKeys: new Set<QueryFilterKey>(),
-    suggestedSearches: {} as Record<SearchKey, SearchTypeMenuItem>,
+    suggestedSearches: {},
     shouldResetSearchQuery: false,
 };
 
 const defaultSearchQueryActions: SearchQueryActionsValue = {
     setShouldResetSearchQuery: () => {},
     getSearchKeyForQuery: () => undefined,
+    getCurrentSearchKey: () => undefined,
 };
 
 const EMPTY_TRANSACTIONS_BY_REPORT_ID: SearchResultsContextValue['currentSearchTransactionsByReportID'] = new Map();
@@ -98,6 +96,7 @@ const SearchSelectionContext = React.createContext<SearchSelectionContextValue>(
 const SearchSelectionActionsContext = React.createContext<SearchSelectionActionsValue>(defaultSearchSelectionActions);
 const SearchRowSelectionActionsContext = React.createContext<SearchRowSelectionActionsValue>(defaultRowSelectionActions);
 const SearchShiftRangeGroupsContext = React.createContext<SearchShiftRangeGroupsActions>(defaultSearchShiftRangeGroupsActions);
+const SearchShouldUseLiveDataContext = React.createContext(false);
 /** Incremented whenever a clear empties the Search selection, so the shift+click range session knows to reset */
 const SearchSelectionClearGenerationContext = React.createContext(0);
 
@@ -107,6 +106,7 @@ export {
     SearchQueryActionsContext,
     SearchResultsContext,
     SearchResultsActionsContext,
+    SearchShouldUseLiveDataContext,
     SearchSelectionContext,
     SearchSelectionActionsContext,
     SearchRowSelectionActionsContext,

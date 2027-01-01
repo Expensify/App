@@ -10,6 +10,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import Button from './Button';
+import HeaderTitle from './HeaderTitle';
 import ImageSVG from './ImageSVG';
 import Modal from './Modal';
 import Text from './Text';
@@ -70,10 +71,16 @@ function TrialPaymentReminderModal({isVisible, variant, daysRemaining, countdown
                     </Text>
                 )}
 
-                <Text style={[styles.textHeadlineH1, styles.mb3]}>{translate('trialPaymentReminder.title')}</Text>
+                <HeaderTitle.Text
+                    style={[styles.textHeadlineH1, styles.mb3]}
+                    numberOfLines={0}
+                >
+                    {translate('trialPaymentReminder.title')}
+                </HeaderTitle.Text>
                 <Text style={[styles.textSupporting]}>{translate('trialPaymentReminder.subtitle')}</Text>
 
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.TRIAL_PAYMENT_REMINDER_MODAL.ADD_PAYMENT_CARD}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={CONST.BUTTON_SIZE.LARGE}
                     style={[styles.mt5]}
@@ -83,6 +90,7 @@ function TrialPaymentReminderModal({isVisible, variant, daysRemaining, countdown
                     <Button.Text>{translate('trialPaymentReminder.addPaymentCardButton')}</Button.Text>
                 </Button>
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.TRIAL_PAYMENT_REMINDER_MODAL.CLOSE}
                     size={CONST.BUTTON_SIZE.LARGE}
                     style={[styles.mt3]}
                     onPress={onClose}

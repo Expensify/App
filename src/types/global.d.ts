@@ -1,14 +1,20 @@
 declare module '*.png' {
-    import type {ImageSourcePropType} from 'react-native';
+    import type {ImageRequireSource, ImageURISource} from 'react-native';
 
-    const value: ImageSourcePropType;
+    const value: ImageURISource | ImageRequireSource;
+    export default value;
+}
+
+// Used as a receipt path, not an image source: the bundler gives a URL string on web and a module id on native.
+declare module '@assets/images/receipt-generic.png' {
+    const value: string | number;
     export default value;
 }
 
 declare module '*.jpg' {
-    import type {ImageSourcePropType} from 'react-native';
+    import type {ImageRequireSource, ImageURISource} from 'react-native';
 
-    const value: ImageSourcePropType;
+    const value: ImageURISource | ImageRequireSource;
     export default value;
 }
 
@@ -33,11 +39,6 @@ declare module '*.lottie' {
     export default value;
 }
 
-// eslint-disable-next-line @typescript-eslint/consistent-type-definitions
-interface Window {
-    setSupportToken: (token: string, email: string, accountID: number) => void;
-}
-
 // Allows to add generic type in require
 // eslint-disable-next-line @typescript-eslint/consistent-type-definitions
 interface NodeRequire {
@@ -46,9 +47,9 @@ interface NodeRequire {
 }
 
 // Standalone declarations so these globals are also accessible without `global.` prefix
-// eslint-disable-next-line no-var, no-underscore-dangle, @typescript-eslint/naming-convention
+// eslint-disable-next-line no-var, no-underscore-dangle, hosted/naming-convention
 declare var __moduleInitTimes: Record<number | string, number> | undefined;
-// eslint-disable-next-line no-var, no-underscore-dangle, @typescript-eslint/naming-convention
+// eslint-disable-next-line no-var, no-underscore-dangle, hosted/naming-convention
 declare var __moduleNames: Record<number, string> | undefined;
 
 // Define ArrayBuffer.transfer as its a relatively new API and not yet present in all environments

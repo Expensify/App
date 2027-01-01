@@ -1,5 +1,6 @@
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderCentralPane from '@components/Header/composed/HeaderCentralPane';
+import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {DomainAdminRequestRowData, DomainAdminRowData} from '@components/Tables/DomainAdminsTable';
 import DomainAdminsTable from '@components/Tables/DomainAdminsTable';
@@ -12,7 +13,6 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
-import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButtonsInSeparateLine';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -70,10 +70,11 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
     const [domainName] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {selector: domainNameSelector});
     useDomainDocumentTitle(domainName, 'domain.domainAdmins');
     const {translate, formatPhoneNumber} = useLocalize();
+    const {isAccountLocked} = useLockedAccountState();
+    const {showLockedAccountModal} = useLockedAccountActions();
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
     const theme = useTheme();
-    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const icons = useMemoizedLazyExpensifyIcons(['Gear', 'Plus', 'DotIndicator']);
 
     const [adminAccountIDs] = useOnyx(`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`, {
@@ -158,8 +159,20 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
                   canApprove: !!login,
                   errors: getLatestError(errors),
                   pendingAction,
-                  approve: () => approveDomainAdminshipRequest(domainAccountID, accountID, login, domainName ?? ''),
-                  deny: () => declineDomainAdminshipRequest(domainAccountID, accountID),
+                  approve: () => {
+                      if (isAccountLocked) {
+                          showLockedAccountModal();
+                          return;
+                      }
+                      approveDomainAdminshipRequest(domainAccountID, accountID, login, domainName ?? '');
+                  },
+                  deny: () => {
+                      if (isAccountLocked) {
+                          showLockedAccountModal();
+                          return;
+                      }
+                      declineDomainAdminshipRequest(domainAccountID, accountID);
+                  },
                   dismissError: () => clearAdminshipRequesterError(domainAccountID, accountID),
               });
 
@@ -173,8 +186,15 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
     const headerContent = isAdmin ? (
         <View style={[styles.flexRow, styles.gap2]}>
             <Button
+                sentryLabel={CONST.SENTRY_LABEL.DOMAIN.ADMINS.ADD_ADMIN}
                 variant={CONST.BUTTON_VARIANT.SUCCESS}
-                onPress={() => Navigation.navigate(ROUTES.DOMAIN_ADD_ADMIN.getRoute(domainAccountID))}
+                onPress={() => {
+                    if (isAccountLocked) {
+                        showLockedAccountModal();
+                        return;
+                    }
+                    Navigation.navigate(ROUTES.DOMAIN_ADD_ADMIN.getRoute(domainAccountID));
+                }}
                 innerStyles={[shouldDisplayButtonsInSeparateLine && styles.alignItemsCenter]}
                 style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow1, styles.mb3]}
             >
@@ -182,9 +202,10 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
                 <Button.Text>{translate('domain.admins.addAdmin')}</Button.Text>
             </Button>
             <Button
+                sentryLabel={CONST.SENTRY_LABEL.DOMAIN.ADMINS.SETTINGS}
                 onPress={() => Navigation.navigate(ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(domainAccountID))}
                 innerStyles={[shouldDisplayButtonsInSeparateLine && styles.alignItemsCenter]}
-                style={shouldDisplayButtonsInSeparateLine ? [styles.flexGrow0, styles.mb3] : undefined}
+                style={shouldDisplayButtonsInSeparateLine && [styles.flexGrow0, styles.mb3]}
             >
                 <Button.Icon
                     src={hasSettingsErrors ? icons.DotIndicator : icons.Gear}
@@ -204,15 +225,7 @@ function DomainAdminsPage({route}: DomainAdminsPageProps) {
                 shouldShowOfflineIndicatorInWideScreen
                 testID="DomainAdminsPage"
             >
-                <HeaderWithBackButton
-                    title={translate('domain.admins.title')}
-                    onBackButtonPress={Navigation.goBack}
-                    shouldShowBackButton={shouldUseNarrowLayout}
-                    shouldUseHeadlineHeader
-                    shouldDisplayHelpButton
-                >
-                    {!shouldDisplayButtonsInSeparateLine && headerContent}
-                </HeaderWithBackButton>
+                <HeaderCentralPane title={translate('domain.admins.title')}>{!shouldDisplayButtonsInSeparateLine && headerContent}</HeaderCentralPane>
                 {shouldDisplayButtonsInSeparateLine && !!headerContent && <View style={pageGutter}>{headerContent}</View>}
                 <DomainAdminsTable
                     domainAccountID={domainAccountID}

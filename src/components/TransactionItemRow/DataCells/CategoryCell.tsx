@@ -1,11 +1,12 @@
-import CategoryPickerModal from '@components/CategoryPicker/CategoryPickerModal';
 import {EditableCell, usePopoverEditState} from '@components/EditableCell';
 import type {EditableProps} from '@components/EditableCell';
 import TextWithIconCell from '@components/Search/SearchList/ListItem/TextWithIconCell';
 import type {ListItem} from '@components/SelectionList/types';
 import TextWithTooltip from '@components/TextWithTooltip';
+import type {TransactionItemRowProps} from '@components/TransactionItemRow/types';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getDecodedLeafCategoryName, isCategoryMissing} from '@libs/CategoryUtils';
@@ -16,15 +17,22 @@ import React from 'react';
 
 import type TransactionDataCellProps from './TransactionDataCellProps';
 
+import InlineCategoryPicker from './InlineCategoryPicker';
+
 type CategoryCellProps = TransactionDataCellProps &
-    EditableProps<string> & {
+    Omit<EditableProps<string>, 'onSave'> & {
+        onSave?: TransactionItemRowProps['onEditCategory'];
         policyID?: string;
 
         /** The account the expense belongs to, passed only when the current user owns it, so the picker lists just their categories */
         ownerAccountID?: number;
+
+        /** The account the expense belongs to, passed when someone else owns it, so the picker splits the categories by what that member can use */
+        submitterAccountID?: number;
     };
 
-function CategoryCell({shouldUseNarrowLayout, shouldShowTooltip, transactionItem, canEdit, onSave, policyID, ownerAccountID}: CategoryCellProps) {
+function CategoryCell({shouldUseNarrowLayout, shouldShowTooltip, transactionItem, canEdit, onSave, policyID, ownerAccountID, submitterAccountID}: CategoryCellProps) {
+    const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Folder']);
     const styles = useThemeStyles();
 
@@ -64,12 +72,14 @@ function CategoryCell({shouldUseNarrowLayout, shouldShowTooltip, transactionItem
     return (
         <EditableCell
             canEdit={canEdit}
+            accessibilityLabel={translate('common.category')}
             isEditing={isEditing}
             onStartEditing={startEditing}
             anchorRef={anchorRef}
             popoverContent={
-                <CategoryPickerModal
+                <InlineCategoryPicker
                     policyID={policyID}
+                    onSave={onSave}
                     selectedCategory={categoryForComparison}
                     searchInputThreshold={CONST.INLINE_EDIT_PICKER_SEARCH_INPUT_THRESHOLD}
                     isVisible={isPopoverVisible}
@@ -81,6 +91,7 @@ function CategoryCell({shouldUseNarrowLayout, shouldShowTooltip, transactionItem
                     shouldSwitchPositionIfOverflow={false}
                     onSelected={handleCategorySelected}
                     ownerAccountID={ownerAccountID}
+                    submitterAccountID={submitterAccountID}
                 />
             }
         >

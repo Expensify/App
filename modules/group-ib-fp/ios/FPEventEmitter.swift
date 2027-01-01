@@ -1,5 +1,6 @@
 import Foundation
 import GIBMobileSdk
+import React
 
 @objc(FPEventEmitter)
 class FPEventEmitter: RCTEventEmitter, GIBSessionListener {

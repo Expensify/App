@@ -25,17 +25,17 @@ permissions:
 jobs:
   verify:
     if: github.actor != 'OSBotify' && !endsWith(github.actor, '[bot]')
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    runs-on: blacksmith-2vcpu-ubuntu-2404-arm
     steps:
       # Checks out the caller's own repo - App directly, or Mobile-Expensify via workflow_call -
       # since that's where the Podfile.lock to verify lives.
       - name: Checkout
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
 
       # The scripts only live in App; fetch them when the caller is a different repo.
       - name: Checkout verifyPodfilePrebuilt scripts from App
         if: github.repository != 'Expensify/App'
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        uses: actions/checkout@v6.0.2
         with:
           repository: Expensify/App
           ref: main
@@ -72,7 +72,7 @@ jobs:
       # On a fork the token is read-only, so a failure to post must not replace the check's own.
       - name: Post or take down the explanation comment
         continue-on-error: true
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        uses: actions/github-script@v8.0.0
         env:
           SCRIPTS_DIR: ${{ steps.scripts.outputs.DIR }}
           LOCKFILE_PATH: ${{ steps.scripts.outputs.LOCKFILE }}

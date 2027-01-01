@@ -22,6 +22,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {
     getChangedApproverActionMessage,
     getCompanyCardConnectionBroken30DaysMessage,
+    getCompanyCardConsentExpiringMessage,
     getCommuterExclusionMessage,
     getCompanyCardConnectionBrokenMessage,
     getConciergeAutoSelectDistanceRateMessage,
@@ -57,7 +58,7 @@ import {
     isTaskAction,
     isTripPreview,
 } from '@libs/ReportActionsUtils';
-import {getMovedActionMessage, isExpenseReport, isInvoiceReport} from '@libs/ReportUtils';
+import {getMovedActionMessage, isExpenseOrBillReport, isInvoiceReport} from '@libs/ReportUtils';
 
 import ReportActionItemBasicMessage from '@pages/inbox/report/ReportActionItemBasicMessage';
 
@@ -81,6 +82,7 @@ import ChatMessageContent from './ChatMessageContent';
 import ChatTransactionPreview from './ChatTransactionPreview';
 import ConciergeAutoMatchVendorContent from './ConciergeAutoMatchVendorContent';
 import ConfirmWhisperContent from './ConfirmWhisperContent';
+import ExportFailedContent from './ExportFailedContent';
 import FraudAlertContent from './FraudAlertContent';
 import HomeAddressRequiredContent from './HomeAddressRequiredContent';
 import IntegrationMessage from './IntegrationMessage';
@@ -99,6 +101,7 @@ import RemovedFromApprovalChainContent from './RemovedFromApprovalChainContent';
 import ReportActionMessageContent from './ReportActionMessageContent';
 import ReportMentionWhisperContent from './ReportMentionWhisperContent';
 import SimpleMessageContent from './SimpleMessageContent';
+import TravelBookingDecisionContent from './TravelBookingDecisionContent';
 
 type ActionContentRouterProps = {
     action: OnyxTypes.ReportAction;
@@ -149,6 +152,9 @@ type ActionContentRouterProps = {
     setIsPaymentMethodPopoverActive: (value: boolean) => void;
     isTrackIntentUser?: boolean;
     paymentExpectedDate?: string;
+
+    /** Whether the action is shown at the top of its thread */
+    isThreadReportParentAction?: boolean;
 };
 
 function ActionContentRouter({
@@ -172,6 +178,7 @@ function ActionContentRouter({
     isTrackIntentUser,
     isLatestConciergeFeedbackAction,
     paymentExpectedDate,
+    isThreadReportParentAction = false,
 }: ActionContentRouterProps): React.JSX.Element | null {
     const {translate, formatTravelDate} = useLocalize();
     const styles = useThemeStyles();
@@ -400,13 +407,14 @@ function ActionContentRouter({
             <PolicyChangeLogContent
                 action={action}
                 policyID={policyID}
+                isThreadReportParentAction={isThreadReportParentAction}
             />
         );
     }
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.MOVED_TRANSACTION) {
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MOVED_TRANSACTION)) {
         return (
             <MovedTransactionAction
-                action={action as OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MOVED_TRANSACTION>}
+                action={action}
                 originalReport={originalReport}
             />
         );
@@ -425,6 +433,14 @@ function ActionContentRouter({
             </ReportActionItemBasicMessage>
         );
     }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION)) {
+        return (
+            <TravelBookingDecisionContent
+                action={action}
+                reportID={reportID}
+            />
+        );
+    }
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE)) {
         return (
             <ReportActionItemBasicMessage message="">
@@ -440,10 +456,10 @@ function ActionContentRouter({
             </ReportActionItemBasicMessage>
         );
     }
-    if (action.actionName === CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION) {
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION)) {
         return (
             <UnreportedTransactionAction
-                action={action as OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.UNREPORTED_TRANSACTION>}
+                action={action}
                 originalReport={originalReport}
             />
         );
@@ -529,7 +545,7 @@ function ActionContentRouter({
         );
     }
     if (isRenamedAction(action)) {
-        return <ReportActionItemBasicMessage message={getRenamedAction(translate, action, isExpenseReport(report))} />;
+        return <ReportActionItemBasicMessage message={getRenamedAction(translate, action, isExpenseOrBillReport(report))} />;
     }
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.INTEGRATION_SYNC_FAILED)) {
         return (
@@ -537,6 +553,15 @@ function ActionContentRouter({
                 action={action}
                 policyID={policyID}
                 originalReport={originalReport}
+            />
+        );
+    }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
+        return (
+            <ExportFailedContent
+                action={action}
+                policyID={actionOwnerReportStable?.policyID}
+                reportID={actionOwnerReportID}
             />
         );
     }
@@ -554,6 +579,13 @@ function ActionContentRouter({
         return (
             <ReportActionItemBasicMessage message="">
                 <RenderHTML html={`<comment><muted-text>${getCompanyCardConnectionBroken30DaysMessage(translate, action)}</muted-text></comment>`} />
+            </ReportActionItemBasicMessage>
+        );
+    }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.COMPANY_CARD_CONSENT_EXPIRING)) {
+        return (
+            <ReportActionItemBasicMessage message="">
+                <RenderHTML html={`<comment><muted-text>${getCompanyCardConsentExpiringMessage(translate, action)}</muted-text></comment>`} />
             </ReportActionItemBasicMessage>
         );
     }
@@ -591,7 +623,12 @@ function ActionContentRouter({
         );
     }
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.HOME_ADDRESS_REQUIRED)) {
-        return <HomeAddressRequiredContent action={action} />;
+        return (
+            <HomeAddressRequiredContent
+                action={action}
+                reportID={reportID}
+            />
+        );
     }
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT)) {
         const delegateSubmitMessage = getDelegateSubmitMessage(translate, action, currentUserEmail);

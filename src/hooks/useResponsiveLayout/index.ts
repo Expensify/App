@@ -60,6 +60,7 @@ export default function useResponsiveLayout(): ResponsiveLayoutResult {
     const navigator = useContext(NavigationContext);
     const currentNavigator = navigator ?? navigationContainerRef;
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React Navigation types getParent's navigator ID parameter as undefined on the generic context navigator even though string IDs work at runtime
     const isDisplayedInNarrowModalNavigator = !!currentNavigator?.getParent?.(NAVIGATORS.RIGHT_MODAL_NAVIGATOR as unknown as undefined);
 
     // The component calling this hook is in a "narrow pane modal" if:

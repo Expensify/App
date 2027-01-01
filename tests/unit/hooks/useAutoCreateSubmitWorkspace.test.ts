@@ -9,6 +9,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnboardingMessages from '@hooks/useOnboardingMessages';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 
+import Log from '@libs/Log';
 import * as navigateAfterOnboarding from '@libs/navigateAfterOnboarding';
 
 import * as Policy from '@userActions/Policy/Policy';
@@ -46,6 +47,7 @@ const MOCK_SESSION = createMock<MockSession>({
 
 const MOCK_POLICY_ID = 'mock-policy-id';
 const MOCK_ADMINS_CHAT_REPORT_ID = 'mock-admins-chat-report-id';
+const MOCK_CONCIERGE_REPORT_ID = 'mock-concierge-report-id';
 const MOCK_ONBOARDING_MESSAGE = createMock<ReturnType<typeof useOnboardingMessages>['onboardingMessages'][typeof CONST.ONBOARDING_CHOICES.EMPLOYER]>({
     message: 'Welcome!',
     video: undefined,
@@ -70,7 +72,6 @@ function setupDefaultMocks() {
         isRestrictedToPreferredPolicy: false,
         preferredPolicyID: undefined,
         isRestrictedPolicyCreation: false,
-        isLoadingPreferredPolicy: false,
     });
 
     jest.mocked(useHasActiveAdminPolicies).mockReturnValue(false);
@@ -94,7 +95,7 @@ describe('useAutoCreateSubmitWorkspace', () => {
     const completeOnboardingSpy = jest.spyOn(Report, 'completeOnboarding').mockImplementation(jest.fn());
     const setOnboardingAdminsChatReportIDSpy = jest.spyOn(Welcome, 'setOnboardingAdminsChatReportID').mockImplementation(jest.fn());
     const setOnboardingPolicyIDSpy = jest.spyOn(Welcome, 'setOnboardingPolicyID').mockImplementation(jest.fn());
-    const navigateSpy = jest.spyOn(navigateAfterOnboarding, 'navigateToSubmitWorkspaceAfterOnboardingWithMicrotaskQueue').mockImplementation(jest.fn());
+    const navigateSpy = jest.spyOn(navigateAfterOnboarding, 'navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue').mockImplementation(jest.fn());
 
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -106,6 +107,7 @@ describe('useAutoCreateSubmitWorkspace', () => {
         await Onyx.multiSet({
             [ONYXKEYS.SESSION]: MOCK_SESSION,
             [ONYXKEYS.BETAS]: [],
+            [ONYXKEYS.CONCIERGE_REPORT_ID]: MOCK_CONCIERGE_REPORT_ID,
         });
         await waitForBatchedUpdates();
         setupDefaultMocks();
@@ -181,10 +183,27 @@ describe('useAutoCreateSubmitWorkspace', () => {
         const {result} = renderHook(() => useAutoCreateSubmitWorkspace());
         await result.current('John', 'Doe');
 
-        // Then the user should be navigated to the newly created Submit workspace
-        // so they land on their workspace immediately after onboarding
+        // Then the user is navigated for the newly created Submit workspace with the Concierge DM,
+        // where the Submit welcome is posted, as the landing
         expect(navigateSpy).toHaveBeenCalledTimes(1);
-        expect(navigateSpy).toHaveBeenCalledWith(MOCK_POLICY_ID);
+        expect(navigateSpy).toHaveBeenCalledWith(MOCK_CONCIERGE_REPORT_ID);
+    });
+
+    it('still lands on Concierge when completing onboarding fails', async () => {
+        // Given completing onboarding fails, for example because of a network error
+        const error = new Error('Network error');
+        completeOnboardingSpy.mockRejectedValueOnce(error);
+        const logWarnSpy = jest.spyOn(Log, 'warn').mockImplementation(jest.fn());
+
+        // When autoCreateSubmitWorkspace runs during onboarding
+        const {result} = renderHook(() => useAutoCreateSubmitWorkspace());
+        await result.current('John', 'Doe');
+
+        // Then the failure is logged and the user still lands on the Concierge DM, because the
+        // optimistic workspace data is already applied and a failed request must not strand them
+        expect(logWarnSpy).toHaveBeenCalledWith('[useAutoCreateSubmitWorkspace] Error completing onboarding', {error});
+        expect(navigateSpy).toHaveBeenCalledWith(MOCK_CONCIERGE_REPORT_ID);
+        logWarnSpy.mockRestore();
     });
 
     it('reuses the existing onboarding workspace instead of creating a new one', async () => {
@@ -263,7 +282,6 @@ describe('useAutoCreateSubmitWorkspace', () => {
             isRestrictedToPreferredPolicy: false,
             preferredPolicyID: undefined,
             isRestrictedPolicyCreation: true,
-            isLoadingPreferredPolicy: false,
         });
 
         // When the onboarding flow runs
@@ -282,7 +300,6 @@ describe('useAutoCreateSubmitWorkspace', () => {
             isRestrictedToPreferredPolicy: false,
             preferredPolicyID: undefined,
             isRestrictedPolicyCreation: true,
-            isLoadingPreferredPolicy: false,
         });
 
         // When the onboarding flow runs
@@ -297,7 +314,7 @@ describe('useAutoCreateSubmitWorkspace', () => {
         expect(navigateSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('navigates to the existing Submit workspace when an already-onboarded caller skips creation', async () => {
+    it('lands on Concierge without creating a duplicate when an already-onboarded caller has a Submit workspace', async () => {
         // Given an already-onboarded user (the Submit plan welcome modal passes shouldCompleteOnboarding = false)
         // who is an editor/admin of an existing Submit workspace, so no new workspace should be created
         const existingSubmitPolicy = createMock<PolicyType>({
@@ -313,12 +330,12 @@ describe('useAutoCreateSubmitWorkspace', () => {
         const {result} = renderHook(() => useAutoCreateSubmitWorkspace());
         await result.current('John', 'Doe', false);
 
-        // Then no duplicate workspace is created, onboarding is not re-run, and the user is
-        // navigated to the existing Submit workspace instead of falling back to Home
+        // Then no duplicate workspace is created, onboarding is not re-run, and the user still
+        // lands on the Concierge DM like every other Submit flow
         expect(createWorkspaceSpy).not.toHaveBeenCalled();
         expect(completeOnboardingSpy).not.toHaveBeenCalled();
         expect(navigateSpy).toHaveBeenCalledTimes(1);
-        expect(navigateSpy).toHaveBeenCalledWith(existingSubmitPolicy.id);
+        expect(navigateSpy).toHaveBeenCalledWith(MOCK_CONCIERGE_REPORT_ID);
     });
 
     it('creates a new Submit workspace when the only existing one is pending deletion', async () => {
@@ -338,13 +355,13 @@ describe('useAutoCreateSubmitWorkspace', () => {
         const {result} = renderHook(() => useAutoCreateSubmitWorkspace());
         await result.current('John', 'Doe', false);
 
-        // Then a new Submit workspace is created and the user lands on it, because a workspace
+        // Then a new Submit workspace is created and the user lands on Concierge, because a workspace
         // being deleted should not count as an existing one to reuse
         expect(createWorkspaceSpy).toHaveBeenCalledTimes(1);
-        expect(navigateSpy).toHaveBeenCalledWith(MOCK_POLICY_ID);
+        expect(navigateSpy).toHaveBeenCalledWith(MOCK_CONCIERGE_REPORT_ID);
     });
 
-    it('keeps the Home fallback for onboarding callers when creation is skipped', async () => {
+    it('lands on Concierge for onboarding callers when creation is skipped', async () => {
         // Given an onboarding user who already has an editable group workspace, so creation is skipped
         const existingSubmitPolicy = createMock<PolicyType>({
             id: 'existing-submit-policy-id',
@@ -359,11 +376,11 @@ describe('useAutoCreateSubmitWorkspace', () => {
         const {result} = renderHook(() => useAutoCreateSubmitWorkspace());
         await result.current('Jane', 'Smith');
 
-        // Then the navigation still receives no policy ID, preserving the pre-existing onboarding
-        // behavior (landing on Home) so this fix stays scoped to already-onboarded callers
+        // Then the user lands on the Concierge DM, which holds their onboarding whether or not
+        // a new workspace was created
         expect(createWorkspaceSpy).not.toHaveBeenCalled();
         expect(navigateSpy).toHaveBeenCalledTimes(1);
-        expect(navigateSpy).toHaveBeenCalledWith(undefined);
+        expect(navigateSpy).toHaveBeenCalledWith(MOCK_CONCIERGE_REPORT_ID);
     });
 
     it('uses the localCurrencyCode from personal details for workspace currency', () => {

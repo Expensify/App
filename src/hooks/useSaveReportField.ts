@@ -8,7 +8,8 @@
 import {useSession} from '@components/OnyxListItemProvider';
 
 import {updateReportField, updateReportName} from '@libs/actions/Report';
-import {getReportFieldKey, hasViolations as hasViolationsReportUtils, isReportFieldDisabled, isReportFieldOfTypeTitle} from '@libs/ReportUtils';
+import Log from '@libs/Log';
+import {getReportFieldKey, getReportFieldOptionExternalID, hasViolations as hasViolationsReportUtils, isReportFieldDisabled, isReportFieldOfTypeTitle, isSettled} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -18,25 +19,25 @@ import type {Policy, PolicyReportField, Report} from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
+import Onyx from 'react-native-onyx';
 
-import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import {usePersonalDetail} from './usePersonalDetails';
 import useReportTransactions from './useReportTransactions';
 import useReportTransactionViolations from './useReportTransactionViolations';
+import useSubmittedAndForwardedReportActions from './useSubmittedAndForwardedReportActions';
 
 function useSaveReportField(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>) {
     const session = useSession();
     const {isBetaEnabled} = usePermissions();
-    const [recentlyUsedReportFields] = useOnyx(ONYXKEYS.RECENTLY_USED_REPORT_FIELDS);
     // Both of these are scoped to this report so a transaction or violation change in an unrelated report does not re-render every consumer.
     const reportTransactions = useReportTransactions(report?.reportID);
     const [transactionViolations] = useReportTransactionViolations(reportTransactions);
-    const [isTrackIntentUser] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED, {selector: isTrackIntentUserSelector});
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const [reportOwnerLogin] = usePersonalDetail(report?.ownerAccountID, loginSelector);
+    const [reportManagerLogin] = usePersonalDetail(report?.managerID, loginSelector);
+    const submittedAndForwardedActions = useSubmittedAndForwardedReportActions(report?.reportID);
 
-    return (reportField: PolicyReportField, value: string) => {
+    return async (reportField: PolicyReportField, value: string) => {
         if (!report) {
             return;
         }
@@ -52,6 +53,7 @@ function useSaveReportField(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>
             return;
         }
 
+        const [recentlyUsedReportFields, introSelected, rules] = await Onyx.multiGet([ONYXKEYS.RECENTLY_USED_REPORT_FIELDS, ONYXKEYS.NVP_INTRO_SELECTED, ONYXKEYS.COLLECTION.RULE]);
         const fieldKey = getReportFieldKey(reportField.fieldID);
         const hasViolations = hasViolationsReportUtils(
             report.reportID,
@@ -61,12 +63,31 @@ function useSaveReportField(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>
             undefined,
             reportTransactions,
         );
-        const isFieldDisabled = isReportFieldDisabled(report, reportField, policy, rules, reportOwnerLogin);
+        const isFieldDisabled = isReportFieldDisabled(report, reportField, policy, rules, reportOwnerLogin, reportManagerLogin, submittedAndForwardedActions);
         const hasOtherViolations = Object.entries(report.fieldList ?? {}).some(([key, field]) => key !== fieldKey && field.value === '' && !isFieldDisabled);
+        let externalID = reportField.externalID;
+        if (reportField.type === CONST.REPORT_FIELD_TYPES.LIST) {
+            const policyOptionsField = policy?.fieldList?.[fieldKey] ?? policy?.fieldList?.[reportField.fieldID];
+            const reportOptionsField = report.fieldList?.[fieldKey] ?? report.fieldList?.[reportField.fieldID] ?? reportField;
+
+            // A paid report's inline dropdown lists the options saved on the report, which stop following the workspace once the
+            // report is approved, so a renamed option only exists there. Other reports and the edit page list the workspace's options.
+            // The second list covers the other dropdown, for example the edit page offering an option added after the report was paid.
+            const optionsFields = isSettled(report) ? [reportOptionsField, policyOptionsField] : [policyOptionsField, reportOptionsField];
+            for (const optionsField of optionsFields) {
+                externalID = optionsField ? getReportFieldOptionExternalID(optionsField, value) : '';
+                if (externalID) {
+                    break;
+                }
+            }
+            if (!externalID) {
+                Log.hmmm(`No matching external ID found for report field value "${value}" in report field "${reportField.name}" (${reportField.fieldID})`);
+            }
+        }
 
         updateReportField({
             report: {...report, reportID: report.reportID},
-            reportField: {...reportField, value},
+            reportField: {...reportField, value, externalID},
             previousReportField: reportField,
             policy,
             isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
@@ -75,7 +96,7 @@ function useSaveReportField(report: OnyxEntry<Report>, policy: OnyxEntry<Policy>
             hasViolationsParam: hasViolations,
             recentlyUsedReportFields,
             shouldFixViolations: hasOtherViolations,
-            isTrackIntentUser,
+            isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             rules,
         });
     };

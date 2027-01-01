@@ -1,7 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
 
@@ -33,10 +33,10 @@ import INPUT_IDS from '@src/types/form/NewTaskForm';
 
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 function DynamicNewTaskDetailsPage() {
     const [task] = useOnyx(ONYXKEYS.TASK);
-    const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [parentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${task?.parentReportID}`);
     const ancestors = useAncestors(parentReport);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -77,11 +77,12 @@ function DynamicNewTaskDetailsPage() {
 
     // On submit, we want to call the assignTask function and wait to validate
     // the response
-    const onSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.NEW_TASK_FORM>) => {
+    const submitTaskDetails = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.NEW_TASK_FORM>) => {
         setDetailsValue(values.taskTitle, values.taskDescription);
 
         if (skipConfirmation) {
             setShareDestinationValue(task?.parentReportID);
+            const quickAction = await Onyx.get(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
             createTaskAndNavigate({
                 parentReport,
                 title: values.taskTitle,
@@ -111,9 +112,8 @@ function DynamicNewTaskDetailsPage() {
             shouldEnableMaxHeight
             testID="DynamicNewTaskDetailsPage"
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('newTaskPage.assignTask')}
-                shouldShowBackButton
                 onBackButtonPress={() => dismissModalAndClearOutTaskInfo(backPath)}
             />
             <FormProvider
@@ -121,7 +121,7 @@ function DynamicNewTaskDetailsPage() {
                 submitButtonText={buttonText}
                 style={[styles.mh5, styles.flexGrow1]}
                 validate={validate}
-                onSubmit={onSubmit}
+                onSubmit={submitTaskDetails}
                 enabledWhenOffline
             >
                 <View style={styles.mb5}>

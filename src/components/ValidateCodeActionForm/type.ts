@@ -20,6 +20,11 @@ type ValidateCodeActionFormProps = {
     validatePendingAction?: PendingAction | null;
 
     validateError?: Errors;
+    /** Send failures are displayed without marking the code input invalid. */
+    resendError?: Errors;
+
+    /** Epoch-ms time before which the server rejects a new code, so resending stays disabled until then */
+    resendAvailableAt?: number;
     handleSubmitForm: (validateCode: string) => void;
     clearError: () => void;
 
@@ -40,5 +45,5 @@ type ValidateCodeActionFormProps = {
     ref?: ForwardedRef<ValidateCodeFormHandle>;
 };
 
-// eslint-disable-next-line import/prefer-default-export
+// eslint-disable-next-line hosted/prefer-default-export
 export type {ValidateCodeActionFormProps};

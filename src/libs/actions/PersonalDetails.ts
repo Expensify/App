@@ -34,8 +34,9 @@ import type {PersonalDetails} from '@src/types/onyx';
 import type {ExpensifyCardDetails} from '@src/types/onyx/Card';
 import type {CurrentUserPersonalDetails, SelectedTimezone, Timezone} from '@src/types/onyx/PersonalDetails';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
+import type {OnyxData} from '@src/types/onyx/Request';
 
-import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxUpdate} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -58,7 +59,7 @@ function buildSetPersonalDetailsAndShipExpensifyCardsParams(values: PersonalDeta
     return {
         legalFirstName: values.legalFirstName?.trim() ?? '',
         legalLastName: values.legalLastName?.trim() ?? '',
-        phoneNumber: LoginUtils.formatE164PhoneNumber(values.phoneNumber?.trim() ?? '', countryCode) ?? '',
+        phoneNumber: LoginUtils.parsePhoneNumberForAddress(values.phoneNumber?.trim() ?? '', values.country, countryCode).number?.e164 ?? '',
         addressCity: values.city.trim(),
         addressStreet: values.addressLine1?.trim() ?? '',
         addressStreet2: values.addressLine2?.trim() ?? '',
@@ -307,38 +308,24 @@ function updateSelectedTimezone(selectedTimezone: SelectedTimezone, currentUserA
  * but the profile page will use other info (e.g. contact methods and pronouns) if they are already available in Onyx
  */
 function openPublicProfilePage(accountID: number) {
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.PERSONAL_DETAILS_METADATA>> = [
+    const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_PERSONAL_DETAILS_LOADING_STATE}${accountID}` as const;
+
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_PERSONAL_DETAILS_LOADING_STATE>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.PERSONAL_DETAILS_METADATA,
+            key: loadingStateKey,
             value: {
-                [accountID]: {
-                    isLoading: true,
-                },
+                isLoading: true,
             },
         },
     ];
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.PERSONAL_DETAILS_METADATA>> = [
+    const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.RAM_ONLY_PERSONAL_DETAILS_LOADING_STATE>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.PERSONAL_DETAILS_METADATA,
+            key: loadingStateKey,
             value: {
-                [accountID]: {
-                    isLoading: false,
-                },
-            },
-        },
-    ];
-
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.PERSONAL_DETAILS_METADATA>> = [
-        {
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: ONYXKEYS.PERSONAL_DETAILS_METADATA,
-            value: {
-                [accountID]: {
-                    isLoading: false,
-                },
+                isLoading: false,
             },
         },
     ];
@@ -347,8 +334,7 @@ function openPublicProfilePage(accountID: number) {
 
     API.read(READ_COMMANDS.OPEN_PUBLIC_PROFILE_PAGE, parameters, {
         optimisticData,
-        successData,
-        failureData,
+        finallyData,
     });
 }
 
@@ -406,11 +392,11 @@ function updateAvatar(
         PersonalDetailsUtils.buildPersonalDetailsUpdate({
             [currentUserPersonalDetails.accountID]: {
                 avatar: currentUserPersonalDetails?.avatar,
-                avatarThumbnail: currentUserPersonalDetails?.avatarThumbnail ?? currentUserPersonalDetails?.avatar,
+                avatarThumbnail: currentUserPersonalDetails?.avatarThumbnail ?? (typeof currentUserPersonalDetails?.avatar === 'string' ? currentUserPersonalDetails.avatar : undefined),
                 pendingFields: {
                     avatar: null,
                 },
-            } as OnyxEntry<Partial<PersonalDetails>>,
+            },
         }),
     ];
 
@@ -539,12 +525,16 @@ function clearPersonalDetailsErrors() {
     });
 }
 
-function updatePrivatePersonalDetails(values: FormOnyxValues<typeof ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM>, validateCode: string, countryCode: number) {
+function buildUpdatePrivatePersonalDetailsParams(
+    values: FormOnyxValues<typeof ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM>,
+    validateCode: string,
+    countryCode: number,
+): UpdatePrivatePersonalDetailsParams {
     const stateValue = (values.state ?? '').trim();
-    const parameters: UpdatePrivatePersonalDetailsParams = {
+    return {
         legalFirstName: values.legalFirstName?.trim() ?? '',
         legalLastName: values.legalLastName?.trim() ?? '',
-        phoneNumber: LoginUtils.formatE164PhoneNumber(values.phoneNumber?.trim() ?? '', countryCode) ?? '',
+        phoneNumber: LoginUtils.parsePhoneNumberForAddress(values.phoneNumber?.trim() ?? '', values.country, countryCode).number?.e164 ?? '',
         addressCity: (values.city ?? '').trim(),
         addressStreet: values.addressLine1?.trim() ?? '',
         addressStreet2: values.addressLine2?.trim() ?? '',
@@ -555,8 +545,10 @@ function updatePrivatePersonalDetails(values: FormOnyxValues<typeof ONYXKEYS.FOR
         dob: values.dob ?? '',
         validateCode,
     };
+}
 
-    API.write(WRITE_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS, parameters, {
+function getUpdatePrivatePersonalDetailsOnyxData(): OnyxData<typeof ONYXKEYS.PRIVATE_PERSONAL_DETAILS> {
+    return {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -588,7 +580,25 @@ function updatePrivatePersonalDetails(values: FormOnyxValues<typeof ONYXKEYS.FOR
                 },
             },
         ],
-    });
+    };
+}
+
+function updatePrivatePersonalDetails(values: FormOnyxValues<typeof ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM>, validateCode: string, countryCode: number) {
+    API.write(WRITE_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS, buildUpdatePrivatePersonalDetailsParams(values, validateCode, countryCode), getUpdatePrivatePersonalDetailsOnyxData());
+}
+
+/** Wallet enrollment needs the response to this save, not shared profile state or queued success data. */
+async function updatePrivatePersonalDetailsForWallet(values: FormOnyxValues<typeof ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM>, validateCode: string, countryCode: number): Promise<void> {
+    // The queue also applies success data for AlreadyCreated; only an explicit successful response may start enrollment.
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method
+    const response = await API.makeRequestWithSideEffects(
+        SIDE_EFFECT_REQUEST_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS,
+        buildUpdatePrivatePersonalDetailsParams(values, validateCode, countryCode),
+        getUpdatePrivatePersonalDetailsOnyxData(),
+    );
+    if (response?.jsonCode !== CONST.JSON_CODE.SUCCESS) {
+        throw new Error('Failed to save personal details for wallet enrollment');
+    }
 }
 
 function setPersonalDetailsAndRevealExpensifyCard(
@@ -698,6 +708,7 @@ export {
     updatePronouns,
     updateSelectedTimezone,
     updatePrivatePersonalDetails,
+    updatePrivatePersonalDetailsForWallet,
     updatePersonalDetailsAndShipExpensifyCards,
     setPersonalDetailsAndRevealExpensifyCard,
     clearPersonalDetailsErrors,

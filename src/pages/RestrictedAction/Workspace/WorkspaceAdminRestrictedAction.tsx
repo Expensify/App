@@ -1,5 +1,5 @@
 import Button from '@components/Button';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ImageSVG from '@components/ImageSVG';
 import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
@@ -41,10 +41,7 @@ function WorkspaceAdminRestrictedAction({policyID}: WorkspaceAdminRestrictedActi
             includeSafeAreaPaddingBottom
             testID="WorkspaceAdminRestrictedAction"
         >
-            <HeaderWithBackButton
-                title={translate('workspace.restrictedAction.restricted')}
-                onBackButtonPress={Navigation.goBack}
-            />
+            <HeaderWithBackButtonAndTitle title={translate('workspace.restrictedAction.restricted')} />
             <ScrollView
                 style={[styles.p5, styles.pt0]}
                 contentContainerStyle={styles.flexGrow1}
@@ -63,6 +60,7 @@ function WorkspaceAdminRestrictedAction({policyID}: WorkspaceAdminRestrictedActi
                     </Text>
                 </View>
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.RESTRICTED_ACTION.ADMIN_CHAT_IN_ADMINS}
                     onPress={openAdminsReport}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={CONST.BUTTON_SIZE.LARGE}

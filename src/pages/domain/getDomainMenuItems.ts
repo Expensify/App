@@ -10,6 +10,7 @@ import SCREENS from '@src/SCREENS';
 import type {Domain} from '@src/types/onyx';
 import type DomainErrors from '@src/types/onyx/DomainErrors';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
 import type {OnyxEntry} from 'react-native-onyx';
 import type {TupleToUnion, ValueOf} from 'type-fest';
@@ -25,10 +26,13 @@ type DomainMenuItem = {
     /** Icon displayed next to the menu item label. */
     icon: IconAsset;
 
+    /** Sentry label for the menu item */
+    sentryLabel: SentryLabel;
+
     /** Route opened when the menu item is selected. */
     route: Route;
 
-    /** Error indicator for the corresponding Domain section. */
+    /** Section indicator; errors take precedence over pending requests for the corresponding Domain section. */
     brickRoadIndicator?: ValueOf<typeof CONST.BRICK_ROAD_INDICATOR_STATUS>;
 
     /** Screen used to determine whether the menu item is focused. */
@@ -47,8 +51,14 @@ type GetDomainMenuItemsParams = {
     /** Whether the domain has pending adminship requests awaiting review. */
     hasPendingAdminRequests?: boolean;
 
+    /** Whether the domain has reviewable account merge requests awaiting approval, excluding ones with an in-flight denial. */
+    hasPendingMergeRequests?: boolean;
+
     /** The domain itself, used to tell which adminship request errors still have a row to be dismissed from. */
     domain?: OnyxEntry<Domain>;
+
+    /** IDs of this domain's still-reviewable merge requests, so a retryable denial failure marks the Members section */
+    reviewableMergeRequestIDs?: string[];
 
     icons: DomainMenuIconMap;
 };
@@ -56,17 +66,27 @@ type GetDomainMenuItemsParams = {
 /**
  * Menu order is significant because it controls the on-screen layout. Callers attach navigation actions so those actions can retain page-specific lifecycle handling.
  */
-function getDomainMenuItems({domainAccountID, domainErrors, hasPendingAdminRequests, domain, icons}: GetDomainMenuItemsParams): DomainMenuItem[] {
+function getDomainMenuItems({
+    domainAccountID,
+    domainErrors,
+    hasPendingAdminRequests,
+    hasPendingMergeRequests,
+    domain,
+    reviewableMergeRequestIDs,
+    icons,
+}: GetDomainMenuItemsParams): DomainMenuItem[] {
     return [
         {
             translationKey: 'domain.domainMembers',
+            sentryLabel: CONST.SENTRY_LABEL.DOMAIN.INITIAL.MEMBERS,
             icon: icons.User,
             route: ROUTES.DOMAIN_MEMBERS.getRoute(domainAccountID),
             screenName: SCREENS.DOMAIN.MEMBERS,
-            brickRoadIndicator: hasDomainMembersErrors(domainErrors) ? CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR : undefined,
+            brickRoadIndicator: getDomainBrickRoadIndicator(hasDomainMembersErrors(domainErrors, reviewableMergeRequestIDs), hasPendingMergeRequests),
         },
         {
             translationKey: 'domain.domainAdmins',
+            sentryLabel: CONST.SENTRY_LABEL.DOMAIN.INITIAL.ADMINS,
             icon: icons.UserShield,
             route: ROUTES.DOMAIN_ADMINS.getRoute(domainAccountID),
             screenName: SCREENS.DOMAIN.ADMINS,
@@ -74,6 +94,7 @@ function getDomainMenuItems({domainAccountID, domainErrors, hasPendingAdminReque
         },
         {
             translationKey: 'domain.groups.title',
+            sentryLabel: CONST.SENTRY_LABEL.DOMAIN.INITIAL.GROUPS,
             icon: icons.Users,
             route: ROUTES.DOMAIN_GROUPS.getRoute(domainAccountID),
             screenName: SCREENS.DOMAIN.GROUPS,
@@ -81,6 +102,7 @@ function getDomainMenuItems({domainAccountID, domainErrors, hasPendingAdminReque
         },
         {
             translationKey: 'domain.saml',
+            sentryLabel: CONST.SENTRY_LABEL.DOMAIN.INITIAL.SAML,
             icon: icons.UserLock,
             route: ROUTES.DOMAIN_SAML.getRoute(domainAccountID),
             screenName: SCREENS.DOMAIN.SAML,

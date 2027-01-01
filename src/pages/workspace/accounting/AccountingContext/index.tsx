@@ -7,6 +7,7 @@ import useHasReusablePoliciesConnectedTo from '@hooks/useHasReusablePoliciesConn
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 
+import {accountingConnectionIconNames} from '@libs/accountingIntegrationIconNames';
 import {getAccountingIntegrationDisplayName} from '@libs/AccountingUtils';
 import {removePolicyConnection} from '@libs/actions/connections';
 import Navigation from '@libs/Navigation/Navigation';
@@ -92,20 +93,7 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
         });
     };
 
-    const accountingIcons = useMemoizedLazyExpensifyIcons([
-        'IntacctSquare',
-        'IntuitSquare',
-        'QBOSquare',
-        'XeroSquare',
-        'NetSuiteSquare',
-        'QBDSquare',
-        'CertiniaSquare',
-        'RilletSquare',
-        'DualEntrySquare',
-        'CampfireSquare',
-        'ZohoBooksSquare',
-        'BusinessCentralSquare',
-    ]);
+    const accountingIcons = useMemoizedLazyExpensifyIcons(accountingConnectionIconNames);
     const hasReusablePoliciesConnectedToSageIntacct = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT, policyID);
     const hasReusablePoliciesConnectedToQBD = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.QBD, policyID);
     const hasReusablePoliciesConnectedToCertinia = useHasReusablePoliciesConnectedTo(CONST.POLICY.CONNECTIONS.NAME.CERTINIA, policyID);
@@ -137,12 +125,14 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
                 campfire: hasReusablePoliciesConnectedToCampfire,
             },
             {
+                policy,
                 integrationToDisconnect: newActiveIntegration.integrationToDisconnect,
                 shouldDisconnectIntegrationBeforeConnecting: newActiveIntegration.shouldDisconnectIntegrationBeforeConnecting,
                 expensifyIcons: accountingIcons,
                 cardFeeds,
                 cardList: cardLists,
                 isIntuitEnterpriseSuiteOverride: newActiveIntegration.isIntuitEnterpriseSuite,
+                isSandbox: newActiveIntegration.isSandbox,
             },
         );
 
@@ -159,19 +149,22 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
             );
             return;
         }
+        // When the workspace can't connect to the new integration yet, its flow starts without the replace prompt so it can
+        // ask the admin to fix that first. Replacing first would leave the workspace with no integration if they back out.
         const activeIntegrationToStart = {
             ...newActiveIntegration,
+            ...(accountingIntegrationData?.hasUnmetConnectPrerequisite ? {integrationToDisconnect: undefined, shouldDisconnectIntegrationBeforeConnecting: false} : {}),
             key: Math.random(),
         };
-        // The setup pages redirect to More features while Connections is off, so they open a frame later, once the policy shows it on
+        // The setup pages redirect away while the accounting feature is off, so they open a frame later, once the policy shows it on
         if (shouldEnableConnections) {
             requestAnimationFrame(() => setActiveIntegration(activeIntegrationToStart));
         } else {
             setActiveIntegration(activeIntegrationToStart);
         }
 
-        const integrationToDisconnect = newActiveIntegration.integrationToDisconnect;
-        if (!newActiveIntegration.shouldDisconnectIntegrationBeforeConnecting || !integrationToDisconnect) {
+        const integrationToDisconnect = activeIntegrationToStart.integrationToDisconnect;
+        if (!activeIntegrationToStart.shouldDisconnectIntegrationBeforeConnecting || !integrationToDisconnect) {
             return;
         }
 
@@ -249,6 +242,7 @@ function AccountingContextProvider({children, policy}: AccountingContextProvider
                 cardFeeds,
                 cardList: cardLists,
                 isIntuitEnterpriseSuiteOverride: activeIntegration.isIntuitEnterpriseSuite,
+                isSandbox: activeIntegration.isSandbox,
             },
         )?.setupConnectionFlow;
     };

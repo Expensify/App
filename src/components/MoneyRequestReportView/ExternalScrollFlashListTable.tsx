@@ -1,8 +1,12 @@
 import ScrollView from '@components/ScrollView';
+import FullWidthTableRowCell from '@components/Table/columnResize/FullWidthTableRowCell';
+
+import useStyleUtils from '@hooks/useStyleUtils';
+import useThemeStyles from '@hooks/useThemeStyles';
 
 import type {FlashListRef, ListRenderItemInfo} from '@shopify/flash-list';
 import type {ComponentRef} from 'react';
-import type {NativeScrollEvent, NativeSyntheticEvent, ScrollViewProps} from 'react-native';
+import type {NativeScrollEvent, NativeSyntheticEvent, ScrollViewProps, ViewStyle} from 'react-native';
 
 // Deliberately not the @components/FlashList wrapper: it doesn't type `ref` (this list needs one for layout reads),
 // and its only addition — composer scroll-event emission — would fire duplicates here, since this list's scroll events
@@ -131,6 +135,9 @@ function ExternalScrollDriver({store, offsetTop = 0, onScroll, children, style, 
     );
 }
 
+/** Lets the list grow to its content's height without clipping it, since the parent page owns vertical scroll. */
+const CONTENT_HEIGHT_LIST_STYLE: ViewStyle = {flexGrow: 0, flexShrink: 0, flexBasis: 'auto', overflow: 'visible'};
+
 type ExternalScrollFlashListTableHandle = {
     /** Page-space position of a row — where it sits within the parent's scrollable content. Derived from the nested
      * list's layout data, so it works for rows that aren't mounted. The table owns this math (offsetTop + its own
@@ -157,8 +164,8 @@ type ExternalScrollFlashListTableProps<T> = {
     /** Estimated row height used before a row has been measured. */
     estimatedRowHeight: number;
 
-    /** Full table width (wider than the viewport). Drives the horizontal scroll range. */
-    contentWidth: number;
+    /** Full table width (wider than the viewport). Drives the horizontal scroll range. A CSS expression while the columns resize. */
+    contentWidth: number | string;
 
     /** Shared offset store fed by the parent's onScroll. */
     store: ScrollOffsetStore;
@@ -168,6 +175,9 @@ type ExternalScrollFlashListTableProps<T> = {
 
     /** Where the table region starts within the parent page's scrollable content (px from the top). */
     offsetTop: number;
+
+    /** End of the rows relative to the table header's natural top, excluding the summary. */
+    onTableEndOffsetChange?: (offset: number) => void;
 
     /** Imperative handle exposing row positions in page space (see ExternalScrollFlashListTableHandle). */
     ref?: React.Ref<ExternalScrollFlashListTableHandle>;
@@ -197,10 +207,22 @@ function ExternalScrollFlashListTable<T>({
     store,
     viewportHeight,
     offsetTop,
+    onTableEndOffsetChange,
     ref,
 }: ExternalScrollFlashListTableProps<T>) {
+    const styles = useThemeStyles();
+    const StyleUtils = useStyleUtils();
     const lastIndex = items.length - 1;
     const listRef = useRef<FlashListRef<T>>(null);
+
+    const updateTableEndOffset = () => {
+        const layout = listRef.current?.getLayout(lastIndex);
+        if (!layout) {
+            return;
+        }
+        // Keep the bound independent of content above the table, which can move without a nested layout commit.
+        onTableEndOffsetChange?.((listRef.current?.getFirstItemOffset() ?? 0) + layout.y + layout.height);
+    };
 
     useImperativeHandle(
         ref,
@@ -220,7 +242,7 @@ function ExternalScrollFlashListTable<T>({
         <ScrollView
             horizontal
             showsHorizontalScrollIndicator
-            contentContainerStyle={{width: contentWidth}}
+            contentContainerStyle={StyleUtils.getWidthStyle(contentWidth)}
         >
             <FlashList<T>
                 ref={listRef}
@@ -229,15 +251,21 @@ function ExternalScrollFlashListTable<T>({
                 getItemType={getItemType}
                 renderItem={({item, index}: ListRenderItemInfo<T>) => renderItem(item, index, {isFirst: index === 0, isLast: index === lastIndex})}
                 ListHeaderComponent={renderHeader()}
+                ListHeaderComponentStyle={styles.zIndex1}
+                onCommitLayoutEffect={updateTableEndOffset}
+                onContentSizeChange={updateTableEndOffset}
                 drawDistance={estimatedRowHeight * 12}
                 renderScrollComponent={ExternalScrollDriver}
+                // A resized column rewrites the width without a render, so the cells can't wait for the list to re-measure.
+                CellRendererComponent={typeof contentWidth === 'string' ? FullWidthTableRowCell : undefined}
                 // Consumed by ExternalScrollDriver (FlashList spreads overrideProps onto the scroll component).
                 overrideProps={{store, offsetTop}}
                 // Treat the parent viewport as the list's window instead of measuring the (full-height) driver View.
-                overrideWindowSize={{width: contentWidth, height: viewportHeight}}
+                // A vertical list reads only the height, measuring its width from the rows.
+                overrideWindowSize={{width: typeof contentWidth === 'number' ? contentWidth : 0, height: viewportHeight}}
                 // Grow to content height and don't clip — the parent page owns vertical scroll, so the list's own
                 // clipping viewport must be neutralized.
-                style={{width: contentWidth, flexGrow: 0, flexShrink: 0, flexBasis: 'auto', overflow: 'visible'}}
+                style={[StyleUtils.getWidthStyle(contentWidth), CONTENT_HEIGHT_LIST_STYLE]}
                 scrollEnabled={false}
             />
         </ScrollView>
@@ -246,4 +274,4 @@ function ExternalScrollFlashListTable<T>({
 
 export default ExternalScrollFlashListTable;
 export {createScrollOffsetStore};
-export type {ExternalScrollFlashListTableHandle};
+export type {ExternalScrollFlashListTableHandle, ScrollOffsetStore};

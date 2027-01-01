@@ -30,13 +30,18 @@ function getCircularReplacer() {
     };
 }
 
-function serializeLoggingData<T extends Record<string, unknown> | undefined>(logData: T): T | null {
+function serializeLoggingData(logData: Record<string, unknown> | undefined): unknown {
     try {
-        return JSON.parse(JSON.stringify(logData, getCircularReplacer())) as T;
+        return JSON.parse(JSON.stringify(logData, getCircularReplacer()));
     } catch (error) {
         Log.hmmm('Failed to serialize log data', {error});
         return null;
     }
+}
+
+function omitOnyxData<TKey extends OnyxKey>(response: Response<TKey>) {
+    const {onyxData, ...rest} = response;
+    return rest;
 }
 
 function logRequestDetails<TKey extends OnyxKey>(message: string, request: Request<TKey>, response?: Response<TKey> | void) {
@@ -75,7 +80,9 @@ function logRequestDetails<TKey extends OnyxKey>(message: string, request: Reque
             ...request,
             data: serializeLoggingData(request.data),
         });
-        extraData.response = sanitizeLogParams(response);
+        // onyxData can hold thousands of reports and actions, and sanitizing them copies every nested object
+        // on the main thread just for a debug log entry.
+        extraData.response = sanitizeLogParams(response ? omitOnyxData(response) : response);
     }
 
     Log.info(message, false, logParams, false, extraData);
@@ -115,6 +122,9 @@ const Logging: Middleware = (response, request) => {
                 // Log when we get a "Failed to fetch" error. Very common if a user is offline or experiencing an unlikely scenario like
                 // incorrect url, bad cors headers returned by the server, DNS lookup failure etc.
                 Log.hmmm('[Network] API request error: Failed to fetch', logParams);
+            } else if (error.message?.includes(CONST.ERROR.CRONET_DNS_FAILURE)) {
+                // Cronet wraps the DNS error code in a longer exception message.
+                Log.hmmm('[Network] API request error: DNS resolution failed', logParams);
             } else if (
                 [
                     CONST.ERROR.IOS_NETWORK_CONNECTION_LOST,

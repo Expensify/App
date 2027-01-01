@@ -18,7 +18,14 @@ import ControlSelection from '@libs/ControlSelection';
 import DateUtils from '@libs/DateUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
-import {getDelegateAccountIDFromReportAction, getHumanAgentAccountIDFromReportAction, getManagerOnVacation, getModerationFlagState, getVacationer} from '@libs/ReportActionsUtils';
+import {
+    getDelegateAccountIDFromReportAction,
+    getHumanAgentAccountIDFromReportAction,
+    getManagerOnVacation,
+    getModerationFlagState,
+    getSupportAccountIDFromReportAction,
+    getVacationer,
+} from '@libs/ReportActionsUtils';
 
 import CONST from '@src/CONST';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -99,13 +106,17 @@ function ReportActionItemSingle({
     } = useActionAvatar({action, report: potentialIOUReport ?? report, shouldUseRealActor: isOnSearch});
     const delegateAccountID = getDelegateAccountIDFromReportAction(action);
     const humanAgentAccountID = getHumanAgentAccountIDFromReportAction(action);
+    const supportAccountID = getSupportAccountIDFromReportAction(action);
     const mainAccountID = delegateAccountID ? (reportPreviewSenderID ?? potentialIOUReport?.ownerAccountID ?? action?.childOwnerAccountID) : undefined;
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
 
     const hasVacationDelegate = !!getVacationer(action) || !!getManagerOnVacation(action);
 
     // A deleted report leaves no second actor to name, so skip the join rather than trail an "&".
-    const headingText = avatarType === CONST.REPORT_ACTION_AVATARS.TYPE.MULTIPLE && secondaryAvatar?.name ? `${primaryAvatar.name} & ${secondaryAvatar.name}` : primaryAvatar.name;
+    const multipleActorsHeading = avatarType === CONST.REPORT_ACTION_AVATARS.TYPE.MULTIPLE && secondaryAvatar?.name ? `${primaryAvatar.name} & ${secondaryAvatar.name}` : undefined;
+    const headingText = multipleActorsHeading ?? primaryAvatar.name;
+    // actorHint names one person, so the buttons read the visible heading when it joins two senders
+    const actorAccessibilityLabel = multipleActorsHeading ?? actorHint;
 
     // Since the display name for a report action message is delivered with the report history as an array of fragments
     // we'll need to take the displayName from personal details and have it be in the same format for now. Eventually,
@@ -194,7 +205,7 @@ function ReportActionItemSingle({
                 onPressOut={ControlSelection.unblock}
                 onPress={showActorDetails}
                 disabled={shouldDisableDetailPage}
-                accessibilityLabel={actorHint}
+                accessibilityLabel={actorAccessibilityLabel}
                 role={CONST.ROLE.BUTTON}
                 sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_ACTION_ITEM_SINGLE_AVATAR_BUTTON}
             >
@@ -209,7 +220,7 @@ function ReportActionItemSingle({
                             onPressOut={ControlSelection.unblock}
                             onPress={showActorDetails}
                             disabled={shouldDisableDetailPage}
-                            accessibilityLabel={actorHint}
+                            accessibilityLabel={actorAccessibilityLabel}
                             role={CONST.ROLE.BUTTON}
                             sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_ACTION_ITEM_SINGLE_ACTOR_BUTTON}
                         >
@@ -245,6 +256,7 @@ function ReportActionItemSingle({
                     />
                 )}
                 {!!humanAgentAccountID && <HumanAgentAssistedByText action={action} />}
+                {!!supportAccountID && <Text style={[styles.chatDelegateMessage]}>{translate('reportAction.viaExpensifySupport')}</Text>}
                 {hasVacationDelegate && <VacationDelegateText action={action} />}
                 <View style={hasBeenFlagged ? styles.blockquote : {}}>{children}</View>
             </View>

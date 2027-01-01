@@ -29,6 +29,9 @@ type SingleSelectPopupProps<T> = {
     /** Search input place holder */
     searchPlaceholder?: string;
 
+    /** Whether the search input takes focus when the popup opens */
+    autoFocus?: boolean;
+
     /** The default value to set when reset is clicked */
     defaultValue?: string;
 
@@ -44,6 +47,8 @@ type SingleSelectPopupProps<T> = {
     /** Whether the popover should keep a fixed height while filtering results. */
     shouldUseFixedPopoverHeight?: boolean;
 
+    allowDeselect?: boolean;
+    shouldShowResetButton?: boolean;
     applySentryLabel: SentryLabel;
     resetSentryLabel: SentryLabel;
 };
@@ -57,6 +62,7 @@ function SingleSelectPopup<T extends string>({
     onChange,
     isSearchable,
     searchPlaceholder,
+    autoFocus,
     defaultValue,
     style,
     selectionListStyle,
@@ -64,6 +70,8 @@ function SingleSelectPopup<T extends string>({
     showLabel,
     shouldShowList = true,
     shouldUseFixedPopoverHeight,
+    allowDeselect,
+    shouldShowResetButton = true,
     applySentryLabel,
     resetSentryLabel,
 }: SingleSelectPopupProps<T>) {
@@ -83,7 +91,7 @@ function SingleSelectPopup<T extends string>({
         <BasePopup
             label={label}
             showLabel={showLabel}
-            onReset={resetChanges}
+            onReset={shouldShowResetButton ? resetChanges : undefined}
             onApply={applyChanges}
             onBackButtonPress={onBackButtonPress}
             resetSentryLabel={resetSentryLabel}
@@ -99,10 +107,12 @@ function SingleSelectPopup<T extends string>({
                     hasTitle={!!label}
                     isSearchable={isSearchable}
                     searchPlaceholder={searchPlaceholder}
+                    autoFocus={autoFocus}
                     selectionListStyle={selectionListStyle}
                     shouldShowList={shouldShowList}
                     itemHeight={itemHeight}
                     shouldUseFixedPopoverHeight={shouldUseFixedPopoverHeight}
+                    allowDeselect={allowDeselect}
                 />
             </ListFilterHeightContextProvider>
         </BasePopup>

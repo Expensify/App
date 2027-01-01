@@ -43,13 +43,34 @@ function hasDomainGroupsErrors(domainErrors?: DomainErrors): boolean {
  * Checks if domain has any errors. Used to determine whether to show a red brick road indicator on domain row.
  *
  * Pass the domain to skip adminship request errors that no longer have a row, see `hasDomainAdminsErrors`.
+ * Pass the reviewable merge request IDs to mark the Members section for a still-reviewable denial failure, see `hasDomainMembersErrors`.
  */
-function hasDomainErrors(domainErrors?: DomainErrors, domain?: OnyxEntry<Domain>): boolean {
+function hasDomainErrors(domainErrors?: DomainErrors, domain?: OnyxEntry<Domain>, reviewableMergeRequestIDs?: string[]): boolean {
     if (!domainErrors) {
         return false;
     }
 
-    return !isEmptyObject(domainErrors.errors) || hasDomainAdminsErrors(domainErrors, domain) || hasDomainMembersErrors(domainErrors) || hasDomainGroupsErrors(domainErrors);
+    return (
+        !isEmptyObject(domainErrors.errors) ||
+        hasDomainAdminsErrors(domainErrors, domain) ||
+        hasDomainMembersErrors(domainErrors, reviewableMergeRequestIDs) ||
+        hasDomainGroupsErrors(domainErrors)
+    );
+}
+
+/**
+ * Checks if the domain has any failed account merge request denials, so the row shows the red indicator while the denial stays retryable. A denial
+ * error only counts while its request is still reviewable: if another admin resolved the request first our queued denial 404s, and that error has no
+ * row to dismiss it, so it must not keep the domain's red indicator lit.
+ */
+function hasDomainAccountMergeRequestErrors(domainErrors?: DomainErrors, reviewableMergeRequestIDs?: string[]): boolean {
+    if (!reviewableMergeRequestIDs?.length) {
+        return false;
+    }
+    const reviewableMergeRequestIDSet = new Set(reviewableMergeRequestIDs);
+    return Object.entries(domainErrors?.accountMergeRequestErrors ?? {}).some(
+        ([requestID, mergeRequest]) => reviewableMergeRequestIDSet.has(requestID) && !isEmptyObject(mergeRequest?.errors),
+    );
 }
 
 /**
@@ -110,10 +131,19 @@ function getDomainBrickRoadIndicator(hasErrors: boolean, hasPendingAdminRequests
 }
 
 /** Returns the domain error entries for domains that currently have errors. */
-function getDomainsWithErrors(allDomainErrors: OnyxCollection<DomainErrors>, allDomains: OnyxCollection<Domain>): Array<[string, OnyxEntry<DomainErrors>]> {
-    return Object.entries(allDomainErrors ?? {}).filter(([key, domainErrors]) =>
-        hasDomainErrors(domainErrors, allDomains?.[key.replace(ONYXKEYS.COLLECTION.DOMAIN_ERRORS, ONYXKEYS.COLLECTION.DOMAIN)]),
-    );
+function getDomainsWithErrors(
+    allDomainErrors: OnyxCollection<DomainErrors>,
+    allDomains: OnyxCollection<Domain>,
+    reviewableMergeRequestIDsByDomain?: Record<string, string[]>,
+): Array<[string, OnyxEntry<DomainErrors>]> {
+    return Object.entries(allDomainErrors ?? {}).filter(([key, domainErrors]) => {
+        const domainAccountID = key.replace(ONYXKEYS.COLLECTION.DOMAIN_ERRORS, '');
+        return hasDomainErrors(
+            domainErrors,
+            allDomains?.[`${ONYXKEYS.COLLECTION.DOMAIN}${domainAccountID}`],
+            reviewableMergeRequestIDsByDomain?.[`${ONYXKEYS.COLLECTION.DOMAIN_ACCOUNT_MERGE_REQUESTS_TO_REVIEW}${domainAccountID}`],
+        );
+    });
 }
 
 /**
@@ -124,12 +154,14 @@ function hasDomainAdminsSettingsErrors(domainErrors?: DomainErrors): boolean {
 }
 
 /**
- * Checks if domain has any member-related errors.
+ * Checks if domain has any member-related errors. The account-merge-request rows live on the Members page, so a still-reviewable denial failure counts
+ * here too when its reviewable request IDs are supplied, keeping the Members section indicator in step with the domain-level one.
  */
-function hasDomainMembersErrors(domainErrors?: DomainErrors): boolean {
+function hasDomainMembersErrors(domainErrors?: DomainErrors, reviewableMergeRequestIDs?: string[]): boolean {
     return (
         Object.values(domainErrors?.memberErrors ?? {}).some((member) => !isEmptyObject(member?.errors) || hasDomainMemberDetailsErrors(member)) ||
-        hasDomainMembersSettingsErrors(domainErrors)
+        hasDomainMembersSettingsErrors(domainErrors) ||
+        hasDomainAccountMergeRequestErrors(domainErrors, reviewableMergeRequestIDs)
     );
 }
 
@@ -137,7 +169,9 @@ function hasDomainMemberDetailsErrors(memberDetailsErrors: DomainMemberErrors): 
     return (
         !isEmptyObject(memberDetailsErrors?.vacationDelegateErrors) ||
         !isEmptyObject(memberDetailsErrors?.twoFactorAuthExemptEmailsError) ||
-        !isEmptyObject(memberDetailsErrors?.changeDomainSecurityGroupErrors)
+        !isEmptyObject(memberDetailsErrors?.changeDomainSecurityGroupErrors) ||
+        !isEmptyObject(memberDetailsErrors?.lockAccountErrors) ||
+        !isEmptyObject(memberDetailsErrors?.unlockAccountErrors)
     );
 }
 
@@ -163,6 +197,7 @@ function getMemberCustomRowProps(accountID: number, domainPendingActions: Domain
     const mergedErrors = {
         ...getLatestError(accountIDErrors?.errors),
         ...getLatestError(accountIDErrors?.lockAccountErrors),
+        ...getLatestError(accountIDErrors?.unlockAccountErrors),
         ...getLatestError({...accountIDErrors?.changeDomainSecurityGroupErrors, ...emailErrors?.changeDomainSecurityGroupErrors}),
         ...getLatestError(emailErrors?.errors),
         ...getLatestError(accountIDErrors?.vacationDelegateErrors),
@@ -173,7 +208,12 @@ function getMemberCustomRowProps(accountID: number, domainPendingActions: Domain
 
     return {
         errors: getLatestError(mergedErrors),
-        pendingAction: emailPendingActions?.pendingAction ?? accountIDPendingActions?.pendingAction ?? accountIDPendingActions?.lockAccount ?? emailPendingActions?.changeDomainSecurityGroup,
+        pendingAction:
+            emailPendingActions?.pendingAction ??
+            accountIDPendingActions?.pendingAction ??
+            accountIDPendingActions?.lockAccount ??
+            accountIDPendingActions?.unlockAccount ??
+            emailPendingActions?.changeDomainSecurityGroup,
     };
 }
 

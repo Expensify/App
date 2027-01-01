@@ -176,6 +176,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
                 onSelectRow={jest.fn()}
                 headerTitle="Vacation delegate"
                 cannotSetDelegateMessage="Cannot set delegate"
+                vacationerLogin="vacationer@example.com"
             />,
         );
 
@@ -201,6 +202,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
                 onSelectRow={jest.fn()}
                 headerTitle="Vacation delegate"
                 cannotSetDelegateMessage="Cannot set delegate"
+                vacationerLogin="vacationer@example.com"
             />,
         );
 
@@ -210,6 +212,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
                 onSelectRow={jest.fn()}
                 headerTitle="Vacation delegate"
                 cannotSetDelegateMessage="Cannot set delegate"
+                vacationerLogin="vacationer@example.com"
             />,
         );
 
@@ -241,6 +244,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
                 onSelectRow={jest.fn()}
                 headerTitle="Vacation delegate"
                 cannotSetDelegateMessage="Cannot set delegate"
+                vacationerLogin="vacationer@example.com"
             />,
         );
 
@@ -281,6 +285,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
                 onSelectRow={jest.fn()}
                 headerTitle="Vacation delegate"
                 cannotSetDelegateMessage="Cannot set delegate"
+                vacationerLogin="vacationer@example.com"
             />,
         );
 
@@ -290,6 +295,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
                 onSelectRow={jest.fn()}
                 headerTitle="Vacation delegate"
                 cannotSetDelegateMessage="Cannot set delegate"
+                vacationerLogin="vacationer@example.com"
             />,
         );
 
@@ -312,6 +318,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
                 onSelectRow={jest.fn()}
                 headerTitle="Vacation delegate"
                 cannotSetDelegateMessage="Cannot set delegate"
+                vacationerLogin="vacationer@example.com"
             />,
         );
 

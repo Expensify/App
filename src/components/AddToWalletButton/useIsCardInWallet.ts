@@ -1,44 +1,45 @@
 import useAppFocusEvent from '@hooks/useAppFocusEvent';
+import useOnyx from '@hooks/useOnyx';
 
-import {checkIfWalletIsAvailable, isCardInWallet} from '@libs/Wallet';
+import {checkIfWalletIsAvailable} from '@libs/Wallet';
+
+import refreshCardWalletStatus from '@userActions/refreshCardWalletStatus';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Card} from '@src/types/onyx';
 
 import {useEffect, useState} from 'react';
 
 type UseIsCardInWalletType = {
     isInWallet: boolean | null;
-    isLoading: boolean;
     isCardAvailable: boolean;
     isWalletAvailable: boolean;
+
+    /** Re-reads the card status from the device wallet, e.g. right after the user adds the card */
+    refreshWalletStatus: () => Promise<void>;
 };
 
 function useIsCardInWallet(card: Card): UseIsCardInWalletType {
-    const [isInWallet, setIsInWallet] = useState<boolean | null>(null);
+    const [walletStatus] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_CARD_WALLET_STATUS}${card.cardID}`);
     const [isWalletAvailable, setIsWalletAvailable] = useState(false);
+
+    // The stored status may be from an earlier visit (e.g. the card was added in the wallet app), so wait for a fresh read
+    const [freshStatusCardIDs, setFreshStatusCardIDs] = useState<ReadonlySet<number>>(() => new Set());
     const isCardAvailable = card.state === CONST.EXPENSIFY_CARD.STATE.OPEN;
-    const [isLoading, setIsLoading] = useState(false);
-    const checkIfCardIsInWallet = () => {
-        isCardInWallet(card)
-            .then((result) => {
-                setIsInWallet(result);
-            })
-            .catch(() => {
-                setIsInWallet(false);
-            })
-            .finally(() => {
-                setIsLoading(false);
-            });
+    const refreshWalletStatus = () => {
+        const {cardID} = card;
+        return refreshCardWalletStatus(card).then(() => {
+            setFreshStatusCardIDs((cardIDs) => (cardIDs.has(cardID) ? cardIDs : new Set(cardIDs).add(cardID)));
+        });
     };
 
     useEffect(() => {
         if (!isCardAvailable) {
             return;
         }
-
-        checkIfCardIsInWallet();
-    }, [checkIfCardIsInWallet, isCardAvailable, card]);
+        refreshWalletStatus();
+    }, [refreshWalletStatus, isCardAvailable, card]);
 
     useEffect(() => {
         if (!isCardAvailable) {
@@ -59,14 +60,14 @@ function useIsCardInWallet(card: Card): UseIsCardInWalletType {
         if (!isCardAvailable) {
             return;
         }
-        checkIfCardIsInWallet();
+        refreshWalletStatus();
     });
 
     return {
-        isInWallet,
-        isLoading,
+        isInWallet: freshStatusCardIDs.has(card.cardID) ? (walletStatus?.isInWallet ?? null) : null,
         isCardAvailable,
         isWalletAvailable,
+        refreshWalletStatus,
     };
 }
 

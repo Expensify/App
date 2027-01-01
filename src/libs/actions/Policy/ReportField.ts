@@ -20,15 +20,18 @@ import Log from '@libs/Log';
 import * as ReportUtils from '@libs/ReportUtils';
 import * as WorkspaceReportFieldUtils from '@libs/WorkspaceReportFieldUtils';
 
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
+import {withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {WorkspaceReportFieldForm} from '@src/types/form/WorkspaceReportFieldForm';
 import INPUT_IDS from '@src/types/form/WorkspaceReportFieldForm';
-import type {Policy, PolicyReportField} from '@src/types/onyx';
+import type {Policy, PolicyReportField, Report} from '@src/types/onyx';
 import type {OnyxValueWithOfflineFeedback} from '@src/types/onyx/OnyxCommon';
 import type {OnyxData} from '@src/types/onyx/Request';
 
-import type {OnyxEntry, OnyxUpdate} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
@@ -63,11 +66,14 @@ type CreateReportFieldParams = Pick<WorkspaceReportFieldForm, 'name' | 'type' | 
     policyReportIDs: Array<string | undefined> | undefined;
     isInvoiceField?: boolean;
     policy: OnyxEntry<Policy>;
+    reviewWorkspaceSettingsTaskData?: OnboardingTaskCompletionOnyxData;
 };
 
 type DeleteReportFieldsParams = {
     reportFieldsToUpdate: string[];
     policy: OnyxEntry<Policy>;
+    reports: OnyxCollection<Report>;
+    reviewWorkspaceSettingsTaskData?: OnboardingTaskCompletionOnyxData;
 };
 
 type RemoveReportFieldListValueParams = {
@@ -93,6 +99,7 @@ type UpdateReportFieldInitialValueParams = {
     newInitialValue: string;
     reportFieldID: string;
     policy: OnyxEntry<Policy>;
+    reviewWorkspaceSettingsTaskData?: OnboardingTaskCompletionOnyxData;
 };
 
 function openPolicyReportFieldsPage(policyID: string) {
@@ -190,7 +197,17 @@ function deleteReportFieldsListValue({valueIndexes, listValues, disabledListValu
 /**
  * Creates a new report field.
  */
-function createReportField({name, type, initialValue, listValues, disabledListValues, policyReportIDs, isInvoiceField = false, policy}: CreateReportFieldParams) {
+function createReportField({
+    name,
+    type,
+    initialValue,
+    listValues,
+    disabledListValues,
+    policyReportIDs,
+    isInvoiceField = false,
+    policy,
+    reviewWorkspaceSettingsTaskData = {},
+}: CreateReportFieldParams) {
     if (!policy) {
         Log.warn('Policy data is not present');
         return;
@@ -240,17 +257,15 @@ function createReportField({name, type, initialValue, listValues, disabledListVa
                 errorFields: null,
             },
         },
-        ...(policyReportIDs ?? []).map(
-            (reportID): OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT> => ({
-                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-                onyxMethod: Onyx.METHOD.MERGE,
-                value: {
-                    fieldList: {
-                        [fieldKey]: {...optimisticReportFieldDataForPolicy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
-                    },
+        ...(policyReportIDs ?? []).map((reportID): OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT> => ({
+            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+            onyxMethod: Onyx.METHOD.MERGE,
+            value: {
+                fieldList: {
+                    [fieldKey]: {...optimisticReportFieldDataForPolicy, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD},
                 },
-            }),
-        ),
+            },
+        })),
     ];
 
     const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT>> = [
@@ -266,20 +281,18 @@ function createReportField({name, type, initialValue, listValues, disabledListVa
                 },
             },
         },
-        ...(policyReportIDs ?? []).map(
-            (reportID): OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT> => ({
-                key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
-                onyxMethod: Onyx.METHOD.MERGE,
-                value: {
-                    fieldList: {
-                        [fieldKey]: null,
-                    },
+        ...(policyReportIDs ?? []).map((reportID): OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT> => ({
+            key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
+            onyxMethod: Onyx.METHOD.MERGE,
+            value: {
+                fieldList: {
+                    [fieldKey]: null,
                 },
-            }),
-        ),
+            },
+        })),
     ];
 
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT> = {
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
         optimisticData,
         successData: [
             {
@@ -300,17 +313,19 @@ function createReportField({name, type, initialValue, listValues, disabledListVa
         ? {
               policyID: policy?.id,
               invoiceFields: JSON.stringify([optimisticReportFieldDataForPolicy]),
+              completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
           }
         : {
               policyID: policy?.id,
               reportFields: JSON.stringify([optimisticReportFieldDataForPolicy]),
+              completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
           };
 
     const createCommand = isInvoiceField ? WRITE_COMMANDS.CREATE_WORKSPACE_INVOICE_FIELD : WRITE_COMMANDS.CREATE_WORKSPACE_REPORT_FIELD;
-    API.write(createCommand, parameters, onyxData);
+    API.write(createCommand, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
-function deleteReportFields({policy, reportFieldsToUpdate}: DeleteReportFieldsParams) {
+function deleteReportFields({policy, reportFieldsToUpdate, reports, reviewWorkspaceSettingsTaskData = {}}: DeleteReportFieldsParams) {
     if (!policy) {
         Log.warn('Policy data is not present');
         return;
@@ -323,7 +338,8 @@ function deleteReportFields({policy, reportFieldsToUpdate}: DeleteReportFieldsPa
         return;
     }
 
-    const updatedReportFields = Object.fromEntries(Object.entries(allReportFields).filter(([key]) => !resolvedReportFieldKeys.includes(key)));
+    const reportFieldKeysToDelete = new Set(resolvedReportFieldKeys);
+    const updatedReportFields = Object.fromEntries(Object.entries(allReportFields).filter(([key]) => !reportFieldKeysToDelete.has(key)));
     const optimisticReportFields = resolvedReportFieldKeys.reduce<Record<string, Partial<OnyxValueWithOfflineFeedback<PolicyReportField>>>>((acc, reportFieldKey) => {
         acc[reportFieldKey] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
         return acc;
@@ -339,7 +355,56 @@ function deleteReportFields({policy, reportFieldsToUpdate}: DeleteReportFieldsPa
         return acc;
     }, {});
 
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
+    const optimisticReportUpdates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [];
+    const failureReportUpdates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [];
+    const listFieldsToDelete = resolvedReportFieldKeys
+        .map((key) => allReportFields[key])
+        .filter((field) => field.type === CONST.REPORT_FIELD_TYPES.LIST && WorkspaceReportFieldUtils.isReportFieldTargetValid(field, CONST.REPORT_FIELD_TARGETS.EXPENSE))
+        .map((field) => ({field, prefixedKey: ReportUtils.getReportFieldKey(field.fieldID)}));
+
+    // getAvailableReportFields overlays the workspace options onto every unsettled report, so once the policy
+    // field disappears those reports fall back to their own stale snapshot. Refresh those reports to the policy's
+    // current options the same way Auth does on deletion; settled (reimbursed) reports are never overlaid, so
+    // leave them untouched.
+    if (listFieldsToDelete.length) {
+        for (const report of Object.values(reports ?? {})) {
+            if (!report || !report.reportID || report.policyID !== policy.id || !ReportUtils.isExpenseReport(report) || ReportUtils.isSettled(report)) {
+                continue;
+            }
+
+            const optimisticFieldList: Record<string, Partial<PolicyReportField>> = {};
+            const failureFieldList: Record<string, {values: string[]; keys: string[] | null; disabledOptions: boolean[] | null; externalIDs: string[] | null}> = {};
+            const shouldKeepHiddenFieldsHidden = (report.stateNum ?? CONST.REPORT.STATE_NUM.OPEN) >= CONST.REPORT.STATE_NUM.APPROVED;
+            for (const {field, prefixedKey} of listFieldsToDelete) {
+                const fieldKey = report.fieldList?.[prefixedKey] ? prefixedKey : field.fieldID;
+                const reportField = report.fieldList?.[fieldKey];
+                if (!reportField) {
+                    continue;
+                }
+
+                const optimisticField = WorkspaceReportFieldUtils.getPreservedListFieldOptions(field, reportField, shouldKeepHiddenFieldsHidden);
+                if (!optimisticField) {
+                    continue;
+                }
+
+                optimisticFieldList[fieldKey] = optimisticField;
+                failureFieldList[fieldKey] = {
+                    values: reportField.values,
+                    keys: reportField.keys ?? null,
+                    disabledOptions: reportField.disabledOptions ?? null,
+                    externalIDs: reportField.externalIDs ?? null,
+                };
+            }
+
+            if (Object.keys(optimisticFieldList).length) {
+                const key = `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const;
+                optimisticReportUpdates.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {fieldList: optimisticFieldList}});
+                failureReportUpdates.push({onyxMethod: Onyx.METHOD.MERGE, key, value: {fieldList: failureFieldList}});
+            }
+        }
+    }
+
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -348,6 +413,7 @@ function deleteReportFields({policy, reportFieldsToUpdate}: DeleteReportFieldsPa
                     fieldList: optimisticReportFields,
                 },
             },
+            ...optimisticReportUpdates,
         ],
         successData: [
             {
@@ -370,6 +436,7 @@ function deleteReportFields({policy, reportFieldsToUpdate}: DeleteReportFieldsPa
                     },
                 },
             },
+            ...failureReportUpdates,
         ],
     };
 
@@ -383,20 +450,22 @@ function deleteReportFields({policy, reportFieldsToUpdate}: DeleteReportFieldsPa
         ? {
               policyID: policy?.id,
               invoiceFields: JSON.stringify(invoiceFieldsPayload),
+              completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
           }
         : {
               policyID: policy?.id,
               reportFields: JSON.stringify(remainingExpenseFields),
+              completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
           };
     const deleteCommand = isInvoiceField ? WRITE_COMMANDS.DELETE_POLICY_INVOICE_FIELD : WRITE_COMMANDS.DELETE_POLICY_REPORT_FIELD;
 
-    API.write(deleteCommand, parameters, onyxData);
+    API.write(deleteCommand, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
 /**
  * Updates the initial value of a report field.
  */
-function updateReportFieldInitialValue({policy, reportFieldID, newInitialValue}: UpdateReportFieldInitialValueParams) {
+function updateReportFieldInitialValue({policy, reportFieldID, newInitialValue, reviewWorkspaceSettingsTaskData = {}}: UpdateReportFieldInitialValueParams) {
     if (!policy) {
         Log.warn('Policy data is not present');
         return;
@@ -418,7 +487,7 @@ function updateReportFieldInitialValue({policy, reportFieldID, newInitialValue}:
         type: nextType,
         defaultValue: newInitialValue,
     };
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY> = {
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS> = {
         optimisticData: [
             {
                 key: `${ONYXKEYS.COLLECTION.POLICY}${policy?.id}`,
@@ -463,14 +532,16 @@ function updateReportFieldInitialValue({policy, reportFieldID, newInitialValue}:
         ? {
               policyID: policy?.id,
               invoiceFields: JSON.stringify([updatedReportField]),
+              completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
           }
         : {
               policyID: policy?.id,
               reportFields: JSON.stringify([updatedReportField]),
+              completedTaskReportActionID: reviewWorkspaceSettingsTaskData.completedTaskReportActionID,
           };
     const updateCommand = isInvoiceField ? WRITE_COMMANDS.UPDATE_WORKSPACE_INVOICE_FIELD_INITIAL_VALUE : WRITE_COMMANDS.UPDATE_WORKSPACE_REPORT_FIELD_INITIAL_VALUE;
 
-    API.write(updateCommand, parameters, onyxData);
+    API.write(updateCommand, parameters, withReviewWorkspaceSettingsTaskData(onyxData, reviewWorkspaceSettingsTaskData));
 }
 
 function updateReportFieldListValueEnabled({policy, reportFieldID, valueIndexes, enabled}: UpdateReportFieldListValueEnabledParams) {

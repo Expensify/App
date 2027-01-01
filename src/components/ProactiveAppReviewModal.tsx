@@ -10,6 +10,7 @@ import React from 'react';
 import {View} from 'react-native';
 
 import Button from './Button';
+import HeaderTitle from './HeaderTitle';
 import ImageSVG from './ImageSVG';
 import Modal from './Modal';
 import Text from './Text';
@@ -60,12 +61,18 @@ function ProactiveAppReviewModal({isVisible, onPositive, onNegative, onSkip}: Pr
 
                 {/* Title and prompt */}
                 <View>
-                    <Text style={[styles.textHeadlineH1, styles.textAlignCenter, styles.mb3]}>{translate('proactiveAppReview.title')}</Text>
+                    <HeaderTitle.Text
+                        style={[styles.textHeadlineH1, styles.textAlignCenter, styles.mb3]}
+                        numberOfLines={0}
+                    >
+                        {translate('proactiveAppReview.title')}
+                    </HeaderTitle.Text>
                     <Text style={[styles.textAlignCenter, styles.textSupporting]}>{translate('proactiveAppReview.description')}</Text>
                 </View>
 
                 {/* Buttons */}
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.PROACTIVE_APP_REVIEW_MODAL.POSITIVE}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={CONST.BUTTON_SIZE.LARGE}
                     style={[styles.mt5]}
@@ -75,6 +82,7 @@ function ProactiveAppReviewModal({isVisible, onPositive, onNegative, onSkip}: Pr
                     <Button.Text>{translate('proactiveAppReview.positiveButton')}</Button.Text>
                 </Button>
                 <Button
+                    sentryLabel={CONST.SENTRY_LABEL.PROACTIVE_APP_REVIEW_MODAL.NEGATIVE}
                     size={CONST.BUTTON_SIZE.LARGE}
                     style={[styles.mt3, styles.noSelect]}
                     onPress={onNegative}

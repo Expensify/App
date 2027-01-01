@@ -1,11 +1,13 @@
 import ConfirmationPageDefault from '@components/ConfirmationPage/composed/ConfirmationPageDefault';
-import HeaderWithBackButton from '@components/HeaderWithBackButton';
+import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import Navigation from '@libs/Navigation/Navigation';
+
+import CONST from '@src/CONST';
 
 import React from 'react';
 
@@ -21,7 +23,7 @@ function WorkspaceConfirmationSuccessPage() {
             shouldEnableMaxHeight
             testID={WorkspaceConfirmationSuccessPage.displayName}
         >
-            <HeaderWithBackButton
+            <HeaderWithBackButtonAndTitle
                 title={translate('workspace.new.confirmWorkspace')}
                 onBackButtonPress={closePage}
             />
@@ -30,6 +32,7 @@ function WorkspaceConfirmationSuccessPage() {
                 description={translate('workspace.createdForClient.description')}
                 descriptionStyle={[styles.ph5, styles.textSupporting]}
                 buttonText={translate('common.buttonConfirm')}
+                buttonSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.CONFIRMATION_SUCCESS_CONFIRM}
                 onButtonPress={closePage}
             />
         </ScreenWrapper>

@@ -12,7 +12,7 @@ Book train tickets directly in Expensify Travel. This guide covers how to search
 
 Tap the **➕ Create** button at the bottom of your screen, then choose **Book travel**.
 
-You can also select the Search icon, type **Book travel** in the search field, then select the **Book travel** result. **Book travel** appears under the **➕ Create** button when any of your workspaces has Expensify Travel set up, and in the search field only when your default workspace has Expensify Travel enabled.
+You can also select the Search icon, type **Book travel** in the search field, then select the **Book travel** result. **Book travel** appears in both places when any of your accessible workspaces has Expensify Travel enabled and set up. If your default workspace has Expensify Travel disabled, either option explains why you can't book travel yet.
 
 If you don’t see **Book travel**, ask a Workspace Admin to [enable Expensify Travel](https://help.expensify.com/articles/travel/company-setup/Enable-Travel-on-a-Workspace) on the workspace. 
 
@@ -20,11 +20,11 @@ If you don’t see **Book travel**, ask a Workspace Admin to [enable Expensify T
 
 1. Select the **Rail** tab.  
 2. Enter your search details:  
-   - Travel type: round trip, one way, or open return  
+   - Travel type: round trip, one way, or open return (open return is only available when both stations are in the UK)  
    - Departure and destination stations  
    - Travel dates  
-   - Railcard (if applicable)  
-3. Click **Search Rail**.  
+   - Railcard (if applicable). You may need to show the physical railcard during your journey.  
+3. Select **Search**.
    - Use filters for time, class, or duration.  
 4. Click **Select** on your preferred ticket, then click **Continue**.  
 5. On the first checkout screen, review:  
@@ -34,8 +34,9 @@ If you don’t see **Book travel**, ask a Workspace Admin to [enable Expensify T
    - Optional extras  
 6. Click **Next**.  
 7. Choose an existing trip or create a new one.  
-8. Confirm trip details and payment method.  
-9. Click **Pay** to finalize your booking.
+8. Confirm trip details, payment method, and ticket delivery.  
+9. Select the checkbox to accept the rail carrier's conditions of travel.
+10. Select **Confirm and Pay** to finalize your booking.
 
 ## What happens after booking with Expensify Travel 
 

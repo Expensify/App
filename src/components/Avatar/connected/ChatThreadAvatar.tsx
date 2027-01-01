@@ -2,12 +2,12 @@ import type {HorizontalStackingOptions} from '@components/Avatar/layouts/Horizon
 import SingleAvatar from '@components/Avatar/layouts/SingleAvatar';
 import SubscriptAvatar from '@components/Avatar/layouts/SubscriptAvatar';
 import type {AvatarIcon} from '@components/Avatar/types';
-import {usePersonalDetails} from '@components/OnyxListItemProvider';
 
 import useDefaultAvatars from '@hooks/useDefaultAvatars';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
+import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useStyleUtils from '@hooks/useStyleUtils';
 
@@ -24,6 +24,7 @@ import {
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import {personalDetailsListSelector} from '@src/selectors/PersonalDetails';
 
 import type {ColorValue, StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
@@ -32,6 +33,7 @@ import {reportAvatarFieldsSelector, reportAvatarKindSelector} from '@selectors/R
 import React from 'react';
 
 import useAccountIcons, {seedFallbackIcons} from './useAccountIcons';
+import useBillPayHistoryAvatar from './useBillPayHistoryAvatar';
 import WorkspaceHorizontalAvatars from './WorkspaceHorizontalAvatars';
 import WorkspaceSubscriptAvatar from './WorkspaceSubscriptAvatar';
 
@@ -67,12 +69,14 @@ type ChatThreadAvatarProps = {
 function ChatThreadAvatar({reportID, size, backdropColor, containerStyle, subscriptContainerStyle, horizontalStacking, sort, fallbackDisplayName}: ChatThreadAvatarProps) {
     const StyleUtils = useStyleUtils();
     const {translate} = useLocalize();
-    const personalDetails = usePersonalDetails();
     const defaultAvatars = useDefaultAvatars();
 
     const [thread] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: reportAvatarFieldsSelector});
     const parentReportID = getNonEmptyStringOnyxID(thread?.parentReportID);
-    const [parentKind] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {selector: reportAvatarKindSelector});
+    const [parent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, {
+        selector: (report) => report && {kind: reportAvatarKindSelector(report), type: report.type, reportID: report.reportID},
+    });
+    const parentKind = parent?.kind;
     const parentAction = useParentReportAction(thread, {shouldIgnoreThreadReplies: true});
 
     // A transaction thread points `chatReportID` at its parent, a comment thread leaves it unset. Only a linked thread shows the copilot, the revealed agent and the expense subscript.
@@ -96,9 +100,11 @@ function ChatThreadAvatar({reportID, size, backdropColor, containerStyle, subscr
     const isConciergeThread = !!conciergeReportID && parentReportID === conciergeReportID;
 
     const delegateAccountID = isParentActionLinked && !isConciergeThread ? getDelegateAccountIDFromReportAction(parentAction) : undefined;
-    // Concierge for harvested and automatic actions.
-    const actorAccountID = getReportActionActorAccountID(parentAction, undefined, undefined);
     const humanAgentAccountID = isParentActionLinked ? getHumanAgentAccountIDFromReportAction(parentAction) : undefined;
+    const [personalDetails] = useAllPersonalDetailsWithoutSnapshots(personalDetailsListSelector([delegateAccountID, humanAgentAccountID]));
+    const {isBillPayHistory, billActorAccountID} = useBillPayHistoryAvatar(parentAction, parent);
+    // A bill history thread shows the processor or Concierge. Until the bill's creation action loads, it keeps the action's actor, like its Inbox row.
+    const actorAccountID = (isBillPayHistory && billActorAccountID) || getReportActionActorAccountID(parentAction, undefined, undefined);
     // The copilot and a revealed agent only show once their personal details have loaded. Until then the actor or Concierge stands alone, though the copilot badge still shows.
     const loadedDelegateAccountID = delegateAccountID && personalDetails?.[delegateAccountID] ? delegateAccountID : undefined;
     const loadedHumanAgentAccountID = humanAgentAccountID && personalDetails?.[humanAgentAccountID] ? humanAgentAccountID : undefined;
