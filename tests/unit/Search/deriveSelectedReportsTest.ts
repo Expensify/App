@@ -167,4 +167,51 @@ describe('deriveSelectedReports', () => {
             {reportID: 'report_b', canReject: false},
         ]);
     });
+
+    it('includes a selected invoice report with its report total and currency', () => {
+        // Given an invoice report whose converted report total and currency differ from its child transaction
+        const data = [
+            buildReportGroup('invoice_1', [buildTransaction({keyForList: 'tx_1', transactionID: 'tx_1', reportID: 'invoice_1', amount: -10000, currency: CONST.CURRENCY.EUR})], {
+                type: CONST.REPORT.TYPE.INVOICE,
+                total: -11500,
+                currency: CONST.CURRENCY.USD,
+                canPay: true,
+                action: CONST.SEARCH.ACTION_TYPES.PAY,
+            }),
+        ];
+        const selectedTransactions = buildSelected('tx_1');
+        selectedTransactions.tx_1 = {...selectedTransactions.tx_1, reportID: 'invoice_1', amount: 10000, currency: CONST.CURRENCY.EUR, action: CONST.SEARCH.ACTION_TYPES.PAY};
+
+        // When the invoice report is selected via its checkbox
+        const reports = deriveSelectedReports(selectedTransactions, data);
+
+        // Then the invoice report is included with its converted report total and currency so bulk pay and footer totals match the report row
+        expect(reports).toEqual([
+            expect.objectContaining({
+                reportID: 'invoice_1',
+                type: CONST.REPORT.TYPE.INVOICE,
+                total: -11500,
+                currency: CONST.CURRENCY.USD,
+                canPay: true,
+                action: CONST.SEARCH.ACTION_TYPES.PAY,
+            }),
+        ]);
+    });
+
+    it('excludes an invoice report when only part of its transactions are selected', () => {
+        // Given an invoice report with two transactions
+        const data = [
+            buildReportGroup(
+                'invoice_1',
+                [buildTransaction({keyForList: 'tx_1', transactionID: 'tx_1', reportID: 'invoice_1'}), buildTransaction({keyForList: 'tx_2', transactionID: 'tx_2', reportID: 'invoice_1'})],
+                {type: CONST.REPORT.TYPE.INVOICE, total: -20000, currency: CONST.CURRENCY.USD, canPay: true},
+            ),
+        ];
+
+        // When only one transaction of the invoice is selected
+        const reports = deriveSelectedReports(buildSelected('tx_1'), data);
+
+        // Then the invoice report is not selected, because a partial transaction selection must not trigger report bulk actions
+        expect(reports).toEqual([]);
+    });
 });
