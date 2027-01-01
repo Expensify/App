@@ -1039,6 +1039,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: 'als copiloot voor',
         assistedBy: (agentName: string) => `bijgestaan door ${agentName}`,
         humanSupportAgent: 'een menselijke medewerker',
+        viaExpensifySupport: 'via Expensify Support',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `heeft dit rapport gemaakt om alle uitgaven van <a href="${reportUrl}">${reportName}</a> te bewaren die niet konden worden ingediend op de door jou gekozen frequentie`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -6398,9 +6399,6 @@ ${amount} voor ${merchant} - ${date}`,
                 createEntities: 'Entiteiten automatisch aanmaken',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Maak automatisch leveranciersgegevens van werknemers aan in ${integrationName} als ze nog niet bestaan, en maak automatisch klanten aan bij het exporteren van facturen.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName}-leveranciers aanmaken`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Sta werkruimtebeheerders toe om nieuwe ${integrationName}-leveranciers aan te maken vanuit Expensify. We synchroniseren ze meteen.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Elke keer dat een rapport wordt betaald via Expensify ACH, wordt de bijbehorende rekeningbetaling aangemaakt in de onderstaande ${integrationName}-account.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName}-betaalrekening voor rekeningen`,
@@ -6848,6 +6846,7 @@ ${amount} voor ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Import NetSuite-medewerkersrecords en nodig werknemers uit naar deze werkruimte. NetSuite stelt hun goedkeurders in, dus uw goedkeuringsworkflows worden in NetSuite beheerd.',
                 autoCreateEntities: 'Medewerkers/leveranciers automatisch aanmaken',
+                autoCreateEntitiesDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in NetSuite als ze nog niet bestaan.',
                 enableCategories: 'Nieuw geïmporteerde categorieën inschakelen',
                 customFormID: 'Aangepaste formulier-ID',
                 customFormIDDescription:
@@ -7664,7 +7663,6 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             currentBalanceDescription: 'Het huidige saldo is de som van alle geboekte Expensify Kaart-transacties die hebben plaatsgevonden sinds de laatste afwikkelingsdatum.',
             balanceWillBeSettledOn: (settlementDate: string) => `Saldo wordt vereffend op ${settlementDate}`,
             settleBalance: 'Saldo vereffenen',
-            settleBalanceConfirmationTitle: 'Saldo vereffenen?',
             settleBalanceConfirmationPrompt:
                 'Hiermee wordt je huidige saldo op de volgende werkdag vereffend. Zodra dit is gelukt, wordt het bedrag weer aan je resterende limiet toegevoegd.',
             cardLimit: 'Kaartlimiet',
@@ -7738,8 +7736,30 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             csvColumnLimit: 'Limiet',
             noCardFeedsAvailable: 'Geen kaartfeeds beschikbaar',
             noCardFeedsAvailableDescription: 'Er zijn geen kaartfeeds beschikbaar voor deze workspace.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} wordt verrekend op ${settlementDate}`,
+            settleBalanceDescription: 'Kies hoe je het saldo van je Expensify Kaart wilt vereffenen.',
+            settleCurrentBalance: 'Huidig saldo vereffenen',
+            settlePartialBalance: 'Deel van saldo vereffenen',
+            settlePartialBalanceAmount: 'Bedrag',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Voer een bedrag in tot maximaal ${maximum}`,
+            settleBalanceError: 'We konden de afwikkeling niet in de wachtrij zetten. Probeer het opnieuw.',
+            settleBalanceFailedSettlementError: 'Je kunt geen gedeeltelijk saldo afrekenen zolang een eerdere afrekening is mislukt.',
+            settleBalanceAlreadyQueuedError: 'Er staat al een vereffening in de wachtrij voor deze werkruimte.',
+            settlementFrequencyPartialWarningTitle: 'Huidig saldo vereffenen?',
+            settlementFrequencyPartialWarningPrompt:
+                'Als je je afwikkelfrequentie wijzigt, wordt je huidige saldo de volgende werkdag volledig verrekend. Eventuele ingeplande gedeeltelijke afwikkelingen worden genegeerd.',
+            settlePartialBalanceAmountHint: 'Een gedeeltelijk bedrag wordt naar boven afgerond op het dichtstbijzijnde bedrag dat overeenkomt met een geheel aantal vereffende transacties.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Gedeeltelijk bedrag moet groter zijn dan ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Gedeeltelijk bedrag mag het huidige saldo niet overschrijden',
+            settlePartialBalanceExplanation:
+                'Dit zal een deel van je huidige saldo op de volgende werkdag aflossen. Zodra dat is gelukt, wordt het bedrag weer toegevoegd aan je resterende limiet.',
             addCardFeed: 'Kaartfeed toevoegen',
             shareCardFeedPrompt: 'Bevestig dat je deze kaartfeed en transacties wilt delen met de beheerders van deze werkruimte.',
+            settlePartialBalanceConfirmTitle: 'Bedrag bevestigen',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Je ingevoerde bedrag van ${requestedAmount} is naar boven afgerond om overeen te komen met een geheel aantal verrekende transacties.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Je gedeeltelijke aflossingsbedrag is <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Er zijn nog geen geboekte transacties om te verrekenen.',
         },
         categories: {
             deleteCategories: 'Categorieën verwijderen',
@@ -8408,6 +8428,20 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
 Wil je deze functies ook in je andere werkruimtes gebruiken, upgrade die dan om door te gaan.
 
 Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
+                controlOnlySettings: {
+                    customRoles: 'aangepaste ledrollen',
+                    advancedApproval: 'geavanceerde goedkeuringsworkflows',
+                    autoApproval: 'automatische goedkeuringslimieten',
+                    autoPay: 'limieten voor automatische terugbetaling',
+                    categoryCodes: 'grootboek- en loonadministratiecodes voor categorieën',
+                    categoryLimits: 'categorielimieten en vereisten',
+                    tagGLCodes: 'grootboekcodes op tags',
+                    multiLevelTags: 'tags op meerdere niveaus',
+                    customTaxCodes: 'hernoemde belastingcodes',
+                    controlConnection: 'boekhoudkoppelingen exclusief voor Control',
+                    reportFields: 'rapportvelden',
+                    lockedReportTitles: 'vergrendelde rapporttitels',
+                },
             },
         },
         emptyWorkspace: {
@@ -9000,6 +9034,9 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
             defaultAccount: 'Standaardrekening',
             autoSync: 'Automatisch synchroniseren',
             autoSyncDescription: 'Synchroniseer NetSuite en Expensify automatisch, elke dag. Exporteer een afgerond rapport in realtime',
+            createVendors: (integrationName: string) => `${integrationName}-leveranciers aanmaken`,
+            createVendorsDescription: (integrationName: string) =>
+                `Sta werkruimtebeheerders toe om nieuwe ${integrationName}-leveranciers aan te maken vanuit Expensify. We synchroniseren ze meteen.`,
             reimbursedReports: 'Geverifieerde rapporten synchroniseren',
             cardReconciliation: 'Kaartafstemming',
             reconciliationAccount: 'Rekening voor afstemming',
@@ -12093,6 +12130,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
             emptyPayResults: {
                 title: 'Geen uitgaven om te betalen',
                 subtitle: 'Gefeliciteerd! Je hebt de finish gehaald.',
+            },
+            emptyBillsApproveResults: {
+                title: 'Geen facturen om goed te keuren',
+                subtitle: 'Nul facturen. Maximale chill. Goed gedaan!',
+            },
+            emptyBillsPayResults: {
+                title: 'Geen facturen om te betalen',
             },
             emptyExportResults: {
                 title: 'Geen uitgaven om te exporteren',
