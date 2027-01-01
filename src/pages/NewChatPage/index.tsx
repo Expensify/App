@@ -18,6 +18,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import useRunAfterNavigationOnFocus from '@hooks/useRunAfterNavigationOnFocus';
 import useSearchSelector from '@hooks/useSearchSelector';
 import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -26,7 +27,6 @@ import {navigateToAndOpenReport, searchInServer, setGroupDraft} from '@libs/acti
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
-import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {getHeaderMessage} from '@libs/OptionsListUtils';
 import {doesPersonalDetailMatchSearchTerm} from '@libs/OptionsListUtils/searchMatchUtils';
 import type {OptionWithKey} from '@libs/OptionsListUtils/types';
@@ -45,7 +45,6 @@ import KeyboardUtils from '@src/utils/keyboard';
 
 import type {Ref} from 'react';
 
-import {useFocusEffect} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import reject from 'lodash/reject';
 import React, {startTransition, useEffect, useImperativeHandle, useRef, useState} from 'react';
@@ -153,26 +152,7 @@ function NewChatPage({ref}: NewChatPageProps) {
         latestSelectedOptionsRef.current = selectedOptions;
     }, [selectedOptions]);
 
-    useFocusEffect(() => {
-        // Keep the original deadline even if navigation starts but never reports its end.
-        let fallback: ReturnType<typeof setTimeout>;
-        const handle = TransitionTracker.runAfterTransitions({
-            waitForUpcomingTransition: 'navigation',
-            callback: () => {
-                clearTimeout(fallback);
-                setDidScreenTransitionEnd(true);
-            },
-        });
-        fallback = setTimeout(() => {
-            handle.cancel();
-            setDidScreenTransitionEnd(true);
-        }, CONST.ANIMATED_TRANSITION);
-
-        return () => {
-            clearTimeout(fallback);
-            handle.cancel();
-        };
-    });
+    useRunAfterNavigationOnFocus(() => setDidScreenTransitionEnd(true));
 
     useEffect(() => {
         if (!debouncedSearchTerm.length) {

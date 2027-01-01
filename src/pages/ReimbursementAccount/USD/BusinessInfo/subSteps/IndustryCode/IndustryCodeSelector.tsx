@@ -3,13 +3,12 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import type {ListItem, SelectionListHandle} from '@components/SelectionList/types';
 
 import useLocalize from '@hooks/useLocalize';
+import useRunAfterNavigationOnFocus from '@hooks/useRunAfterNavigationOnFocus';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import CONST from '@src/CONST';
 import {ALL_NAICS, NAICS, NAICS_MAPPING_WITH_ID} from '@src/NAICS';
 
-import {useFocusEffect} from '@react-navigation/native';
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type IndustryCodeSelectorProps = {
@@ -27,17 +26,10 @@ function IndustryCodeSelector({onInputChange, value, errorText}: IndustryCodeSel
     const [shouldDisplayChildItems, setShouldDisplayChildItems] = useState(false);
     const {translate} = useLocalize();
 
-    // Delay rendering the list and focusing the input until the screen transition animation completes.
-    useFocusEffect(
-        useCallback(() => {
-            const timeout = setTimeout(() => {
-                setIsReady(true);
-                selectionListRef.current?.focusTextInput();
-            }, CONST.ANIMATED_TRANSITION);
-
-            return () => clearTimeout(timeout);
-        }, []),
-    );
+    useRunAfterNavigationOnFocus(() => {
+        setIsReady(true);
+        selectionListRef.current?.focusTextInput();
+    });
 
     let codeOptions;
     if (!searchValue) {
