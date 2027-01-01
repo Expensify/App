@@ -360,7 +360,9 @@ describe('useDeleteTransactions', () => {
         }
 
         it('deletes them in one request', async () => {
-            // Given two expenses, when they are deleted together
+            // Given two expenses
+
+            // When they are deleted together
             const deleteResult = await deleteExpenses([buildTransaction('t1'), buildTransaction('t2')]);
 
             // Then one request covers both, and the caller still learns which expense chats are gone
@@ -371,7 +373,9 @@ describe('useDeleteTransactions', () => {
         });
 
         it('leaves a split out of the request', async () => {
-            // Given two expenses and the last split of another expense, when they are deleted together
+            // Given two expenses and the last split of another expense
+
+            // When they are deleted together
             await deleteExpenses([buildTransaction('t1'), buildTransaction('t2'), buildTransaction('split', 'original')]);
 
             // Then the split is deleted on its own
@@ -381,8 +385,10 @@ describe('useDeleteTransactions', () => {
         });
 
         it('deletes each expense right away when offline', async () => {
-            // Given a user who is offline, when they delete two expenses together
+            // Given a user who is offline
             mockIsNetworkOffline = true;
+
+            // When they delete two expenses together
             await deleteExpenses([buildTransaction('t1'), buildTransaction('t2')]);
 
             // Then both expenses show as deleted before any request goes out

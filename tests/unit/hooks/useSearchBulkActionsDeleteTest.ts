@@ -573,7 +573,9 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
     }
 
     it.each([CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.EXPENSE])('deletes the ticked reports in one request on a search for %s', async (type) => {
-        // Given two ticked reports, when the user confirms the delete
+        // Given two ticked reports
+
+        // When the user confirms the delete
         await deleteTwoReports(type);
 
         // Then one request covers both reports
@@ -583,8 +585,10 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
     });
 
     it.each([CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, CONST.SEARCH.DATA_TYPES.EXPENSE])('deletes each ticked report on its own when offline on a search for %s', async (type) => {
-        // Given a user who is offline, when they delete two ticked reports
+        // Given a user who is offline
         mockIsNetworkOffline = true;
+
+        // When they delete two ticked reports
         await deleteTwoReports(type);
 
         // Then each report is deleted on its own, so the user sees it gone right away
@@ -593,9 +597,11 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
     });
 
     it('deletes each ticked report on its own for a copilot', async () => {
-        // Given a copilot, when they delete two ticked reports
+        // Given a copilot
         await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
         await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
+
+        // When they delete two ticked reports
         await deleteTwoReports(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
 
         // Then each report is deleted on its own, so its history shows the copilot
