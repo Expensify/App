@@ -15,7 +15,7 @@ import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {MixedStyleDeclaration, MixedStyleRecord} from '@native-html/render';
 /* eslint-disable max-lines */
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {LineLayerStyle as LineLayerStyleProps} from '@rnmapbox/maps';
 import type {LineLayerSpecification} from 'react-map-gl/mapbox';
 // eslint-disable-next-line no-restricted-imports
@@ -7751,6 +7751,7 @@ const dynamicStyles = (theme: ThemeColors) =>
             }
 
             return {
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- ViewStyle.backgroundColor does not accept AnimatedInterpolation even though animated tab callers consume this style
                 backgroundColor: hovered && !isFocused ? theme.highlightBG : (background as string),
             };
         },

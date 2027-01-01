@@ -52,7 +52,7 @@ const HTMLEngineProviderComponentList: CustomTagRendererRecord = {
     // Custom tag renderers
     edited: EditedRenderer,
     pre: PreRenderer,
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     'bullet-item': BulletItemRenderer,
     'task-title': TaskTitleRenderer,
     rbr: RBRRenderer,
@@ -70,7 +70,7 @@ const HTMLEngineProviderComponentList: CustomTagRendererRecord = {
     'account-manager-link': AccountManagerLinkRenderer,
     'explain-link': ExplainLinkRenderer,
     'sparkles-icon': SparklesIconRenderer,
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 
     victorychart: VictoryChartRenderer,
 };

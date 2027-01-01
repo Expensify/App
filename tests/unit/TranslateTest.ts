@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
 import de from '@src/languages/de';

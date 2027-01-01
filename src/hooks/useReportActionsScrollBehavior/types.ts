@@ -48,13 +48,11 @@ type UseReportActionsScrollBehaviorParams = {
     /** The index of the action badge target in the rendered actions list (-1 if none) */
     actionBadgeTargetIndex: number;
 
-    /** Full sorted report actions for collapsing stale pagination after a live-tail jump */
-    sortedAllReportActionsForPagination: OnyxTypes.ReportAction[];
+    /** Whether the user left the linked or unread action the list opened at for the newest messages */
+    hasJumpedToNewestActions: boolean;
 
-    /** When true, the paginated hook ignores deep-link / unread anchors */
-    treatAsNoPaginationAnchor: boolean;
-
-    setTreatAsNoPaginationAnchor: (value: boolean) => void;
+    /** Makes the list show the newest actions instead of the unread action it opened at, with a skeleton while they load */
+    jumpToNewestActions: () => void;
 };
 
 type UseReportActionsScrollBehaviorResult = {

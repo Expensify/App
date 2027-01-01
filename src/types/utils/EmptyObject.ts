@@ -9,6 +9,7 @@ function isEmptyObject<T>(obj: T | EmptyValue): obj is EmptyValue {
 }
 
 function getEmptyObject<T>(): T {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Returns one shared frozen empty object for referential stability, which TypeScript cannot assign to an unconstrained generic T.
     return CONST.EMPTY_OBJECT as T;
 }
 

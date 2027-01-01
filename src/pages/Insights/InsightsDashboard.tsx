@@ -104,6 +104,7 @@ const NO_VIOLATION_STAGES: InsightsViolationStages = {};
 
 type InsightsDashboardContentProps = {
     dashboardID: InsightsDashboardID;
+    loadKey: string;
     state: InsightsDashboardState;
     aiInsights: AIInsight[] | undefined;
     insightsScope: InsightsScope;
@@ -156,6 +157,7 @@ function getDashboardSections(charts: InsightsDashboardChart[], shouldUseNarrowL
 
 function InsightsDashboardContent({
     dashboardID,
+    loadKey,
     state,
     aiInsights,
     insightsScope,
@@ -178,8 +180,9 @@ function InsightsDashboardContent({
     const isAIRowShown = useIsAIRowShown(charts, filters, aiRowContent);
     const aiRowContentKey = isAIRowShown ? (aiRowContent?.map(({id}) => id).join(',') ?? LOADING_CONTENT_KEY) : HIDDEN_CONTENT_KEY;
     const previousAIRowContentKey = usePrevious(aiRowContentKey);
-    // Only animate when the row's content changes, because a resize can also change the same cards' height.
-    const layoutTransition = !isReducedMotionEnabled && previousAIRowContentKey !== aiRowContentKey ? INSIGHTS_ROW_LAYOUT_TRANSITION : undefined;
+    const previousLoadKey = usePrevious(loadKey);
+    // Only animate AI-row updates within the same load, not dashboard switches, filter changes or resizes.
+    const layoutTransition = !isReducedMotionEnabled && previousLoadKey === loadKey && previousAIRowContentKey !== aiRowContentKey ? INSIGHTS_ROW_LAYOUT_TRANSITION : undefined;
     const icons = useMemoizedLazyExpensifyIcons(['OfflineCloud']);
     const triggerScrollEvent = useScrollEventEmitter();
     const scrollViewRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -791,6 +794,7 @@ function InsightsDashboard({dashboardID, accessibleDashboards}: {dashboardID: In
                     >
                         <InsightsDashboardContent
                             dashboardID={dashboardID}
+                            loadKey={loadKey}
                             state={state}
                             aiInsights={shownAIInsights.insights}
                             insightsScope={shownAIInsights.scope}

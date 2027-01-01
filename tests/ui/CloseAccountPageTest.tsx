@@ -7,7 +7,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ValidateCodeActionContent from '@components/ValidateCodeActionModal/ValidateCodeActionContent';
 
 import {calculateBillNewDot} from '@libs/actions/Policy/Policy';
-import {requestValidateCodeAction} from '@libs/actions/User';
+import {closeAccount, requestValidateCodeAction} from '@libs/actions/User';
 import type * as UserActions from '@libs/actions/User';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -21,6 +21,7 @@ import ROUTES from '@src/ROUTES';
 
 import type * as NativeNavigation from '@react-navigation/native';
 
+import {CONST as COMMON_CONST} from 'expensify-common';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -72,6 +73,7 @@ jest.mock('@components/Header/composed/HeaderWithBackButtonAndTitle', () => jest
 jest.mock('@components/ValidateCodeActionModal/ValidateCodeActionContent', () => jest.fn(() => null));
 jest.mock('@libs/actions/User', () => ({
     ...jest.requireActual<typeof UserActions>('@libs/actions/User'),
+    closeAccount: jest.fn(),
     requestValidateCodeAction: jest.fn(),
 }));
 jest.mock('@hooks/useSafeAreaInsets', () => ({
@@ -117,6 +119,81 @@ describe('CloseAccountPage', () => {
             await Onyx.set(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, {type: CONST.SUBSCRIPTION.TYPE.PAY_PER_USE});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {...policy, ownerAccountID: ACCOUNT_ID, ruleBotAccountID: undefined});
         });
+    });
+
+    it('asks a validated account for a code before closing', async () => {
+        // Given a validated account with no paid workspace that requires a final bill
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: true});
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, null);
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits the form and confirms the warning
+        await submitForm();
+
+        // Then the validate code page opens and the account is not closed yet
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SETTINGS_CLOSE_ACCOUNT_CONFIRM_VALIDATE_CODE);
+        expect(closeAccount).not.toHaveBeenCalled();
+    });
+
+    it('closes an unvalidated account without a code', async () => {
+        // Given an unvalidated account with no paid workspace that requires a final bill, which has no confirmed login to send a code to
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
+            await Onyx.set(ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION, null);
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When the user submits the form and confirms the warning
+        await submitForm();
+
+        // Then the account closes right away with an empty code instead of opening the validate code page
+        await waitFor(() => expect(closeAccount).toHaveBeenCalledWith('Leaving', ''));
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('calculates the final bill before closing an unvalidated account', async () => {
+        // Given an unvalidated owner of one paid workspace on a monthly subscription, whose workspace can't be deleted until its final bill is paid
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+
+        // When they submit the close account form
+        await submitForm();
+
+        // Then the final bill is calculated first, and the account isn't closed until it comes back
+        await waitFor(() => expect(calculateBillNewDot).toHaveBeenCalledTimes(1));
+        expect(closeAccount).not.toHaveBeenCalled();
+    });
+
+    it('closes an unvalidated account without a code when there is no final bill to pay', async () => {
+        // Given the final bill is being calculated after an unvalidated account submits the close account form
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {validated: false});
+        });
+        jest.mocked(calculateBillNewDot).mockImplementation(() => {
+            Onyx.merge(ONYXKEYS.IS_LOADING_BILL_WHEN_DOWNGRADE, true);
+        });
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        await submitForm();
+        await waitFor(() => expect(calculateBillNewDot).toHaveBeenCalledTimes(1));
+
+        // When it comes back with nothing to bill
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.SHOULD_BILL_WHEN_DOWNGRADING, false);
+            await Onyx.merge(ONYXKEYS.IS_LOADING_BILL_WHEN_DOWNGRADE, false);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the account closes with the saved reason and an empty code, since there is no confirmed login to send a code to
+        expect(closeAccount).toHaveBeenCalledWith('Leaving', '');
+        expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
     it('calculates the final bill before going to the validate code page when the last paid workspace may owe one', async () => {
@@ -168,8 +245,9 @@ describe('CloseAccountPage', () => {
         // When the confirmation screen requests a code.
         act(() => jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].sendValidateCode());
 
-        // Then the code goes to the primary contact without a reason code.
-        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: primaryLogin, reasonCode: null});
+        // Then the code goes to the primary contact with the close account reason, since the server only accepts a close account code from that reason.
+        expect(jest.mocked(ValidateCodeActionContent).mock.lastCall?.[0].validateCodeReasonCode).toBe(COMMON_CONST.VALIDATE_CODE_REASONS.CAN_CLOSE_ACCOUNT);
+        expect(requestValidateCodeAction).toHaveBeenCalledWith({email: primaryLogin, reasonCode: COMMON_CONST.VALIDATE_CODE_REASONS.CAN_CLOSE_ACCOUNT});
     });
 
     it('does not keep the close account button loading when the bill flag was left on before the page opened', async () => {

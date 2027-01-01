@@ -94,7 +94,6 @@ import {rand64} from '@libs/NumberUtils';
 import {isRecord} from '@libs/ObjectUtils';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 import capturePageHTML from '@libs/PageHTMLCapture';
-import {prunePagesToNewestWindow} from '@libs/PaginationUtils';
 import Parser from '@libs/Parser';
 import {getParsedMessageWithShortMentions} from '@libs/ParsingUtils';
 import {getAccountIDToNameMap, getAllPersonalDetailLogins, getPersonalDetail} from '@libs/PersonalDetailsStore';
@@ -196,14 +195,7 @@ import {
 import {buildOptimisticSnapshotData, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import playSound, {SOUNDS} from '@libs/Sound';
 import {startSendMessagePhase} from '@libs/telemetry/sendMessageSpans';
-import {
-    getNegatedAmountTransaction,
-    isOnHold,
-    isManualDistanceRequest,
-    isOdometerDistanceRequest,
-    recalculateUnreportedTransactionDetails,
-    shouldClearConvertedAmount,
-} from '@libs/TransactionUtils';
+import {getNegatedAmountTransaction, isOnHold, isManualDistanceRequest, isOdometerDistanceRequest, recalculateUnreportedTransactionDetails} from '@libs/TransactionUtils';
 import {appendParam, getSearchParamFromPath} from '@libs/Url';
 import {buildSecureDownloadURL} from '@libs/UrlUtils';
 import Visibility from '@libs/Visibility';
@@ -250,7 +242,6 @@ import type {
     NewGroupChatDraft,
     OnboardingPurpose,
     OnboardingRHPVariant,
-    Pages,
     PersonalDetailsList,
     Policy,
     PolicyCategories,
@@ -305,7 +296,8 @@ import {
     getPolicyChangeReportTotals,
     getPolicyChangeReportTotalsOnyxValues,
     getReportTotalsRollbackValue,
-    hasPolicyChangePriceChanged,
+    getStaleConversionOnyxData,
+    isEveryReportTransactionLoaded,
 } from './PolicyChange';
 import {notifyNewAction} from './reportActionSubscribers';
 
@@ -411,7 +403,7 @@ type OpenReportActionBaseParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
+    /** Whether the user has completed the guided setup flow. Undefined means not completed */
     hasCompletedGuidedSetupFlow: boolean | undefined;
 
     hasReportActions: boolean | undefined;
@@ -1236,7 +1228,7 @@ function addActions({
 
     // FullStory can't capture keyboard events, so emit a custom event to track every Concierge message, including Enter-key sends
     if (isConciergeChat) {
-        // eslint-disable-next-line @typescript-eslint/naming-convention -- FullStory schema uses external snake_case keys.
+        // eslint-disable-next-line hosted/naming-convention -- FullStory schema uses external snake_case keys.
         trackFullstoryEvent(CONST.FULLSTORY.EVENT.CONCIERGE_MESSAGE_SENT, {has_attachment: !!file});
     }
 
@@ -1325,19 +1317,7 @@ function addActions({
         },
     ];
 
-    let failureReport: Partial<Report> = {
-        lastMessageText: '',
-        lastVisibleActionCreated: '',
-    };
-    const {lastMessageText = ''} = ReportActionsUtils.getLastVisibleMessage(reportID, undefined, {}, lastVisibleAction, undefined, currentUserAccountID);
-    if (lastMessageText) {
-        const lastVisibleActionCreated = lastVisibleAction?.created;
-        failureReport = {
-            lastMessageText,
-            lastVisibleActionCreated,
-            lastActorAccountID,
-        };
-    }
+    const failureReport = ReportActionsUtils.getLastVisibleMessageFailureData(reportID, lastVisibleAction, currentUserAccountID);
 
     const failureReportActions: Record<string, OptimisticAddCommentReportAction | ReportAction | null> = {};
 
@@ -2545,18 +2525,6 @@ function openReport(params: OpenReportActionParams) {
 }
 
 /**
- * Drops stale mid-chat pagination rows after the list shows the live tail and scroll completed.
- */
-function pruneReportActionPagesToNewestWindow(reportID: string | undefined, sortedReportActions: ReportAction[], pages: Pages | undefined) {
-    if (!reportID || !pages?.length || pages.length <= 1) {
-        return;
-    }
-
-    const pruned = prunePagesToNewestWindow(sortedReportActions, pages, (action) => action.reportActionID);
-    Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}`, pruned);
-}
-
-/**
  * Create a group chat report. Simplified version specifically for group chats without unnecessary logic.
  *
  * @param reportID The ID of the group chat report to open
@@ -2858,7 +2826,7 @@ type CreateTransactionThreadReportParams = {
     // TODO: This will be required eventually. Refactor issue: https://github.com/Expensify/App/issues/66424
     isSelfTourViewed?: boolean;
 
-    /** Whether the user has completed the guided setup flow */
+    /** Whether the user has completed the guided setup flow. Undefined means not completed */
     hasCompletedGuidedSetupFlow: boolean | undefined;
 
     conciergeChat: OnyxEntry<Report>;
@@ -8991,7 +8959,7 @@ function convertIOUReportToExpenseReport(
     // The repriced values apply on top of the negated amounts.
     optimisticData.push(...distanceRateOptimisticData);
     successData.push(...distanceRateSuccessData);
-    // The rollback restores the original IOU transactions last, because the repricing rollback holds negated amounts.
+    // The rollback restores the original IOU transactions last, because the repricing and conversion rollbacks hold negated amounts.
     failureData.push(...distanceRateFailureData);
     failureData.push({
         onyxMethod: Onyx.METHOD.MERGE_COLLECTION,
@@ -9226,7 +9194,6 @@ function buildOptimisticChangePolicyData({
     optimisticPolicyExpenseChatReport?: Report;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     delegateAccountID: number | undefined;
@@ -9625,51 +9592,23 @@ function buildOptimisticChangePolicyData({
     });
 
     // 6. Invalidate stale conversions after workspace currency changes or expense repricing.
-    // A changed amount or expense currency invalidates convertedAmount even when the expense uses the destination currency.
-    // Unchanged expenses keep conversions that are still valid for the destination.
     const sourceCurrency = report.currency;
     const destinationCurrency = policy.outputCurrency;
-
-    for (const [index, transaction] of updatedReportTransactions.entries()) {
-        const originalTransaction = activeReportTransactions[index];
-        const hasChangedPrice = hasPolicyChangePriceChanged(originalTransaction, transaction);
-        if (!shouldClearConvertedAmount(transaction, sourceCurrency, destinationCurrency) && !hasChangedPrice) {
-            continue;
-        }
-
-        optimisticData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                convertedAmount: null,
-            },
-        });
-        successData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: null,
-            },
-        });
-        failureData.push({
-            onyxMethod: Onyx.METHOD.MERGE,
-            key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-            value: {
-                pendingAction: originalTransaction.pendingAction ?? null,
-                convertedAmount: originalTransaction.convertedAmount ?? null,
-            },
-        });
-    }
+    const isReportCurrencyChanged = !!sourceCurrency && !!destinationCurrency && sourceCurrency !== destinationCurrency;
+    const staleConversionData = getStaleConversionOnyxData(activeReportTransactions, updatedReportTransactions, isReportCurrencyChanged);
+    optimisticData.push(...staleConversionData.optimisticData);
+    successData.push(...staleConversionData.successData);
+    failureData.push(...staleConversionData.failureData);
 
     // 7. Repricing can change totals even when the report's output currency stays the same.
-    if (destinationCurrency && ((sourceCurrency && sourceCurrency !== destinationCurrency) || hasRepricedTransaction)) {
+    if (destinationCurrency && (isReportCurrencyChanged || hasRepricedTransaction)) {
         const newTotals = getPolicyChangeReportTotals({
             report,
             originalTransactions: activeReportTransactions,
             updatedTransactions: updatedReportTransactions,
             sourceCurrency,
             destinationCurrency,
+            isEveryTransactionLoaded: isEveryReportTransactionLoaded(report, reportTransactions),
         });
         const {optimisticValue, successValue, failureValue} = getPolicyChangeReportTotalsOnyxValues(report, destinationCurrency, newTotals);
         optimisticData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`, value: optimisticValue});
@@ -9748,7 +9687,6 @@ function changeReportPolicy({
     isReportLastVisibleArchived?: boolean;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     delegateAccountID: number | undefined;
@@ -9841,7 +9779,6 @@ function changeReportPolicyAndInviteSubmitter({
     reportActionsList: OnyxCollection<ReportActions>;
     reportPreviewAction: OnyxEntry<ReportAction>;
     isTrackIntentUser: boolean | undefined;
-    getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     reportTransactions: Transaction[];
     rules: OnyxCollection<Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin;
@@ -10472,7 +10409,6 @@ export {
     optimisticReportLastData,
     setOptimisticTransactionThread,
     prepareOnyxDataForCleanUpOptimisticParticipants,
-    pruneReportActionPagesToNewestWindow,
     getGuidedSetupDataForOpenReport,
     getReportChannelName,
     setViewingPublicRoomReportID,

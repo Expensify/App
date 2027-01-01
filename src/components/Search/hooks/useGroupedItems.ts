@@ -48,6 +48,7 @@ function useGroupedItems(searchResults: OnyxEntry<SearchResults>, queryJSON: Rea
                       data: searchResults.data,
                       groupBy,
                       queryJSON,
+                      shouldBuildGroupQueries: false,
                       currentAccountID: accountID,
                       currentUserEmail: login,
                       translate,

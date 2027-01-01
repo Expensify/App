@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-type-assertion, @typescript-eslint/naming-convention -- test-only: chart context mocks are narrowed from minimal literals, and per-line font maps are keyed by numeric line index */
+/* eslint-disable @typescript-eslint/no-unsafe-type-assertion, hosted/naming-convention -- test-only: chart context mocks are narrowed from minimal literals, and per-line font maps are keyed by numeric line index */
 import {render, screen} from '@testing-library/react-native';
 
 import {ChartFontsContext} from '@components/Charts/context/ChartFontsContext';

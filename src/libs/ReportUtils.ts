@@ -72,6 +72,7 @@ import type {SetRequired, TupleToUnion, ValueOf} from 'type-fest';
 
 /* eslint-disable max-lines */
 import {findFocusedRoute} from '@react-navigation/native';
+import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import {Str} from 'expensify-common';
 import {deepEqual} from 'fast-equals';
 import lodashEscape from 'lodash/escape';
@@ -84,6 +85,7 @@ import Onyx from 'react-native-onyx';
 
 import type {GuidedSetupData, TaskForParameters} from './actions/Report';
 import type {AddCommentOrAttachmentParams} from './API/parameters';
+import type {StandaloneReceivedInvoiceParams} from './BillUtils';
 import type {OnboardingCompanySize, OnboardingMessage, OnboardingPurpose, OnboardingTaskLinks} from './buildOnboardingMessages';
 import type {FormulaContext, compute as computeFormula, computeWithMetadata as computeFormulaWithMetadata} from './Formula';
 import type {PersonalDetailsOnyxUpdate} from './PersonalDetailsUtils';
@@ -98,7 +100,7 @@ import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAc
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
 import {getBillPayHistoryActorAccountID, isBillPayHistoryAction} from './BillPayReportActionUtils';
-import {isBillReport, shouldHideBillReport} from './BillUtils';
+import {isBillInPayableApprovalState, isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
 import {getCategoryGLCode} from './CategoryUtils';
@@ -276,7 +278,6 @@ import {
     getConvertedAmount,
     getCurrency,
     getDescription,
-    getDisplayTransactionWithoutInvalidCommuterExclusion,
     getDistanceInMeters,
     getExchangeRate,
     getFormattedCreated,
@@ -311,6 +312,7 @@ import {
     hasViolation,
     hasWarningTypeViolation,
     isCorporateCardTransaction,
+    isCorporateLiabilityCardTransaction,
     isDeletedTransaction,
     isDemoTransaction,
     isDistanceRequest,
@@ -2603,12 +2605,12 @@ function isOneTransactionReport(report: OnyxEntry<Report>): boolean {
 /*
  * Whether the report contains only one expense and the expense should be paid later
  */
-function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transaction[] | undefined): boolean {
-    if ((!!transactions && transactions.length !== 1) || !isOneTransactionReport(report)) {
+function isPayAtEndExpenseReport(report: OnyxEntry<Report>, transactions: Transaction[]): boolean {
+    if (transactions.length !== 1 || !isOneTransactionReport(report)) {
         return false;
     }
 
-    return isPayAtEndExpense(transactions?.[0] ?? getReportTransactions(report?.reportID).at(0));
+    return isPayAtEndExpense(transactions.at(0));
 }
 
 /**
@@ -2923,6 +2925,35 @@ function shouldShowAddExpenseAction({
 }
 
 /**
+ * Whether the LHN should label a chat's green dot with Add for this empty open report.
+ * The badge only labels a dot the chat already has, so it never creates one.
+ */
+function isEmptyOpenReportAwaitingExpense({
+    iouReport,
+    chatReport,
+    policy,
+    reportTransactions,
+    isChatReportArchived,
+    currentUserAccountID,
+}: {
+    iouReport: OnyxEntry<Report>;
+    chatReport: OnyxEntry<Report>;
+    policy: OnyxEntry<Policy>;
+    reportTransactions: Transaction[];
+    isChatReportArchived: boolean;
+    currentUserAccountID: number;
+}): boolean {
+    return (
+        chatReport?.hasOutstandingChildRequest === true &&
+        // With harvesting on, an empty report never sets that flag, so any dot was caused by another report.
+        !policy?.harvesting?.enabled &&
+        isOpenExpenseReport(iouReport) &&
+        // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
+        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+    );
+}
+
+/**
  * Checks whether the supplied report supports deleting more transactions from it.
  * Return true if:
  * - report is a non-settled IOU
@@ -3126,6 +3157,18 @@ function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string)
     return (!!reimburser && reimburser === currentUserLogin) || policy?.role === CONST.POLICY.ROLE.ADMIN || policy?.role === CONST.POLICY.ROLE.PAYMENTS_ADMIN;
 }
 
+/**
+ * Returns whether the current user matches Auth's payer filter for a bill on the policy: the designated reimburser
+ * when one is configured, or a policy admin when none is configured.
+ */
+function isDesignatedBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
+    const reimburser = getPolicyReimburserEmail(policy);
+    if (reimburser) {
+        return reimburser === currentUserLogin;
+    }
+    return policy?.role === CONST.POLICY.ROLE.ADMIN;
+}
+
 /** Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. */
 function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
     // A bill stores the amount owed as a negative reimbursable total, so a total of zero or more leaves nothing to pay.
@@ -3133,19 +3176,45 @@ function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<P
         return false;
     }
 
-    const isFinallyApproved =
-        report.stateNum === CONST.REPORT.STATE_NUM.APPROVED && (report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
-
-    // When approvals are turned off on the policy, a submitted bill and a bill whose payment was canceled can be paid without approval.
-    const isPayableWithoutApproval =
-        policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL &&
-        report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED &&
-        (report.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
-    if (!isFinallyApproved && !isPayableWithoutApproval) {
+    if (!isBillInPayableApprovalState(report, policy)) {
         return false;
     }
 
     return isBillPayer(policy, currentUserLogin);
+}
+
+type CanPayStandaloneReceivedInvoiceParams = StandaloneReceivedInvoiceParams & {
+    chatReportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>;
+};
+
+/**
+ * Returns whether the current user can pay a standalone received invoice in Spend > Bills > Ready to pay.
+ * Matches Auth's type:bill action:pay filter and the invoice Pay button eligibility rules.
+ */
+function canPayStandaloneReceivedInvoice({
+    report,
+    currentUserAccountID,
+    chatReport,
+    invoiceReceiverPolicy,
+    chatReportNameValuePairs,
+    invoiceReportNameValuePairs,
+}: CanPayStandaloneReceivedInvoiceParams): boolean {
+    if (!isStandaloneReceivedInvoice({report, currentUserAccountID, chatReport, invoiceReceiverPolicy, invoiceReportNameValuePairs})) {
+        return false;
+    }
+    if (
+        !report ||
+        !isProcessingReport(report) ||
+        report.isWaitingOnBankAccount ||
+        report.isWaitingForCancelledReimbursement ||
+        isArchivedReport(chatReportNameValuePairs) ||
+        isArchivedReport(invoiceReportNameValuePairs)
+    ) {
+        return false;
+    }
+
+    // Auth stores amounts owed on invoices as a negative total, so a total of zero or more leaves nothing to pay.
+    return getReimbursableTotal(report) < 0;
 }
 
 function canIOUBePaid(
@@ -3155,7 +3224,7 @@ function canIOUBePaid(
     bankAccountList: OnyxEntry<BankAccountList>,
     currentUserLogin: string,
     currentUserAccountID: number,
-    transactions: Transaction[] | undefined,
+    transactions: Transaction[],
     onlyShowPayElsewhere: boolean,
     isChatReportArchived: boolean,
     invoiceReceiverPolicy?: Policy,
@@ -3320,7 +3389,7 @@ function getBadgeFromIOUReport({
     const isReportPayer = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, false);
     const canBePaidNow =
         (isInvoiceReport(iouReport) || isReportPayer) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, undefined, false, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, false, isChatReportArchived, invoiceReceiverPolicy);
     if (canBePaidNow) {
         return CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -3330,7 +3399,7 @@ function getBadgeFromIOUReport({
     const canPayElsewhereActor = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, true);
     const canBePaidElsewhere =
         (isInvoiceReport(iouReport) || canPayElsewhereActor) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, undefined, true, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, true, isChatReportArchived, invoiceReceiverPolicy);
     if (canBePaidElsewhere) {
         return isPayOptional(iouReport) ? undefined : CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -3350,15 +3419,15 @@ function getBadgeFromIOUReport({
     if (isWaitingSubmitFromCurrentUser) {
         return CONST.REPORT.ACTION_BADGE.SUBMIT;
     }
-    // An empty open report can't be submitted yet, so point the user at adding an expense. This matches the report's "Add expense" button.
-    // Only label a chat that is already flagged as needing attention, so this never adds a green dot on its own.
-    // With harvesting on, an empty report never sets that flag (see getOutstandingChildRequest), so any dot was caused by another report.
-    // Rules only matter for processing reports, and this only runs for open ones, so none are passed.
     if (
-        chatReport?.hasOutstandingChildRequest === true &&
-        !policy?.harvesting?.enabled &&
-        isOpenExpenseReport(iouReport) &&
-        shouldShowAddExpenseAction({report: iouReport, reportTransactions, isChatReportArchived, rules: undefined, policy, currentUserAccountID})
+        isEmptyOpenReportAwaitingExpense({
+            iouReport,
+            chatReport,
+            policy,
+            reportTransactions,
+            isChatReportArchived,
+            currentUserAccountID,
+        })
     ) {
         return CONST.REPORT.ACTION_BADGE.ADD;
     }
@@ -3586,7 +3655,15 @@ function hasOutstandingChildRequest(
                 currentUserEmailParam,
                 currentUserAccountIDParam,
                 getAllReportActions(iouReportID),
-            )
+            ) ||
+            isEmptyOpenReportAwaitingExpense({
+                iouReport,
+                chatReport,
+                policy,
+                reportTransactions: transactions,
+                isChatReportArchived,
+                currentUserAccountID: currentUserAccountIDParam,
+            })
         );
     });
 }
@@ -6559,15 +6636,20 @@ function resolveCanEditRestrictedFieldOfMoneyRequest({
             return false;
         }
 
+        // The server rejects moving a company-liability card expense off a card statement report, so don't offer the move
+        const moneyRequestReportNameValuePairs = moneyRequestReport ? reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`] : undefined;
+        if (isCardStatementReportSelector(moneyRequestReportNameValuePairs) && isCorporateLiabilityCardTransaction(transaction)) {
+            return false;
+        }
+
         return (rules) => {
             // A missing report is never outstanding, so isReportOutstanding below would return false for it too
             if (!moneyRequestReport) {
                 return false;
             }
-            const moneyRequestReportNameValuePair = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${moneyRequestReport.reportID}`];
             // The owner and manager logins aren't available here yet, so isAwaitingFirstLevelApproval falls back to the personal details store.
             // Part 13 of https://github.com/Expensify/App/issues/66413 passes them in.
-            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePair)) {
+            if (!isReportOutstanding(moneyRequestReport, moneyRequestReport.policyID, rules, undefined, undefined, moneyRequestReportNameValuePairs)) {
                 return false;
             }
 
@@ -6880,14 +6962,12 @@ function shouldShowRBRForMissingSmartscanFields(
 function getTransactionReportName({
     translate,
     convertToDisplayString,
-    getCurrencySymbol,
     reportAction,
     linkedTransaction,
     report,
 }: {
     translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
-    getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'];
     reportAction: OnyxEntry<ReportAction | OptimisticIOUReportAction>;
     linkedTransaction: OnyxEntry<Transaction>;
     report: OnyxEntry<Report>;
@@ -6927,17 +7007,9 @@ function getTransactionReportName({
         return getIOUReportActionDisplayMessage(translate, reportAction, convertToDisplayString, undefined, linkedTransaction);
     }
 
-    const displayTransaction = getDisplayTransactionWithoutInvalidCommuterExclusion({
-        transaction: linkedTransaction,
-        isPolicyExpenseChat: isFromExpenseReport,
-        policies: allPolicies,
-        translate,
-        getCurrencySymbol,
-    });
-
-    const amount = getTransactionAmount(displayTransaction, isFromExpenseReport, displayTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
-    const formattedAmount = convertToDisplayString(amount, getCurrency(displayTransaction)) ?? '';
-    const comment = getMerchantOrDescription(displayTransaction);
+    const amount = getTransactionAmount(linkedTransaction, isFromExpenseReport, linkedTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID) ?? 0;
+    const formattedAmount = convertToDisplayString(amount, getCurrency(linkedTransaction)) ?? '';
+    const comment = getMerchantOrDescription(linkedTransaction);
     return translate('iou.threadExpenseReportName', formattedAmount, Parser.htmlToText(comment));
 }
 
@@ -8290,7 +8362,7 @@ function buildOptimisticAddCommentReportAction({
  */
 
 function updateOptimisticParentReportAction(
-    parentReportAction: OnyxEntry<ReportAction>,
+    parentReportAction: OnyxEntry<Pick<ReportAction, 'childVisibleActionCount' | 'childCommenterCount' | 'childOldestFourAccountIDs'>>,
     lastVisibleActionCreated: string,
     type: string,
     actionCount = 1,
@@ -12618,7 +12690,7 @@ function getMoneyRequestOptions(
  * This function will be removed once the transition occurs in oldDot to new links.
  */
 // TODO: currentUserAccountID will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
-// eslint-disable-next-line @typescript-eslint/naming-convention
+// eslint-disable-next-line hosted/naming-convention
 function temporary_getMoneyRequestOptions(
     report: OnyxEntry<Report>,
     policy: OnyxEntry<Policy>,
@@ -15892,6 +15964,8 @@ function isSearchRelevantReportAction(action: OnyxInputOrEntry<ReportAction>): a
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.UNAPPROVED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.RETRACTED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REOPENED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REROUTE) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REIMBURSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARKED_REIMBURSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.MARK_REIMBURSED_FROM_INTEGRATION) ||
@@ -15981,6 +16055,37 @@ function buildOptimisticRejectReportActionComment(comment: string, delegateAccou
                 html: getParsedComment(comment),
             },
         ],
+        person: [
+            {
+                type: CONST.REPORT.MESSAGE.TYPE.TEXT,
+                style: 'strong',
+                text: getCurrentUserDisplayNameOrEmail(),
+            },
+        ],
+        automatic: false,
+        avatar: getCurrentUserAvatar(),
+        created,
+        shouldShow: true,
+        delegateAccountID,
+    };
+}
+
+/** Builds the trip room message for a booking the current user just approved or rejected, which the backend posts under the same ID */
+function buildOptimisticTravelBookingDecisionReportAction(
+    pnrID: string,
+    bookingTitle: string | undefined,
+    decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>,
+    currentUserAccountID: number,
+    delegateAccountID: number | undefined,
+    created = DateUtils.getDBTime(),
+): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION> {
+    return {
+        reportActionID: rand64(),
+        actionName: CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION,
+        pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
+        actorAccountID: currentUserAccountID,
+        originalMessage: {pnrID, bookingTitle, decision},
+        message: [],
         person: [
             {
                 type: CONST.REPORT.MESSAGE.TYPE.TEXT,
@@ -16669,6 +16774,7 @@ export {
     buildOptimisticReceiptRemovedAction,
     buildOptimisticRejectReportAction,
     buildOptimisticRejectReportActionComment,
+    buildOptimisticTravelBookingDecisionReportAction,
     buildOptimisticReportLevelRejectAction,
     buildOptimisticReportLevelRejectCommentAction,
     buildOptimisticMarkedAsResolvedReportAction,
@@ -16686,7 +16792,9 @@ export {
     canApproveBill,
     canApproveExpenseReport,
     canPayBill,
+    canPayStandaloneReceivedInvoice,
     isBillPayer,
+    isDesignatedBillPayer,
     canIOUBePaid,
     canSubmitReport,
     canCreateRequest,
