@@ -18,6 +18,7 @@ import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
 import {getIsOffline as isOfflineNetwork, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
+import releaseUploadedFiles from '@libs/releaseUploadedFiles';
 import {processWithMiddleware} from '@libs/Request';
 import RequestThrottle from '@libs/RequestThrottle';
 import {logReceiptEnqueued, logReceiptGaveUp, logReceiptRolledBack, RECEIPT_BEARING_COMMANDS} from '@libs/telemetry/ReceiptObservability';
@@ -517,6 +518,10 @@ function process(): Promise<void> {
                 remainingRequests: getAllPersistedRequests().length,
             });
             endPersistedRequestAndRemoveFromQueue(requestToProcess);
+
+            if (response?.jsonCode === CONST.JSON_CODE.SUCCESS && !response.shouldPauseQueue) {
+                releaseUploadedFiles(requestToProcess, response);
+            }
 
             // Only commit queueFlushedData (e.g. HAS_LOADED_APP: true) on success — HttpUtils resolves (not rejects) app-level
             // failures, so committing on a failed-but-resolved OpenApp/ReconnectApp would wrongly mark the app as loaded and
