@@ -1,5 +1,5 @@
 /**
- * The Concierge DM threads that the Concierge page lists, and when each one last changed.
+ * The threads under the Concierge DM that the Concierge page lists, and when each one last changed.
  * The nav bar checks them on every report change, so this list updates from the changed reports and doesn't walk every report.
  */
 import {getConciergeThreadLastActivity} from '@libs/ConciergeConversationUtils';
@@ -16,7 +16,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 function buildLastActivities(reports: NonNullable<OnyxCollection<Report>>, conciergeReportID: string, currentUserAccountID: number): ConciergeThreadsDerivedValue['lastActivities'] {
     const lastActivities: ConciergeThreadsDerivedValue['lastActivities'] = {};
     for (const report of Object.values(reports)) {
-        const lastActivity = getConciergeThreadLastActivity(report, conciergeReportID, currentUserAccountID);
+        const lastActivity = getConciergeThreadLastActivity(report, conciergeReportID, currentUserAccountID, reports);
         if (report?.reportID && lastActivity !== undefined) {
             lastActivities[report.reportID] = lastActivity;
         }
@@ -48,16 +48,16 @@ export default createOnyxDerivedValueConfig({
         for (const reportKey of Object.keys(reportUpdates)) {
             const reportID = reportKey.slice(ONYXKEYS.COLLECTION.REPORT.length);
             // A changed entry only has the fields that changed, so read the whole report
-            const lastActivity = getConciergeThreadLastActivity(reports[reportKey], conciergeReportID, currentUserAccountID);
+            const lastActivity = getConciergeThreadLastActivity(reports[reportKey], conciergeReportID, currentUserAccountID, reports);
             if (currentValue.lastActivities[reportID] === lastActivity) {
                 continue;
             }
-            updatedLastActivities ??= {...currentValue.lastActivities};
-            if (lastActivity === undefined) {
-                delete updatedLastActivities[reportID];
-            } else {
-                updatedLastActivities[reportID] = lastActivity;
+            // Threads nested under this one are matched through it, so they can change when it arrives or goes away
+            if (currentValue.lastActivities[reportID] === undefined || lastActivity === undefined) {
+                return {...currentValue, lastActivities: buildLastActivities(reports, conciergeReportID, currentUserAccountID)};
             }
+            updatedLastActivities ??= {...currentValue.lastActivities};
+            updatedLastActivities[reportID] = lastActivity;
         }
 
         return updatedLastActivities ? {...currentValue, lastActivities: updatedLastActivities} : currentValue;

@@ -2,6 +2,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useOnyx from '@hooks/useOnyx';
 import useOpenConciergeAnywhere from '@hooks/useOpenConciergeAnywhere';
+import usePermissions from '@hooks/usePermissions';
 import useSidePanelReportID from '@hooks/useSidePanelReportID';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -44,6 +45,9 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
     const shouldShowAskConcierge = !!targetReportID && !!targetReport;
 
     const shouldRespondInThread = targetReportID === conciergeReportID;
+    const {isBetaEnabled} = usePermissions();
+    // With the Concierge page, each message in the DM stays unread until the user opens it
+    const shouldReadNewAction = !(shouldRespondInThread && isBetaEnabled(CONST.BETAS.FLAT_NAV));
     const openThreadInSidePanel = isInSidePanel ? (threadReportID: string) => openConciergeAnywhere({forceConcierge, reportID: threadReportID}) : undefined;
 
     const askConcierge = async (searchQuery: string, sidePanelContext?: SidePanelContext) => {
@@ -76,6 +80,7 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
             conciergeReportID,
             conciergeThreadReportID,
             openInSidePanel: openThreadInSidePanel,
+            shouldReadNewAction,
         });
         if (!conciergeThreadReportID) {
             openConciergeAnywhere({forceConcierge});
@@ -102,6 +107,7 @@ function useAskConcierge({forceConcierge = false}: {forceConcierge?: boolean} = 
             conciergeReportID,
             conciergeThreadReportID,
             openInSidePanel: openThreadInSidePanel,
+            shouldReadNewAction,
         });
         if (!conciergeThreadReportID) {
             openConciergeAnywhere({forceConcierge});

@@ -68,9 +68,10 @@ function ReportHeader() {
             return;
         }
         if (isInConciergePage && shouldUseNarrowLayout) {
-            // The Concierge DM is the first screen of the narrow Concierge page, so going back from it closes the page
+            // The Concierge DM is the first screen of the narrow Concierge page, so going back from it closes the page.
+            // After a refresh there is no screen below the page, so it opens Home.
             if (reportIDFromRoute === conciergeReportID) {
-                closeConciergePage(ROUTES.CONCIERGE_CHATS, options);
+                closeConciergePage(ROUTES.HOME, options);
                 return;
             }
             Navigation.goBack(ROUTES.CONCIERGE_CHATS, options);

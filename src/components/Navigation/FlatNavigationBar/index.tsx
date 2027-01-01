@@ -84,7 +84,7 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
     const {status: inboxStatus, indicatorColor: inboxIndicatorColor} = useInboxTabIndicatorStatus();
     const {status: workspacesStatus, indicatorColor: workspacesIndicatorColor} = useWorkspacesTabIndicatorStatus();
     const {status: accountStatus} = useAccountTabIndicatorStatus();
-    const {hasUnreadConversation: hasUnreadConciergeConversation, indicatorColor: conciergeIndicatorColor} = useConciergeTabIndicatorStatus();
+    const {status: conciergeStatus, indicatorColor: conciergeIndicatorColor} = useConciergeTabIndicatorStatus();
 
     const isHomeSelected = selectedTab === NAVIGATION_TABS.HOME;
     const isAccountSelected = selectedTab === NAVIGATION_TABS.SETTINGS;
@@ -277,8 +277,8 @@ function FlatNavigationBar({selectedTab}: FlatNavigationBarProps) {
                                             label={translate('common.concierge.title')}
                                             icon={icons.Concierge}
                                             isSelected={selectedTab === NAVIGATION_TABS.CONCIERGE}
-                                            statusIndicatorColor={hasUnreadConciergeConversation ? conciergeIndicatorColor : undefined}
-                                            accessibilityLabel={getTabAccessibilityLabel(translate('common.concierge.title'), hasUnreadConciergeConversation, translate)}
+                                            statusIndicatorColor={conciergeIndicatorColor}
+                                            accessibilityLabel={getTabAccessibilityLabel(translate('common.concierge.title'), !!conciergeStatus, translate)}
                                             sentryLabel={CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.CONCIERGE}
                                             onPress={navigateToConcierge}
                                         />

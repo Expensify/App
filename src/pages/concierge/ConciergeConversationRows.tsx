@@ -166,6 +166,10 @@ function ConciergeThreadRow({reportID, isSelected, onPress}: ConciergeThreadRowP
                 brickRoadIndicator={threadAttributes?.brickRoadStatus}
                 actionBadge={undefined}
             />
+            <OptionRow.InfoBadge
+                brickRoadIndicator={threadAttributes?.brickRoadStatus}
+                actionBadge={undefined}
+            />
         </ConciergeConversationPressable>
     );
 }

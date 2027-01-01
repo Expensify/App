@@ -181,7 +181,7 @@ type SpendDataSignatureDerivedValue = {
 };
 
 /**
- * The Concierge DM threads that the Concierge page lists, for the Concierge DM and account they were built for.
+ * The threads under the Concierge DM that the Concierge page lists, for the Concierge DM and account they were built for.
  */
 type ConciergeThreadsDerivedValue = {
     /** When each thread last changed, by reportID */

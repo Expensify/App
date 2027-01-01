@@ -13,6 +13,8 @@ import useSidePanelState from '@hooks/useSidePanelState';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import getConciergeSourceContext from '@libs/Navigation/helpers/getConciergeSourceContext';
+
 import {openConciergeConversation} from '@userActions/ConciergeThreads';
 
 import CONST from '@src/CONST';
@@ -47,7 +49,7 @@ function SidePanelButtonBase({style}: SidePanelButtonProps) {
                 accessibilityLabel={translate('common.help')}
                 role={CONST.ROLE.BUTTON}
                 style={[styles.flexRow, styles.touchableButtonImage, style]}
-                onPress={shouldOpenConciergePage ? () => openConciergeConversation(conciergeReportID) : openSidePanel}
+                onPress={shouldOpenConciergePage ? () => openConciergeConversation(conciergeReportID, getConciergeSourceContext(conciergeReportID)) : openSidePanel}
             >
                 <Icon
                     src={Concierge}

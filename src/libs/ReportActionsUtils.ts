@@ -2391,11 +2391,19 @@ function isAnswer(comment: ReportAction, reportActions: ReportAction[]): boolean
  * @param sortedVisibleReportActions - visible report actions sorted newest first
  * @param persistedReportActionIDs - IDs of the report actions stored in Onyx
  * @param customAgentAccountIDs - accountIDs of the custom agents that wrote in the report
+ * @param parentReportAction - the message a thread hangs off, which is the question when Concierge answers in a thread
  */
-function getFeedbackPromptActionIDs(sortedVisibleReportActions: ReportAction[], persistedReportActionIDs: string[], customAgentAccountIDs: number[]): string[] {
+function getFeedbackPromptActionIDs(
+    sortedVisibleReportActions: ReportAction[],
+    persistedReportActionIDs: string[],
+    customAgentAccountIDs: number[],
+    parentReportAction?: OnyxEntry<ReportAction>,
+): string[] {
     const actionIDs: string[] = [];
+    // The parent message is older than every reply. It isn't one of the persisted IDs, so it can't get the prompt itself.
+    const conversation = parentReportAction ? [...sortedVisibleReportActions, parentReportAction] : sortedVisibleReportActions;
     for (const authorAccountID of [CONST.ACCOUNT_ID.CONCIERGE, ...customAgentAccountIDs]) {
-        const actionID = getLatestConciergeFeedbackActionID(sortedVisibleReportActions, persistedReportActionIDs, authorAccountID);
+        const actionID = getLatestConciergeFeedbackActionID(conversation, persistedReportActionIDs, authorAccountID);
         if (actionID) {
             actionIDs.push(actionID);
         }

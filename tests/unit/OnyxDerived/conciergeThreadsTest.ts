@@ -89,6 +89,32 @@ describe('conciergeThreads', () => {
         expect(next).toEqual(threads({}));
     });
 
+    it('lists a thread nested under a Concierge thread, even when its parent arrives later', () => {
+        // Given a thread whose parent is a Concierge thread that is not on the device yet
+        const nested = thread('30', {parentReportID: THREAD_ID, lastVisibleActionCreated: '2026-12-07 11:00:00.000'});
+        const currentValue = conciergeThreadsConfig.compute([collection(nested), CONCIERGE_REPORT_ID, session], {});
+        expect(currentValue).toEqual(threads({}));
+
+        // When the parent thread arrives
+        const parent = thread(THREAD_ID);
+        const next = conciergeThreadsConfig.compute([collection(nested, parent), CONCIERGE_REPORT_ID, session], {currentValue, sourceValues: delta([THREAD_ID, parent])});
+
+        // Then both are listed, because the Inbox hides nested Concierge threads and the user has no other way to find them
+        expect(next).toEqual(threads({[THREAD_ID]: '2026-12-07 10:00:00.000', '30': '2026-12-07 11:00:00.000'}));
+    });
+
+    it('drops a nested thread when the thread above it goes away', () => {
+        // Given a Concierge thread and a thread nested under it, both listed
+        const nested = thread('30', {parentReportID: THREAD_ID});
+        const currentValue = conciergeThreadsConfig.compute([collection(thread(THREAD_ID), nested), CONCIERGE_REPORT_ID, session], {});
+
+        // When the thread above it is removed
+        const next = conciergeThreadsConfig.compute([collection(nested), CONCIERGE_REPORT_ID, session], {currentValue, sourceValues: delta([THREAD_ID, undefined])});
+
+        // Then neither is listed, because the nested thread can't be traced to the Concierge chat
+        expect(next).toEqual(threads({}));
+    });
+
     it('keeps the same value when a change does not touch a listed thread', () => {
         // Given a computed list with one thread
         const reports = collection(thread(THREAD_ID));

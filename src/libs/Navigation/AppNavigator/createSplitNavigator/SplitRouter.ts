@@ -105,6 +105,15 @@ function adaptStateIfNecessary({state, options: {sidebarScreen, defaultCentralSc
         modified = true;
     }
 
+    // The narrow Concierge page can open its sidebar screen on top of a chat. Wide layouts show the sidebar next to the chat,
+    // so it moves to the bottom of the stack. Left on top, it would freeze the chat.
+    const firstSidebarRoute = routes.find((route) => route.name === sidebarScreen);
+    if (!isNarrowLayout && firstSidebarRoute && routes.findLastIndex((route) => route.name === sidebarScreen) > 0) {
+        const centralRoutes = routes.filter((route) => route.name !== sidebarScreen);
+        routes.splice(0, routes.length, firstSidebarRoute, ...centralRoutes);
+        modified = true;
+    }
+
     // If the screen is wide, there should be at least two screens inside:
     // - sidebarScreen to cover left pane.
     // - defaultCentralScreen to cover central pane.

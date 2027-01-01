@@ -1,5 +1,5 @@
 /**
- * The conversations listed on the Concierge page. Each one is either a thread of the Concierge DM, or a message
+ * The conversations listed on the Concierge page. Each one is either a thread under the Concierge DM, or a message
  * Concierge posted in the DM that has no thread yet, which gets one when the user opens it.
  */
 import CONST from '@src/CONST';
@@ -8,7 +8,7 @@ import type {ConciergeThreadsDerivedValue, Report, ReportAction, ReportActions} 
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
-import {isConciergePageThread} from './isInConciergeConversation';
+import isInConciergeConversation from './isInConciergeConversation';
 import {isDeletedAction, isWhisperAction} from './ReportActionsUtils';
 import {getReportNotificationPreference, isHiddenForCurrentUser, isTaskReport, isUnread} from './ReportUtils';
 
@@ -48,10 +48,10 @@ function buildThreadConversation(reportID: string, lastActivity: string): Concie
 
 /**
  * When a thread on the Concierge page last changed, or undefined if the page doesn't list the report.
- * Tasks start hidden, so they stay listed.
+ * Threads nested under a Concierge thread are listed too, because the Inbox hides them. Tasks start hidden, so they stay listed.
  */
-function getConciergeThreadLastActivity(report: OnyxEntry<Report>, conciergeReportID: string | undefined, currentUserAccountID: number): string | undefined {
-    if (!report?.reportID || !isConciergePageThread(report, conciergeReportID)) {
+function getConciergeThreadLastActivity(report: OnyxEntry<Report>, conciergeReportID: string | undefined, currentUserAccountID: number, reports: OnyxCollection<Report>): string | undefined {
+    if (!report?.reportID || report.reportID === conciergeReportID || !isInConciergeConversation(report.reportID, conciergeReportID, reports)) {
         return undefined;
     }
     if (isHiddenForCurrentUser(getReportNotificationPreference(report, currentUserAccountID)) && !isTaskReport(report)) {

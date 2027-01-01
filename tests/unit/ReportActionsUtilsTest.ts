@@ -10841,6 +10841,21 @@ describe('ReportActionsUtils', () => {
             expect(fromCollection).toBeUndefined();
         });
 
+        it('shows the prompt on the first answer in a thread, whose question is the parent message', () => {
+            // Given a thread with only Concierge's first reply
+            const threadCreated = conciergeComment('90', '2026-08-31 12:00:00.000', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, actorAccountID: 12345});
+            const answer = conciergeComment('100', '2026-09-01 00:00:00.000');
+            const sorted = [answer, threadCreated];
+
+            // When the thread hangs off the user's question, and when it hangs off a message Concierge posted
+            const answeringUser = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), [], question);
+            const followingConcierge = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), [], conciergeComment('50', '2026-08-31 00:00:00.000'));
+
+            // Then only the reply to the user's question can be rated, because the other one answers nothing the user wrote
+            expect(answeringUser).toEqual(['100']);
+            expect(followingConcierge).toEqual([]);
+        });
+
         it('returns undefined for an empty report', () => {
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([], persisted([]))).toBeUndefined();
         });

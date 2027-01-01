@@ -15,7 +15,7 @@ function isConciergeThread(report: OnyxEntry<Pick<Report, 'parentReportID'>>, co
     return !!conciergeReportID && report?.parentReportID === conciergeReportID;
 }
 
-/** Whether the report is a thread of the Concierge DM that the Concierge page lists. Support tickets stay in the Inbox. */
+/** Whether the report is a direct thread of the Concierge DM that belongs on the Concierge page. Support tickets stay in the Inbox. */
 function isConciergePageThread(report: OnyxEntry<ConciergeConversationReport>, conciergeReportID: string | undefined): boolean {
     return isConciergeThread(report, conciergeReportID) && report?.type !== CONST.REPORT.TYPE.SUPPORT_TICKET;
 }

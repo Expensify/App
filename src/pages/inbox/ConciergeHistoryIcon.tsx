@@ -9,13 +9,13 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import React from 'react';
 import {View} from 'react-native';
 
-/** The history icon in the Concierge header, with a dot while a Concierge conversation has something unread */
+/** The history icon in the Concierge header, with a dot while a Concierge conversation needs attention */
 function ConciergeHistoryIcon() {
     const theme = useTheme();
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const icons = useMemoizedLazyExpensifyIcons(['History']);
-    const {hasUnreadConversation, indicatorColor} = useConciergeTabIndicatorStatus();
+    const {indicatorColor} = useConciergeTabIndicatorStatus();
 
     return (
         <View>
@@ -23,7 +23,7 @@ function ConciergeHistoryIcon() {
                 src={icons.History}
                 fill={theme.icon}
             />
-            {hasUnreadConversation && <View style={[styles.navigationTabBarStatusIndicator, styles.statusIndicatorColor(indicatorColor), StyleUtils.getBorderColorStyle(theme.appBG)]} />}
+            {!!indicatorColor && <View style={[styles.navigationTabBarStatusIndicator, styles.statusIndicatorColor(indicatorColor), StyleUtils.getBorderColorStyle(theme.appBG)]} />}
         </View>
     );
 }

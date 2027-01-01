@@ -20,6 +20,7 @@ type AddCommentOrAttachmentParams = {
     sidePanelContext?: string;
     conciergeThreadReportID?: string;
     conciergeThreadCreatedReportActionID?: string;
+    shouldReadNewAction?: boolean;
 };
 
 export default AddCommentOrAttachmentParams;

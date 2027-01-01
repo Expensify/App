@@ -54,7 +54,8 @@ function ConciergeSidebarScreen() {
     const createConciergeMessageThread = useCreateConciergeMessageThread();
     const {currentReportID} = useCurrentReportIDState();
     const currentReportParentHierarchy = useReportsParentHierarchy(currentReportID);
-    const selectedConversationReportID = getConciergeConversationReportID(currentReportID, conciergeReportID, currentReportParentHierarchy);
+    const isCurrentReportListed = conversations.some((conversation) => 'reportID' in conversation && conversation.reportID === currentReportID);
+    const selectedConversationReportID = isCurrentReportListed ? currentReportID : getConciergeConversationReportID(currentReportID, conciergeReportID, currentReportParentHierarchy);
 
     // The first page is loaded once per mount, so a second effect run doesn't send the request again
     const hasLoadedFirstPageRef = useRef(false);

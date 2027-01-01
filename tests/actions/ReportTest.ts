@@ -3386,6 +3386,38 @@ describe('actions/Report', () => {
         expect(reportAction?.childReportID).toBe(conciergeThreadReportID);
     });
 
+    it('should keep unread messages unread when the chat is sent to without its messages on screen', async () => {
+        setHasRadio(false);
+        await waitForBatchedUpdates();
+
+        // Given a Concierge chat last read before its newest message
+        const lastReadTime = '2026-12-01 00:00:00.000';
+        const REPORT: OnyxTypes.Report = {...createRandomReport(1, undefined), lastReadTime};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT.reportID}`, REPORT);
+
+        // When the user asks a question from the Concierge page, which doesn't show the chat's messages
+        Report.addComment({
+            report: REPORT,
+            notifyReportID: REPORT.reportID,
+            ancestors: [],
+            text: 'Hello world',
+            timezoneParam: CONST.DEFAULT_TIME_ZONE,
+            currentUserAccountID: 1,
+            delegateAccountID: undefined,
+            conciergeReportID: REPORT.reportID,
+            conciergeThreadReportID: '9002',
+            openInSidePanel: () => {},
+            shouldReadNewAction: false,
+        });
+        await waitForBatchedUpdates();
+
+        // Then the read time stays and the server is told to keep it, because the user hasn't seen the messages posted after it
+        const report = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${REPORT.reportID}` as const);
+        expect(report?.lastReadTime).toBe(lastReadTime);
+        const request = PersistedRequests.getAll().find(({command}) => command === WRITE_COMMANDS.ADD_COMMENT);
+        expect(request?.data?.shouldReadNewAction).toBe(false);
+    });
+
     it('should create attachment only actions when adding multiple attachments without a comment', async () => {
         global.fetch = TestHelper.createGlobalFetchMock({
             headers: new Headers({

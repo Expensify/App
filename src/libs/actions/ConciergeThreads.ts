@@ -1,6 +1,7 @@
 /** Loads the Concierge conversations listed on the Concierge page, and opens them. */
 import {read} from '@libs/API';
 import {READ_COMMANDS} from '@libs/API/types';
+import type {ConciergeSourceContext} from '@libs/Navigation/helpers/getConciergeSourceContext';
 import Navigation from '@libs/Navigation/Navigation';
 
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -34,11 +35,11 @@ function loadConciergeThreads(cursor?: string) {
 }
 
 /** Opens a Concierge conversation on the Concierge page. The Concierge DM is where a new conversation starts. */
-function openConciergeConversation(reportID: string | undefined) {
+function openConciergeConversation(reportID: string | undefined, {sourceReportID, sourcePolicyID}: ConciergeSourceContext = {}) {
     if (!reportID) {
         return;
     }
-    Navigation.navigate(ROUTES.CONCIERGE_CONVERSATION.getRoute(reportID));
+    Navigation.navigate(ROUTES.CONCIERGE_CONVERSATION.getRoute(reportID, undefined, sourceReportID, sourcePolicyID));
 }
 
 type CreateConciergeMessageThreadParams = {

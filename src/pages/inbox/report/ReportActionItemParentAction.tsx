@@ -92,12 +92,12 @@ function ReportActionItemParentAction({
     });
 
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
-    // A Concierge thread reads as one conversation that opens with Concierge's message, so that message has no
-    // background or divider setting it apart from the replies
-    const {isBetaEnabled} = usePermissions();
-    const isConciergeConversationThread = isBetaEnabled(CONST.BETAS.FLAT_NAV) && isConciergePageThread(report, conciergeReportID);
     // The Concierge page shows only the welcome screen for the Concierge DM, so its message at the top of a thread opens the Concierge thread instead
     const isInConciergePage = useIsInConciergePage();
+    // A Concierge thread reads as one conversation that opens with Concierge's message, so that message has no
+    // background or divider setting it apart from the replies. Threads nested under it look the same on the Concierge page.
+    const {isBetaEnabled} = usePermissions();
+    const isConciergeConversationThread = isInConciergePage || (isBetaEnabled(CONST.BETAS.FLAT_NAV) && isConciergePageThread(report, conciergeReportID));
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
     const isSelfTourViewed = guidedSetupAndTourStatus?.isSelfTourViewed;
