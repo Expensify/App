@@ -1,4 +1,5 @@
 import * as ActionSheetAwareScrollView from '@components/ActionSheetAwareScrollView';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import Icon from '@components/Icon';
 import type PressableProps from '@components/Pressable/GenericPressable/types';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
@@ -83,7 +84,7 @@ function EmojiPickerButton({isDisabled = false, emojiPickerID = '', shiftVertica
                 ref={emojiPopoverAnchor}
                 style={({hovered, pressed}) => [
                     styles.chatItemEmojiButton,
-                    StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered && !isDisabled, isPressed: pressed && !isDisabled})),
+                    StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered && !isDisabled, isPressed: pressed && !isDisabled}), false, isFloatingButtonGlassAvailable),
                 ]}
                 disabled={isDisabled}
                 onPress={openEmojiPicker}

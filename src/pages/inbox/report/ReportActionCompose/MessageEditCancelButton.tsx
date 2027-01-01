@@ -1,3 +1,4 @@
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import Icon from '@components/Icon';
 import {PressableWithoutFeedback} from '@components/Pressable';
 import Tooltip from '@components/Tooltip';
@@ -37,7 +38,10 @@ function MessageEditCancelButton({onCancel, testID, ...restProps}: MessageEditCa
                 <PressableWithoutFeedback
                     testID={testID}
                     onPress={onCancel}
-                    style={({hovered, pressed}) => [...closeButtonStyles, StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered, isPressed: pressed}))]}
+                    style={({hovered, pressed}) => [
+                        ...closeButtonStyles,
+                        StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered, isPressed: pressed}), false, isFloatingButtonGlassAvailable),
+                    ]}
                     role={CONST.ROLE.BUTTON}
                     accessibilityLabel={translate('common.close')}
                     // Keep focus on the composer when cancel button is clicked.

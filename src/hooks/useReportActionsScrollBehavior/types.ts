@@ -55,6 +55,9 @@ type UseReportActionsScrollBehaviorParams = {
     treatAsNoPaginationAnchor: boolean;
 
     setTreatAsNoPaginationAnchor: (value: boolean) => void;
+
+    /** Height of the list covered by the Liquid Glass composer */
+    glassComposerOverlap: number;
 };
 
 type UseReportActionsScrollBehaviorResult = {

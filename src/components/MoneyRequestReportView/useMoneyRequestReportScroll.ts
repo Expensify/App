@@ -54,6 +54,9 @@ type UseMoneyRequestReportScrollParams = {
     /** Index of the unread marker within the rendered (oldest-first) actions, or -1 */
     unreadMarkerReportActionIndex: number;
 
+    /** Height of the list covered by the glass composer */
+    glassComposerOverlap: number;
+
     /** Tells the caller whether the list is scrolled further from the bottom than the action-visible threshold */
     onScrolledOverThresholdChange: (isScrolledOverThreshold: boolean) => void;
 
@@ -112,6 +115,7 @@ function useMoneyRequestReportScroll({
     hasNewestReportAction,
     hasNewerActions,
     unreadMarkerReportActionIndex,
+    glassComposerOverlap,
     onScrolledOverThresholdChange,
     markNewestActionAsRead,
     completeSkippedMarkAsRead,
@@ -138,7 +142,7 @@ function useMoneyRequestReportScroll({
             return;
         }
 
-        reportScrollManager.scrollToIndex(lastItemIndexRef.current, {animated: false, viewPosition: 1});
+        reportScrollManager.scrollToIndex(lastItemIndexRef.current, {animated: false, viewPosition: 1, viewOffset: glassComposerOverlap});
     };
 
     const listLayoutHeightRef = useRef(0);

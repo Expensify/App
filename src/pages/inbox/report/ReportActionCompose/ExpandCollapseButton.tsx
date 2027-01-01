@@ -1,3 +1,4 @@
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import Icon from '@components/Icon';
 import {PressableWithoutFeedback} from '@components/Pressable';
 import Tooltip from '@components/Tooltip';
@@ -63,7 +64,10 @@ function ExpandCollapseButton({
                     }}
                     // Keep focus on the composer when Collapse/Expand button is clicked.
                     onMouseDown={(e) => e.preventDefault()}
-                    style={({hovered, pressed}) => [styles.composerSizeButton, StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered, isPressed: pressed}))]}
+                    style={({hovered, pressed}) => [
+                        styles.composerSizeButton,
+                        StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered, isPressed: pressed}), false, isFloatingButtonGlassAvailable),
+                    ]}
                     disabled={disabled}
                     role={CONST.ROLE.BUTTON}
                     accessibilityLabel={tooltipText}

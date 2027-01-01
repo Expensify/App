@@ -1,5 +1,6 @@
 import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView';
 import DragAndDropProvider from '@components/DragAndDrop/Provider';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import MoneyRequestReportView from '@components/MoneyRequestReportView/MoneyRequestReportView';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -37,7 +38,7 @@ import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {RightModalNavigatorParamList} from '@libs/Navigation/types';
 import {getIOUActionForTransactionID, getReportAction} from '@libs/ReportActionsUtils';
 import {getReportName} from '@libs/ReportNameUtils';
-import {isMoneyRequestReportPendingDeletion, isValidReportIDFromPath} from '@libs/ReportUtils';
+import {getReportOfflinePendingActionAndErrors, isMoneyRequestReportPendingDeletion, isValidReportIDFromPath} from '@libs/ReportUtils';
 import {isTransactionEntry} from '@libs/SearchUIUtils';
 import {logReceiptNotFound} from '@libs/telemetry/ReceiptObservability';
 import {cancelSendMessageSpansForReport} from '@libs/telemetry/sendMessageSpans';
@@ -55,6 +56,7 @@ import {clearDeleteTransactionNavigateBackUrl, createTransactionThreadReport, op
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {PortalHost} from '@gorhom/portal';
 import {useIsFocused} from '@react-navigation/native';
@@ -420,6 +422,8 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
 
     useClearReportActionDraftsOnReportChange(reportIDFromRoute);
 
+    const reportErrors = getReportOfflinePendingActionAndErrors(report).reportErrors ?? report?.errors;
+
     return (
         <ReportActionEditMessageContextProvider
             reportID={reportIDFromRoute}
@@ -431,6 +435,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
                         <ScreenWrapper
                             testID="SearchMoneyRequestReportPage"
                             shouldEnableMaxHeight
+                            enableEdgeToEdgeBottomSafeAreaPadding={(isFloatingButtonGlassAvailable && isEmptyObject(reportErrors)) || undefined}
                             offlineIndicatorStyle={styles.mtAuto}
                         >
                             <FullPageNotFoundView

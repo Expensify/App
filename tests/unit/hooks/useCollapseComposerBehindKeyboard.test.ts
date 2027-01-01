@@ -9,7 +9,7 @@ import {PixelRatio} from 'react-native';
 
 import createMock from '../../utils/createMock';
 
-type CollapseStyleUpdater = () => {marginBottom: number};
+type CollapseStyleUpdater = () => {marginBottom: number; top: number};
 type CollapseReaction = {prepare: () => boolean; react: (isCovered: boolean, wasCovered: boolean | null) => void};
 
 const COMPOSER_TAG = 1;
@@ -100,12 +100,13 @@ function emitKeyboardWillShow(target: number) {
 }
 
 /** Renders the hook with the footer measured, as it is before any keyboard opens */
-function renderCollapse() {
-    const {result} = renderHook(() => useCollapseComposerBehindKeyboard());
+function renderCollapse(bottomInset = 0, listOverlap = 0) {
+    const {result} = renderHook(() => useCollapseComposerBehindKeyboard(bottomInset, listOverlap));
     const layFooterOut = (height: number) => result.current.storeFooterHeight?.(createMock<LayoutChangeEvent>({nativeEvent: {layout: {x: 0, y: 0, width: 400, height}}}));
     layFooterOut(FOOTER_HEIGHT);
     return {
         getMarginBottom: () => mockCollapseStyleUpdater?.().marginBottom,
+        getTop: () => mockCollapseStyleUpdater?.().top,
         isCollapsed: () => result.current.isCollapsed,
         layFooterOut,
     };
@@ -141,6 +142,23 @@ describe('useCollapseComposerBehindKeyboard (native)', () => {
         // Then the composer is fully behind the keyboard and screen readers skip it
         expect(footer.getMarginBottom()).toBe(-FOOTER_HEIGHT);
         expect(footer.isCollapsed()).toBe(true);
+    });
+
+    it('gives the list back the space it had under the composer', () => {
+        // Given a composer that floats over the end of the list, as it does with Liquid Glass
+        const bottomInset = 10;
+        const listOverlap = 30;
+        const footer = renderCollapse(bottomInset, listOverlap);
+        expect(footer.getTop()).toBe(0);
+
+        // When the keyboard opens for an expense's inline field
+        playKeyboardFrame('onStart', 1, INLINE_FIELD_TAG);
+        playKeyboardFrame('onEnd', 1, INLINE_FIELD_TAG);
+
+        // Then the list ends at the keyboard instead of behind it, because the field is centered in the list's height
+        expect(footer.getMarginBottom()).toBe(bottomInset + listOverlap - FOOTER_HEIGHT);
+        // And the composer still slides fully behind the keyboard
+        expect(footer.getTop()).toBe(listOverlap);
     });
 
     it('leaves the composer in place when the keyboard opens for the composer itself', () => {

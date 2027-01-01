@@ -248,3 +248,11 @@
 - Upstream PR/issue: N/A, fixes the focus restore added by patch `011`
 - E/App issue: https://github.com/Expensify/App/issues/107007
 - PR introducing patch: https://github.com/Expensify/App/pull/109241
+
+### [@shopify+flash-list+2.3.2+021+count-end-padding-in-scroll-limit.patch](@shopify+flash-list+2.3.2+021+count-end-padding-in-scroll-limit.patch)
+
+- Reason: `scrollToIndex` stops at the end of the last item and ignores the padding of `contentContainerStyle` after it, so the last items of a padded list cannot be scrolled up into place. On iOS 26+ the composer floats over that padding, so a comment sent in a report with several expenses stayed hidden behind it, and jumping to the oldest message of a chat left it off screen. The limit now includes the bottom padding of vertical lists, and the top padding of inverted ones, which `firstItemOffset` leaves out.
+- Files changed: `dist/recyclerview/RecyclerViewManager.js`
+- Upstream PR/issue: https://github.com/Shopify/flash-list/pull/2529, https://github.com/Shopify/flash-list/issues/1923. Remove this patch once a release includes that fix, or once https://github.com/Expensify/App/pull/100734 replaces FlashList.
+- E/App issue: https://github.com/Expensify/App/issues/111067
+- PR introducing patch: https://github.com/Expensify/App/pull/110777

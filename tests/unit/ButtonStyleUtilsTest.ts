@@ -7,7 +7,10 @@ import variables from '@src/styles/variables';
 const mockTheme = defaultTheme;
 const mockStyles = createThemeStyles(defaultTheme);
 
-const {getButtonSizeStyle, getButtonPaddingStyle, getButtonStyleWithIcon, getButtonVariantStyles, getReportTableColumnStyles} = createStyleUtils(mockTheme, mockStyles);
+const {getButtonBackgroundColorStyle, getButtonSizeStyle, getButtonPaddingStyle, getButtonStyleWithIcon, getButtonVariantStyles, getReportTableColumnStyles} = createStyleUtils(
+    mockTheme,
+    mockStyles,
+);
 
 describe('getButtonSizeStyle', () => {
     it.each([
@@ -77,5 +80,21 @@ describe('getButtonVariantStyles', () => {
 describe('getReportTableColumnStyles - First approved column width', () => {
     it('uses a fixed wide width (fits the long header and a past-year date, so no year-based widening)', () => {
         expect(getReportTableColumnStyles(CONST.SEARCH.TABLE_COLUMNS.FIRST_APPROVED)).toEqual({width: variables.w102});
+    });
+});
+
+describe('getButtonBackgroundColorStyle', () => {
+    it('softens only the pressed color on glass', () => {
+        // Given the pressed color of a solid button, which looks too harsh on Liquid Glass
+        const solidPressedStyle = getButtonBackgroundColorStyle(CONST.BUTTON_STATES.PRESSED);
+
+        // When the same states are drawn on glass
+        const glassPressedStyle = getButtonBackgroundColorStyle(CONST.BUTTON_STATES.PRESSED, false, true);
+        const glassHoveredStyle = getButtonBackgroundColorStyle(CONST.BUTTON_STATES.ACTIVE, false, true);
+
+        // Then only the press gets the softer color, because solid buttons and hover must keep theirs
+        expect(solidPressedStyle).toEqual({backgroundColor: mockTheme.buttonPressedBG});
+        expect(glassPressedStyle).toEqual({backgroundColor: mockTheme.activeComponentBG});
+        expect(glassHoveredStyle).toEqual({backgroundColor: mockTheme.buttonHoveredBG});
     });
 });

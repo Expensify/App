@@ -2666,6 +2666,17 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
+        chatItemComposeInputGlass: {
+            marginLeft: -spacing.p1.padding,
+        },
+
+        chatItemComposeBoxGlass: {
+            ...spacing.p1,
+            borderRadius: variables.componentBorderRadiusXLarge,
+            backgroundColor: theme.transparent,
+            borderColor: theme.transparent,
+        },
+
         chatFooterFullCompose: {
             height: '100%',
             paddingTop: 20,
@@ -2695,7 +2706,7 @@ const staticStyles = (theme: ThemeColors) =>
         textInputCompose: addOutlineWidth(
             theme,
             {
-                backgroundColor: theme.componentBG,
+                backgroundColor: theme.transparent,
                 borderColor: theme.bordersBold,
                 color: theme.text,
                 ...FontUtils.fontFamily.platform.EXP_NEUE,
@@ -6878,6 +6889,10 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.border,
         },
 
+        offlineIndicatorFade: {
+            backgroundImage: `linear-gradient(to bottom, ${theme.appBG}00, ${theme.appBG} ${spacing.p2.padding}px)`,
+        },
+
         stickToBottom: {
             position: 'absolute',
             bottom: 0,
@@ -7369,6 +7384,16 @@ const staticStyles = (theme: ThemeColors) =>
 
 const dynamicStyles = (theme: ThemeColors) =>
     ({
+        chatFooterGlass: (overlap: number) => {
+            const transparentAppBG = `${theme.appBG}00`;
+            const nearlyOpaqueAppBG = `${theme.appBG}E6`;
+            return {
+                backgroundColor: theme.transparent,
+                backgroundImage: `linear-gradient(to top, ${theme.appBG} ${overlap - variables.glassComposerHeight}px, ${nearlyOpaqueAppBG} 60%, ${transparentAppBG})`,
+                marginTop: -overlap,
+            } satisfies ViewStyle;
+        },
+
         // Fixed width so the stack never re-measures mid-drag, and always rendered because adding or removing it remounts the stack.
         singleRHPStackBox: (isResizable: boolean) =>
             (isResizable

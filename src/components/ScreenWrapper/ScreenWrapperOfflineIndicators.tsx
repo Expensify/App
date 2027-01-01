@@ -1,3 +1,4 @@
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import ImportedStateIndicator from '@components/ImportedStateIndicator';
 import OfflineIndicator from '@components/OfflineIndicator';
 
@@ -26,7 +27,6 @@ type ScreenWrapperOfflineIndicatorsProps = {
     /** Whether to use a sticky small screen offline indicator. */
     shouldMobileOfflineIndicatorStickToBottom?: boolean;
 
-    isOfflineIndicatorTranslucent?: boolean;
     extraContent?: ReactNode;
 
     /** Whether to add bottom safe area padding to the small screen offline indicator. */
@@ -41,7 +41,6 @@ function ScreenWrapperOfflineIndicators({
     shouldShowOfflineIndicator: shouldShowSmallScreenOfflineIndicator = true,
     shouldShowOfflineIndicatorInWideScreen: shouldShowWideScreenOfflineIndicator = false,
     shouldMobileOfflineIndicatorStickToBottom: shouldSmallScreenOfflineIndicatorStickToBottom = true,
-    isOfflineIndicatorTranslucent = false,
     extraContent,
     addBottomSafeAreaPadding = true,
     addWideScreenBottomSafeAreaPadding = !!extraContent,
@@ -58,15 +57,13 @@ function ScreenWrapperOfflineIndicators({
      * This style applies the background color of the small screen offline indicator.
      * When there is not bottom content, and the device either has soft keys or is offline,
      * the background style is applied.
-     * By default, the background color of the small screen offline indicator is translucent.
-     * If `isOfflineIndicatorTranslucent` is set to true, an opaque background color is applied.
      */
     let smallScreenOfflineIndicatorBackgroundStyle;
     const showOfflineIndicatorBackground = !extraContent && (isSoftKeyNavigation || isOffline);
     if (!showOfflineIndicatorBackground) {
         smallScreenOfflineIndicatorBackgroundStyle = undefined;
     } else {
-        smallScreenOfflineIndicatorBackgroundStyle = isOfflineIndicatorTranslucent ? styles.translucentNavigationBarBG : styles.appBG;
+        smallScreenOfflineIndicatorBackgroundStyle = isFloatingButtonGlassAvailable ? styles.offlineIndicatorFade : styles.appBG;
     }
 
     /**

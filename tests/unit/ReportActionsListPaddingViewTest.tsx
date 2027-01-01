@@ -27,6 +27,8 @@ jest.mock('@libs/ReportUtils', () => ({
 
 jest.mock('@hooks/useConciergeAskState', () => () => ({isHistoryExpanded: false}));
 
+jest.mock('@components/FloatingButtonGlass', () => ({isFloatingButtonGlassAvailable: false}));
+
 jest.mock('@hooks/useThemeStyles', () => () => ({
     flex1: {flex: 1},
     pb4: {paddingBottom: PB4_PADDING_BOTTOM},

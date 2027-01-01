@@ -2,6 +2,7 @@ import type {Emoji} from '@assets/emojis/types';
 
 import Composer from '@components/Composer';
 import type {ComposerRef, CustomSelectionChangeEvent, TextSelection} from '@components/Composer/types';
+import {isFloatingButtonGlassAvailable} from '@components/FloatingButtonGlass';
 import FSClassContext from '@components/FSClassView/FSClassContext';
 import {useWideRHPState} from '@components/WideRHPContextProvider';
 
@@ -1016,7 +1017,7 @@ function ComposerWithSuggestions({
     return (
         <>
             <View
-                style={containerComposeStyles}
+                style={[containerComposeStyles, isFloatingButtonGlassAvailable && styles.chatItemComposeInputGlass]}
                 onTouchEndCapture={() => {
                     isTouchEndedRef.current = true;
                 }}

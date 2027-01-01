@@ -111,7 +111,6 @@ function ScreenWrapper({
     includeSafeAreaPaddingBottom: includeSafeAreaPaddingBottomProp = true,
     enableEdgeToEdgeBottomSafeAreaPadding: enableEdgeToEdgeBottomSafeAreaPaddingProp,
     shouldKeyboardOffsetBottomSafeAreaPadding: shouldKeyboardOffsetBottomSafeAreaPaddingProp,
-    isOfflineIndicatorTranslucent,
     focusTrapSettings,
     ref,
     ...restContainerProps
@@ -190,6 +189,9 @@ function ScreenWrapper({
     const {initialURL} = useInitialURLState();
     const [isSingleNewDotEntry = false] = useOnyx(ONYXKEYS.HYBRID_APP, {selector: isSingleNewDotEntrySelector});
     const [tryNewDot] = useOnyx(ONYXKEYS.NVP_TRY_NEW_DOT);
+    const [isUsingImportedState] = useOnyx(ONYXKEYS.IS_USING_IMPORTED_STATE);
+    const isShowingImportedStateIndicator = isUsingImportedState && (displaySmallScreenOfflineIndicator || displayWideScreenOfflineIndicator);
+    const shouldHideBottomPaddingBehindKeyboard = !isShowingImportedStateIndicator && (shouldKeyboardOffsetBottomSafeAreaPadding || shouldOffsetMobileOfflineIndicator);
     const shouldBlockSingleEntryOldAppExit = shouldHideOldAppRedirect(tryNewDot, false, CONFIG.IS_HYBRID_APP);
     const [initialActiveRouteWithoutParams, setInitialActiveRouteWithoutParams] = useState('');
     useEffect(() => {
@@ -297,7 +299,7 @@ function ScreenWrapper({
                 style={[styles.flex1, style]}
                 bottomContent={bottomContent}
                 didScreenTransitionEnd={didScreenTransitionEnd}
-                shouldKeyboardOffsetBottomSafeAreaPadding={shouldKeyboardOffsetBottomSafeAreaPadding || shouldOffsetMobileOfflineIndicator}
+                shouldKeyboardOffsetBottomSafeAreaPadding={shouldHideBottomPaddingBehindKeyboard}
                 enableEdgeToEdgeBottomSafeAreaPadding={enableEdgeToEdgeBottomSafeAreaPaddingProp}
                 includePaddingTop={includePaddingTop && !isHeaderInTopInset}
                 includeSafeAreaPaddingBottom={includeSafeAreaPaddingBottom}
@@ -316,7 +318,6 @@ function ScreenWrapper({
                                 shouldShowOfflineIndicator={displaySmallScreenOfflineIndicator}
                                 shouldShowOfflineIndicatorInWideScreen={displayWideScreenOfflineIndicator}
                                 shouldMobileOfflineIndicatorStickToBottom={displayStickySmallScreenOfflineIndicator}
-                                isOfflineIndicatorTranslucent={isOfflineIndicatorTranslucent}
                                 extraContent={bottomContent}
                                 addBottomSafeAreaPadding={addSmallScreenOfflineIndicatorBottomSafeAreaPadding}
                             />

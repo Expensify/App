@@ -1,6 +1,7 @@
-import {act, render} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import KeyboardAvoidingView from '@components/KeyboardAvoidingView';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
 import type {RHPWidth} from '@components/WideRHPContextProvider';
@@ -72,7 +73,10 @@ function Sidebar() {
 
 function Page() {
     return (
-        <ScreenWrapper testID="Page">
+        <ScreenWrapper
+            testID="Page"
+            enableEdgeToEdgeBottomSafeAreaPadding
+        >
             <Content screenName="Page" />
         </ScreenWrapper>
     );
@@ -227,5 +231,20 @@ describe('ScreenWrapper visibility', () => {
 
         // Then the leaving page cannot be seen
         expect(contentVisibility.Page).toBe(false);
+    });
+
+    it('keeps the imported state banner above the keyboard on an edge-to-edge screen', async () => {
+        // Given an edge-to-edge screen, whose content usually reaches behind the keyboard by the height of its own bottom padding
+        mockIsSmallScreenWidth = true;
+        await renderSidebarWithPageOpen();
+        expect(screen.UNSAFE_getAllByType(KeyboardAvoidingView).at(-1)?.props.shouldOffsetBottomSafeAreaPadding).toBe(true);
+
+        // When the imported state banner shows at the bottom of the screen, where it has no such padding
+        await act(async () => {
+            await Onyx.set(ONYXKEYS.IS_USING_IMPORTED_STATE, true);
+        });
+
+        // Then the content stops above the keyboard, so the keyboard does not cover the banner
+        expect(screen.UNSAFE_getAllByType(KeyboardAvoidingView).at(-1)?.props.shouldOffsetBottomSafeAreaPadding).toBe(false);
     });
 });

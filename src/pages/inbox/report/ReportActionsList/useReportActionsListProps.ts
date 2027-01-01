@@ -43,6 +43,7 @@ function useReportActionsListProps({
     unreadMarkerReportActionID,
     unreadMarkerReportActionIndex,
     draftAutoScrollKey,
+    glassComposerOverlap,
     focusRequestedReportActionID,
     actionBadgeTargetID,
     linkedReportActionID,
@@ -96,6 +97,7 @@ function useReportActionsListProps({
         sortedAllReportActionsForPagination: sortedAllReportActions ?? [],
         treatAsNoPaginationAnchor,
         setTreatAsNoPaginationAnchor,
+        glassComposerOverlap,
     });
 
     const trackScrollPositionAndThreshold = (event: NativeSyntheticEvent<NativeScrollEvent>) => {

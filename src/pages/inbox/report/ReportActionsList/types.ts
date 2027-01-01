@@ -35,6 +35,7 @@ type UseReportActionsListPropsParams = Pick<
     | 'unreadMarkerReportActionID'
     | 'unreadMarkerReportActionIndex'
     | 'draftAutoScrollKey'
+    | 'glassComposerOverlap'
 > &
     Pick<ReturnType<typeof useReportActionsPresentation>, 'reportActionIDToDisplayIndex' | 'focusRequestedReportActionID'> &
     Pick<UseReportActionsListDataParams, 'linkedReportActionID'> &

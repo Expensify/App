@@ -51,6 +51,7 @@ function useReportActionsScrollBehavior({
     sortedAllReportActionsForPagination,
     treatAsNoPaginationAnchor,
     setTreatAsNoPaginationAnchor,
+    glassComposerOverlap,
 }: UseReportActionsScrollBehaviorParams): UseReportActionsScrollBehaviorResult {
     const reportScrollManager = useReportScrollManager();
     const {scrollOffsetRef, syncScrollSharedValues, getListRef} = useActionListContext();
@@ -80,6 +81,7 @@ function useReportActionsScrollBehavior({
             hasNewerActions,
             shouldScrollToLatest: route?.params?.[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST],
             linkedReportActionID,
+            glassComposerOverlap,
         },
     );
 
@@ -180,6 +182,7 @@ function useReportActionsScrollBehavior({
         reportScrollManager,
         hasNewestReportAction,
         isComposerFullSize,
+        glassComposerOverlap,
         openReportAtLiveTail,
         setIsFloatingMessageCounterVisible,
         setIsActionBadgeAboveViewport,

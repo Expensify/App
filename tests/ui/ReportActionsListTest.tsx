@@ -79,6 +79,7 @@ jest.mock('@pages/inbox/ActionListContext', () => ({
 }));
 
 jest.mock('@hooks/useNetwork', () => jest.fn());
+jest.mock('@components/FloatingButtonGlass', () => ({isFloatingButtonGlassAvailable: false}));
 jest.mock('@pages/inbox/report/AskConciergeWelcome', () => {
     const {View} = jest.requireActual<typeof ReactNative>('react-native');
     return () => <View testID="AskConciergeWelcome" />;
