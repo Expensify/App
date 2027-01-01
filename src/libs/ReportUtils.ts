@@ -333,6 +333,7 @@ import {
     isScanRequest as isScanRequestTransactionUtils,
     isTransactionPendingDelete,
     isTransactionOwner,
+    isUnreportedExpenseEditableByCurrentUser,
     isTransactionSubmittable,
     isUnreportedTransactionOwnedByCurrentUser,
 } from './TransactionUtils';
@@ -6062,8 +6063,7 @@ function resolveCanEditMoneyRequest(
 
     // Auth only lets the cardholder edit an unreported managed card expense and rejects card admins, so the edit must not be offered to anyone else.
     if (linkedTransaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID && isManagedCardTransaction(linkedTransaction)) {
-        // The card list says who holds the card. The member who added the expense can be someone else, so they only stand in while the card list is not passed or loaded.
-        return cardList ? isTransactionOwner(linkedTransaction, cardList) : isActionRequestor;
+        return isUnreportedExpenseEditableByCurrentUser(linkedTransaction, cardList, deprecatedCurrentUserAccountID, isActionRequestor);
     }
 
     const moneyRequestReportID = reportAction?.reportID ?? report?.reportID ?? (isActionlessReportedExpense ? linkedTransaction.reportID : undefined);
@@ -6259,6 +6259,7 @@ function canEditMultipleTransactions(
     areReportsSelected = false,
     searchSnapshotData?: SearchResults['data'],
     cardList?: OnyxEntry<CardList>,
+    currentUserAccountID?: number,
 ): boolean {
     if (areReportsSelected) {
         return false;
@@ -6270,11 +6271,25 @@ function canEditMultipleTransactions(
 
     // Selected expenses often share a report, so merge and index each report's actions once instead of scanning them per expense.
     const actionsByReportID = new Map<string | undefined, {actionsForReport: ReportActions; iouActionsByTransactionID: Map<string, ReportAction>}>();
+    // The action of an unreported expense is not stored under the expense's reportID, so it is searched in all reports, and only once.
+    let allIOUActionsByTransactionID: Map<string, ReportAction> | undefined;
+    const isAddedByCurrentUser = (transactionID: string) => {
+        allIOUActionsByTransactionID ??= getIOUActionsByTransactionID(
+            [...Object.keys(searchSnapshotData ?? {}), ...Object.keys(reportActions ?? {})]
+                .filter((key): key is `${typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS}${string}` => key.startsWith(ONYXKEYS.COLLECTION.REPORT_ACTIONS))
+                .flatMap((key) => Object.values<ReportAction>({...(searchSnapshotData?.[key] ?? {}), ...(reportActions?.[key] ?? {})})),
+            true,
+        );
+        return !!currentUserAccountID && allIOUActionsByTransactionID.get(transactionID)?.actorAccountID === currentUserAccountID;
+    };
     for (const transaction of selectedTransactions) {
         const isUnreportedExpense = !transaction.reportID || transaction.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
         if (isUnreportedExpense) {
-            // Auth only lets the cardholder edit an unreported managed card expense, so a card admin cannot edit it in bulk.
-            if (!isUnreportedTransactionOwnedByCurrentUser(transaction, isTransactionOwner(transaction, cardList))) {
+            // Auth rejects a card admin who edits an unreported managed card expense, so they cannot edit it in bulk.
+            if (
+                isManagedCardTransaction(transaction) &&
+                !isUnreportedExpenseEditableByCurrentUser(transaction, cardList, currentUserAccountID, isAddedByCurrentUser(transaction.transactionID))
+            ) {
                 return false;
             }
             continue;

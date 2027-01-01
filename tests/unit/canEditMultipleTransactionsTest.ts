@@ -334,7 +334,7 @@ describe('canEditMultipleTransactions', () => {
     });
 
     it('returns false when a card admin selects unreported managed card expenses of another member', () => {
-        // Given two unreported managed card expenses on a card that is not in the current user's card list, because another member holds it
+        // Given two unreported managed card expenses that another member added, on a card that is not in the current user's card list
         const {transaction1, transaction2, reports, policies, reportActions} = buildTestData();
         const cardID = 7001;
         const ownCardID = 7003;
@@ -342,8 +342,25 @@ describe('canEditMultipleTransactions', () => {
         const unreportedTransaction1: Transaction = {...transaction1, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, managedCard: true, cardID};
         const unreportedTransaction2: Transaction = {...transaction2, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, managedCard: true, cardID};
 
+        const otherMemberReportActions = Object.fromEntries(
+            Object.entries(reportActions ?? {}).map(([key, actions]) => [
+                key,
+                Object.fromEntries(Object.entries(actions ?? {}).map(([id, action]) => [id, {...action, actorAccountID: 99}])),
+            ]),
+        );
+
         // When checking whether both expenses can be bulk edited
-        const result = canEditMultipleTransactions([unreportedTransaction1, unreportedTransaction2], reportActions, reports, policies, undefined, false, undefined, cardList);
+        const result = canEditMultipleTransactions(
+            [unreportedTransaction1, unreportedTransaction2],
+            otherMemberReportActions,
+            reports,
+            policies,
+            undefined,
+            false,
+            undefined,
+            cardList,
+            currentUserAccountID,
+        );
 
         // Then bulk edit is unavailable, because Auth rejects edits of an unreported card expense from anyone but its cardholder
         expect(result).toBe(false);
@@ -358,21 +375,45 @@ describe('canEditMultipleTransactions', () => {
         const unreportedTransaction2: Transaction = {...transaction2, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, managedCard: true, cardID};
 
         // When checking whether both expenses can be bulk edited
-        const result = canEditMultipleTransactions([unreportedTransaction1, unreportedTransaction2], reportActions, reports, policies, undefined, false, undefined, cardList);
+        const result = canEditMultipleTransactions(
+            [unreportedTransaction1, unreportedTransaction2],
+            reportActions,
+            reports,
+            policies,
+            undefined,
+            false,
+            undefined,
+            cardList,
+            currentUserAccountID,
+        );
 
         // Then bulk edit stays available to the cardholder
         expect(result).toBe(true);
     });
 
+    it('returns true when the card of unreported expenses that the user added is no longer in the card list', () => {
+        // Given two unreported managed card expenses that the current user added, on a deactivated card that the card list no longer has
+        const {transaction1, transaction2, reports, policies, reportActions} = buildTestData();
+        const cardID = 7005;
+        const unreportedTransaction1: Transaction = {...transaction1, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, managedCard: true, cardID};
+        const unreportedTransaction2: Transaction = {...transaction2, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, managedCard: true, cardID};
+
+        // When checking whether both expenses can be bulk edited
+        const result = canEditMultipleTransactions([unreportedTransaction1, unreportedTransaction2], reportActions, reports, policies, undefined, false, undefined, {}, currentUserAccountID);
+
+        // Then bulk edit stays available, because Auth still lets the cardholder edit expenses of a deactivated card
+        expect(result).toBe(true);
+    });
+
     it('returns false for unreported managed card expenses while the card list is not loaded', () => {
-        // Given two unreported managed card expenses and no card list yet, so the holder of the card cannot be told apart from an admin
+        // Given two unreported managed card expenses and no card list yet, and a viewer who did not add them
         const {transaction1, transaction2, reports, policies, reportActions} = buildTestData();
         const cardID = 7004;
         const unreportedTransaction1: Transaction = {...transaction1, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, managedCard: true, cardID};
         const unreportedTransaction2: Transaction = {...transaction2, reportID: CONST.REPORT.UNREPORTED_REPORT_ID, managedCard: true, cardID};
 
         // When checking whether both expenses can be bulk edited
-        const result = canEditMultipleTransactions([unreportedTransaction1, unreportedTransaction2], reportActions, reports, policies, undefined);
+        const result = canEditMultipleTransactions([unreportedTransaction1, unreportedTransaction2], reportActions, reports, policies, undefined, false, undefined, undefined, 99);
 
         // Then bulk edit stays hidden until the card list loads, so an admin never sees an option that Auth rejects
         expect(result).toBe(false);

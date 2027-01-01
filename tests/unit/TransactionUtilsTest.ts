@@ -159,6 +159,21 @@ describe('TransactionUtils', () => {
         return waitForBatchedUpdates();
     });
 
+    describe('isTransactionOwner', () => {
+        it('should return false when the card list entry names no cardholder', () => {
+            // Given a card expense whose card list entry has no accountID, like the partial entry a card update leaves for another member's card
+            const cardID = 1234;
+            const transaction = generateTransaction({cardID, managedCard: true});
+            const cardList = {[cardID]: createMock<Card>({cardID, accountID: undefined})};
+
+            // When checking whether the current user owns the expense
+            const isOwner = TransactionUtils.isTransactionOwner(transaction, cardList);
+
+            // Then they do not, because such an entry does not show that the card is theirs
+            expect(isOwner).toBe(false);
+        });
+    });
+
     describe('hasUploadedReceipt', () => {
         const receiptIDTransaction = generateTransaction({receipt: {receiptID: 1}});
         const receiptIDWithLocalSourceTransaction = generateTransaction({receipt: {receiptID: 2, source: 'blob:receipt'}});

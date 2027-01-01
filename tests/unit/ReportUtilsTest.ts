@@ -9067,8 +9067,31 @@ describe('ReportUtils', () => {
         });
 
         it('should decide who holds an unreported managed card expense from the card list, not from who added its action', async () => {
-            // Given an unreported managed card expense whose action the viewer added, on a card that the viewer does not hold
+            // Given an unreported managed card expense whose action the viewer added, on a card that the card list gives to another member, as a failed card deactivation leaves it for an admin
             const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98105, true);
+            const cardTransaction = {...transaction, cardID: 123};
+
+            // When checking whether the viewer can edit the expense
+            const canViewerEdit = canEditMoneyRequest(
+                {...trackExpenseAction, actorAccountID: currentUserAccountID},
+                cardTransaction,
+                undefined,
+                false,
+                selfDMReport,
+                workspace,
+                undefined,
+                false,
+                undefined,
+                {123: {...createRandomExpensifyCard(123), accountID: 99}},
+            );
+
+            // Then editing is not offered, because Auth goes by who holds the card
+            expect(canViewerEdit).toBe(false);
+        });
+
+        it('should let whoever added an unreported managed card expense edit it when the card list no longer has the card', async () => {
+            // Given an unreported managed card expense that the viewer added, on a deactivated card that the card list no longer has
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98109, true);
             const cardTransaction = {...transaction, cardID: 123};
 
             // When checking whether the viewer can edit the expense
@@ -9085,8 +9108,8 @@ describe('ReportUtils', () => {
                 {},
             );
 
-            // Then editing is not offered, because Auth goes by who holds the card
-            expect(canViewerEdit).toBe(false);
+            // Then editing is offered, because Auth still lets the cardholder edit an expense of a deactivated card
+            expect(canViewerEdit).toBe(true);
         });
 
         it('should let the cardholder edit an unreported managed card expense whose action another member added', async () => {
@@ -9096,7 +9119,7 @@ describe('ReportUtils', () => {
 
             // When checking whether the viewer can edit the expense
             const canCardholderEdit = canEditMoneyRequest(trackExpenseAction, cardTransaction, undefined, false, selfDMReport, workspace, undefined, false, undefined, {
-                123: createRandomExpensifyCard(123),
+                123: {...createRandomExpensifyCard(123), accountID: currentUserAccountID},
             });
 
             // Then editing is offered, because the viewer is the cardholder
@@ -9120,7 +9143,7 @@ describe('ReportUtils', () => {
             // Given an unreported managed card expense on the viewer's card, with an action that another member added
             const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98108, true);
             const cardTransaction = {...transaction, cardID: 123};
-            const cardList = {123: createRandomExpensifyCard(123)};
+            const cardList = {123: {...createRandomExpensifyCard(123), accountID: currentUserAccountID}};
 
             // When checking whether the viewer can change the description of the expense
             const canCardholderEdit = canEditFieldOfMoneyRequest({

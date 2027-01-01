@@ -38,6 +38,7 @@ import {useEffect, useRef} from 'react';
 import Onyx, {useOnyx as useOnyxWithoutSnapshots} from 'react-native-onyx';
 
 import {useCurrencyListActions} from './useCurrencyList';
+import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
 import useDistanceRateOriginalPolicy from './useDistanceRateOriginalPolicy';
 import {useLiveDuplicateTransactionsAndViolations} from './useDuplicateTransactionsAndViolations';
@@ -112,6 +113,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
     const delegateAccountID = useDelegateAccountID();
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`);
     const cardList = useCardList();
+    const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const reportID = transaction?.reportID;
     const isUnreported = isExpenseUnreported(transaction);
@@ -208,6 +210,7 @@ function useTransactionInlineEdit({transactionID, hash, linkedReportAction}: Use
         reportNameValuePairs,
         originalTransaction,
         cardList,
+        currentUserAccountID,
         disabled: hasSelectedTransactions,
         shouldSelectPolicyForUnreported: shouldSelectPolicy,
     });

@@ -36,6 +36,7 @@ import type {OnyxCollection} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import createRandomCard from '../../utils/collections/card';
+import createRandomReportAction from '../../utils/collections/reportActions';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 /** Echoes the translation path and any interpolated values so assertions can lock the chosen message. */
@@ -213,6 +214,7 @@ describe('TransactionInlineEdit', () => {
         describe('unreported managed card expenses', () => {
             const cardID = 7001;
             const unrelatedCardID = 7003;
+            const viewerAccountID = 5;
             const managedCardTransaction: Transaction = {...baseTransaction, managedCard: true, cardID};
 
             it('should not let a card admin edit the expense of another member inline', () => {
@@ -220,7 +222,7 @@ describe('TransactionInlineEdit', () => {
                 const cardList: CardList = {[unrelatedCardID]: createRandomCard(unrelatedCardID)};
 
                 // When the inline edit permissions are resolved
-                const permissions = getTransactionEditPermissions({...baseUnreportedParams, transaction: managedCardTransaction, cardList});
+                const permissions = getTransactionEditPermissions({...baseUnreportedParams, transaction: managedCardTransaction, cardList, currentUserAccountID: viewerAccountID});
 
                 // Then no field is editable, because Auth only lets the cardholder edit it and rejects a card admin with "This request cannot be edited"
                 expect(permissions).toEqual(allFalsePermissions);
@@ -228,12 +230,29 @@ describe('TransactionInlineEdit', () => {
 
             it('should let the cardholder edit their own expense inline', () => {
                 // Given the same expense on a card in the viewer's card list
-                const cardList: CardList = {[cardID]: createRandomCard(cardID)};
+                const cardList: CardList = {[cardID]: createRandomCard(cardID, {accountID: viewerAccountID})};
 
                 // When the inline edit permissions are resolved
-                const permissions = getTransactionEditPermissions({...baseUnreportedParams, transaction: managedCardTransaction, cardList});
+                const permissions = getTransactionEditPermissions({...baseUnreportedParams, transaction: managedCardTransaction, cardList, currentUserAccountID: viewerAccountID});
 
                 // Then the cardholder can edit the description, as for any other unreported expense
+                expect(permissions.canEditDescription).toBe(true);
+            });
+
+            it('should let whoever added the expense edit it inline when the card list no longer has the card', () => {
+                // Given the same expense with an action that the viewer added, and a card list that no longer has the deactivated card
+                const parentReportAction: ReportAction = {...createRandomReportAction(1), actorAccountID: viewerAccountID};
+
+                // When the inline edit permissions are resolved
+                const permissions = getTransactionEditPermissions({
+                    ...baseUnreportedParams,
+                    transaction: managedCardTransaction,
+                    parentReportAction,
+                    cardList: {},
+                    currentUserAccountID: viewerAccountID,
+                });
+
+                // Then the fields are editable, because Auth still lets the cardholder edit an expense of a deactivated card
                 expect(permissions.canEditDescription).toBe(true);
             });
 
