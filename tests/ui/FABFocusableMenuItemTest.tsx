@@ -23,7 +23,7 @@ const ICON_TEST_ID = 'icon';
 const ROW_TEST_ID = 'menu-row';
 const ROW_TITLE = 'Title';
 const SECTION_LABEL = 'Quick action';
-// A plain icon component, because the tile only takes over a single non-string, non-array icon
+// A plain icon component, which the row draws itself without tiles and the tile draws when the design gives it no icon
 // eslint-disable-next-line hosted/function-component-definition
 const ROW_ICON = () => null;
 const ROW_ICON_LABEL = String(ROW_ICON);
