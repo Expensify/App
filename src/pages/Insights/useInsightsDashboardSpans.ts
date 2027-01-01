@@ -9,7 +9,7 @@ import {
 } from '@libs/telemetry/insightsDashboardSpans';
 
 import CONST from '@src/CONST';
-import type {InsightsDashboardID, InsightsExclusions} from '@src/types/onyx';
+import type {InsightsDashboardID, InsightsExclusions, InsightsSortOrders} from '@src/types/onyx';
 
 import type {Span} from '@sentry/core';
 import type {RefObject} from 'react';
@@ -18,6 +18,7 @@ import {useEffect, useRef} from 'react';
 
 import type {InsightsViolationStages} from './dashboardSpecs';
 import type {InsightsFilters} from './insightsFilters';
+import type {InsightsHandledByStages} from './insightsHandledByStage';
 import type {InsightsDashboardChart, InsightsDashboardState} from './resolveDashboardState';
 
 import {INSIGHTS_DASHBOARD_STATE, isDashboardContentVisible} from './resolveDashboardState';
@@ -44,6 +45,9 @@ type UseInsightsDashboardSpansParams = {
     isDashboardVisible: boolean;
     isOffline: boolean;
 
+    /** Whether the charts still have to be built, so the spans run on although the data or an earlier failure is there */
+    isChartBuildPending: boolean;
+
     /** Counts the requests the dashboard sent while a failure was stored. */
     failureRetryCountRef: RefObject<number>;
 };
@@ -68,9 +72,16 @@ type TrackedTabVisit = {
     startType: InsightsTabStartType;
 };
 
-/** Builds a key that changes with every dashboard, filter, stage and exclusion selection, so a span can be matched to its load. Exclusions are undefined until Onyx reads them, which the key treats as none. */
-function getInsightsLoadKey(dashboardID: InsightsDashboardID, filters: InsightsFilters, violationStages: InsightsViolationStages, exclusions: InsightsExclusions | undefined): string {
-    return JSON.stringify([dashboardID, filters, violationStages, exclusions ?? {}]);
+/** Builds a key that changes with every dashboard, filter, stage, exclusion and sort order selection, so a span can be matched to its load. Exclusions are undefined until Onyx reads them, which the key treats as none. */
+function getInsightsLoadKey(
+    dashboardID: InsightsDashboardID,
+    filters: InsightsFilters,
+    violationStages: InsightsViolationStages,
+    exclusions: InsightsExclusions | undefined,
+    pickedHandledByStages: InsightsHandledByStages,
+    sortOrders: InsightsSortOrders = {},
+): string {
+    return JSON.stringify([dashboardID, filters, violationStages, exclusions ?? {}, pickedHandledByStages, sortOrders]);
 }
 
 function getTabStartType(isContentVisible: boolean, hasShownContent: boolean): InsightsTabStartType {
@@ -80,7 +91,17 @@ function getTabStartType(isContentVisible: boolean, hasShownContent: boolean): I
     return hasShownContent ? CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_SUBSEQUENT : CONST.TELEMETRY.NAVIGATE_TO_REPORTS_START_TYPE.WARM_FIRST;
 }
 
-function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters, isDashboardVisible, isOffline, failureRetryCountRef}: UseInsightsDashboardSpansParams) {
+function useInsightsDashboardSpans({
+    dashboardID,
+    loadKey,
+    state,
+    charts,
+    filters,
+    isDashboardVisible,
+    isOffline,
+    isChartBuildPending,
+    failureRetryCountRef,
+}: UseInsightsDashboardSpansParams) {
     const isContentVisible = isDashboardContentVisible(state, charts, filters);
     const isContentUnavailable = STATES_WITHOUT_CONTENT.has(state) || (isOffline && !isContentVisible);
     const isRequestFailed = state === INSIGHTS_DASHBOARD_STATE.ERROR || state === INSIGHTS_DASHBOARD_STATE.STALE;
@@ -119,6 +140,11 @@ function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters
         const tabVisit = tabSpan && tabSpan !== previousTabVisit?.span ? {span: tabSpan, startType: getTabStartType(isContentVisible, hasShownContentRef.current)} : previousTabVisit;
         tabVisitRef.current = tabVisit;
 
+        // The cache state and start type above depend only on the data, so a load that has its data but waits for the build still counts as warm.
+        // The request also waits for the build, so a failure on screen until then is an earlier one that the request can still replace.
+        if (isChartBuildPending) {
+            return;
+        }
         if (isContentVisible) {
             hasShownContentRef.current = true;
             if (tabSpan && tabVisit) {
@@ -138,7 +164,7 @@ function useInsightsDashboardSpans({dashboardID, loadKey, state, charts, filters
         if (isContentLoadSpanForThisLoad) {
             cancelInsightsDashboardContentLoadSpan();
         }
-    }, [dashboardID, loadKey, isContentVisible, isContentUnavailable, isRequestFailed, isDashboardVisible, failureRetryCountRef]);
+    }, [dashboardID, loadKey, isContentVisible, isChartBuildPending, isContentUnavailable, isRequestFailed, isDashboardVisible, failureRetryCountRef]);
 
     // Hiding or unmounting the dashboard cancels its spans. A tab span from a new tap is kept.
     useEffect(() => {

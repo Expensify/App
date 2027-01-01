@@ -15,7 +15,7 @@ import path from 'path';
 import createMock from '../utils/createMock';
 import materializeOctokitNamespace from '../utils/materializeOctokitNamespace';
 
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 
 // Must run before `createOrUpdateDeployChecklist` (which imports `fs` internally) is imported below: mock.module
 // patches the shared module registry entry, and existing import bindings are live, but only if the patch happens
@@ -397,6 +397,24 @@ describe('createOrUpdateDeployChecklist', () => {
                 html_url: `https://github.com/${process.env.GITHUB_REPOSITORY}/issues/29`,
             }),
         );
+    });
+
+    test('fails without calling GitHub when package.json has no version', async () => {
+        // Given a package.json without a version, so the script cannot build the staging tag
+        vol.reset();
+        vol.fromJSON({
+            [PATH_TO_PACKAGE_JSON]: JSON.stringify({}),
+        });
+
+        // When the deploy job reads the package version to choose the staging tag for its checklist
+        const result = await run();
+
+        // Then it fails the job with a clear message instead of building an `undefined-staging` checklist,
+        // and it makes no GitHub request
+        expect(core.setFailed).toHaveBeenCalledWith('Could not read the version from package.json');
+        expect(mockListIssues).not.toHaveBeenCalled();
+        expect(mockCreateIssue).not.toHaveBeenCalled();
+        expect(result).toBeUndefined();
     });
 
     describe('updates existing issue when there is one open', () => {

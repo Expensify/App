@@ -4,7 +4,6 @@ import Text from '@components/Text';
 
 import castToSentryLabel from '@libs/castToSentryLabel';
 
-import type {ReactNode} from 'react';
 import type {GestureResponderEvent, TextProps} from 'react-native';
 
 import React from 'react';
@@ -27,12 +26,12 @@ function PressableWithSecondaryInteraction({
     ...rest
 }: PressableWithSecondaryInteractionProps) {
     // Forward the a11y slot so it reaches the underlying pressable even when the descendant isn't `<PressableWithFeedback>`.
-    const {onSecondaryInteraction, accessibilityState, accessibilityHasPopup, nativeID, accessibilityControls, sentryLabel} = usePressResponderProps({
+    const {onSecondaryInteraction, accessibilityState, ariaHasPopup, nativeID, ariaControls, sentryLabel} = usePressResponderProps({
         onSecondaryInteraction: rawOnSecondaryInteraction,
         accessibilityState: rest.accessibilityState,
-        accessibilityHasPopup: rest.accessibilityHasPopup,
+        ariaHasPopup: rest['aria-haspopup'],
         nativeID: rest.nativeID,
-        accessibilityControls: rest.accessibilityControls,
+        ariaControls: rest['aria-controls'],
         sentryLabel: rawSentryLabel,
     });
 
@@ -47,12 +46,13 @@ function PressableWithSecondaryInteraction({
             <Text
                 // The cast hides the press props and the label, since TypeScript can't tie a handler in `rest` to its label.
                 // At runtime `rest` still passes any onPress with its label.
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Native inline mode spreads PressableWithFeedback rest props onto Text, whose prop contract differs and pairs press handlers with sentryLabel
                 {...(rest as Omit<TextProps, 'onPress' | 'onLongPress' | 'sentryLabel'>)}
                 sentryLabel={castToSentryLabel(sentryLabel)}
                 onLongPress={onSecondaryInteraction ? executeSecondaryInteraction : undefined}
                 suppressHighlighting={suppressHighlighting}
             >
-                {children as ReactNode}
+                {typeof children === 'function' ? null : children}
             </Text>
         );
     }
@@ -62,9 +62,9 @@ function PressableWithSecondaryInteraction({
             sentryLabel={castToSentryLabel(sentryLabel)}
             {...rest}
             accessibilityState={accessibilityState}
-            accessibilityHasPopup={accessibilityHasPopup}
+            aria-haspopup={ariaHasPopup}
             nativeID={nativeID}
-            accessibilityControls={accessibilityControls}
+            aria-controls={ariaControls}
             ref={ref}
             onLongPress={onSecondaryInteraction ? executeSecondaryInteraction : undefined}
             needsOffscreenAlphaCompositing={needsOffscreenAlphaCompositing}

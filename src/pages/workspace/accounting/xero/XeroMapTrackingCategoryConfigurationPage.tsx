@@ -1,6 +1,7 @@
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -9,28 +10,27 @@ import {clearXeroErrorField, enablePolicyReportFields} from '@libs/actions/Polic
 import {getDecodedCategoryName} from '@libs/CategoryUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
+import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {isControlPolicy, settingsPendingAction} from '@libs/PolicyUtils';
 
-import type {WithPolicyProps} from '@pages/workspace/withPolicy';
+import type {SettingsNavigatorParamList} from '@navigation/types';
+
+import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 
 import CONST from '@src/CONST';
-import type {TranslationPaths} from '@src/languages/types';
 import ROUTES from '@src/ROUTES';
+import type SCREENS from '@src/SCREENS';
 
-import {useRoute} from '@react-navigation/native';
 import React from 'react';
 import {View} from 'react-native';
 
-type RouteParams = {
-    categoryId?: string;
-    categoryName?: string;
-};
+type XeroMapTrackingCategoryConfigurationPageProps = WithPolicyConnectionsProps &
+    PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.XERO_MAP_TRACKING_CATEGORY>;
 
-function XeroMapTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
+function XeroMapTrackingCategoryConfigurationPage({policy, route}: XeroMapTrackingCategoryConfigurationPageProps) {
     const {translate} = useLocalize();
-    const route = useRoute();
-    const params = route.params as RouteParams;
+    const params = route.params;
     const styles = useThemeStyles();
     const categoryId = params?.categoryId ?? '';
     // Navigation already decodes route params, so decoding the name again would crash on names like `100% Billable`
@@ -49,7 +49,7 @@ function XeroMapTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
 
     const optionsList = Object.values(CONST.XERO_CONFIG.TRACKING_CATEGORY_OPTIONS).map((option) => ({
         value: option,
-        text: translate(`workspace.xero.trackingCategoriesOptions.${option.toUpperCase()}` as TranslationPaths),
+        text: translate(`workspace.xero.trackingCategoriesOptions.${option}`),
         keyForList: option,
         isSelected: option === currentTrackingCategoryValue,
     }));
@@ -69,10 +69,10 @@ function XeroMapTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
                     ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES.getRoute(policyID),
                 );
                 Navigation.navigate(`${backToRoute}&categoryId=${categoryId}`);
-                return;
+                return false;
             }
             if (!policyID) {
-                return;
+                return false;
             }
             updateXeroMappings(
                 policyID,
@@ -89,14 +89,17 @@ function XeroMapTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES.getRoute(policyID));
     };
 
+    const draft = useAccountingSelectionDraft(optionsList, updateMapping);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="XeroMapTrackingCategoryConfigurationPage"
-            data={optionsList}
-            onSelectRow={updateMapping}
+            data={draft.data}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={optionsList.find((option) => option.isSelected)?.keyForList}
             headerContent={listHeaderComponent}
             onBackButtonPress={() => Navigation.goBack(ROUTES.POLICY_ACCOUNTING_XERO_TRACKING_CATEGORIES.getRoute(policyID))}
@@ -106,7 +109,6 @@ function XeroMapTrackingCategoryConfigurationPage({policy}: WithPolicyProps) {
             errors={getLatestErrorField(config ?? {}, `${CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX}${categoryId}`)}
             errorRowStyles={[styles.ph5, styles.pv3]}
             onClose={() => clearXeroErrorField(policyID, `${CONST.XERO_CONFIG.TRACKING_CATEGORY_PREFIX}${categoryId}`)}
-            shouldSingleExecuteRowSelect
         />
     );
 }

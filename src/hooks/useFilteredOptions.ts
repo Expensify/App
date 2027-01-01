@@ -11,6 +11,7 @@ import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {pendingDeleteMemberAccountIDsByReportIDSelector} from '@selectors/ReportMetaData';
 import {useState} from 'react';
 
+import useAccountIDToNameMap from './useAccountIDToNameMap';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useLocalize from './useLocalize';
@@ -109,8 +110,8 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
     const {preferredLocale, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
 
-    // Sorted report actions from the RAM_ONLY_SORTED_REPORT_ACTIONS derived value; a new reference on
-    // every recompute, so it doubles as the report-actions invalidation signal for the option-list cache.
+    // The sorted report actions keep their reference until a report's result changes, so they double as the
+    // report-actions invalidation signal for the option-list cache.
     const sortedReportActionsData = useSortedReportActionsData();
     const sortedActions = sortedReportActionsData?.sortedActions;
     const transactionThreadIDs = sortedReportActionsData?.transactionThreadIDs;
@@ -118,6 +119,7 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
     const {accountID: currentUserAccountID, login: currentUserLogin} = useCurrentUserPersonalDetails();
 
     const privateIsArchivedMap = usePrivateIsArchivedMap();
+    const accountIDToName = useAccountIDToNameMap();
 
     const totalReports = allReports ? Object.keys(allReports).length : 0;
 
@@ -149,6 +151,7 @@ function useFilteredOptions(config: UseFilteredOptionsConfig): UseFilteredOption
                       pendingDeleteMemberAccountIDsByReportID,
                       formatPhoneNumber,
                       activePolicyID,
+                      accountIDToName,
                   },
                   rules,
                   undefined,

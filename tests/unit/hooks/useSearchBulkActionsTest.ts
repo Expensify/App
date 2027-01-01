@@ -29,7 +29,7 @@ import type * as SearchUIUtils from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {Card, ReportAction, Transaction} from '@src/types/onyx';
+import type {Card, Report, ReportAction, Transaction} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -1091,6 +1091,43 @@ describe('useSearchBulkActions - CSV export flow', () => {
             expect(mockUnholdRequest).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'tx1', reportID: 'childReport1', isOffline: true}));
             expect(mockUnholdRequest).toHaveBeenCalledWith(expect.objectContaining({transactionID: 'tx2', reportID: 'childReport2', isOffline: true}));
             expect(mockShowDecisionModal).not.toHaveBeenCalled();
+        });
+
+        it('starts each unhold from the totals the previous unhold on the same report returned', async () => {
+            // Given two held expenses on one report, since the hook reads the report once and then removes the hold from both in one loop
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}report1`, createMock<Report>({reportID: 'report1', unheldTotal: 0, unheldReimbursableTotal: 0}));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}tx1`, createMock<Transaction>({transactionID: 'tx1', reportID: 'report1'}));
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}tx2`, createMock<Transaction>({transactionID: 'tx2', reportID: 'report1'}));
+            const reportAfterFirstUnhold = createMock<Report>({reportID: 'report1', unheldTotal: -1400, unheldReimbursableTotal: -1400});
+            mockUnholdRequest.mockReturnValueOnce(reportAfterFirstUnhold);
+            mockSelectedTransactions = {
+                tx1: makeSelectedTransaction({
+                    canUnhold: true,
+                    isHeld: true,
+                    policyID: undefined,
+                    reportAction: createMock<ReportAction>({childReportID: 'childReport1'}),
+                }),
+                tx2: makeSelectedTransaction({
+                    canUnhold: true,
+                    isHeld: true,
+                    policyID: undefined,
+                    reportAction: createMock<ReportAction>({childReportID: 'childReport2'}),
+                }),
+            };
+
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD)).toBeDefined();
+            });
+
+            // When the user removes the hold from both
+            act(() => {
+                result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD)?.onSelected?.();
+            });
+
+            // Then the second unhold gets the totals the first one returned, not the report read before the loop
+            expect(mockUnholdRequest).toHaveBeenNthCalledWith(1, expect.objectContaining({transactionID: 'tx1', transactionReport: expect.objectContaining({unheldTotal: 0})}));
+            expect(mockUnholdRequest).toHaveBeenNthCalledWith(2, expect.objectContaining({transactionID: 'tx2', transactionReport: reportAfterFirstUnhold}));
         });
     });
 
@@ -2483,5 +2520,129 @@ describe('useSearchBulkActions - Delete under Select all', () => {
         // Then nothing is queued
         expect(queueBulkDeleteExpenses).not.toHaveBeenCalled();
         expect(queueBulkDeleteReports).not.toHaveBeenCalled();
+    });
+});
+
+describe('useSearchBulkActions - Reject on the Reports view', () => {
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        jest.clearAllMocks();
+        mockIsOffline = false;
+        mockAreAllMatchingItemsSelected = false;
+        await Onyx.clear();
+        mockSelectedTransactions = {};
+        mockExcludedTransactions = {};
+        mockSelectedReports = [];
+        mockCurrentSearchResults = undefined;
+        mockGetExportTemplates.mockReturnValue({customTemplates: [], defaultTemplates: []});
+
+        await Onyx.merge(ONYXKEYS.SESSION, {accountID: CURRENT_USER_ACCOUNT_ID, email: 'test@example.com'});
+    });
+
+    afterEach(async () => {
+        await Onyx.clear();
+    });
+
+    function hasRejectOption(headerButtonsOptions: ReturnType<typeof useSearchBulkActions>['headerButtonsOptions']) {
+        return headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.REJECT);
+    }
+
+    it('offers Reject when every selected report can be rejected, even across workspaces', async () => {
+        // Given two selected reports from different workspaces that the user can both reject
+        mockSelectedTransactions = {tx1: makeSelectedTransaction({reportID: 'report1'}), tx2: makeSelectedTransaction({reportID: 'report2', policyID: 'policy2'})};
+        mockSelectedReports = [makeSelectedReport({reportID: 'report1', canReject: true}), makeSelectedReport({reportID: 'report2', policyID: 'policy2', canReject: true})];
+
+        // When the bulk actions are built on the Reports view
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // Then Reject is offered, since rejecting a report doesn't depend on its workspace
+        await waitFor(() => {
+            expect(hasRejectOption(result.current.headerButtonsOptions)).toBe(true);
+        });
+    });
+
+    it('hides Reject when one selected report cannot be rejected', async () => {
+        // Given two selected reports where the user can reject only the first, e.g. the second is already approved
+        mockSelectedTransactions = {tx1: makeSelectedTransaction({reportID: 'report1'}), tx2: makeSelectedTransaction({reportID: 'report2'})};
+        mockSelectedReports = [makeSelectedReport({reportID: 'report1', canReject: true}), makeSelectedReport({reportID: 'report2', canReject: false})];
+
+        // When the bulk actions are built on the Reports view
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // Then Reject is hidden rather than shown and skipping a report, like Approve
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+        expect(hasRejectOption(result.current.headerButtonsOptions)).toBe(false);
+    });
+
+    it('hides Reject when an expense from a report that is only partly selected is also selected', async () => {
+        // Given a selected report plus one expense from another report whose other expenses are not selected
+        mockSelectedTransactions = {tx1: makeSelectedTransaction({reportID: 'report1'}), tx2: makeSelectedTransaction({reportID: 'report2'})};
+        mockSelectedReports = [makeSelectedReport({reportID: 'report1', canReject: true})];
+
+        // When the bulk actions are built on the Reports view
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // Then Reject is hidden, because it rejects whole reports and would leave that expense out
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+        expect(hasRejectOption(result.current.headerButtonsOptions)).toBe(false);
+    });
+
+    it('hides Reject offline', async () => {
+        // Given a selected report the user can reject while the device is offline
+        mockIsOffline = true;
+        mockSelectedTransactions = {tx1: makeSelectedTransaction({reportID: 'report1'})};
+        mockSelectedReports = [makeSelectedReport({reportID: 'report1', canReject: true})];
+
+        // When the bulk actions are built on the Reports view
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // Then Reject is hidden, matching bulk Reject for expenses
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+        expect(hasRejectOption(result.current.headerButtonsOptions)).toBe(false);
+    });
+
+    it('hides Reject when Select all is checked', async () => {
+        // Given "Select all" on the Reports view with a loaded report the user can reject
+        mockAreAllMatchingItemsSelected = true;
+        mockSelectedTransactions = {tx1: makeSelectedTransaction({reportID: 'report1'})};
+        mockSelectedReports = [makeSelectedReport({reportID: 'report1', canReject: true})];
+
+        // When the bulk actions are built on the Reports view
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+
+        // Then Reject is hidden, since only the loaded reports could be rejected and the backend has no command to reject every matching report
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions.length).toBeGreaterThan(0);
+        });
+        expect(hasRejectOption(result.current.headerButtonsOptions)).toBe(false);
+    });
+
+    it('opens the reject reason page when Reject is selected', async () => {
+        // Given a selected report the user can reject, after they dismissed the reject explanation
+        await Onyx.set(ONYXKEYS.NVP_DISMISSED_REJECT_USE_EXPLANATION, true);
+        mockSelectedTransactions = {tx1: makeSelectedTransaction({reportID: 'report1'})};
+        mockSelectedReports = [makeSelectedReport({reportID: 'report1', canReject: true})];
+        const {result} = renderHook(() => useSearchBulkActions({queryJSON: expenseReportQueryJSON}), {wrapper: OnyxListItemProvider});
+        await waitFor(() => {
+            expect(hasRejectOption(result.current.headerButtonsOptions)).toBe(true);
+        });
+        await waitForBatchedUpdates();
+
+        // When the user selects Reject
+        act(() => {
+            result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.REJECT)?.onSelected?.();
+        });
+
+        // Then the reason page opens once, so one reason applies to every selected report
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.SEARCH_REJECT_REASON_RHP);
     });
 });

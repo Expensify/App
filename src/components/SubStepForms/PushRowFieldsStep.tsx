@@ -16,7 +16,7 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 import React from 'react';
 
 type PushRowField<TFormID extends keyof OnyxFormValuesMapping> = {
-    inputID: FormOnyxKeys<TFormID>;
+    inputID: Extract<FormOnyxKeys<TFormID>, string>;
     defaultValue: string;
     options: Record<string, string>;
     description: string;
@@ -33,30 +33,12 @@ type PushRowFieldsStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPa
     pushRowFields: Array<PushRowField<TFormID>>;
 };
 
-type PushRowFieldWidened = {
-    inputID: FormOnyxKeys<keyof OnyxFormValuesMapping>;
-    defaultValue: string;
-    options: Record<string, string>;
-    description: string;
-    modalHeaderTitle: string;
-    searchInputTitle: string;
-    sentryLabel?: SentryLabel;
-};
-
-type PushRowFieldsStepPropsWidened = Omit<PushRowFieldsStepProps<keyof OnyxFormValuesMapping>, 'pushRowFields'> & {
-    pushRowFields: PushRowFieldWidened[];
-};
-
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function PushRowFieldsStepImpl({formID, formTitle, submitButtonText, pushRowFields, onSubmit, isEditing}: PushRowFieldsStepPropsWidened) {
+function PushRowFieldsStep<TFormID extends keyof OnyxFormValuesMapping>({formID, formTitle, submitButtonText, pushRowFields, onSubmit, isEditing}: PushRowFieldsStepProps<TFormID>) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const pushRowFieldsIDs = pushRowFields.map((field) => field.inputID);
 
-    const validate = (values: FormOnyxValues<keyof OnyxFormValuesMapping>): FormInputErrors<keyof OnyxFormValuesMapping> => {
+    const validate = (values: FormOnyxValues<TFormID>): FormInputErrors<TFormID> => {
         return getFieldRequiredErrors(values, pushRowFieldsIDs, translate);
     };
 
@@ -70,26 +52,22 @@ function PushRowFieldsStepImpl({formID, formTitle, submitButtonText, pushRowFiel
             validate={validate}
         >
             <Text style={[styles.textHeadlineLineHeightXXL, styles.mh5, styles.mb3]}>{formTitle}</Text>
-            {pushRowFields.map((pushRowField: PushRowFieldWidened) => (
+            {pushRowFields.map((pushRowField) => (
                 <InputWrapper
-                    key={pushRowField.inputID as string}
+                    key={pushRowField.inputID}
                     InputComponent={PushRowWithModal}
                     optionsList={pushRowField.options}
                     description={pushRowField.description}
                     modalHeaderTitle={pushRowField.modalHeaderTitle}
                     searchInputTitle={pushRowField.searchInputTitle}
                     sentryLabel={pushRowField.sentryLabel}
-                    inputID={pushRowField.inputID as string}
+                    inputID={pushRowField.inputID}
                     shouldSaveDraft={!isEditing}
                     defaultValue={pushRowField.defaultValue}
                 />
             ))}
         </FormProvider>
     );
-}
-
-function PushRowFieldsStep<TFormID extends keyof OnyxFormValuesMapping>(props: PushRowFieldsStepProps<TFormID>) {
-    return <PushRowFieldsStepImpl {...(props as unknown as PushRowFieldsStepPropsWidened)} />;
 }
 
 export default PushRowFieldsStep;

@@ -6,6 +6,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -59,6 +60,8 @@ function DigitsExportMethodPage({policy}: WithPolicyConnectionsProps) {
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(data, selectAccountingMethod);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -67,10 +70,10 @@ function DigitsExportMethodPage({policy}: WithPolicyConnectionsProps) {
             shouldBeBlocked={!autoSync}
             displayName="DigitsExportMethodPage"
             title="workspace.digits.accountingMethods.label"
-            data={data}
+            data={draft.data}
             headerContent={headerContent}
-            onSelectRow={selectAccountingMethod}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={accountingMethod}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.DIGITS}

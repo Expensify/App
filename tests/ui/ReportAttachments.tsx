@@ -15,7 +15,9 @@ import type {AuthScreensParamList} from '@navigation/types';
 
 import AttachmentModalScreen from '@pages/media/AttachmentModalScreen';
 import {AttachmentModalContextProvider} from '@pages/media/AttachmentModalScreen/AttachmentModalContext';
+import AddAttachmentModalCarouselView from '@pages/media/AttachmentModalScreen/routes/report/ReportAddAttachmentModalContent/AddAttachmentModalCarouselView';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type {Report, ReportActions} from '@src/types/onyx';
@@ -268,4 +270,78 @@ describe('ReportAttachments', () => {
             expect(getOpenReportParams(reportAttachmentID)).toEqual(expect.objectContaining({fullPolicySnapshotPolicyID: 'policy1', fullPolicySnapshotLastModified: '123'}));
         },
     );
+
+    it.each([
+        {scenario: 'a loaded chat', canPost: true, hasReport: true, hasLoaded: true, hasActions: true, attachmentID: undefined, shouldFetch: false},
+        {scenario: 'a chat not opened since reload', canPost: true, hasReport: true, hasLoaded: false, hasActions: true, attachmentID: undefined, shouldFetch: false},
+        {
+            scenario: 'a chat whose first load is still running',
+            canPost: true,
+            hasReport: true,
+            hasLoaded: false,
+            hasActions: true,
+            isLoadingAtOpen: true,
+            attachmentID: undefined,
+            shouldFetch: false,
+        },
+        {scenario: 'a chat without cached messages', canPost: true, hasReport: true, hasLoaded: false, hasActions: false, attachmentID: undefined, shouldFetch: false},
+        {scenario: 'a chat missing from Onyx', canPost: true, hasReport: false, hasLoaded: false, hasActions: false, attachmentID: undefined, shouldFetch: true},
+        {scenario: 'a chat the user cannot post in', canPost: false, hasReport: true, hasLoaded: true, hasActions: true, attachmentID: undefined, shouldFetch: true},
+        {scenario: 'a missing target action', canPost: true, hasReport: true, hasLoaded: true, hasActions: true, attachmentID: '90000001_0', shouldFetch: true},
+    ])('checks whether attachment preview needs OpenReport for $scenario', async ({hasReport, canPost, hasLoaded, hasActions, isLoadingAtOpen = false, attachmentID, shouldFetch}) => {
+        // Given a chat whose Onyx data matches the scenario, because a picked file only needs a chat the user can post in to show its preview
+        await act(async () => {
+            // Set explicitly, because a report written by an earlier test can land after Onyx.clear
+            await Onyx.set(
+                `${ONYXKEYS.COLLECTION.REPORT}${reportAttachmentID}`,
+                hasReport ? {...reportAttachmentOnyx, permissions: canPost ? undefined : [CONST.REPORT.PERMISSIONS.READ]} : null,
+            );
+            if (hasActions) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportAttachmentID}`, reportActionsAttachmentOnyx);
+            }
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportAttachmentID}`, {
+                hasOnceLoadedReportActions: hasLoaded,
+                isLoadingInitialReportActions: isLoadingAtOpen,
+            });
+        });
+        await waitForBatchedUpdatesWithAct();
+        const mockFetch = getGlobalFetchMock();
+        global.fetch = mockFetch;
+        mockFetch.pause();
+        try {
+            // When the user picks a new file to send in that chat
+            renderPage(SCREENS.REPORT_ADD_ATTACHMENT, {
+                reportID: reportAttachmentID,
+                attachmentID,
+                file: {name: 'receipt.jpg', uri: 'blob:local-receipt', type: 'image/jpeg', width: 800, height: 600},
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then OpenReport and the spinner appear only when the chat still needs loading, otherwise the photo shows right away
+            expect({
+                requests: getFetchMockCalls(WRITE_COMMANDS.OPEN_REPORT).length,
+                spinner: !!screen.queryByTestId('attachment-loading-spinner'),
+                preview: !!screen.UNSAFE_queryByType(AddAttachmentModalCarouselView),
+            }).toEqual({requests: shouldFetch ? 1 : 0, spinner: shouldFetch, preview: !shouldFetch});
+
+            if (!shouldFetch) {
+                // And the preview shows the picked file itself
+                expect(screen.UNSAFE_getByType(AddAttachmentModalCarouselView).props.files).toEqual([expect.objectContaining({uri: 'blob:local-receipt'})]);
+
+                // An unrelated background refresh should not hide the locally selected photo.
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportAttachmentID}`, {isLoadingInitialReportActions: true});
+                });
+                await waitForBatchedUpdatesWithAct();
+                expect(screen.queryByTestId('attachment-loading-spinner')).toBeNull();
+                expect(screen.UNSAFE_queryByType(AddAttachmentModalCarouselView)).not.toBeNull();
+                expect(getFetchMockCalls(WRITE_COMMANDS.OPEN_REPORT)).toHaveLength(0);
+            }
+        } finally {
+            await act(async () => {
+                await mockFetch.resume();
+            });
+            await waitForBatchedUpdatesWithAct();
+        }
+    });
 });

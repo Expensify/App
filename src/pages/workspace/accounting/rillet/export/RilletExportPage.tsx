@@ -23,7 +23,6 @@ import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOpt
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
-import type {CardFeedWithNumber} from '@src/types/onyx/CardFeeds';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -45,19 +44,21 @@ function RilletExportPage({policy}: WithPolicyConnectionsProps) {
     const defaultCompanyCardVendor = rilletData?.vendors?.find((vendor) => vendor.id === rilletConfig?.export?.defaultVendorID);
     const companyCardAccount = rilletData?.accounts?.find((account) => account.code === rilletConfig?.export?.creditCardAccountCode);
     const exportToMultipleAccounts = rilletConfig?.export?.exportToMultipleAccounts ?? false;
-    const cardProgramsUsingCustomAccountsCount = Object.keys(rilletConfig?.export?.cardProgramAccounts ?? {}).filter(
-        (cardFeed) => findMatchingCards(cardFeeds ?? {}, cardLists, cardFeed as CardFeedWithNumber).length > 0,
-    ).length;
+    const activeCards = findMatchingCards(cardFeeds ?? {}, cardLists);
+    const savedCardProgramFeeds = Object.keys(rilletConfig?.export?.cardProgramAccounts ?? {});
+    // Saved feed keys are plain strings, so they are matched against the feeds of the active cards
+    const activeCardFeeds = savedCardProgramFeeds.length > 0 ? new Set<string>(activeCards.map((card) => card.bank)) : undefined;
+    const cardProgramsUsingCustomAccountsCount = savedCardProgramFeeds.filter((cardFeed) => activeCardFeeds?.has(cardFeed)).length;
     const cardProgramsOfflineFeedbackKeys = Object.values(cardFeeds ?? {}).map((program) => `${CONST.RILLET_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${program.feed}`);
     const cardsUsingCustomAccountsCount = getCardsUsingCustomExportCount(cardFeeds ?? {}, cardLists, CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_RILLET_EXPORT_ACCOUNT);
-    const hasActiveCards = findMatchingCards(cardFeeds ?? {}, cardLists).length > 0;
+    const hasActiveCards = activeCards.length > 0;
 
     const {isAccordionExpanded: isExportToMultipleAccountsAccordionExpanded, shouldAnimateAccordionSection: shouldAnimateExportToMultipleAccountsAccordionSection} =
         useAccordionAnimation(exportToMultipleAccounts);
 
     return (
         <ConnectionLayout
-            onBackButtonPress={() => Navigation.goBack(ROUTES.WORKSPACE_CONNECTIONS_ACCOUNTING.getRoute(policyID))}
+            onBackButtonPress={() => Navigation.goBack()}
             displayName="RilletExportPage"
             headerTitle="workspace.accounting.export"
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}

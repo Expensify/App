@@ -107,15 +107,19 @@ function convertToFrontendAmountAsString(amountAsInt: number | null | undefined,
 }
 
 /**
- * Same as convertToDisplayString but always formats with the `en` locale. Used for building optimistic
- * report action messages, which are stored on the action in English regardless of the viewer's locale.
- * Decimals are injected from useCurrencyListActions().getCurrencyDecimals, because this module does not read the currency list.
+ * Format an amount in "cents" with its currency symbol. The caller supplies the decimal lookup
+ * so this works with either the live currency list or a snapshot.
  */
-function convertToDisplayStringEnLocale(amountInCents: number, currency: string | undefined, getCurrencyDecimalsImpl: CurrencyListActionsContextType['getCurrencyDecimals']): string {
+function convertToDisplayStringForLocale(
+    locale: Locale | undefined,
+    amountInCents: number | undefined,
+    currency: string | undefined,
+    getCurrencyDecimalsImpl: CurrencyListActionsContextType['getCurrencyDecimals'],
+): string {
     const currencyWithFallback = sanitizeCurrencyCode(currency);
     const decimals = getCurrencyDecimalsImpl(currencyWithFallback);
-    const convertedAmount = convertToFrontendAmountAsInteger(amountInCents, decimals);
-    return format(CONST.LOCALES.EN, convertedAmount, {
+    const convertedAmount = convertToFrontendAmountAsInteger(amountInCents ?? 0, decimals);
+    return format(locale, convertedAmount, {
         style: 'currency',
         currency: currencyWithFallback,
 
@@ -125,6 +129,13 @@ function convertToDisplayStringEnLocale(amountInCents: number, currency: string 
         // For currencies that have decimal places > 2, floor to 2 instead as we don't support more than 2 decimal places.
         maximumFractionDigits: 2,
     });
+}
+
+/**
+ * Optimistic report action messages are stored in English regardless of the viewer's locale.
+ */
+function convertToDisplayStringEnLocale(amountInCents: number, currency: string | undefined, getCurrencyDecimalsImpl: CurrencyListActionsContextType['getCurrencyDecimals']): string {
+    return convertToDisplayStringForLocale(CONST.LOCALES.EN, amountInCents, currency, getCurrencyDecimalsImpl);
 }
 
 /**
@@ -216,6 +227,7 @@ export {
     convertToFrontendAmountAsInteger,
     convertToFrontendAmountAsString,
     convertToDisplayStringEnLocale,
+    convertToDisplayStringForLocale,
     convertAmountToDisplayString,
     convertToDisplayStringWithoutCurrencyEnLocale,
     convertToDisplayStringWithoutCurrencyForLocale,

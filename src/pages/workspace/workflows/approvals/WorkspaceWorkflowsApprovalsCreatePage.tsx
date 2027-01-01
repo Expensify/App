@@ -7,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePressLoading from '@hooks/usePressLoading';
@@ -17,6 +18,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, goBackFromInvalidPolicy, isControlPolicy, isPendingDeletePolicy, shouldHideDynamicExternalWorkflowPeople} from '@libs/PolicyUtils';
+import {shouldFilterExpensifyTeam} from '@libs/PolicyUtils/expensifyTeam';
 import {getWorkflowMemberEmails, includesEveryWorkspaceMember, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
@@ -46,6 +48,7 @@ type WorkspaceWorkflowsApprovalsCreatePageProps = WithPolicyAndFullscreenLoading
     PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_NEW>;
 
 function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = true, route}: WorkspaceWorkflowsApprovalsCreatePageProps) {
+    const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(route.params.policyID);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
@@ -64,7 +67,7 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
         (isEmptyObject(policy) && !isLoadingReportData) ||
         !canWriteApprovals ||
         isPendingDeletePolicy(policy) ||
-        isApprovalWorkflowLockedByIntegration(policy) ||
+        isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules) ||
         shouldHideDynamicExternalWorkflowPeople(policy);
 
     useRedirectNonControlWorkspaceToApprovalsUpgrade(policy, shouldShowNotFoundView);
@@ -80,7 +83,10 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
         }
 
         // A workflow with everyone in it leaves every other workflow empty, so it becomes the default one
-        const workflowToCreate = {...approvalWorkflow, isDefault: includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList)};
+        const workflowToCreate = {
+            ...approvalWorkflow,
+            isDefault: includesEveryWorkspaceMember(getWorkflowMemberEmails(approvalWorkflow.members), policy?.employeeList, shouldFilterExpensifyTeam(policy?.owner, currentUserLogin)),
+        };
 
         startWithLoading(async () => {
             if (shouldUseApprovalWorkflowRules) {

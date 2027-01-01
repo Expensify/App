@@ -428,7 +428,8 @@ describe('TravelBilling', () => {
                                 monthlySettlementDate: null,
                             }),
                             errorFields: {
-                                monthlySettlementDate: expect.anything() as unknown,
+                                // Keyed at 0 so a server message always outranks it
+                                monthlySettlementDate: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage', 0),
                             },
                         }),
                     }),

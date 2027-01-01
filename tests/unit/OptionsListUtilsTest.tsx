@@ -1,7 +1,7 @@
 import {act, render, renderHook} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -19,7 +19,6 @@ import {
     createFilteredOptionList,
     createOption,
     createOptionFromReport,
-    doesReportMatchSearchTerms,
     filterAndOrderOptions,
     filterReports,
     filterSelfDMChat,
@@ -46,6 +45,7 @@ import {
     recentReportComparator,
 } from '@libs/OptionsListUtils';
 import {getCurrentUserSearchTerms, getPersonalDetailSearchTerms} from '@libs/OptionsListUtils/searchMatchUtils';
+import {doesReportMatchPreparedTerms, prepareSearchTerms} from '@libs/OptionsListUtils/searchTextCache';
 import {canCreateTaskInReport, canUserPerformWriteAction, isCanceledTaskReport} from '@libs/ReportUtils';
 import type {OptionData} from '@libs/ReportUtils';
 import SidebarUtils from '@libs/SidebarUtils';
@@ -3290,6 +3290,7 @@ describe('OptionsListUtils', () => {
             const expected: HydratedPersonalDetailOption = {
                 item: PARITY_PERSONAL_DETAIL,
                 ...createOption({
+                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     dateFnsLocale: undefined,
                     convertToDisplayString,
@@ -3366,6 +3367,7 @@ describe('OptionsListUtils', () => {
             // rather than the one it would build with conciergeReportID dropped
             const hydrated = hydrateContactOption(shell);
             const withConcierge = createOption({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -6740,7 +6742,7 @@ describe('OptionsListUtils', () => {
             ).reports;
 
             // Then the returned reports should match the expected values
-            expect(reports.at(10)?.subtitle).toBe(`Submits to Mister Fantastic`);
+            expect(reports.find((report) => report.reportID === '11')?.subtitle).toBe(`Submits to Mister Fantastic`);
 
             await Onyx.set(ONYXKEYS.NVP_PREFERRED_LOCALE, CONST.LOCALES.ES);
 
@@ -6766,7 +6768,7 @@ describe('OptionsListUtils', () => {
             ).reports;
             // Then the returned reports should change to Spanish
             // cspell:disable-next-line
-            expect(newReports.at(10)?.subtitle).toBe('Se envía a Mister Fantastic');
+            expect(newReports.find((report) => report.reportID === '11')?.subtitle).toBe('Se envía a Mister Fantastic');
         });
     });
 
@@ -7758,6 +7760,7 @@ describe('OptionsListUtils', () => {
 
                 // When the option is built from it
                 const option = createOptionFromReport({
+                    personalDetailsByLogin: undefined,
                     lastActions: undefined,
                     dateFnsLocale: undefined,
                     currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -8315,7 +8318,7 @@ describe('OptionsListUtils', () => {
         });
     });
 
-    describe('doesReportMatchSearchTerms()', () => {
+    describe('doesReportMatchPreparedTerms()', () => {
         const report: SearchOption<Report> = {
             reportID: 'email',
             keyForList: 'email',
@@ -8327,7 +8330,7 @@ describe('OptionsListUtils', () => {
         it('matches an email query against an email address', () => {
             // Given a report with a matching email address
             // When the query is an email search
-            const doesMatch = doesReportMatchSearchTerms(report, ['person@'], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(report, prepareSearchTerms(['person@']), translateLocal);
 
             // Then the report matches
             expect(doesMatch).toBe(true);
@@ -8343,7 +8346,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the query uses the same accented name in uppercase
-            const doesMatch = doesReportMatchSearchTerms(groupReport, ['JOSÉ'], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(groupReport, prepareSearchTerms(['JOSÉ']), translateLocal);
 
             // Then the group report matches
             expect(doesMatch).toBe(true);
@@ -8365,7 +8368,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the query uses that participant name
-            const doesMatch = doesReportMatchSearchTerms(groupReport, [displayName], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(groupReport, prepareSearchTerms([displayName]), translateLocal);
 
             // Then the group report matches
             expect(doesMatch).toBe(true);
@@ -8380,7 +8383,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the query is the localized word the current user uses to refer to themselves
-            const doesMatch = doesReportMatchSearchTerms(selfDMReport, [searchTerm], translateLocal);
+            const doesMatch = doesReportMatchPreparedTerms(selfDMReport, prepareSearchTerms([searchTerm]), translateLocal);
 
             // Then the self DM matches, so it shows up in pickers like New chat
             expect(doesMatch).toBe(true);
@@ -8929,6 +8932,7 @@ describe('OptionsListUtils', () => {
             await waitForBatchedUpdates();
 
             const result = createOption({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -8975,6 +8979,7 @@ describe('OptionsListUtils', () => {
             await waitForBatchedUpdates();
 
             const result = createOption({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -9011,6 +9016,7 @@ describe('OptionsListUtils', () => {
 
             // Should not throw when reports is undefined
             const result = createOption({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -9035,7 +9041,7 @@ describe('OptionsListUtils', () => {
                 accountID: 2,
                 login: 'tonystark@expensify.com',
             };
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // formatPhoneNumber replaces spaces with non-breaking spaces, so normalize before comparing.
             expect(result.text?.replaceAll(String.fromCharCode(0xa0), ' ')).toBe('Iron Man');
@@ -9050,7 +9056,7 @@ describe('OptionsListUtils', () => {
                 login: 'tonystark@expensify.com',
                 displayName: 'Override Name',
             };
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // participant.displayName takes precedence and is returned as-is.
             expect(result.text).toBe('Override Name');
@@ -9065,7 +9071,7 @@ describe('OptionsListUtils', () => {
                 text: 'John Smith',
             };
 
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             expect(result.text).toBe('John Smith');
             expect(result.login).toBe('+12025550123@expensify.sms');
@@ -9077,7 +9083,7 @@ describe('OptionsListUtils', () => {
                 login: '+12025550124@expensify.sms',
             };
 
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // The display name should be derived from the login (formatted phone), not be empty.
             expect(result.text).toBeTruthy();
@@ -9093,7 +9099,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the participant option is built
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // Then it points at the canonical account so the existing chat with them can be found
             expect(result.accountID).toBe(2);
@@ -9118,7 +9124,7 @@ describe('OptionsListUtils', () => {
             };
 
             // When the participant option is built
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             // Then it points at the canonical account so the existing chat with them can be found
             expect(result.accountID).toBe(canonicalAccountID);
@@ -9131,7 +9137,7 @@ describe('OptionsListUtils', () => {
         it('uses participant.login when no accountID is provided', () => {
             const participant: Participant = {login: 'guest@example.com'};
 
-            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal);
+            const result = getParticipantsOption(participant, PERSONAL_DETAILS, translateLocal, formatPhoneNumber);
 
             expect(result.login).toBe('guest@example.com');
             expect(result.keyForList).toBe('guest@example.com');
@@ -9152,7 +9158,7 @@ describe('OptionsListUtils', () => {
             };
 
             const participant: Participant = {accountID: 42};
-            const result = getParticipantsOption(participant, personalDetails, translateLocal);
+            const result = getParticipantsOption(participant, personalDetails, translateLocal, formatPhoneNumber);
 
             expect(result.firstName).toBe('Agent');
             expect(result.lastName).toBe('Smith');
@@ -12226,6 +12232,7 @@ describe('OptionsListUtils', () => {
 
             // When we call createOption with the linked chat report
             const result = createOption({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,
@@ -12359,6 +12366,7 @@ describe('OptionsListUtils', () => {
 
             // When the threaded conciergeReportID matches the report
             const conciergeOption = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -12378,6 +12386,7 @@ describe('OptionsListUtils', () => {
 
             // And an identical report with a non-matching conciergeReportID is not treated as Concierge
             const regularOption = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -12414,6 +12423,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -12453,6 +12463,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -12491,6 +12502,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -12529,6 +12541,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -12568,6 +12581,7 @@ describe('OptionsListUtils', () => {
 
             const config = {showPersonalDetails: true};
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -12612,6 +12626,7 @@ describe('OptionsListUtils', () => {
             await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, PERSONAL_DETAILS);
 
             const roomOption = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -12628,6 +12643,7 @@ describe('OptionsListUtils', () => {
                 formatPhoneNumber,
             });
             const personalDetailsOption = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -12708,8 +12724,8 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for the report owner, and for somebody else
-                const ownOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
-                const otherOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
+                const ownOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
+                const otherOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then the wording follows the passed currentUserAccountID
                 expect(ownOption.alternateText).toContain('your bank account ending in 1111');
@@ -12726,8 +12742,8 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for the report owner, and for somebody else
-                const ownOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
-                const otherOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
+                const ownOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: ownerAccountID, formatPhoneNumber});
+                const otherOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then the wording follows the passed currentUserAccountID
                 expect(ownOption.alternateText).toContain('your bank account ending in 2222');
@@ -12743,7 +12759,7 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for a different account than the one in the session
-                const option = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
+                const option = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then the passed account wins over the module-level session value, so the owner is named explicitly
                 expect(option.alternateText).toContain(`${SUBMITTER_LOGIN}'s bank account ending in 3333`);
@@ -12759,8 +12775,8 @@ describe('OptionsListUtils', () => {
                 });
 
                 // When the option is built for the report owner, and for somebody else
-                const ownOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 42, formatPhoneNumber});
-                const otherOption = createOptionFromReport({lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
+                const ownOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: 42, formatPhoneNumber});
+                const otherOption = createOptionFromReport({personalDetailsByLogin: undefined, lastActions: undefined, ...params, currentUserAccountID: 999, formatPhoneNumber});
 
                 // Then both previews are identical
                 expect(ownOption.alternateText).toBe(otherOption.alternateText);
@@ -13546,6 +13562,8 @@ describe('OptionsListUtils', () => {
     });
     describe('getValidOptions() with recentAttendees', () => {
         const recentAttendees = Array.from({length: 8}, (_, index) => ({
+            reportID: '',
+            keyForList: `john${index}@example.com`,
             login: `john${index}@example.com`,
             text: `John ${index}`,
             accountID: 1000 + index,
@@ -13653,6 +13671,7 @@ describe('OptionsListUtils', () => {
             const sortedActions = {[report.reportID]: [reportAction]};
 
             const result = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
@@ -14661,6 +14680,7 @@ describe('OptionsListUtils', () => {
 
             // When the option is built with that member passed as pending removal
             const option = createOptionFromReport({
+                personalDetailsByLogin: undefined,
                 lastActions: undefined,
                 dateFnsLocale: undefined,
                 convertToDisplayString,

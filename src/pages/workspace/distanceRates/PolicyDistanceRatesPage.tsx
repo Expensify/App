@@ -42,7 +42,7 @@ import {convertAmountToDisplayString} from '@libs/CurrencyUtils';
 import {getLatestErrorFieldForAnyField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
-import {getTaxReclaimableAmount} from '@libs/PolicyDistanceRatesUtils';
+import {getDeleteDistanceRatesPrompt, getTaxReclaimableAmount} from '@libs/PolicyDistanceRatesUtils';
 import {getDistanceRateCustomUnit, isTaxTrackingEnabled, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils';
 import showInlineEditError from '@libs/showInlineEditError';
 
@@ -71,7 +71,7 @@ function PolicyDistanceRatesPage({
     },
 }: PolicyDistanceRatesPageProps) {
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Close', 'DotIndicator', 'Gear', 'Plus', 'Trashcan']);
-    const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
     const styles = useThemeStyles();
     const theme = useTheme();
     const {pageGutter} = useLayoutSpacing();
@@ -259,7 +259,7 @@ function PolicyDistanceRatesPage({
 
         const transactionIDsAffected = selectedDistanceRates.flatMap((rateID) => eligibleTransactionsData?.rateIDToTransactionIDsMap?.[rateID] ?? []);
 
-        deletePolicyDistanceRates(policyID, customUnit, selectedDistanceRates, transactionIDsAffected, transactionViolations, getReviewWorkspaceSettingsTaskCompletion());
+        deletePolicyDistanceRates(policyID, customUnit, selectedDistanceRates, transactionIDsAffected, transactionViolations, policy, getReviewWorkspaceSettingsTaskCompletion());
         setSelectedDistanceRates([]);
     };
 
@@ -355,7 +355,7 @@ function PolicyDistanceRatesPage({
                     }
                     const {action} = await showConfirmModal({
                         title: translate('workspace.distanceRates.deleteDistanceRate'),
-                        prompt: translate('workspace.distanceRates.areYouSureDelete', {count: selectedDistanceRates.length}),
+                        prompt: getDeleteDistanceRatesPrompt(translate, policy, customUnit, selectedDistanceRates),
                         confirmText: translate('common.delete'),
                         cancelText: translate('common.cancel'),
                         buttonVariant: CONST.BUTTON_VARIANT.DANGER,
@@ -436,7 +436,7 @@ function PolicyDistanceRatesPage({
                     onPress={() => null}
                     options={getBulkActionsButtonOptions()}
                     style={[shouldDisplayButtonsInSeparateLine && styles.flexGrow1]}
-                    wrapperStyle={!isInLandscapeMode ? styles.w100 : undefined}
+                    wrapperStyle={shouldDisplayButtonsInSeparateLine ? styles.w100 : undefined}
                     isSplitButton={false}
                     isDisabled={!selectedDistanceRates.length}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.DISTANCE_RATES.BULK_ACTIONS_DROPDOWN}

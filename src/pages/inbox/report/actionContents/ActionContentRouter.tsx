@@ -82,6 +82,7 @@ import ChatMessageContent from './ChatMessageContent';
 import ChatTransactionPreview from './ChatTransactionPreview';
 import ConciergeAutoMatchVendorContent from './ConciergeAutoMatchVendorContent';
 import ConfirmWhisperContent from './ConfirmWhisperContent';
+import ExportFailedContent from './ExportFailedContent';
 import FraudAlertContent from './FraudAlertContent';
 import HomeAddressRequiredContent from './HomeAddressRequiredContent';
 import IntegrationMessage from './IntegrationMessage';
@@ -100,6 +101,7 @@ import RemovedFromApprovalChainContent from './RemovedFromApprovalChainContent';
 import ReportActionMessageContent from './ReportActionMessageContent';
 import ReportMentionWhisperContent from './ReportMentionWhisperContent';
 import SimpleMessageContent from './SimpleMessageContent';
+import TravelBookingDecisionContent from './TravelBookingDecisionContent';
 
 type ActionContentRouterProps = {
     action: OnyxTypes.ReportAction;
@@ -431,6 +433,14 @@ function ActionContentRouter({
             </ReportActionItemBasicMessage>
         );
     }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION)) {
+        return (
+            <TravelBookingDecisionContent
+                action={action}
+                reportID={reportID}
+            />
+        );
+    }
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE)) {
         return (
             <ReportActionItemBasicMessage message="">
@@ -543,6 +553,15 @@ function ActionContentRouter({
                 action={action}
                 policyID={policyID}
                 originalReport={originalReport}
+            />
+        );
+    }
+    if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.EXPORT_FAILED)) {
+        return (
+            <ExportFailedContent
+                action={action}
+                policyID={actionOwnerReportStable?.policyID}
+                reportID={actionOwnerReportID}
             />
         );
     }

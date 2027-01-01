@@ -250,6 +250,9 @@ type ReportActionBase = OnyxCommon.OnyxValueWithOfflineFeedback<{
 
     adminAccountID?: number;
 
+    /** Set by the server when a support agent took this action while logged in as the actor through Supportal. Only sent on real-time updates; loaded history carries it in `originalMessage`. */
+    supportAccountID?: number;
+
     /** These are the account IDs to whom a message was whispered. It is used to check if a specific user should be displayed a whisper message or not. */
     whisperedToAccountIDs?: number[];
 
@@ -287,6 +290,21 @@ type ReportAction<T extends ReportActionName = ReportActionName> = ReportActionB
 /** Record of report actions, indexed by report action ID */
 type ReportActions = Record<string, ReportAction>;
 
+/** The sorted actions, last action and one-transaction thread ID of every report that has actions */
+type SortedReportActionsData = {
+    /** Sorted report actions keyed by report ID */
+    sortedActions: Record<string, ReportAction[]>;
+
+    /** Last report action for each report, keyed by report ID */
+    lastActions: Record<string, ReportAction>;
+
+    /** One-transaction thread report IDs keyed by report ID */
+    transactionThreadIDs: Record<string, string | undefined>;
+};
+
+/** Whether each cached action of a report is visible, keyed by reportID and then by reportActionID. */
+type VisibleReportActions = Record<string, Record<string, boolean>>;
+
 /** Collection of mock report actions, indexed by reportActions_${reportID} */
 type ReportActionsCollectionDataSet = CollectionDataSet<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>;
 
@@ -312,4 +330,13 @@ type PolicyChangeLogCopyReportActionNames =
     | typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.COPY_TRAVEL;
 
 export default ReportAction;
-export type {ReportActions, Message, OriginalMessage, ReportActionsCollectionDataSet, OldDotReportAction, PolicyChangeLogCopyReportActionNames};
+export type {
+    ReportActions,
+    SortedReportActionsData,
+    VisibleReportActions,
+    Message,
+    OriginalMessage,
+    ReportActionsCollectionDataSet,
+    OldDotReportAction,
+    PolicyChangeLogCopyReportActionNames,
+};

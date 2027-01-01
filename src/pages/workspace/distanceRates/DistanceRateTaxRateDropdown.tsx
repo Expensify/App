@@ -6,10 +6,13 @@ import DropdownField from '@components/DropdownField';
 import type {ValuePickerItem} from '@components/ValuePicker/types';
 import ValueSelectionList from '@components/ValuePicker/ValueSelectionList';
 
+import ComposerFocusManager from '@libs/ComposerFocusManager';
+
 import CONST from '@src/CONST';
 
 import noop from 'lodash/noop';
 import React from 'react';
+import {Keyboard} from 'react-native';
 
 type DistanceRateTaxRateDropdownProps = {
     label: string;
@@ -35,6 +38,11 @@ function DistanceRateTaxRateDropdown({label, selectedTaxRateCode, taxRates, onSe
             shouldOpenInDropdown
             // The list always opens in place, so there is no full-page selector to fall back to
             onPress={noop}
+            // Same as the date pickers on this form. Otherwise closing the list brings back the keyboard of the field typed in before, covering it.
+            onOpen={() => {
+                ComposerFocusManager.blurActiveInput();
+                Keyboard.dismiss();
+            }}
             renderDropdown={({onClose, ...popoverProps}) => (
                 <AnchoredSelectionListPopover
                     {...popoverProps}
@@ -49,8 +57,12 @@ function DistanceRateTaxRateDropdown({label, selectedTaxRateCode, taxRates, onSe
                         items={taxRates}
                         selectedItem={selectedItem}
                         isVisible={popoverProps.isVisible}
+                        // The container already pads for the bottom safe area
+                        addBottomSafeAreaPadding={false}
                         onItemSelected={(item) => {
                             onSelectTaxRate(item.value ?? '');
+                            // The search input's keyboard would otherwise stay up until the list finishes closing
+                            Keyboard.dismiss();
                             onClose();
                         }}
                     />

@@ -5,6 +5,40 @@ import type {LoginList, Logins} from '@src/types/onyx';
 import {formatPhoneNumber, translateLocal} from '../utils/TestHelper';
 
 describe('UserUtils', () => {
+    describe('missing display name indicators', () => {
+        it.each([
+            {firstName: '', lastName: '', expected: true},
+            {firstName: 'Ada', lastName: '', expected: false},
+            {firstName: '', lastName: 'Lovelace', expected: true},
+            {firstName: ' ', lastName: 'Lovelace', expected: true},
+            {firstName: 'Ada', lastName: 'Lovelace', expected: false},
+        ])('shows INFO for missing names: %j', ({firstName, lastName, expected}) => {
+            // Given loaded personal details with a required first name and optional last name.
+            const personalDetails = {firstName, lastName};
+            // When calculating the Profile indicator from current personal details.
+            const status = UserUtils.getProfilePageBrickRoadIndicator(undefined, undefined, undefined, undefined, false, UserUtils.hasMissingDisplayName(personalDetails));
+            // Then a valid first name clears INFO even when the optional last name is empty.
+            expect(status).toBe(expected ? CONST.BRICK_ROAD_INDICATOR_STATUS.INFO : undefined);
+        });
+
+        it('does not flag unloaded details', () => {
+            // Given a current-user provider without a loaded personal-details record.
+            // When checking for missing names before that record arrives.
+            // Then there is no transient missing-name indicator.
+            expect(UserUtils.hasMissingDisplayName(undefined)).toBe(false);
+            expect(UserUtils.hasMissingDisplayName({})).toBe(false);
+        });
+
+        it('preserves error priority over missing-name INFO', () => {
+            // Given a missing name and a phone-number error.
+            const details = {errorFields: {phoneNumber: {message: 'error'}}};
+            // When calculating the Profile indicator.
+            const status = UserUtils.getProfilePageBrickRoadIndicator(undefined, details, undefined, undefined, false, true);
+            // Then the actionable error retains priority.
+            expect(status).toBe(CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR);
+        });
+    });
+
     describe('getContactMethodsOptions', () => {
         type TestCase = {
             name: string;
@@ -17,7 +51,7 @@ describe('UserUtils', () => {
             {
                 name: 'shows error indicator when any errorFields are present',
                 loginList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'user@example.com': {
                         partnerUserID: 'user@example.com',
                         errorFields: {addedLogin: {message: 'err'}},
@@ -29,12 +63,12 @@ describe('UserUtils', () => {
             {
                 name: 'shows info indicator for unvalidated non-default contact method',
                 loginList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'primary@example.com': {
                         partnerUserID: 'primary@example.com',
                         validatedDate: '2024-01-01',
                     },
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'secondary@example.com': {
                         partnerUserID: 'secondary@example.com',
                         // no validatedDate => unvalidated
@@ -47,12 +81,12 @@ describe('UserUtils', () => {
             {
                 name: 'shows no indicator when validated and no errors',
                 loginList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'ok@example.com': {
                         partnerUserID: 'ok@example.com',
                         validatedDate: '2024-01-01',
                     },
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'another@example.com': {
                         partnerUserID: 'another@example.com',
                         validatedDate: '2024-03-03',
@@ -151,7 +185,7 @@ describe('UserUtils', () => {
                     lastLogin: '2024-01-02',
                     validatedDate: '2024-01-01',
                     additionalData: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention -- Device metadata uses the server's field name.
+                        // eslint-disable-next-line hosted/naming-convention -- Device metadata uses the server's field name.
                         app_version: '',
                         deviceName: '',
                         os: '',
@@ -174,7 +208,7 @@ describe('UserUtils', () => {
             const defaultEmail = 'user@example.com';
             const deviceLogin = 'expensify.cash-device';
             const additionalData = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Device metadata uses the server's field name.
+                // eslint-disable-next-line hosted/naming-convention -- Device metadata uses the server's field name.
                 app_version: '',
                 deviceName: '',
                 os: '',
@@ -283,7 +317,7 @@ describe('UserUtils', () => {
             {
                 name: 'returns ERROR when any login has errorFields',
                 loginList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'a@example.com': {
                         partnerUserID: 'a@example.com',
                         errorFields: {validateCodeSent: {code: 'oops'}},
@@ -295,12 +329,12 @@ describe('UserUtils', () => {
             {
                 name: 'returns INFO when there is unvalidated non-default login and no errors',
                 loginList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'primary@example.com': {
                         partnerUserID: 'primary@example.com',
                         validatedDate: '2024-01-01',
                     },
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'pending@example.com': {
                         partnerUserID: 'pending@example.com',
                         // missing validatedDate => unvalidated
@@ -312,12 +346,12 @@ describe('UserUtils', () => {
             {
                 name: 'returns undefined when all validated and no errors',
                 loginList: {
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'a@example.com': {
                         partnerUserID: 'a@example.com',
                         validatedDate: '2024-01-01',
                     },
-                    // eslint-disable-next-line @typescript-eslint/naming-convention
+                    // eslint-disable-next-line hosted/naming-convention
                     'b@example.com': {
                         partnerUserID: 'b@example.com',
                         validatedDate: '2024-03-03',
@@ -343,7 +377,7 @@ describe('UserUtils', () => {
 
         test('keeps Expensify contact methods and excludes device and synthetic policy-domain logins', () => {
             const logins = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1_user@example.com': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -352,7 +386,7 @@ describe('UserUtils', () => {
                     lastLogin: '2024-01-02',
                     validatedDate: '2024-01-01',
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1_card@expensify-policy7c203ee7387a8f06.exfy': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -361,7 +395,7 @@ describe('UserUtils', () => {
                     lastLogin: '2024-01-02',
                     validatedDate: null,
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '14_device': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -385,7 +419,7 @@ describe('UserUtils', () => {
 
         test('sorts device logins by most recent timestamp first', () => {
             const logins = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '14_oldest': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -394,7 +428,7 @@ describe('UserUtils', () => {
                     lastLogin: '2024-01-02',
                     validatedDate: null,
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '16_newest': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -403,7 +437,7 @@ describe('UserUtils', () => {
                     lastLogin: '2024-03-10',
                     validatedDate: null,
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '83_middle': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -421,7 +455,7 @@ describe('UserUtils', () => {
 
         test('falls back to created when lastLogin is the default 2008 value', () => {
             const logins = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '14_a': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -430,7 +464,7 @@ describe('UserUtils', () => {
                     lastLogin: '2008-01-01',
                     validatedDate: null,
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '16_b': {
                     created: '2024-05-01',
                     accountID: 1,
@@ -461,7 +495,7 @@ describe('UserUtils', () => {
             // Given an account with an email contact method, a device login, the standard Integration Server login and two issued to OAuth partners,
             // one of which reached the client before the server sent partner names
             const logins = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '1_user@example.com': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -470,7 +504,7 @@ describe('UserUtils', () => {
                     lastLogin: '2024-01-02',
                     validatedDate: '2024-01-01',
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '14_device': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -479,7 +513,7 @@ describe('UserUtils', () => {
                     lastLogin: '2024-01-02',
                     validatedDate: null,
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '53_aa_user_example_com': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -488,7 +522,7 @@ describe('UserUtils', () => {
                     lastLogin: '2024-01-02',
                     validatedDate: null,
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '201_is-oauth-0123456789abcdef': {
                     created: '2024-01-01',
                     accountID: 1,
@@ -498,7 +532,7 @@ describe('UserUtils', () => {
                     validatedDate: null,
                     integrationPartnerName: 'Acme',
                 },
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 '202_is-oauth-fedcba9876543210': {
                     created: '2024-01-01',
                     accountID: 1,

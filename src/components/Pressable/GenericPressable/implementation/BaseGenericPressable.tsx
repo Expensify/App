@@ -16,6 +16,7 @@ import {notifyPressedTrigger, registerPressable} from '@libs/NavigationFocusRetu
 import {recordPress} from '@libs/telemetry/frameDrops/frameDropTimeline';
 
 import CONST from '@src/CONST';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {ViewKeyDownEvent} from '@src/types/utils/ReactNativeCompat';
 import type WithSentryLabel from '@src/types/utils/SentryLabel';
 
@@ -140,7 +141,7 @@ function GenericPressable({
         onLongPress(event);
     };
 
-    const onPressHandler = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const onPressHandler = (event?: PressEvent) => {
         if (isDisabled || !interactive) {
             return;
         }
@@ -163,7 +164,7 @@ function GenericPressable({
         onPressHandler(...args);
     };
 
-    const onKeyboardShortcutPressHandler = (event?: GestureResponderEvent | KeyboardEvent) => {
+    const onKeyboardShortcutPressHandler = (event?: PressEvent) => {
         onPressHandler(event);
     };
 

@@ -16,6 +16,7 @@ import type {
     EnableGlobalReimbursementsForUSDBankAccountParams,
     FinishCorpayBankAccountOnboardingParams,
     OpenReimbursementAccountPageParams,
+    ResendFailedValidationAmountsParams,
     SaveCorpayOnboardingBeneficialOwnerParams,
     SendReminderForCorpaySignerInformationParams,
     ShareBankAccountAndSetPayerParams,
@@ -1900,7 +1901,7 @@ function updateBankAccountName(bankAccountID: number, newName: string, oldName?:
     API.write(WRITE_COMMANDS.UPDATE_BANK_ACCOUNT, parameters, onyxData);
 }
 
-function createCorpayBankAccountForWalletFlow(data: InternationalBankAccountForm, classification: string, destinationCountry: string, preferredMethod: string) {
+function createCorpayBankAccountForWalletFlow(data: Partial<InternationalBankAccountForm>, classification: string, destinationCountry: string, preferredMethod: string) {
     const inputData = {
         ...data,
         classification,
@@ -2227,6 +2228,59 @@ function pressLockedBankAccount(
     Onyx.merge(`${ONYXKEYS.COLLECTION.NVP_LOCKED_VBA_UNLOCK_REQUESTED}${bankAccountID}`, new Date().toISOString());
 }
 
+function resendFailedValidationAmounts(bankAccountID: number) {
+    const parameters: ResendFailedValidationAmountsParams = {bankAccountID};
+
+    const onyxData: OnyxData<typeof ONYXKEYS.BANK_ACCOUNT_LIST> = {
+        optimisticData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {
+                    [bankAccountID]: {
+                        pendingFields: {accountData: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                        errors: null,
+                    },
+                },
+            },
+        ],
+        successData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {
+                    [bankAccountID]: {
+                        pendingFields: {accountData: null},
+                        accountData: {
+                            state: CONST.BANK_ACCOUNT.STATE.PENDING,
+                            additionalData: {lastNocCode: null},
+                        },
+                        errors: null,
+                    },
+                },
+            },
+        ],
+        failureData: [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.BANK_ACCOUNT_LIST,
+                value: {
+                    [bankAccountID]: {
+                        pendingFields: {accountData: null},
+                        errors: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                    },
+                },
+            },
+        ],
+    };
+
+    API.write(WRITE_COMMANDS.RESEND_FAILED_VALIDATION_AMOUNTS, parameters, onyxData);
+}
+
+function clearResendFailedValidationAmountsErrors(bankAccountID: number) {
+    Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, {[bankAccountID]: {errors: null}});
+}
+
 export {
     acceptACHContractForBankAccount,
     addBusinessWebsiteForDraft,
@@ -2300,6 +2354,8 @@ export {
     updatePersonalBankAccountInfo,
     initiateBankAccountUnlock,
     pressLockedBankAccount,
+    resendFailedValidationAmounts,
+    clearResendFailedValidationAmountsErrors,
     uploadUserKYBDocs,
     createCollectOnlyDepositAccount,
     createWithdrawalABAAccount,

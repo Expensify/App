@@ -131,6 +131,13 @@ You can update or remove approval workflows at any time as your team or process 
 3. Select a new member or deselect one to remove them.
 4. Click **Save**.
 
+To move one member to a different approval workflow:
+
+1. In the navigation tabs (on the left on web, on the bottom on mobile), select **Workspaces > [workspace name] > Members**.
+2. Select the member, then select their approver.
+3. In the workflow editor, select the first approver, select a different member, and select **Confirm**.
+4. Review the workflow, then select **Save** to join an existing workflow or **Add workflow** to create a new one.
+
 **Note:** When you change an approver in a workflow, any Outstanding reports assigned to the approver you replaced are reassigned to the new approver. A system message appears in the report confirming the reassignment. Reports are also reassigned when you remove an approver from the workspace or shorten an approval chain. Some reports are intentionally excluded — see the FAQ below for the full list of triggers and exclusions.
 
 ## Delete a Workflow

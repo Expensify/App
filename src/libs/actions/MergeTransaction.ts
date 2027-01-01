@@ -4,6 +4,7 @@ import type {LocaleContextProps} from '@components/LocaleContextProvider';
 import * as API from '@libs/API';
 import type {GetTransactionsForMergingParams, MergeTransactionParams} from '@libs/API/parameters';
 import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {normalizeAttendeesForAPI} from '@libs/AttendeeUtils';
 import Log from '@libs/Log';
 import {
     areTransactionsEligibleForMerge,
@@ -45,6 +46,7 @@ import type {
     Report,
     ReportAction,
     ReportActions,
+    ReportNameValuePairs,
     Rule,
     Transaction,
     TransactionViolations,
@@ -228,7 +230,13 @@ function getTransactionsForMergingLocally(
         return (
             areTransactionsEligibleForMerge(targetTransaction, transaction) &&
             !isTransactionPendingDelete(transaction) &&
-            isMoneyRequestReportEligibleForMerge(candidateReport, isCandidateAdmin, rules, getLoginByAccountID(candidateReport.ownerAccountID, personalDetails))
+            isMoneyRequestReportEligibleForMerge(
+                candidateReport,
+                isCandidateAdmin,
+                rules,
+                getLoginByAccountID(candidateReport.ownerAccountID, personalDetails),
+                getLoginByAccountID(candidateReport.managerID, personalDetails),
+            )
         );
     });
 
@@ -311,6 +319,7 @@ function getOnyxTargetTransactionData({
     targetTransactionThreadReport,
     targetTransactionThreadParentReport,
     iouReportOwnerLogin,
+    targetTransactionThreadParentReportNameValuePairs,
     policy,
     policyTags,
     policyCategories,
@@ -333,6 +342,8 @@ function getOnyxTargetTransactionData({
     targetTransactionThreadReport: OnyxEntry<Report>;
     targetTransactionThreadParentReport: OnyxEntry<Report>;
     iouReportOwnerLogin: string | undefined;
+    /** RNVP of `targetTransactionThreadParentReport` */
+    targetTransactionThreadParentReportNameValuePairs: OnyxEntry<ReportNameValuePairs>;
     policy: OnyxEntry<Policy>;
     policyTags: OnyxEntry<PolicyTagLists>;
     policyCategories: OnyxEntry<PolicyCategories>;
@@ -404,6 +415,7 @@ function getOnyxTargetTransactionData({
             getCurrencyDecimals,
             getCurrencySymbol,
             rules,
+            iouReportNameValuePairs: targetTransactionThreadParentReportNameValuePairs,
         });
     }
 
@@ -451,6 +463,8 @@ type MergeTransactionRequestParams = {
     targetTransactionThreadReport: OnyxEntry<Report>;
     targetTransactionThreadParentReport: OnyxEntry<Report>;
     iouReportOwnerLogin: string | undefined;
+    /** RNVP of `targetTransactionThreadParentReport` */
+    targetTransactionThreadParentReportNameValuePairs: OnyxEntry<ReportNameValuePairs>;
     policy: OnyxEntry<Policy>;
     policyTags: OnyxEntry<PolicyTagLists>;
     policyCategories: OnyxEntry<PolicyCategories>;
@@ -492,6 +506,7 @@ function mergeTransactionRequest({
     targetTransactionThreadReport,
     targetTransactionThreadParentReport,
     iouReportOwnerLogin,
+    targetTransactionThreadParentReportNameValuePairs,
     allTransactionViolations,
     policy,
     policyTags,
@@ -533,7 +548,7 @@ function mergeTransactionRequest({
             comment: mergeTransaction.description,
             customUnit: mergeTransaction.customUnit,
             waypoints: mergeTransaction.waypoints ?? null,
-            attendees: mergeTransaction.attendees,
+            attendees: mergeTransaction.attendees && normalizeAttendeesForAPI(mergeTransaction.attendees),
             originalTransactionID: mergeTransaction.originalTransactionID,
             ...(mergeTransaction.odometerStart !== undefined && {odometerStart: mergeTransaction.odometerStart}),
             ...(mergeTransaction.odometerEnd !== undefined && {odometerEnd: mergeTransaction.odometerEnd}),
@@ -557,6 +572,7 @@ function mergeTransactionRequest({
         targetTransactionThreadReport,
         targetTransactionThreadParentReport,
         iouReportOwnerLogin,
+        targetTransactionThreadParentReportNameValuePairs,
         policy,
         policyTags,
         policyCategories,
@@ -742,11 +758,19 @@ function mergeTransactionRequest({
     // Optimistic delete duplicated transaction violations
     const optimisticTransactionViolations: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>> = [targetTransaction.transactionID, sourceTransaction.transactionID].map(
         (id) => {
-            const violations = allTransactionViolations?.[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS + id] ?? [];
+            const violationsKey = `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}` as const;
+
+            // The target's violations were already recalculated for the merged values. Rebuilding them from the
+            // pre-merge violations would bring back ones that no longer apply, e.g. "Multiple attendees required".
+            const recalculatedViolations = onyxTargetTransactionData.optimisticData?.findLast(
+                (update): update is Extract<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS>, {onyxMethod: typeof Onyx.METHOD.SET | typeof Onyx.METHOD.MERGE}> =>
+                    update.key === violationsKey && (update.onyxMethod === Onyx.METHOD.SET || update.onyxMethod === Onyx.METHOD.MERGE),
+            )?.value;
+            const violations = recalculatedViolations ?? allTransactionViolations?.[violationsKey] ?? [];
 
             return {
                 onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${id}`,
+                key: violationsKey,
                 value: violations.filter((violation) => violation.name !== CONST.VIOLATIONS.DUPLICATED_TRANSACTION),
             };
         },

@@ -53048,6 +53048,7 @@ var GithubUtils = class {
         }
       })
     );
+    return this.internalOctokit;
   }
   /**
    * Default initialize method assuming running in CI, getting the token from an input.
@@ -53060,7 +53061,7 @@ var GithubUtils = class {
       console.error("GitHubUtils could not find GITHUB_TOKEN");
       process.exit(1);
     }
-    this.initOctokitWithToken(token);
+    return this.initOctokitWithToken(token);
   }
   /**
    * Either give an existing instance of Octokit rest or create a new one
@@ -53069,10 +53070,7 @@ var GithubUtils = class {
    * @static
    */
   static get octokit() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.rest;
+    return (this.internalOctokit ?? this.initOctokit()).rest;
   }
   /**
    * Get the graphql instance from internal octokit.
@@ -53080,10 +53078,7 @@ var GithubUtils = class {
    * @static
    */
   static get graphql() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.graphql;
+    return (this.internalOctokit ?? this.initOctokit()).graphql;
   }
   /**
    * Either give an existing instance of Octokit paginate or create a new one
@@ -53092,10 +53087,7 @@ var GithubUtils = class {
    * @static
    */
   static get paginate() {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    return this.internalOctokit.paginate;
+    return (this.internalOctokit ?? this.initOctokit()).paginate;
   }
   /**
    * Fetch all pull requests given a list of PR numbers.
@@ -53420,10 +53412,7 @@ var GithubUtils = class {
     }
   }
   static async getPullRequestDiff(pullRequestNumber) {
-    if (!this.internalOctokit) {
-      this.initOctokit();
-    }
-    const response = await this.internalOctokit.request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
+    const response = await (this.internalOctokit ?? this.initOctokit()).request("GET /repos/{owner}/{repo}/pulls/{pull_number}", {
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
       pull_number: pullRequestNumber,
@@ -53431,7 +53420,11 @@ var GithubUtils = class {
         format: "diff"
       }
     });
-    return response.data;
+    const diff = response.data;
+    if (typeof diff !== "string") {
+      throw new Error(`Expected a text diff for PR #${pullRequestNumber}, got ${typeof diff}`);
+    }
+    return diff;
   }
 };
 var GithubUtils_default = GithubUtils;
@@ -53900,17 +53893,17 @@ function isDuplicateCheckResponse(value) {
 function sanitizeJSONStringValues(inputString) {
   function replacer(str2) {
     return {
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\\": "\\\\",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "	": "\\t",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\n": "\\n",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\r": "\\r",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       "\f": "\\f",
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       '"': '\\"'
     }[str2] ?? "";
   }
@@ -53925,8 +53918,8 @@ function sanitizeJSONStringValues(inputString) {
       }
       if (obj && typeof obj === "object") {
         const result = {};
-        for (const key of Object.keys(obj)) {
-          result[key] = sanitizeValues(obj[key]);
+        for (const [key, value] of Object.entries(obj)) {
+          result[key] = sanitizeValues(value);
         }
         return result;
       }
@@ -64939,9 +64932,9 @@ var OpenAIUtils = class _OpenAIUtils {
         instructions,
         conversation,
         ...textFormat ? { text: { format: textFormat } } : {},
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         prompt_cache_key: promptCacheKey,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         prompt_cache_retention: "24h"
       }),
       { isRetryable: (err) => _OpenAIUtils.isRetryableError(err) }
@@ -64991,7 +64984,7 @@ var OpenAIUtils = class _OpenAIUtils {
   static isRetryableError(error2) {
     if (error2 instanceof OpenAI.APIError) {
       const status = error2.status;
-      if (status === 429 || status >= 500) {
+      if (status === 429 || status !== void 0 && status >= 500) {
         return true;
       }
       if ("code" in error2 && error2.code === "conversation_locked") {
@@ -67178,7 +67171,7 @@ function hasHelpWantedLabel(labels) {
 async function hasMergedAppPullRequest(login) {
   const { data } = await GithubUtils_default.octokit.search.issuesAndPullRequests({
     q: `repo:${CONST_default.GITHUB_OWNER}/${CONST_default.APP_REPO} is:pr is:merged author:${login}`,
-    // eslint-disable-next-line @typescript-eslint/naming-convention -- GitHub's REST API parameter name
+    // eslint-disable-next-line hosted/naming-convention -- GitHub's REST API parameter name
     per_page: 1
   });
   if (data.incomplete_results && data.total_count === 0) {
@@ -67368,7 +67361,7 @@ async function run() {
         console.log("ProposalPolice\u2122 withdrawing duplicated proposal...");
         await GithubUtils_default.octokit.issues.updateComment({
           ...context2.repo,
-          /* eslint-disable @typescript-eslint/naming-convention */
+          /* eslint-disable hosted/naming-convention */
           comment_id: commentID,
           body: DUPLICATE_CHECK_WITHDRAW_MESSAGE
         });
@@ -67420,7 +67413,7 @@ async function run() {
     console.log("ProposalPolice\u2122 editing issue comment...", commentID);
     await GithubUtils_default.octokit.issues.updateComment({
       ...context2.repo,
-      /* eslint-disable @typescript-eslint/naming-convention */
+      /* eslint-disable hosted/naming-convention */
       comment_id: commentID,
       body: `${buildSubstantiveEditMessage(formattedDate)}
 

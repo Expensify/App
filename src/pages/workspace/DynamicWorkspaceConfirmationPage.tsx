@@ -69,6 +69,7 @@ function DynamicWorkspaceConfirmationPage() {
             backTo: '',
             policyID,
             currency: params.currency,
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- createFile expects a File, but filtering out native image results would drop the avatar.
             file: params.avatarFile as File,
             routeToNavigateAfterCreate: routeToNavigate,
             activePolicy,

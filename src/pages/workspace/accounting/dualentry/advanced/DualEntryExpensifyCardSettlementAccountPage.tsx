@@ -3,14 +3,15 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
-import useExpensifyCardFeeds from '@hooks/useExpensifyCardFeeds';
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
+import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {hasUSExpensifyCardProgram} from '@libs/AccountingSettlementStreamUtils';
 import {clearDualEntryErrorField, updateDualEntrySettlementsAccount} from '@libs/actions/connections/DualEntry';
-import {hasDualEntryUSExpensifyCardProgram} from '@libs/DualEntryUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {settingsPendingAction} from '@libs/PolicyUtils';
@@ -41,10 +42,10 @@ function DualEntryExpensifyCardSettlementAccountPage({policy}: WithPolicyConnect
     const settlementsBankAccountID = dualentryConfig?.sync?.settlementsBankAccountID;
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_DUALENTRY_ADVANCED.getRoute(policyID) : undefined;
 
-    const allCardSettings = useExpensifyCardFeeds(policyID);
-    const hasUSExpensifyCardProgram = hasDualEntryUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
+    const allCardSettings = useExpensifyCardProgramFeeds(policyID);
+    const hasUSCardProgram = hasUSExpensifyCardProgram(policy?.areExpensifyCardsEnabled, allCardSettings);
     const syncExpensifyCardSettlements = dualentryConfig?.sync?.syncExpensifyCardSettlements ?? true;
-    const shouldBeBlocked = !hasUSExpensifyCardProgram || !syncExpensifyCardSettlements;
+    const shouldBeBlocked = !hasUSCardProgram || !syncExpensifyCardSettlements;
 
     const data: AccountListItem[] =
         dualentryData?.accounts
@@ -81,6 +82,8 @@ function DualEntryExpensifyCardSettlementAccountPage({policy}: WithPolicyConnect
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, setSettlementsAccount, data);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -89,12 +92,12 @@ function DualEntryExpensifyCardSettlementAccountPage({policy}: WithPolicyConnect
             shouldBeBlocked={shouldBeBlocked}
             displayName="DualEntryExpensifyCardSettlementAccountPage"
             title="workspace.dualEntry.settlementAccount.label"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
-            onSelectRow={setSettlementsAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={settlementsBankAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.DUALENTRY}

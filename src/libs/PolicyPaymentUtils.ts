@@ -1,4 +1,4 @@
-import type {BankAccount, BankAccountList, PersonalDetailsList, Policy} from '@src/types/onyx';
+import type {BankAccount, BankAccountList, OnyxInputOrEntry, PersonalDetailsList, Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -35,8 +35,8 @@ function canAccessPolicyBankAccount(policy: OnyxEntry<PolicyPaymentAttribution>,
  * The email of the workspace's designated payer. Payer changes are pushed to achAccount.reimburser, while
  * policy.reimburser only refreshes when the Search page loads, so it is only the fallback for policies without achAccount.
  */
-function getPolicyReimburserEmail(policy: OnyxEntry<PolicyPaymentAttribution>): string | undefined {
-    return policy?.achAccount?.reimburser ?? policy?.reimburser;
+function getPolicyReimburserEmail(policy: OnyxInputOrEntry<PolicyPaymentAttribution>): string | undefined {
+    return policy?.achAccount?.reimburser ?? policy?.reimburser ?? undefined;
 }
 
 // Share the login index across rows using the same immutable Onyx snapshot, so each row avoids scanning the list.

@@ -106,6 +106,7 @@ autocompleteKey "key"
       / withdrawalType
       / withdrawalStatus
       / paidStatus
+      / approvalChange
       / type
       / status
       / cardID
@@ -115,6 +116,7 @@ autocompleteKey "key"
       / view
       / reimbursable
       / billable
+      / declinedUnresolved
       / declined
       / held
       / policyID
@@ -128,6 +130,7 @@ autocompleteKey "key"
       / exportedToTemplate
       / exportedTo
       / exported
+      / exportFailed
       / withdrawn
       / posted
       / has

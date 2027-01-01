@@ -5,7 +5,7 @@ import useMoneyRequestReportData from '@components/MoneyRequestReportView/useMon
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction, Transaction} from '@src/types/onyx';
-import type {ReportTransactionsAndViolationsDerivedValue} from '@src/types/onyx/DerivedValues';
+import type {TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
 
 import Onyx from 'react-native-onyx';
 
@@ -15,15 +15,12 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const REPORT_ID = 'report1';
 
-/**
- * `REPORT_TRANSACTIONS_AND_VIOLATIONS` is a derived value, so writing it directly is normally wrong. It works here
- * because `initOnyxDerivedValues` is not called, leaving the seeded collection as the one the hook reads — the same
- * seeding `useReportTransactionsCollectionTest` uses.
- */
 async function seedTransactions(transactions: Transaction[]) {
-    const byID = Object.fromEntries(transactions.map((transaction) => [transaction.transactionID, transaction]));
-    const derived: ReportTransactionsAndViolationsDerivedValue = {[REPORT_ID]: {transactions: byID, violations: {}}};
-    await Onyx.merge(ONYXKEYS.DERIVED.REPORT_TRANSACTIONS_AND_VIOLATIONS, derived);
+    const collection: TransactionCollectionDataSet = {};
+    for (const transaction of transactions) {
+        collection[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`] = {...transaction, reportID: REPORT_ID};
+    }
+    await Onyx.multiSet(collection);
     await waitForBatchedUpdates();
 }
 

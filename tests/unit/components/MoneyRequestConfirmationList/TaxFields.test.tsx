@@ -1,6 +1,7 @@
-import {render, waitFor} from '@testing-library/react-native';
+import {act, render, waitFor} from '@testing-library/react-native';
 
 import type {DropdownFieldRenderProps} from '@components/DropdownField';
+import type {OnActiveFieldChange} from '@components/MoneyRequestConfirmationFields/context';
 import ConfirmationFieldsProvider from '@components/MoneyRequestConfirmationFields/Provider';
 import ExpenseFormLayoutContext, {dropdownRowsExpenseFormLayout} from '@components/MoneyRequestConfirmationList/sections/ExpenseFormLayoutContext';
 import TaxFields from '@components/MoneyRequestConfirmationList/sections/TaxFields';
@@ -36,28 +37,35 @@ jest.mock('@hooks/useCurrencyList', () => ({
 }));
 // The tax amount input beside the row is its own component with its own tests, so here it only records the error and the input props it is given.
 let mockTaxAmountErrorText: string | undefined;
-let mockTaxAmountInputProps: {disabled?: boolean; readOnly?: boolean; submitBehavior?: string} | undefined;
-jest.mock('@components/AmountFormField', () => ({
-    __esModule: true,
-    default: Object.assign(
-        ({errorText, children}: {errorText?: string; children?: ReactNode}) => {
-            mockTaxAmountErrorText = errorText;
-            return children;
-        },
-        {
-            Input: (props: {disabled?: boolean; readOnly?: boolean; submitBehavior?: string}) => {
-                mockTaxAmountInputProps = props;
-                return null;
+let mockTaxAmountInputProps: {disabled?: boolean; readOnly?: boolean; submitBehavior?: string; onFocus?: () => void} | undefined;
+const mockTaxAmountInputHandle = {focus: jest.fn()};
+jest.mock('@components/AmountFormField', () => {
+    const {useImperativeHandle} = jest.requireActual<typeof React>('react');
+    return {
+        __esModule: true,
+        default: Object.assign(
+            ({errorText, children}: {errorText?: string; children?: ReactNode}) => {
+                mockTaxAmountErrorText = errorText;
+                return children;
             },
-        },
-    ),
-}));
+            {
+                Input: ({ref, ...props}: {ref?: React.Ref<typeof mockTaxAmountInputHandle>; disabled?: boolean; readOnly?: boolean; submitBehavior?: string; onFocus?: () => void}) => {
+                    useImperativeHandle(ref, () => mockTaxAmountInputHandle);
+                    mockTaxAmountInputProps = props;
+                    return null;
+                },
+            },
+        ),
+    };
+});
 
 // Records what the row decided and renders its list straight away, so each test can read both without pressing anything.
 let mockShouldOpenInDropdown: boolean | undefined;
+let mockOpenTaxRateList: (() => void) | undefined;
 jest.mock('@components/DropdownField', () => {
-    return ({shouldOpenInDropdown, renderDropdown}: {shouldOpenInDropdown: boolean; renderDropdown: (props: DropdownFieldRenderProps) => ReactNode}) => {
+    return ({shouldOpenInDropdown, renderDropdown, onOpen}: {shouldOpenInDropdown: boolean; renderDropdown: (props: DropdownFieldRenderProps) => ReactNode; onOpen?: () => void}) => {
         mockShouldOpenInDropdown = shouldOpenInDropdown;
+        mockOpenTaxRateList = onOpen;
         return renderDropdown({
             isVisible: true,
             onClose: () => {},
@@ -103,6 +111,7 @@ type RenderParams = {
     movingPolicy?: Policy;
     taxAmountError?: TranslationPaths;
     isDiscardModalVisible?: boolean;
+    onActiveFieldChange?: OnActiveFieldChange;
 };
 
 const renderTaxRateRow = ({
@@ -113,6 +122,7 @@ const renderTaxRateRow = ({
     movingPolicy,
     taxAmountError,
     isDiscardModalVisible = false,
+    onActiveFieldChange,
 }: RenderParams = {}) =>
     render(
         <ConfirmationFieldsProvider
@@ -121,6 +131,7 @@ const renderTaxRateRow = ({
             action={action}
             iouType={CONST.IOU.TYPE.SUBMIT}
             isDiscardModalVisible={isDiscardModalVisible}
+            onActiveFieldChange={onActiveFieldChange}
         >
             <ExpenseFormLayoutContext.Provider value={dropdownRowsExpenseFormLayout}>
                 <TaxFields
@@ -150,6 +161,7 @@ describe('TaxFields', () => {
         mockDropdownPolicyID = undefined;
         mockTaxAmountErrorText = undefined;
         mockTaxAmountInputProps = undefined;
+        mockOpenTaxRateList = undefined;
         jest.mocked(Navigation.navigate).mockClear();
         await Onyx.clear();
         await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, draftTransaction);
@@ -290,5 +302,36 @@ describe('TaxFields', () => {
             expect(mockTaxAmountInputProps?.disabled).toBe(false);
         });
         expect(mockTaxAmountInputProps?.submitBehavior).toBe('blurAndSubmit');
+    });
+
+    it('reports the tax amount input when the user focuses it, so cancelling the discard prompt can put the cursor back there', async () => {
+        // Given a workspace with a tax rate, on a form where the tax can be changed
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
+        renderTaxRateRow({onActiveFieldChange});
+        await waitFor(() => {
+            expect(mockTaxAmountInputProps?.onFocus).toBeDefined();
+        });
+
+        // When the user focuses the tax amount
+        act(() => mockTaxAmountInputProps?.onFocus?.());
+
+        // Then the screen gets the ref of the tax amount input
+        expect(onActiveFieldChange).toHaveBeenCalledTimes(1);
+        expect(onActiveFieldChange.mock.lastCall?.at(0)?.current).toBe(mockTaxAmountInputHandle);
+    });
+
+    it('reports that the user left the inline inputs when they open the tax rate list', async () => {
+        // Given a workspace with a tax rate, on a form where the tax can be changed
+        const onActiveFieldChange = jest.fn<void, Parameters<OnActiveFieldChange>>();
+        renderTaxRateRow({onActiveFieldChange});
+        await waitFor(() => {
+            expect(mockOpenTaxRateList).toBeDefined();
+        });
+
+        // When the user opens the tax rate list
+        act(() => mockOpenTaxRateList?.());
+
+        // Then the screen hears the user moved on, so cancelling the discard prompt afterwards doesn't open the keyboard again
+        expect(onActiveFieldChange).toHaveBeenCalledWith();
     });
 });

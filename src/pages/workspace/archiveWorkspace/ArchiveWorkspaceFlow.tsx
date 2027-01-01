@@ -31,6 +31,9 @@ type ArchiveWorkspaceFlowProps = {
 
     /** Called when the workspace has been archived (optimistically while offline, or after a successful online archive) */
     onArchiveComplete?: () => void;
+
+    /** Called after the user confirms archiving */
+    onConfirm?: () => void;
 };
 
 /**
@@ -41,7 +44,7 @@ type ArchiveWorkspaceFlowProps = {
  * On mount (once the data is ready) it shows the archive confirmation modal. Unlike deleting, archiving doesn't
  * change the subscription or bill the user, so none of the delete flow's billing pre-checks apply here.
  */
-function ArchiveWorkspaceFlow({policyID, onDismiss, onArchiveComplete}: ArchiveWorkspaceFlowProps) {
+function ArchiveWorkspaceFlow({policyID, onDismiss, onArchiveComplete, onConfirm}: ArchiveWorkspaceFlowProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {isOffline} = useNetwork();
@@ -137,6 +140,7 @@ function ArchiveWorkspaceFlow({policyID, onDismiss, onArchiveComplete}: ArchiveW
                 policyID,
                 policyName,
             });
+            onConfirm?.();
 
             if (isOffline) {
                 closeModal();

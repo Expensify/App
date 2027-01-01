@@ -72,6 +72,7 @@ function buildTrackExpenseRetryPayload(context: ReceiptRetryDispatchContext, rec
         existingTransactionThreadCreatedReportActionID: Object.values(getAllReportActions(transactionThreadReportID)).find((action) => isCreatedAction(action))?.reportActionID,
         existingActionableWhisperReportActionID: getRetryWhisperReportActionID(context.receiptError),
         existingTransaction: transaction,
+        existingTransactionDraft: undefined,
         isASAPSubmitBetaEnabled,
         currentUser: {
             accountID: currentUser.accountID,
@@ -88,6 +89,8 @@ function buildTrackExpenseRetryPayload(context: ReceiptRetryDispatchContext, rec
         reportActionsList: undefined,
         getCurrencyDecimals,
         rules,
+        // Only used for the optimistic manager of a new workspace expense report, and this retry only rebuilds expenses tracked in the self DM
+        personalDetailsByLogins: undefined,
     };
 }
 

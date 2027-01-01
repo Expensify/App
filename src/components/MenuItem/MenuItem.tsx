@@ -59,6 +59,7 @@ import type {Route} from '@src/ROUTES';
 import type {Icon as IconType} from '@src/types/onyx/OnyxCommon';
 import type {TooltipAnchorAlignment} from '@src/types/utils/AnchorAlignment';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 import type {WithSentryLabelWhenPressable} from '@src/types/utils/SentryLabel';
 
 import type {ImageContentFit} from 'expo-image';
@@ -99,7 +100,7 @@ type MenuItemBaseProps = ForwardedFSClassProps &
     WithSentryLabelWhenPressable<'onPress' | 'onSecondaryInteraction'> &
     Pick<HoverableProps, 'shouldUseNativeHoverEvents'> & {
         ref?: PressableRef | Ref<ComponentRef<typeof View>>;
-        onPress?: (event: GestureResponderEvent | KeyboardEvent) => void | Promise<void>;
+        onPress?: (event: PressEvent) => void | Promise<void>;
         interactive?: boolean;
 
         /** Text to be shown as badge near the right end. */
@@ -274,6 +275,15 @@ type MenuItemBaseProps = ForwardedFSClassProps &
 
         /** Background of the hovered item in place of the default hover background */
         hoveredStyle?: StyleProp<ViewStyle>;
+
+        /** Applied over the item's style, background included, while the item is pressed and not focused */
+        pressedStyle?: StyleProp<ViewStyle>;
+
+        /** Called as soon as a touch lands on the item, before it is known whether the touch becomes a press */
+        onPressIn?: () => void;
+
+        /** Called when a press on the item ends, whether or not it became a press */
+        onPressOut?: () => void;
 
         /** Added to the title's style while the item is hovered. Applies to plain text titles, not HTML ones. */
         hoveredTitleStyle?: StyleProp<TextStyle>;
@@ -474,6 +484,9 @@ function MenuItem({
     shouldRemoveBackground = false,
     shouldRemoveHoverBackground = false,
     hoveredStyle,
+    pressedStyle,
+    onPressIn,
+    onPressOut,
     hoveredTitleStyle,
     shouldUseDefaultCursorWhenDisabled = false,
     shouldShowLoadingSpinnerIcon = false,
@@ -558,7 +571,8 @@ function MenuItem({
     } else if (isCompactPopoverItem) {
         descriptionVerticalMargin = styles.mt0Half;
     }
-    const defaultAccessibilityLabel = (shouldShowDescriptionOnTop ? [description, title] : [title, description]).filter(Boolean).join(', ');
+    // The badge sits inside the row's button, so screen readers only hear it through the row's label
+    const defaultAccessibilityLabel = [...(shouldShowDescriptionOnTop ? [description, title] : [title, description]), badgeText].filter(Boolean).join(', ');
     const isNewWindowIcon = iconRight === icons.NewWindow;
     // The label repeats the title, so a masked title also masks the row that carries the label
     const pressableFSClass = forwardedFSClass === CONST.FULLSTORY.CLASS.MASK ? forwardedFSClass : undefined;
@@ -660,7 +674,7 @@ function MenuItem({
         return title ? convertToLTR(title) : '';
     };
 
-    const onPressAction = (event: GestureResponderEvent | KeyboardEvent | undefined) => {
+    const onPressAction = (event: PressEvent | undefined) => {
         if (disabled || !interactive) {
             return;
         }
@@ -750,13 +764,17 @@ function MenuItem({
                                 }}
                                 shouldAllowTextSelection={isTitleSelectable}
                                 preventDefaultContextMenu={(event) => deviceHasHoverSupport || !isTitleSelectable || !isPressStartOnCopyableText(event)}
-                                onPressIn={() =>
+                                onPressIn={() => {
                                     handleCopyableTextRowPressIn({
                                         shouldEnableTextSelection,
                                         shouldBlockSelection: shouldBlockSelection && shouldUseNarrowLayout && canUseTouchScreen(),
-                                    })
-                                }
-                                onPressOut={ControlSelection.unblock}
+                                    });
+                                    onPressIn?.();
+                                }}
+                                onPressOut={() => {
+                                    ControlSelection.unblock();
+                                    onPressOut?.();
+                                }}
                                 // Keep the native selection menu available through press-out; reset on the next pointer start.
                                 onSecondaryInteraction={shouldEnableTextSelection && didTouchStartOnCopyableText ? undefined : secondaryInteractionHandler}
                                 wrapperStyle={outerWrapperStyle}
@@ -784,6 +802,7 @@ function MenuItem({
                                             !shouldRemoveBackground &&
                                             !shouldRemoveHoverBackground &&
                                             (hoveredStyle ?? styles.hoveredComponentBG),
+                                        pressed && interactive && !focused && !shouldRemoveBackground && pressedStyle,
                                     ] as StyleProp<ViewStyle>
                                 }
                                 disabledStyle={shouldUseDefaultCursorWhenDisabled && [styles.cursorDefault]}

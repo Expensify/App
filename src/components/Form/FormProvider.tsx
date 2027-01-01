@@ -11,6 +11,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePressLoading from '@hooks/usePressLoading';
 
 import {isSafari} from '@libs/Browser';
+import ComposerFocusManager from '@libs/ComposerFocusManager';
 import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
@@ -27,7 +28,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {ForwardedRef, ReactNode, RefObject} from 'react';
-import type {StyleProp, TextInputSubmitEditingEvent, ViewStyle} from 'react-native';
+import type {NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextInputSubmitEditingEvent, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import {deepEqual} from 'fast-equals';
@@ -72,6 +73,9 @@ type FormProviderProps<TFormID extends OnyxFormKey = OnyxFormKey> = FormProps<TF
     /** Should validate function be called when input loose focus */
     shouldValidateOnBlur?: boolean;
 
+    /** Returns true when a blur event must not mark the input touched or run blur validation, such as while an external picker is open */
+    shouldSkipBlur?: () => boolean;
+
     /** Should validate function be called when the value of the input is changed */
     shouldValidateOnChange?: boolean;
 
@@ -108,7 +112,7 @@ type FormProviderProps<TFormID extends OnyxFormKey = OnyxFormKey> = FormProps<TF
     shouldSubmitButtonStickToBottom?: boolean;
 
     /** Fires at most once per frame during scrolling. */
-    onScroll?: () => void;
+    onScroll?: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
 
     /** Use stricter HTML-like tag validation (e.g. blocks <✓>, <123>). */
     shouldUseStrictHtmlTagValidation?: boolean;
@@ -148,6 +152,7 @@ function FormProvider({
     formID,
     validate,
     shouldValidateOnBlur = true,
+    shouldSkipBlur,
     shouldValidateOnChange = true,
     children,
     enabledWhenOffline = false,
@@ -316,7 +321,6 @@ function FormProvider({
     const isLoading = shouldShowLoadingImmediatelyOnPress ? isPressLoading : isExternalLoading;
 
     // A named function, so the offline branch can hand itself over as the retry that skips the debounce
-    // eslint-disable-next-line prefer-arrow-callback
     const submitNow = useCallback(
         function submitWithoutDebounce() {
             // Return early if the form is already submitting to avoid duplicate submission
@@ -398,13 +402,13 @@ function FormProvider({
     const isFocusedRef = useIsFocusedRef();
 
     const resetForm = useCallback(
-        (optionalValue: FormOnyxValues) => {
+        (optionalValue: Form) => {
             for (const inputID of Object.keys(inputValues)) {
                 setInputValues((prevState) => {
                     const copyPrevState = {...prevState};
 
                     touchedInputs.current[inputID] = false;
-                    copyPrevState[inputID] = optionalValue[inputID as keyof FormOnyxValues] || '';
+                    copyPrevState[inputID] = optionalValue[inputID] || '';
 
                     return copyPrevState;
                 });
@@ -522,7 +526,7 @@ function FormProvider({
                 },
                 onBlur: (event) => {
                     // Only run validation when user proactively blurs the input.
-                    if (Visibility.isVisible() && Visibility.hasFocus()) {
+                    if (Visibility.isVisible() && Visibility.hasFocus() && !shouldSkipBlur?.()) {
                         const relatedTarget = event && 'relatedTarget' in event.nativeEvent && event?.nativeEvent?.relatedTarget;
                         const relatedTargetId = relatedTarget && 'id' in relatedTarget && typeof relatedTarget.id === 'string' && relatedTarget.id;
                         // We delay the validation in order to prevent Checkbox loss of focus when
@@ -530,11 +534,7 @@ function FormProvider({
                         // web and mobile web platforms.
 
                         setTimeout(() => {
-                            if (
-                                relatedTargetId === CONST.OVERLAY.BOTTOM_BUTTON_NATIVE_ID ||
-                                relatedTargetId === CONST.OVERLAY.TOP_BUTTON_NATIVE_ID ||
-                                relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID
-                            ) {
+                            if (relatedTargetId === CONST.OVERLAY_BUTTON_NATIVE_ID || relatedTargetId === CONST.BACK_BUTTON_NATIVE_ID) {
                                 return;
                             }
                             setTouchedInput(inputID);
@@ -556,6 +556,10 @@ function FormProvider({
                         blurTransitionHandle.current?.cancel();
                         blurTransitionHandle.current = TransitionTracker.runAfterTransitions({
                             callback: () => {
+                                // A delayed blur must not change the shared layout after navigation or after focus moves to another input.
+                                if (!isFocusedRef.current || ComposerFocusManager.getActiveInput()) {
+                                    return;
+                                }
                                 setIsBlurred(true);
                             },
                             waitForUpcomingTransition: true,
@@ -565,7 +569,7 @@ function FormProvider({
                 onInputChange: (value, key) => {
                     const inputKey = key ?? inputID;
                     setInputValues((prevState) => {
-                        const newState = {
+                        const newState: Form = {
                             ...prevState,
                             [inputKey]: value,
                         };
@@ -573,7 +577,7 @@ function FormProvider({
                         if (shouldValidateOnChange) {
                             onValidate(newState);
                         }
-                        return newState as Form;
+                        return newState;
                     });
 
                     if (inputProps.shouldSaveDraft && !formID.includes('Draft')) {
@@ -591,6 +595,7 @@ function FormProvider({
             submit,
             setTouchedInput,
             shouldValidateOnBlur,
+            shouldSkipBlur,
             onValidate,
             hasServerError,
             setIsBlurred,
@@ -634,6 +639,7 @@ function FormProvider({
     );
 }
 
+// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- values built from registered inputs and partial drafts can't be proven to match the form ID's fields
 export default FormProvider as <TFormID extends OnyxFormKey>(props: FormProviderProps<TFormID>) => ReactNode;
 
 export type {FormProviderProps};

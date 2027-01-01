@@ -4,9 +4,7 @@ import {endSpan, getSpan, getSpanByPrefix, getUniqueSpanByPrefix, startSpan} fro
 import detectOnyxDerivedLoop from '@libs/telemetry/detectOnyxDerivedLoop';
 
 import CONST from '@src/CONST';
-import IntlStore from '@src/languages/IntlStore';
 import type {OnyxKey} from '@src/ONYXKEYS';
-import ONYXKEYS from '@src/ONYXKEYS';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import ObjectUtils from '@src/types/utils/ObjectUtils';
 
@@ -56,6 +54,7 @@ function init() {
 
         // Create an array to hold the current values for each dependency.
         // We cast its type to match the tuple expected by config.compute.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- new Array(totalConnections) is typed as any[] and filled dynamically by index, so TypeScript cannot match it to compute's heterogeneous dependency tuple.
         const dependencyValues = new Array(totalConnections) as Parameters<typeof compute>[0];
 
         // Hydrate the last stored derived value from disk before wiring up the dependency subscriptions.
@@ -168,7 +167,6 @@ function init() {
 
             // dependencyValues is a heterogeneous tuple typed to compute's params; reading a collection entry
             // by runtime index yields a union, so we narrow it back to a collection in one place.
-            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
             const readCollectionDependency = (index: number) => dependencyValues[index] as OnyxCollection<unknown>;
 
             const flushRecompute = () => {
@@ -312,26 +310,6 @@ function init() {
                         callback: (value, collectionKey) => {
                             Log.info(`[OnyxDerived] dependency ${collectionKey} for derived key ${key} changed, recomputing`);
                             setDependencyValue(dependencyIndex, value as Parameters<typeof compute>[0][typeof dependencyIndex]);
-                            recomputeDerivedValue(dependencyIndex);
-                        },
-                    });
-                } else if (dependencyOnyxKey === ONYXKEYS.NVP_PREFERRED_LOCALE) {
-                    // Special case for locale, we want to recompute derived values when the locale change actually loads.
-                    Onyx.connectWithoutView({
-                        key: ONYXKEYS.RAM_ONLY_ARE_TRANSLATIONS_LOADING,
-                        callback: (value) => {
-                            if (value ?? true) {
-                                Log.info(`[OnyxDerived] translations are still loading, not recomputing derived value for ${key}`);
-                                return;
-                            }
-                            Log.info(`[OnyxDerived] translations loaded, recomputing derived value for ${key}`);
-                            const localeValue = IntlStore.getCurrentLocale();
-                            if (!localeValue) {
-                                Log.info(`[OnyxDerived] No locale found for derived key ${key}, skipping recompute`);
-                                return;
-                            }
-                            Log.info(`[OnyxDerived] dependency ${dependencyOnyxKey} for derived key ${key} changed, recomputing`);
-                            setDependencyValue(dependencyIndex, localeValue as Parameters<typeof compute>[0][typeof dependencyIndex]);
                             recomputeDerivedValue(dependencyIndex);
                         },
                     });

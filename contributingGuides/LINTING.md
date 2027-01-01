@@ -45,10 +45,10 @@ Other editors that use the oxlint language server can run the same script in pla
 ## How the rules run
 
 - **Where the rules come from:** the [`eslint-config-expensify`](https://github.com/Expensify/eslint-config-expensify) presets. `buildOxlintConfig` (from `eslint-config-expensify/oxlint`) converts them each time oxlint loads `oxlint.config.mts`, so upgrading the package needs no config edits for preset rules. If an upgrade brings a rule oxlint cannot run, loading fails and names the rule; the fix is usually in the package (`oxlint/tables.js`).
-- **Native rules** come from oxlint itself; type-aware ones run through `oxlint-tsgolint`.
+- **Native rules** come from oxlint itself; type-aware ones run through `tsrs-lint`.
 - **JS plugins** run the rules oxlint has no native version of, using the ESLint plugins' own rule code. The App's `hosted` and `rulesdir` plugins in [`config/oxlint/plugins/`](../config/oxlint/plugins/) extend the package's, and the repo's own rules in [`eslint-plugin-local-rules/`](../eslint-plugin-local-rules/) load under `rulesdir/`.
 - **React Compiler rules** (`react-hooks/refs`, `react-hooks/purity`, ...) are oxlint's native ones. Whether a file is memoized comes from `oxc-transform-react`, as in the builds ([`checkWithOxc.mjs`](../config/reactCompiler/checkWithOxc.mjs)).
-- Findings, the seatbelt baseline and `eslint-disable` comments all use the ESLint rule IDs (`@typescript-eslint/no-deprecated`, `react/jsx-no-bind`, ...); [`config/oxlint/ruleNames.mjs`](../config/oxlint/ruleNames.mjs) maps oxlint's names to them. `eslint-disable-next-line <rule>` is still the way to suppress a finding inline.
+- Findings and the seatbelt baseline use the ESLint rule IDs (`@typescript-eslint/no-deprecated`, `react/jsx-no-bind`, ...); [`config/oxlint/ruleNames.mjs`](../config/oxlint/ruleNames.mjs) maps oxlint's names to them. To suppress a finding inline, use `eslint-disable-next-line <rule>` with the same ID, unless the finding ends with `(disable as hosted/<rule>)` or `(disable as core/<rule>)`: then use that name.
 - oxlint runs JS plugins on one thread, so `scripts/lint/` splits the files into shards (`--shards=<n>` or `auto`). CI uses `--shards=4`.
 
 ## Seatbelt
@@ -149,7 +149,7 @@ Commit the updated `config/oxlint/oxlint.seatbelt.tsv` alongside the rename. The
         {files: ['tests/**/*'], jsPlugins: ['eslint-plugin-testing-library'], rules: {'testing-library/prefer-screen-queries': 'error'}},
         ```
 
-    Findings, the seatbelt baseline and `eslint-disable` comments use the ESLint ID in every case. An override replaces a rule's whole setting, so a bare `'error'` drops the preset's options; build the entry with `getPresetRuleEntry(preset, ruleID)` from `eslint-config-expensify/oxlint` to keep them. A core rule that oxlint lacks and no preset enables cannot be turned on from an override; it needs a change in `eslint-config-expensify`.
+    Findings and the seatbelt baseline use the ESLint ID in every case. An override replaces a rule's whole setting, so a bare `'error'` drops the preset's options; build the entry with `getPresetRuleEntry(preset, ruleID)` from `eslint-config-expensify/oxlint` to keep them. A core rule that oxlint lacks and no preset enables cannot be turned on from an override; it needs a change in `eslint-config-expensify`.
 
 2. Save the initial baseline:
 

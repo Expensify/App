@@ -1,7 +1,6 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
-/* eslint-disable @typescript-eslint/no-unsafe-return */
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
@@ -91,7 +90,7 @@ jest.mock('@libs/actions/OdometerTransactionUtils', () => {
     };
 });
 
-jest.mock('@components/LocaleContextProvider', () => {
+jest.mock('@components/LocaleContext', () => {
     const React2 = require('react');
     const defaultContextValue = {
         translate: (path: string) => path,
@@ -108,7 +107,7 @@ jest.mock('@components/LocaleContextProvider', () => {
         preferredLocale: 'en',
     };
     const LocaleContext = React2.createContext(defaultContextValue);
-    return {LocaleContext, LocaleContextProvider: ({children}: {children: React.ReactNode}) => React2.createElement(LocaleContext.Provider, {value: defaultContextValue}, children)};
+    return {__esModule: true, default: LocaleContext};
 });
 jest.mock('@pages/iou/request/step/IOURequestStepDistance/handleMoneyRequestStepDistanceNavigation', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/actions/MapboxToken', () => ({init: jest.fn(), stop: jest.fn()}));
