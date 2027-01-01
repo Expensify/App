@@ -24,7 +24,7 @@ import type {ComponentRef} from 'react';
 import type {GestureResponderEvent, View} from 'react-native';
 import type {DistributedOmit} from 'type-fest';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 // eslint-disable-next-line no-restricted-imports
 import {Pressable} from 'react-native';
 
@@ -70,8 +70,7 @@ function GenericPressable({
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {isExecuting, singleExecution} = useSingleExecution();
-    const screenReaderState = Accessibility.useScreenReaderState();
-    const isScreenReaderActive = screenReaderState === 'enabled';
+    const isScreenReaderActive = Accessibility.useScreenReaderStatus();
     const [hitSlop, onLayout] = Accessibility.useAutoHitSlop();
     const [isHovered, setIsHovered] = useState(false);
     const isRoleButton = [rest.accessibilityRole, rest.role].includes(CONST.ROLE.BUTTON);
@@ -85,12 +84,8 @@ function GenericPressable({
     // `||` so empty strings skip — never key off an empty prop.
     const focusIdentifier = rest.id || rest.nativeID || rest.testID || undefined;
 
-    useEffect(() => {
-        if (screenReaderState === 'disabled' || !routeKey || !focusIdentifier) {
-            return;
-        }
-        return registerPressable(routeKey, focusIdentifier, internalRef);
-    }, [screenReaderState, routeKey, focusIdentifier]);
+    const registerForFocusReturn = routeKey && focusIdentifier ? () => registerPressable(routeKey, focusIdentifier, internalRef) : undefined;
+    Accessibility.useScreenReaderEffect(registerForFocusReturn);
 
     let shouldBeDisabledByScreenReader = false;
     if (enableInScreenReaderStates === CONST.SCREEN_READER_STATES.ACTIVE) {

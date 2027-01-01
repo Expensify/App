@@ -2,7 +2,7 @@ import Log from '@libs/Log';
 
 import type {LayoutChangeEvent} from 'react-native';
 
-import {useState, useSyncExternalStore} from 'react';
+import {useEffect, useState, useSyncExternalStore} from 'react';
 import {AccessibilityInfo, AppState} from 'react-native';
 
 import isScreenReaderEnabled from './isScreenReaderEnabled';
@@ -131,8 +131,35 @@ function getScreenReaderState(): ScreenReaderState {
     return cachedScreenReaderValue ? 'enabled' : 'disabled';
 }
 
-/** Reactive variant of {@link getScreenReaderState} — for effects that need the tri-state inside React. */
-const useScreenReaderState = (): ScreenReaderState => useSyncExternalStore(subscribeScreenReader, getScreenReaderState, () => 'unknown');
+/**
+ * Runs `effect` while the screen reader is on or its state is unknown, and runs the cleanup once the screen reader is known to be off.
+ * It follows the state without rendering: every app resume goes through `'unknown'`, so state read during render would re-render every consumer twice.
+ *
+ * `effect` runs again when its identity changes, so pass a memoized function (React Compiler does this). Pass `undefined` when there is nothing to run.
+ */
+function useScreenReaderEffect(effect: (() => () => void) | undefined) {
+    useEffect(() => {
+        if (!effect) {
+            return;
+        }
+        let cleanup: (() => void) | undefined;
+        const syncWithScreenReader = () => {
+            if (getScreenReaderState() === 'disabled') {
+                cleanup?.();
+                cleanup = undefined;
+                return;
+            }
+            cleanup ??= effect();
+        };
+        // Subscribers are only told about changes, so a consumer that mounts while the state is unknown or on has to check it here.
+        syncWithScreenReader();
+        const unsubscribe = subscribeScreenReader(syncWithScreenReader);
+        return () => {
+            unsubscribe();
+            cleanup?.();
+        };
+    }, [effect]);
+}
 
 let cachedReduceMotionValue = false;
 const reduceMotionSubscribers = new Set<() => void>();
@@ -266,7 +293,7 @@ export {resetForTests};
 export default {
     moveAccessibilityFocus,
     useScreenReaderStatus,
-    useScreenReaderState,
+    useScreenReaderEffect,
     useAutoHitSlop,
     useReducedMotion,
     isScreenReaderEnabledSync,

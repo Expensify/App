@@ -25,7 +25,8 @@ jest.mock('@hooks/useRouteKey', () => ({__esModule: true, default: () => undefin
 jest.mock('@libs/Accessibility', () => ({
     __esModule: true,
     default: {
-        useScreenReaderState: () => 'disabled',
+        useScreenReaderStatus: () => false,
+        useScreenReaderEffect: () => {},
         useAutoHitSlop: () => [undefined, jest.fn()],
     },
 }));
