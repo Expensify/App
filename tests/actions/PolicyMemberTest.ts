@@ -2041,6 +2041,58 @@ describe('actions/PolicyMember', () => {
             expect(importFinalModal.promptKey).toBe('spreadsheet.importMembersUpdated');
         });
 
+        it('keeps the rest of a shared workflow intact when only one imported member changes approvers', async () => {
+            // Given two members share a rule that overrides their employee settings
+            const owner = 'owner@example.com';
+            const manager = 'manager@example.com';
+            const unchanged = 'unchanged@example.com';
+            const changed = 'changed@example.com';
+            const role = CONST.POLICY.ROLE.USER;
+            const policy = {
+                ...createRandomPolicy(1),
+                owner,
+                approver: owner,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.ADVANCED,
+                employeeList: {
+                    [owner]: {email: owner, role: CONST.POLICY.ROLE.ADMIN},
+                    [manager]: {email: manager, role},
+                    [unchanged]: {email: unchanged, role, submitsTo: owner},
+                    [changed]: {email: changed, role, submitsTo: owner},
+                },
+            };
+            const sharedRules = buildApprovalWorkflowRules({
+                members: [unchanged, changed].map((email) => ({
+                    email,
+                    displayName: email,
+                })),
+                approvers: [{email: manager, displayName: manager}],
+                isDefault: false,
+            });
+            const rules = Object.fromEntries(sharedRules.map((rule, index) => [`${ONYXKEYS.COLLECTION.RULE}${index + 1}`, {...rule, scope: CONST.RULES.SCOPE.POLICY, scopeID: policy.id}]));
+
+            // When one row keeps the manager and the other switches to the owner
+            const result = await Member.importPolicyMembers(
+                policy,
+                [
+                    {email: unchanged, role, approvers: [{email: manager}]},
+                    {email: changed, role, approvers: [{email: owner}]},
+                ],
+                false,
+                rules,
+            );
+            await waitForBatchedUpdates();
+
+            // Then only one update is counted and the original rule still routes the other member to the manager
+            expect(result).toMatchObject({promptKey: 'spreadsheet.importMembersUpdated', promptKeyParams: {count: 1}});
+            expect(getJSONRequestParameter(WRITE_COMMANDS.SET_APPROVAL_WORKFLOW, 'rules')).toHaveProperty(
+                '1',
+                expect.objectContaining({
+                    filters: expect.objectContaining({right: [unchanged]}),
+                    actions: toIndexMap([{name: CONST.RULES.ACTIONS.FORWARD_TO, approver: manager}]),
+                }),
+            );
+        });
+
         it('leaves the approval workflow rules alone when the exported approvers are imported back unchanged', async () => {
             // Given a rule-based default workflow where everyone submits to the owner, and a custom workflow for one member
             const ownerEmail = 'owner@gmail.com';
