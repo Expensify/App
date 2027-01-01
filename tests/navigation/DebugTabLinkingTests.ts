@@ -3,6 +3,7 @@ import findFocusedRouteWithOnyxTabGuard from '@libs/Navigation/helpers/findFocus
 import getPathFromState from '@libs/Navigation/helpers/getPathFromState';
 import getStateFromPath from '@libs/Navigation/helpers/getStateFromPath';
 
+import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
@@ -28,9 +29,9 @@ const debugScreens: DebugScreenCase[] = [
         params: {reportID: REPORT_ID},
         path: ROUTES.DEBUG_REPORT.getRoute(REPORT_ID),
         tabs: [
-            {name: 'details', path: ROUTES.DEBUG_REPORT_TAB_DETAILS.getRoute(REPORT_ID)},
-            {name: 'json', path: ROUTES.DEBUG_REPORT_TAB_JSON.getRoute(REPORT_ID)},
-            {name: 'actions', path: ROUTES.DEBUG_REPORT_TAB_ACTIONS.getRoute(REPORT_ID)},
+            {name: CONST.DEBUG.DETAILS, path: ROUTES.DEBUG_REPORT_TAB_DETAILS.getRoute(REPORT_ID)},
+            {name: CONST.DEBUG.JSON, path: ROUTES.DEBUG_REPORT_TAB_JSON.getRoute(REPORT_ID)},
+            {name: CONST.DEBUG.REPORT_ACTIONS, path: ROUTES.DEBUG_REPORT_TAB_ACTIONS.getRoute(REPORT_ID)},
         ],
     },
     {
@@ -38,9 +39,9 @@ const debugScreens: DebugScreenCase[] = [
         params: {reportID: REPORT_ID, reportActionID: REPORT_ACTION_ID},
         path: ROUTES.DEBUG_REPORT_ACTION.getRoute(REPORT_ID, REPORT_ACTION_ID),
         tabs: [
-            {name: 'details', path: ROUTES.DEBUG_REPORT_ACTION_TAB_DETAILS.getRoute(REPORT_ID, REPORT_ACTION_ID)},
-            {name: 'json', path: ROUTES.DEBUG_REPORT_ACTION_TAB_JSON.getRoute(REPORT_ID, REPORT_ACTION_ID)},
-            {name: 'preview', path: ROUTES.DEBUG_REPORT_ACTION_TAB_PREVIEW.getRoute(REPORT_ID, REPORT_ACTION_ID)},
+            {name: CONST.DEBUG.DETAILS, path: ROUTES.DEBUG_REPORT_ACTION_TAB_DETAILS.getRoute(REPORT_ID, REPORT_ACTION_ID)},
+            {name: CONST.DEBUG.JSON, path: ROUTES.DEBUG_REPORT_ACTION_TAB_JSON.getRoute(REPORT_ID, REPORT_ACTION_ID)},
+            {name: CONST.DEBUG.REPORT_ACTION_PREVIEW, path: ROUTES.DEBUG_REPORT_ACTION_TAB_PREVIEW.getRoute(REPORT_ID, REPORT_ACTION_ID)},
         ],
     },
     {
@@ -48,9 +49,9 @@ const debugScreens: DebugScreenCase[] = [
         params: {transactionID: TRANSACTION_ID},
         path: ROUTES.DEBUG_TRANSACTION.getRoute(TRANSACTION_ID),
         tabs: [
-            {name: 'details', path: ROUTES.DEBUG_TRANSACTION_TAB_DETAILS.getRoute(TRANSACTION_ID)},
-            {name: 'json', path: ROUTES.DEBUG_TRANSACTION_TAB_JSON.getRoute(TRANSACTION_ID)},
-            {name: 'violations', path: ROUTES.DEBUG_TRANSACTION_TAB_VIOLATIONS.getRoute(TRANSACTION_ID)},
+            {name: CONST.DEBUG.DETAILS, path: ROUTES.DEBUG_TRANSACTION_TAB_DETAILS.getRoute(TRANSACTION_ID)},
+            {name: CONST.DEBUG.JSON, path: ROUTES.DEBUG_TRANSACTION_TAB_JSON.getRoute(TRANSACTION_ID)},
+            {name: CONST.DEBUG.TRANSACTION_VIOLATIONS, path: ROUTES.DEBUG_TRANSACTION_TAB_VIOLATIONS.getRoute(TRANSACTION_ID)},
         ],
     },
     {
@@ -58,8 +59,8 @@ const debugScreens: DebugScreenCase[] = [
         params: {transactionID: TRANSACTION_ID, index: '0'},
         path: ROUTES.DEBUG_TRANSACTION_VIOLATION.getRoute(TRANSACTION_ID, '0'),
         tabs: [
-            {name: 'details', path: ROUTES.DEBUG_TRANSACTION_VIOLATION_TAB_DETAILS.getRoute(TRANSACTION_ID, '0')},
-            {name: 'json', path: ROUTES.DEBUG_TRANSACTION_VIOLATION_TAB_JSON.getRoute(TRANSACTION_ID, '0')},
+            {name: CONST.DEBUG.DETAILS, path: ROUTES.DEBUG_TRANSACTION_VIOLATION_TAB_DETAILS.getRoute(TRANSACTION_ID, '0')},
+            {name: CONST.DEBUG.JSON, path: ROUTES.DEBUG_TRANSACTION_VIOLATION_TAB_JSON.getRoute(TRANSACTION_ID, '0')},
         ],
     },
 ];
@@ -90,7 +91,7 @@ describe.each(debugScreens)('$screen tab linking', ({screen, params, path, tabs}
         const state = getStateFromPath(path);
 
         // When the default Details tab mounts without copying the parent parameters
-        const mountedPath = getPathFromState(buildDebugState(screen, params, 'details'));
+        const mountedPath = getPathFromState(buildDebugState(screen, params, CONST.DEBUG.DETAILS));
 
         // Then reloading that URL must still select the original entity
         expect(findFocusedRouteWithOnyxTabGuard(state)).toMatchObject({name: screen, params});
@@ -115,13 +116,26 @@ describe.each(debugScreens)('$screen tab linking', ({screen, params, path, tabs}
     });
 });
 
+describe('Report Details linking', () => {
+    it('opens Report Details rather than the Debug Details tab', () => {
+        // Given a report details link sharing its details path with Debug tabs
+        const path = `/r/${REPORT_ID}/details`;
+
+        // When the link is parsed using the production linking configuration
+        const state = getStateFromPath(path);
+
+        // Then Report Details must take precedence and retain the report ID
+        expect(findFocusedRoute(state)).toMatchObject({name: SCREENS.REPORT_DETAILS.DYNAMIC_ROOT, params: {reportID: REPORT_ID}});
+    });
+});
+
 describe('Debug Details query parameters', () => {
     it.each([
         {field: 'writeCapability', values: ['admins', 'all']},
         {field: 'created', values: ['2026-01-01 10:00:00', '2026-02-02 10:00:00']},
     ])('uses the first repeated $field value without losing the report', ({field, values}) => {
         // Given the Details URL generated after opening Debug through the parent screen
-        const path = getPathFromState(buildDebugState(SCREENS.DEBUG.REPORT, {reportID: REPORT_ID}, 'details'));
+        const path = getPathFromState(buildDebugState(SCREENS.DEBUG.REPORT, {reportID: REPORT_ID}, CONST.DEBUG.DETAILS));
         const query = values.map((value) => `${field}=${encodeURIComponent(value)}`).join('&');
 
         // When the user appends repeated parameters and reloads the page
@@ -130,7 +144,7 @@ describe('Debug Details query parameters', () => {
 
         // Then the selector receives the ordered values while the parent retains the real report ID
         expect(findFocusedRouteWithOnyxTabGuard(state)).toMatchObject({name: SCREENS.DEBUG.REPORT, params: {reportID: REPORT_ID}});
-        expect(details).toMatchObject({name: 'details', params: {[field]: values}});
+        expect(details).toMatchObject({name: CONST.DEBUG.DETAILS, params: {[field]: values}});
         expect(DebugUtils.getFieldValueFromRouteParams(details?.params, field)).toBe(values.at(0));
     });
 
@@ -149,7 +163,7 @@ describe('Debug Details query parameters', () => {
         },
     ])('preserves the report when opening and returning from the $field picker', ({field, value, pickerPath, pickerScreen}) => {
         // Given a picker opened from the generated Debug Details URL
-        const detailsPath = getPathFromState(buildDebugState(SCREENS.DEBUG.REPORT, {reportID: REPORT_ID}, 'details'));
+        const detailsPath = getPathFromState(buildDebugState(SCREENS.DEBUG.REPORT, {reportID: REPORT_ID}, CONST.DEBUG.DETAILS));
         const pickerState = getStateFromPath(`${detailsPath}/${pickerPath}`);
 
         // When the picker returns its selection as a Details query parameter
@@ -158,7 +172,7 @@ describe('Debug Details query parameters', () => {
         // Then both destinations retain the report and the selection reaches the Details selector
         expect(findFocusedRoute(pickerState)).toMatchObject({name: pickerScreen, params: {reportID: REPORT_ID, fieldName: field, fieldValue: value}});
         expect(findFocusedRouteWithOnyxTabGuard(returnState)).toMatchObject({name: SCREENS.DEBUG.REPORT, params: {reportID: REPORT_ID}});
-        expect(findFocusedRoute(returnState)?.name).toBe('details');
+        expect(findFocusedRoute(returnState)?.name).toBe(CONST.DEBUG.DETAILS);
         expect(DebugUtils.getFieldValueFromRouteParams(findFocusedRoute(returnState)?.params, field)).toBe(value);
     });
 
