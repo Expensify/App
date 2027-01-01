@@ -77,4 +77,55 @@ describe('MoneyRequestReportNavigation', () => {
         expect(setSpy).not.toHaveBeenCalledWith(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, expect.anything());
         setSpy.mockRestore();
     });
+
+    it('shows the pagination counter for a bill search with multiple bills', async () => {
+        // Given a bill search snapshot with three bills in the list
+        const billQueryJSON = buildSearchQueryJSON('type:bill');
+        const bills: Record<`${typeof ONYXKEYS.COLLECTION.REPORT}${string}`, Report> = Object.fromEntries(
+            [1, 2, 3].map((index) => [`${ONYXKEYS.COLLECTION.REPORT}${index}`, {...createRandomReport(index), reportID: String(index)}]),
+        );
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${billQueryJSON?.hash}`, {data: bills, search: {isLoading: false}});
+        await Onyx.set(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {queryJSON: billQueryJSON, offset: 0, searchKey: undefined, hasMoreResults: false});
+
+        // When the report navigation renders for the second bill
+        renderNavigation();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the counter shows the current position out of the total bills
+        expect(screen.getAllByText('2 of 3').length).toBeGreaterThan(0);
+    });
+
+    it('hides the pagination counter for a bill search with only one bill', async () => {
+        // Given a bill search snapshot containing only the currently open bill
+        const billQueryJSON = buildSearchQueryJSON('type:bill');
+        const singleBill: Record<`${typeof ONYXKEYS.COLLECTION.REPORT}${string}`, Report> = {
+            [`${ONYXKEYS.COLLECTION.REPORT}2`]: {...createRandomReport(2), reportID: '2'},
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${billQueryJSON?.hash}`, {data: singleBill, search: {isLoading: false}});
+        await Onyx.set(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {queryJSON: billQueryJSON, offset: 0, searchKey: undefined, hasMoreResults: false});
+
+        // When the report navigation renders for that single bill
+        renderNavigation();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no pagination counter is shown because there is no other bill to page to
+        expect(screen.queryByText(/of/)).toBeNull();
+    });
+
+    it('hides the pagination counter for expense searches', async () => {
+        // Given an expense search snapshot rather than a report search
+        const expenseQueryJSON = buildSearchQueryJSON('type:expense');
+        const reports: Record<`${typeof ONYXKEYS.COLLECTION.REPORT}${string}`, Report> = Object.fromEntries(
+            [1, 2, 3].map((index) => [`${ONYXKEYS.COLLECTION.REPORT}${index}`, {...createRandomReport(index), reportID: String(index)}]),
+        );
+        await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {data: reports, search: {isLoading: false}});
+        await Onyx.set(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {queryJSON: expenseQueryJSON, offset: 0, searchKey: undefined, hasMoreResults: false});
+
+        // When the report navigation renders for a report from that snapshot
+        renderNavigation();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then no report pagination counter is shown for transaction searches
+        expect(screen.queryByText(/of/)).toBeNull();
+    });
 });

@@ -4,18 +4,19 @@ import {useSearchResultsContext} from '@components/Search/SearchContext';
 import useFilterPendingDeleteReports from '@hooks/useFilterPendingDeleteReports';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useSearchSections from '@hooks/useSearchSections';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import openReportInPlace from '@libs/Navigation/helpers/openReportInPlace';
+import {isReportSearchType} from '@libs/SearchQueryUtils';
 
 import {search} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchResults} from '@src/types/onyx';
-import type LastSearchParams from '@src/types/onyx/ReportNavigation';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -36,20 +37,6 @@ type MoneyRequestReportNavigationContentProps = MoneyRequestReportNavigationProp
 type MoneyRequestReportNavigationStandaloneProps = {
     onReportsChange: (updater: (previousReports: Array<string | undefined>) => Array<string | undefined>) => void;
 };
-
-type SnapshotGuard = {
-    hasMultiple: boolean;
-    includesReport: boolean;
-};
-
-const EMPTY_GUARD: SnapshotGuard = {
-    hasMultiple: false,
-    includesReport: false,
-};
-
-const selectIsExpenseReportSearch = (lastSearchQuery: OnyxEntry<LastSearchParams>): boolean => lastSearchQuery?.queryJSON?.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
-
-const selectQueryHash = (lastSearchQuery: OnyxEntry<LastSearchParams>): number | undefined => lastSearchQuery?.queryJSON?.hash;
 
 const searchLoadingSelector = (snapshot: OnyxEntry<SearchResults>): boolean => !!snapshot?.search?.isLoading;
 
@@ -75,30 +62,28 @@ const isSameReportList = (a: Array<string | undefined>, b: Array<string | undefi
     return true;
 };
 
-const buildSnapshotGuardSelector =
-    (reportID: string | undefined) =>
-    (snapshot: OnyxEntry<SearchResults>): SnapshotGuard => {
-        const data = snapshot?.data;
-        if (!data || !reportID) {
-            return EMPTY_GUARD;
+function hasMultipleReportsIncluding(snapshot: OnyxEntry<SearchResults>, reportID: string | undefined): boolean {
+    const data = snapshot?.data;
+    if (!data || !reportID) {
+        return false;
+    }
+    const prefix = ONYXKEYS.COLLECTION.REPORT;
+    let count = 0;
+    let includesReport = false;
+    for (const key of Object.keys(data)) {
+        if (!key.startsWith(prefix)) {
+            continue;
         }
-        const prefix = ONYXKEYS.COLLECTION.REPORT;
-        let count = 0;
-        let includesReport = false;
-        for (const key of Object.keys(data)) {
-            if (!key.startsWith(prefix)) {
-                continue;
-            }
-            count++;
-            if (!includesReport && key.slice(prefix.length) === reportID) {
-                includesReport = true;
-            }
-            if (count > 1 && includesReport) {
-                break;
-            }
+        count++;
+        if (!includesReport && key.slice(prefix.length) === reportID) {
+            includesReport = true;
         }
-        return {hasMultiple: count > 1, includesReport};
-    };
+        if (count > 1 && includesReport) {
+            return true;
+        }
+    }
+    return false;
+}
 
 // Mounts the heavy useSearchSections subscriptions (card feeds, report NVPs, bank accounts, report
 // attributes) and the getSections/getSortedSections rebuild, then lifts the computed list up. It is
@@ -229,21 +214,21 @@ function MoneyRequestReportNavigationContent({reportID, shouldDisplayNarrowVersi
 }
 
 function MoneyRequestReportNavigation({reportID, shouldDisplayNarrowVersion}: MoneyRequestReportNavigationProps) {
-    // Guard: only mount inner tree when snapshot confirms multiple expense reports
-    const [isExpenseReportSearch] = useOnyx(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {selector: selectIsExpenseReportSearch});
-    const [hash] = useOnyx(ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY, {
-        selector: selectQueryHash,
+    // Only mount the inner tree when the snapshot confirms multiple reports.
+    const isLiveGuardSatisfied = useOnyxState((state) => {
+        const lastSearchQuery = state[ONYXKEYS.REPORT_NAVIGATION_LAST_SEARCH_QUERY];
+        const hash = lastSearchQuery?.queryJSON?.hash;
+        if (!isReportSearchType(lastSearchQuery?.queryJSON?.type) || hash === undefined) {
+            return false;
+        }
+        return hasMultipleReportsIncluding(state[`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`], reportID);
     });
-    const snapshotGuardSelector = buildSnapshotGuardSelector(reportID);
-    const [snapshotGuard = EMPTY_GUARD] = useOnyx(`${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}`, {selector: snapshotGuardSelector});
 
     // Fast-path source: pre-computed IDs from the search context. The heavier useSearchSections
     // subscription is deferred to the standalone child rendered by the content component, which mounts
     // it only on the slow path (pagination/loading or no context list).
     const {sortedReportIDs} = useSearchResultsContext();
     const contextReports = useFilterPendingDeleteReports(sortedReportIDs).filter(isNavigableReportID);
-
-    const isLiveGuardSatisfied = isExpenseReportSearch && snapshotGuard.hasMultiple && snapshotGuard.includesReport;
 
     // Once the live snapshot has satisfied the guard during this mount, keep the inner component
     // mounted even if the guard later flips false (e.g. the current report is removed from the

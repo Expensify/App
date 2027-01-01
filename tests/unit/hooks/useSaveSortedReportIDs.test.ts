@@ -37,7 +37,18 @@ describe('useSaveSortedReportIDs', () => {
             expect(mockSetSortedReportIDs).toHaveBeenCalledWith(['1', '2', '3']);
         });
 
-        it('clears context when type is not expense-report', () => {
+        it('stores all IDs in context for bill searches', () => {
+            // Given a bill search with sorted bill report rows
+            const items = makeSearchItems('1', '2', '3');
+
+            // When the hook runs for a bill search type
+            renderHook(() => useSaveSortedReportIDs(CONST.SEARCH.DATA_TYPES.BILL, items));
+
+            // Then all bill report IDs are saved so report navigation can use the fast context path
+            expect(mockSetSortedReportIDs).toHaveBeenCalledWith(['1', '2', '3']);
+        });
+
+        it('clears context when type is not a report search', () => {
             renderHook(() => useSaveSortedReportIDs(CONST.SEARCH.DATA_TYPES.EXPENSE, makeSearchItems('1', '2')));
 
             expect(mockSetSortedReportIDs).toHaveBeenCalledWith([]);
