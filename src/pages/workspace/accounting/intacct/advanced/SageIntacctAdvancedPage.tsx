@@ -56,8 +56,8 @@ function SageIntacctAdvancedPage({policy}: WithPolicyProps) {
     const accountingMethod = config?.export?.accountingMethod ?? COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH;
     const shouldShowCreateVendorsToggle = isIntacctVendorMatchingActive(policy);
 
-    const createVendorsLabel = translate('workspace.qbo.advancedConfig.createVendors', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
-    const createVendorsDescription = translate('workspace.qbo.advancedConfig.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
+    const createVendorsLabel = translate('workspace.accounting.createVendors', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
+    const createVendorsDescription = translate('workspace.accounting.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
 
     const {isAccordionExpanded, shouldAnimateAccordionSection} = useAccordionAnimation(!!sync?.syncReimbursedReports);
 
@@ -120,7 +120,7 @@ function SageIntacctAdvancedPage({policy}: WithPolicyProps) {
                     title={createVendorsLabel}
                     subtitle={createVendorsDescription}
                     shouldPlaceSubtitleBelowSwitch
-                    switchAccessibilityLabel={createVendorsLabel}
+                    switchAccessibilityLabel={createVendorsDescription}
                     switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.CAN_CREATE_VENDORS_SWITCH}
                     isActive={!!canCreateVendors}
                     onToggle={(enabled: boolean) => {

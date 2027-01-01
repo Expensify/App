@@ -26,6 +26,7 @@ import {
     isValidPaymentZipCode,
     isValidPersonName,
     isValidPhoneNumber,
+    isValidPhoneNumberForAddress,
     isValidPIN,
     isValidRegistrationNumber,
     isValidRoomName,
@@ -281,6 +282,21 @@ describe('ValidationUtils', () => {
             const pastExpirationDate = '06/20'; // MM/YY format, in the past
             const isValid = isValidExpirationDate(pastExpirationDate);
             expect(isValid).toBe(false);
+        });
+
+        test('Should accept a card until the end of the month it expires in', () => {
+            // Given times around the change of month and year, because a card stays valid through the last day of its expiry month
+            jest.setSystemTime(new Date(2026, 11, 23, 10));
+            expect(isValidExpirationDate('11/26')).toBe(false);
+            expect(isValidExpirationDate('12/26')).toBe(true);
+            expect(isValidExpirationDate('01/27')).toBe(true);
+
+            jest.setSystemTime(new Date(2026, 11, 31, 23, 59));
+            expect(isValidExpirationDate('12/26')).toBe(true);
+
+            jest.setSystemTime(new Date(2027, 0, 1));
+            expect(isValidExpirationDate('12/26')).toBe(false);
+            expect(isValidExpirationDate('01/27')).toBe(true);
         });
 
         test('Should return false for an invalid expiration date format', () => {
@@ -887,6 +903,35 @@ describe('ValidationUtils', () => {
 
         test('Should return false for an empty string', () => {
             expect(isValidPhoneNumber('')).toBe(false);
+        });
+    });
+
+    describe('isValidPhoneNumberForAddress', () => {
+        test('Should accept a US number without a calling code on a location with a different calling code', () => {
+            // Given a US address while the location's calling code is North Macedonia's, where this number is not possible
+            // When the number is validated without a calling code
+            const isValid = isValidPhoneNumberForAddress('9833330123', CONST.COUNTRY.US, 389);
+
+            // Then it is read as a US number, matching how it is submitted
+            expect(isValid).toBe(true);
+        });
+
+        test('Should fall back to the location calling code when the address has no country', () => {
+            // Given an address with no country yet
+            // When a local UK number is validated on a UK location
+            const isValid = isValidPhoneNumberForAddress('2071234567', '', 44);
+
+            // Then the location calling code is used instead of rejecting the number
+            expect(isValid).toBe(true);
+        });
+
+        test.each(['983--333-0123', '9833330123abc', '123'])('Should reject "%s" with a US address', (phoneNumber) => {
+            // Given a US address
+            // When a number with repeated separators, letters or too few digits is validated
+            const isValid = isValidPhoneNumberForAddress(phoneNumber, CONST.COUNTRY.US, 1);
+
+            // Then the same character and length rules as isValidPhoneNumber still apply
+            expect(isValid).toBe(false);
         });
     });
 

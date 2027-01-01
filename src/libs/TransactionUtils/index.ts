@@ -235,6 +235,14 @@ function isCorporateCardTransaction(transaction: OnyxEntry<Transaction>): boolea
     return isManagedCardTransaction(transaction) && transaction?.comment?.liabilityType === CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT;
 }
 
+/**
+ * Check if Auth treats this card expense as corporate liability, which it can't move off a card statement report.
+ * Auth treats a managed card expense without a stored liability as corporate, so only an explicit personal liability is excluded.
+ */
+function isCorporateLiabilityCardTransaction(transaction: OnyxEntry<Transaction>): boolean {
+    return isManagedCardTransaction(transaction) && transaction?.comment?.liabilityType !== CONST.TRANSACTION.LIABILITY_TYPE.ALLOW;
+}
+
 function getRequestType(transaction: OnyxEntry<Transaction>): IOURequestType {
     return transaction?.iouRequestType ?? CONST.IOU.REQUEST_TYPE.MANUAL;
 }
@@ -446,7 +454,7 @@ function isCreatedMissing(transaction: OnyxEntry<Transaction>) {
     return transaction?.created === '' && (!transaction.created || transaction.modifiedCreated === '');
 }
 
-function areRequiredFieldsEmpty(transaction: OnyxEntry<Transaction>, transactionReport: OnyxEntry<Report>): boolean {
+function areRequiredFieldsEmpty(transaction: OnyxEntry<Transaction>, transactionReport: OnyxEntry<Pick<Report, 'type'>>): boolean {
     const isFromExpenseReport = transactionReport?.type === CONST.REPORT.TYPE.EXPENSE;
     const isUnreportedExpense = isExpenseUnreported(transaction);
     const isZeroAmountAllowed = isFromExpenseReport || isUnreportedExpense;
@@ -458,7 +466,7 @@ function areRequiredFieldsEmpty(transaction: OnyxEntry<Transaction>, transaction
 /**
  * Return the tax amount field from the transaction.
  */
-function getTaxAmount(transaction: OnyxInputOrEntry<Transaction>, isFromExpenseReport: boolean): number {
+function getTaxAmount(transaction: OnyxInputOrEntry<Pick<Transaction, 'taxAmount'>>, isFromExpenseReport: boolean): number {
     // IOU requests cannot have negative values but they can be stored as negative values, let's return absolute value
     if (!isFromExpenseReport) {
         return Math.abs(transaction?.taxAmount ?? 0);
@@ -932,12 +940,9 @@ function getSupersededPendingCardTransactionIDs(transactions: Array<OnyxEntry<Tr
 /**
  * Check if any held expense is a corporate card expense. Submitting a report moves its held expenses to a new report,
  * but corporate card expenses can't leave a card statement report, so the backend rejects that submission.
- * Auth treats a managed card expense without a stored liability as corporate, so only an explicit personal liability is excluded.
  */
 function hasHeldCorporateCardExpenses(transactions: Array<OnyxEntry<Transaction>>): boolean {
-    return transactions.some(
-        (transaction) => isOnHold(transaction) && isManagedCardTransaction(transaction) && transaction?.comment?.liabilityType !== CONST.TRANSACTION.LIABILITY_TYPE.ALLOW,
-    );
+    return transactions.some((transaction) => isOnHold(transaction) && isCorporateLiabilityCardTransaction(transaction));
 }
 
 type SubmitBlockReason = ValueOf<typeof CONST.REPORT.SUBMIT_BLOCK_REASON>;
@@ -1011,7 +1016,7 @@ function didReceiptScanSucceed(transaction: OnyxEntry<Transaction>): boolean {
 /**
  * Check if the transaction has a non-smart-scanning receipt and is missing required fields
  */
-function hasMissingSmartscanFields(transaction: OnyxInputOrEntry<Transaction>, transactionReport: OnyxEntry<Report>): boolean {
+function hasMissingSmartscanFields(transaction: OnyxInputOrEntry<Transaction>, transactionReport: OnyxEntry<Pick<Report, 'type'>>): boolean {
     return !!(transaction && !isDistanceRequest(transaction) && !isReceiptBeingScanned(transaction) && areRequiredFieldsEmpty(transaction, transactionReport));
 }
 
@@ -1704,6 +1709,7 @@ export {
     isSplitContainerTransaction,
     getAttendeesListDisplayString,
     isCorporateCardTransaction,
+    isCorporateLiabilityCardTransaction,
     isExpenseUnreported,
     isUnreportedTransaction,
     mergeProhibitedViolations,

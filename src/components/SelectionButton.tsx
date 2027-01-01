@@ -228,6 +228,7 @@ function SelectionButton({
                     e.preventDefault();
                 }
             }}
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- SelectionButton forwards a View ref, which cannot assign to PressableWithFeedback's wider PressableRef union due to ref variance
             ref={ref as PressableRef}
             style={[StyleUtils.getSelectionButtonPressableStyle(borderRadius + 2), style]}
             onKeyDown={handleSpaceOrEnterKey}

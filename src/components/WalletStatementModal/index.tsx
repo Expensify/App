@@ -11,8 +11,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {WebViewMessageEvent} from 'react-native-webview';
+import type {ShouldStartLoadRequest} from 'react-native-webview/lib/WebViewTypes';
 
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
+import noop from 'lodash/noop';
 import React, {useRef} from 'react';
 import {StyleSheet, View} from 'react-native';
 import {WebView} from 'react-native-webview';
@@ -21,6 +23,20 @@ import type {WalletStatementProps} from './types';
 
 import getStatementWebViewSource from './getStatementWebViewSource';
 import handleWalletStatementNavigation from './walletNavigationUtils';
+
+/** Reject other schemes even when they embed an HTTP or HTTPS origin. */
+function getWebOrigin(url: string): string | undefined {
+    try {
+        const parsedURL = new URL(url);
+        if (parsedURL.protocol !== 'https:' && parsedURL.protocol !== 'http:') {
+            return undefined;
+        }
+        return parsedURL.origin;
+    } catch {
+        // An invalid URL should be rejected without interrupting the statement.
+        return undefined;
+    }
+}
 
 function WalletStatementModal({statementPageURL}: WalletStatementProps) {
     const styles = useThemeStyles();
@@ -48,17 +64,42 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
         return <View style={styles.flex1}>{renderLoading()}</View>;
     }
 
-    const onMessage = (event: WebViewMessageEvent) => {
+    const statementPageOrigin = getWebOrigin(statementPageURL);
+
+    // Android does not call the navigation callback for the initial request.
+    if (!statementPageOrigin) {
+        return null;
+    }
+
+    const canLoadStatementPage = (request: ShouldStartLoadRequest) => getWebOrigin(request.url) === statementPageOrigin;
+
+    const navigateFromStatement = (event: WebViewMessageEvent) => {
+        if (!webViewRef.current || getWebOrigin(event.nativeEvent.url) !== statementPageOrigin) {
+            return;
+        }
+
         let parsedData: unknown;
         try {
             parsedData = JSON.parse(event.nativeEvent.data);
-        } catch (error) {
-            console.error('Error parsing message from WebView:', error);
+        } catch {
+            // Page messages may contain sensitive data, so do not log parse errors.
             return;
         }
-        if (!webViewRef.current || !isRecord(parsedData)) {
+
+        if (!isRecord(parsedData) || !('type' in parsedData)) {
             return;
         }
+
+        const type = parsedData.type;
+        if (type !== CONST.WALLET.WEB_MESSAGE_TYPE.STATEMENT && type !== CONST.WALLET.WEB_MESSAGE_TYPE.CONCIERGE) {
+            return;
+        }
+
+        const url = 'url' in parsedData ? parsedData.url : undefined;
+        if (type === CONST.WALLET.WEB_MESSAGE_TYPE.STATEMENT && (typeof url !== 'string' || !url)) {
+            return;
+        }
+
         handleWalletStatementNavigation(
             conciergeReportID,
             introSelected,
@@ -67,21 +108,25 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
             hasCompletedGuidedSetupFlow,
             conciergePersonalDetails,
             delegateAccountID,
-            typeof parsedData.type === 'string' ? parsedData.type : undefined,
-            typeof parsedData.url === 'string' ? parsedData.url : undefined,
+            type,
+            typeof url === 'string' ? url : undefined,
         );
     };
 
     return (
         <WebView
             ref={webViewRef}
-            originWhitelist={['https://*']}
+            // All URLs must reach our callback; the WebView can otherwise open rejected URLs in another app.
+            originWhitelist={['*']}
+            onShouldStartLoadWithRequest={canLoadStatementPage}
+            // Popups can bypass the navigation callback and the statement does not use them.
+            onOpenWindow={noop}
             source={getStatementWebViewSource(statementPageURL, authToken)}
             // Avoid saving wallet statement data in the WebView cache.
             incognito
             startInLoadingState
             renderLoading={renderLoading}
-            onMessage={onMessage}
+            onMessage={navigateFromStatement}
         />
     );
 }

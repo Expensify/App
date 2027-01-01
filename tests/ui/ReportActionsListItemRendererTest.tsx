@@ -134,4 +134,30 @@ describe('ReportActionsListItemRenderer', () => {
         expect(mockReportActionItemParentAction).toHaveBeenCalled();
         expect(mockReportActionItem).not.toHaveBeenCalled();
     });
+
+    it('should pass on the support agent of a real-time action', async () => {
+        // Given an action pushed to the client while a support agent was logged in as the customer, which carries the agent only at the top level
+        const supportAction: ReportAction = {...createRandomReportAction(4), actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, supportAccountID: 777};
+
+        // When its row renders
+        render(
+            <ReportActionsListItemRenderer
+                reportAction={supportAction}
+                parentReportAction={undefined}
+                parentReportActionForTransactionThread={undefined}
+                report={thread}
+                transactionThreadReport={undefined}
+                displayAsGroup={false}
+                shouldHideThreadDividerLine={false}
+                shouldDisplayNewMarker={false}
+                shouldDisplayReplyDivider={false}
+                isFirstVisibleReportAction={false}
+                reportsParentHierarchy={undefined}
+            />,
+        );
+        await waitForBatchedUpdates();
+
+        // Then the row still gets the agent, so it shows "via Expensify Support" before the report history loads
+        expect(mockReportActionItem.mock.calls.at(-1)?.at(0)).toMatchObject({action: {supportAccountID: 777}});
+    });
 });

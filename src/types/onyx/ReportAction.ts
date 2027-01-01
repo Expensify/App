@@ -250,6 +250,9 @@ type ReportActionBase = OnyxCommon.OnyxValueWithOfflineFeedback<{
 
     adminAccountID?: number;
 
+    /** Set by the server when a support agent took this action while logged in as the actor through Supportal. Only sent on real-time updates; loaded history carries it in `originalMessage`. */
+    supportAccountID?: number;
+
     /** These are the account IDs to whom a message was whispered. It is used to check if a specific user should be displayed a whisper message or not. */
     whisperedToAccountIDs?: number[];
 
