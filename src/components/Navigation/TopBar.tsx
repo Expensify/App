@@ -10,6 +10,8 @@ import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
 import useIsInLandscapeMode from '@hooks/useIsInLandscapeMode';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
+import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useTopInsetHeaderStyle from '@hooks/useTopInsetHeaderStyle';
 
@@ -119,6 +121,9 @@ function TopBarActions({shouldDisplaySearch = true, shouldDisplayHelpButton = fa
     const {translate} = useLocalize();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isAnonymousUser = isAnonymousUserUtil(session);
+    const {isBetaEnabled} = usePermissions();
+    const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const shouldShowConciergeButton = shouldUseNarrowLayout && isBetaEnabled(CONST.BETAS.FLAT_NAV);
 
     const displaySignIn = isAnonymousUser;
     const displaySearch = !isAnonymousUser && shouldDisplaySearch;
@@ -140,7 +145,7 @@ function TopBarActions({shouldDisplaySearch = true, shouldDisplayHelpButton = fa
                 </PressableWithoutFeedback>
             )}
             {displaySearch && <SearchButton />}
-            {shouldDisplayHelpButton && <SidePanelButton />}
+            {(shouldDisplayHelpButton || shouldShowConciergeButton) && <SidePanelButton />}
             <AccountAvatarButton />
         </>
     );

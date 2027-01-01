@@ -341,7 +341,7 @@ describe('InboxTabButton', () => {
                 }),
             ),
         );
-        expect(mockFindLastAccessedReport).toHaveBeenCalledWith(expect.any(Boolean), [], false, false, '123', {}, {});
+        expect(mockFindLastAccessedReport).toHaveBeenCalledWith(expect.any(Boolean), [], false, false, '123', {}, {}, undefined);
         expect(mockStartOpenReportSpan).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute('456'));
         expect(mockSetSpanAttribute).toHaveBeenCalledWith('waited_on_open_report', true);
         expect(mockNavigate).not.toHaveBeenCalled();

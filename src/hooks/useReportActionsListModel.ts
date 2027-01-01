@@ -16,7 +16,6 @@ import {useState} from 'react';
 import useConciergeAskState from './useConciergeAskState';
 import {useIsAppLoadPending} from './useInFlightRequests';
 import useInitial from './useInitial';
-import useIsFinancialReportOrExpenseThread from './useIsFinancialReportOrExpenseThread';
 import useIsReportEmpty from './useIsReportEmpty';
 import useLoadReportActions from './useLoadReportActions';
 import useNetworkWithOfflineStatus from './useNetworkWithOfflineStatus';
@@ -26,6 +25,7 @@ import usePrevious from './usePrevious';
 import useReportActionsPagination from './useReportActionsPagination';
 import useReportActionsVisibility from './useReportActionsVisibility';
 import useReportIsArchived from './useReportIsArchived';
+import useShouldAlignReportToTop from './useShouldAlignReportToTop';
 
 /**
  * Single read/derive pipeline for the report-actions list: the subscriptions and derivations the skeleton
@@ -68,7 +68,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     }
 
     const parentReportAction = useParentReportAction(report);
-    const shouldWaitForUnreadAnchor = !useIsFinancialReportOrExpenseThread(reportID);
+    const shouldWaitForUnreadAnchor = !useShouldAlignReportToTop(reportID);
 
     const [reportLoadingState] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {
         selector: reportActionsListLoadingStateSelector,

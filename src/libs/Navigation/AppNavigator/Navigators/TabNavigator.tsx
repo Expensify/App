@@ -65,6 +65,7 @@ function HomePageScreen() {
     );
 }
 const {Screen: ReportsSplitNavigatorScreen} = withSuspenseAndPreload(() => import('./ReportsSplitNavigator'), <LazyFallback tabSpanName={CONST.TELEMETRY.SPAN_NAVIGATE_TO_INBOX_TAB} />);
+const {Screen: ConciergeSplitNavigatorScreen} = withSuspenseAndPreload(() => import('./ConciergeSplitNavigator'), <LazyFallback />);
 const {Screen: SettingsSplitNavigatorScreen, preload: preloadSettingsSplitNavigator} = withSuspenseAndPreload(() => import('./SettingsSplitNavigator'), <LazyFallback />);
 const {Screen: WorkspaceNavigatorScreen, preload: preloadWorkspaceNavigator} = withSuspenseAndPreload(() => import('./WorkspaceNavigator'), <LazyFallback />);
 const {Screen: InsightsPageScreen, preload: preloadInsightsPage} = withSuspenseAndPreload(
@@ -109,6 +110,10 @@ function TabNavigator() {
                 <Tab.Screen
                     name={SCREENS.HOME}
                     component={HomePageScreen}
+                />
+                <Tab.Screen
+                    name={NAVIGATORS.CONCIERGE_SPLIT_NAVIGATOR}
+                    component={ConciergeSplitNavigatorScreen}
                 />
                 <Tab.Screen
                     name={NAVIGATORS.REPORTS_SPLIT_NAVIGATOR}

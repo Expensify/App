@@ -1,6 +1,7 @@
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import SplitRouter from '@libs/Navigation/AppNavigator/createSplitNavigator/SplitRouter';
 
+import NAVIGATORS from '@src/NAVIGATORS';
 import SCREENS from '@src/SCREENS';
 
 import type {ParamListBase, StackNavigationState} from '@react-navigation/native';
@@ -30,5 +31,35 @@ describe('SplitRouter', () => {
 
         // Then the action is handled without changes, because an unhandled (null) result makes React Navigation log an error and ignore the navigation
         expect(result).toBe(state);
+    });
+
+    it('moves a sidebar opened on top of a chat below it when the layout becomes wide', () => {
+        // Given a Concierge chat with the conversation list opened on top of it, as the history button does on a narrow layout
+        jest.mocked(getIsNarrowLayout).mockReturnValue(false);
+        const router = SplitRouter({
+            sidebarScreen: SCREENS.CONCIERGE_SIDEBAR,
+            defaultCentralScreen: SCREENS.REPORT,
+            parentRoute: {key: 'split-key', name: NAVIGATORS.CONCIERGE_SPLIT_NAVIGATOR},
+        });
+        const routeNames = [SCREENS.CONCIERGE_SIDEBAR, SCREENS.REPORT];
+        const state: StackNavigationState<ParamListBase> = {
+            stale: false,
+            type: 'stack',
+            key: 'stack-key',
+            index: 1,
+            routeNames,
+            preloadedRoutes: [],
+            routes: [
+                {key: 'report-key', name: SCREENS.REPORT, params: {reportID: '1'}},
+                {key: 'sidebar-key', name: SCREENS.CONCIERGE_SIDEBAR},
+            ],
+        };
+
+        // When the state is reset, which the navigator does on every layout change
+        const result = router.getStateForAction(state, CommonActions.reset(state), {routeNames, routeParamList: {}, routeGetIdList: {}});
+
+        // Then the chat is the top screen, because a covered chat would be frozen next to the list
+        expect(result?.routes.map((route) => route.key)).toEqual(['sidebar-key', 'report-key']);
+        expect(result?.index).toBe(1);
     });
 });

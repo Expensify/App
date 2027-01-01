@@ -165,6 +165,12 @@ type ReportActionItemProps = {
     shouldUseThreadDividerLine?: boolean;
     shouldDisplayContextMenu?: boolean;
 
+    /** Whether this is the first message at the top of the list, so the hover menu sits lower to stay below the header */
+    isAtTopOfList?: boolean;
+
+    /** Whether to leave out this message's own errors, because the screen already shows them in another error row */
+    shouldHideErrors?: boolean;
+
     /** Whether this is the newest comment of Concierge or of a custom agent that is eligible for the inline feedback prompt */
     isLatestConciergeFeedbackAction?: boolean;
 
@@ -202,6 +208,8 @@ function ReportActionItem({
     isThreadReportParentAction = false,
     shouldUseThreadDividerLine = false,
     shouldDisplayContextMenu = true,
+    isAtTopOfList = false,
+    shouldHideErrors = false,
     isLatestConciergeFeedbackAction = false,
     parentReportActionForTransactionThread,
     linkedTransactionRouteError: linkedTransactionRouteErrorProp,
@@ -460,6 +468,8 @@ function ReportActionItem({
 
     const hasActionErrors = !isEmptyValueObject(visibleActionErrors);
 
+    const shouldShowErrors = !!(linkedTransactionRouteError ?? !isOnSearch) && !shouldHideErrors;
+
     // Receipt upload errors should still allow the context menu so the user can access "Delete expense"
     const hasOnlyReceiptErrors = hasActionErrors && Object.values(visibleActionErrors ?? {}).every((error) => error === null || isReceiptError(error));
 
@@ -658,6 +668,7 @@ function ReportActionItem({
                                                     anchor={popoverAnchorRef}
                                                     originalReportID={originalReportID}
                                                     displayAsGroup={displayAsGroup}
+                                                    isAtTopOfList={isAtTopOfList}
                                                     disabledActions={disabledActions}
                                                     isVisible={hovered}
                                                     isThreadReportParentAction={isThreadReportParentAction}
@@ -686,7 +697,7 @@ function ReportActionItem({
                                                     errors={
                                                         // Report action errors are typed `Errors | ErrorFields`, but getLatestErrorMessageField only accepts `Errors`. Typing it for nested error maps means reviewing its 14 call sites in 12 files, so it is a separate change.
                                                         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
-                                                        (linkedTransactionRouteError ?? !isOnSearch) ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}
+                                                        shouldShowErrors ? getLatestErrorMessageField({errors: visibleActionErrors} as OnyxDataWithErrors) : {}
                                                     }
                                                     errorRowStyles={styles.ml10}
                                                     needsOffscreenAlphaCompositing={isMoneyRequestAction(action)}

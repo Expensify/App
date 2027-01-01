@@ -62,7 +62,7 @@ import type {CurrencyList} from './Currency';
 import type CustomStatusDraft from './CustomStatusDraft';
 import type DatabaseSizeMeasurement from './DatabaseSizeMeasurement';
 import type DeferredAttachmentEdits from './DeferredAttachmentEdits';
-import type {SpendDataSignatureDerivedValue, ApprovalRulesByPolicyIDDerivedValue, ReportAttributesDerivedValue} from './DerivedValues';
+import type {ConciergeThreadsDerivedValue, SpendDataSignatureDerivedValue, ApprovalRulesByPolicyIDDerivedValue, ReportAttributesDerivedValue} from './DerivedValues';
 import type DeviceBiometrics from './DeviceBiometrics';
 import type DismissedProductTraining from './DismissedProductTraining';
 import type DismissedReferralBanners from './DismissedReferralBanners';
@@ -604,6 +604,7 @@ export type {
     ApprovalRulesByPolicyIDDerivedValue,
     VisibleReportActions,
     SpendDataSignatureDerivedValue,
+    ConciergeThreadsDerivedValue,
     ScheduleCallDraft,
     ValidateUserAndGetAccessiblePolicies,
     VacationDelegate,

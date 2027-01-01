@@ -180,12 +180,23 @@ type SpendDataSignatureDerivedValue = {
     cardExpenses: number;
 };
 
+/**
+ * The threads under the Concierge DM that the Concierge page lists, for the Concierge DM and account they were built for.
+ */
+type ConciergeThreadsDerivedValue = {
+    /** When each thread last changed, by reportID */
+    lastActivities: Record<string, string>;
+    conciergeReportID?: string;
+    accountID?: number;
+};
+
 export type {
     ReportAttributes,
     ReportAttributesDerivedValue,
     ReportNamesDerivedValue,
     ApprovalRulesByPolicyIDDerivedValue,
     SpendDataSignatureDerivedValue,
+    ConciergeThreadsDerivedValue,
     CardFeedErrorsObject,
     CardFeedErrorState,
     CardFeedErrors,

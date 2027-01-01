@@ -2,10 +2,10 @@
  * Decides where the report-actions list opens (a linked message, the unread marker, the top of an aligned-to-top
  * report, or the newest message) and how the list holds its position while content loads around it.
  */
-import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
 import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
+import useShouldAlignReportToTop from '@hooks/useShouldAlignReportToTop';
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import Navigation from '@libs/Navigation/Navigation';
@@ -64,7 +64,7 @@ function useReportActionsOpeningPosition({
 }: UseReportActionsOpeningPositionParams): UseReportActionsOpeningPositionResult {
     const {windowHeight} = useWindowDimensions();
     const isMobileWebLandscape = useIsMobileWebLandscape();
-    const shouldOpenAtOldestUnread = !useIsFinancialReportOrExpenseThread(reportID);
+    const shouldOpenAtOldestUnread = !useShouldAlignReportToTop(reportID);
     const [hasOnceLoadedReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`, {selector: hasOnceLoadedReportActionsSelector});
 
     // A report opened from the "X Replies" link should land on the latest message, which is the opposite of the

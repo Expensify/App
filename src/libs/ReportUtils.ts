@@ -112,6 +112,7 @@ import {isSharedProductHost} from './ExperienceCookie';
 import getAttachmentDetails from './fileDownload/getAttachmentDetails';
 import getBankAccountLastFourDigits from './getBankAccountLastFourDigits';
 import getBase62ReportID from './getBase62ReportID';
+import isInConciergeConversation from './isInConciergeConversation';
 import isTeachersUnitePolicyID from './isTeachersUnitePolicyID';
 import {formatPhoneNumber as formatPhoneNumberPhoneUtils} from './LocalePhoneNumber';
 import {translateLocal} from './Localize';
@@ -120,6 +121,7 @@ import {isEmailPublicDomain} from './LoginUtils';
 import createDynamicRoute from './Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import getReportURLForCurrentContext from './Navigation/helpers/getReportURLForCurrentContext';
 import getStateFromPath from './Navigation/helpers/getStateFromPath';
+import isConciergeTopmostFullScreenRoute from './Navigation/helpers/isConciergeTopmostFullScreenRoute';
 import {isFullScreenName} from './Navigation/helpers/isNavigatorName';
 import isSearchTopmostFullScreenRoute from './Navigation/helpers/isSearchTopmostFullScreenRoute';
 import linkingPrefixes from './Navigation/linkingConfig/prefixes';
@@ -2245,6 +2247,8 @@ function toLastAccessedReport(report: OnyxEntry<Report>): LastAccessedReport | u
  * Onyx subscriptions (non-UI, no view-based re-renders). `reports` lets a caller pass
  * its own subscribed collection and fall back to the module-scoped copy when omitted.
  * Returns a minimal slice, not the full Report.
+ *
+ * @param excludedConciergeReportID - The Concierge DM whose conversations are skipped, because the Concierge page shows them instead of the Inbox
  */
 function findLastAccessedReport(
     ignoreDomainRooms: boolean,
@@ -2254,6 +2258,7 @@ function findLastAccessedReport(
     excludeReportID: string | undefined,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     reports?: OnyxCollection<Report>,
+    excludedConciergeReportID?: string,
 ): LastAccessedReport | undefined {
     const reportsCollection = reports ?? deprecatedAllReports ?? {};
 
@@ -2266,6 +2271,10 @@ function findLastAccessedReport(
 
     const isEligible = (report: OnyxEntry<Report>) => {
         if (excludeReportID && report?.reportID === excludeReportID) {
+            return false;
+        }
+
+        if (excludedConciergeReportID && isInConciergeConversation(report?.reportID, excludedConciergeReportID, reportsCollection)) {
             return false;
         }
 
@@ -12904,15 +12913,20 @@ function navigateToLinkedReportAction(
         return;
     }
 
-    // Pop the thread report screen before navigating to the chat report.
-    Navigation.goBack(ROUTES.REPORT_WITH_ID.getRoute(ancestor.report.reportID));
-
     const reportID = ancestor.report.reportID;
+    // Going back to an Inbox route would take the user off the Concierge page
+    const isInConciergePage = isConciergeTopmostFullScreenRoute();
+    const getAncestorRoute = (reportActionID?: string) =>
+        isInConciergePage ? ROUTES.CONCIERGE_CONVERSATION.getRoute(reportID, reportActionID) : ROUTES.REPORT_WITH_ID.getRoute(reportID, reportActionID);
+
+    // Pop the thread report screen before navigating to the chat report.
+    Navigation.goBack(getAncestorRoute());
+
     const isVisibleAction = !!reportID && isReportActionVisible(ancestor.reportAction, reportID, canUserPerformWrite, visibleReportActionsData, currentUserAccountID);
 
     if (isVisibleAction) {
         // Pop the chat report screen before navigating to the linked report action.
-        Navigation.goBack(ROUTES.REPORT_WITH_ID.getRoute(ancestor.report.reportID, ancestor.reportAction.reportActionID));
+        Navigation.goBack(getAncestorRoute(ancestor.reportAction.reportActionID));
     }
 }
 

@@ -6,7 +6,7 @@ import ReportActionsSkeletonView from '@components/ReportActionsSkeletonView';
 
 import useEnvironment from '@hooks/useEnvironment';
 import useInitial from '@hooks/useInitial';
-import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
+import useIsInConciergePage from '@hooks/useIsInConciergePage';
 import useIsInSidePanel from '@hooks/useIsInSidePanel';
 import useLinkedMessageOfflineLoading from '@hooks/useLinkedMessageOfflineLoading';
 import useLocalize from '@hooks/useLocalize';
@@ -16,6 +16,7 @@ import useOnyx from '@hooks/useOnyx';
 import useReportStatus from '@hooks/useReportStatus';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRetireMerchantRuleSuggestionOnLeave from '@hooks/useRetireMerchantRuleSuggestionOnLeave';
+import useShouldAlignReportToTop from '@hooks/useShouldAlignReportToTop';
 import useSidePanelActions from '@hooks/useSidePanelActions';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useUnreadMarker from '@hooks/useUnreadMarker';
@@ -76,11 +77,12 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         shouldShowConciergeWelcome,
         isConciergeHistoryExpanded,
     } = useReportActionsListState();
-    const shouldAlignListToTop = useIsFinancialReportOrExpenseThread(reportID);
+    const shouldAlignListToTop = useShouldAlignReportToTop(reportID);
 
     const {handleShowPreviousMessages: onShowPreviousMessages} = useReportActionsListActions();
 
     const {isOffline} = useNetwork();
+    const isInConciergePage = useIsInConciergePage();
     const {isInNarrowPaneModal} = useResponsiveLayout();
     const route = useRoute<PlatformStackRouteProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
     const linkedReportActionID = route?.params?.reportActionID;
@@ -122,6 +124,8 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         shouldRequireScreenFocus: isInNarrowPaneModal,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         hasReportLoadFinished,
+        // On the Concierge page each Concierge message stays unread until the user opens it
+        areMessagesHidden: shouldShowConciergeWelcome && isInConciergePage,
     });
 
     const reportActionsListData = useReportActionsListData({
@@ -256,7 +260,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
                     renderItem={renderItem}
                     drawDistance={1500}
                     renderScrollComponent={renderActionSheetAwareScrollView}
-                    contentContainerStyle={styles.chatContentScrollView}
+                    contentContainerStyle={[styles.chatContentScrollView, isInConciergePage && shouldAlignListToTop && styles.pb3]}
                     ListHeaderComponent={listHeaderComponent}
                     ListHeaderComponentStyle={shouldAlignListToTop ? styles.flex1 : undefined}
                     ListFooterComponent={listFooterComponent}

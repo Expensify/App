@@ -7,6 +7,7 @@ import type {ReportNameValuePairs} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import useConciergePageReportID from './useConciergePageReportID';
 import useGuideAccountIDs from './useGuideAccountIDs';
 import useIsAnonymousUser from './useIsAnonymousUser';
 import useOnyx from './useOnyx';
@@ -29,11 +30,17 @@ function useFindLastAccessedReport({openOnAdminRoom, enabled = true}: UseFindLas
     const shouldPreferAdminRoom = openOnAdminRoom ?? shouldOpenOnAdminRoom();
     const guideAccountIDs = useGuideAccountIDs();
     const isAnonymousUser = useIsAnonymousUser();
+    const excludedConciergeReportID = useConciergePageReportID();
     // A disabled lookup never reads the pairs, so it skips them instead of re-rendering on every report's pairs write
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS, {selector: enabled ? undefined : skipReportNameValuePairsSelector});
     const [lastAccessedReportID] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {
-        selector: (reports) =>
-            enabled ? findLastAccessedReport(ignoreDomainRooms, guideAccountIDs, isAnonymousUser, shouldPreferAdminRoom, undefined, reportNameValuePairs, reports)?.reportID : undefined,
+        selector: (reports) => {
+            if (!enabled) {
+                return undefined;
+            }
+            return findLastAccessedReport(ignoreDomainRooms, guideAccountIDs, isAnonymousUser, shouldPreferAdminRoom, undefined, reportNameValuePairs, reports, excludedConciergeReportID)
+                ?.reportID;
+        },
     });
     return {lastAccessedReportID};
 }

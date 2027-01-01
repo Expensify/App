@@ -1,6 +1,6 @@
 import type {ViewableItemsChangedHandler} from '@components/FlashList/types';
 
-import useIsFinancialReportOrExpenseThread from '@hooks/useIsFinancialReportOrExpenseThread';
+import useShouldAlignReportToTop from '@hooks/useShouldAlignReportToTop';
 
 import CONST from '@src/CONST';
 
@@ -61,7 +61,7 @@ export default function useReportUnreadMessageScrollTracking({
     const [isActionBadgeAboveViewport, setIsActionBadgeAboveViewport] = useState(false);
     const [isActionBadgeBelowViewport, setIsActionBadgeBelowViewport] = useState(false);
     const isFocused = useIsFocused();
-    const shouldOfferLatestMessagesWhileBrowsing = !useIsFinancialReportOrExpenseThread(reportID);
+    const shouldOfferLatestMessagesWhileBrowsing = !useShouldAlignReportToTop(reportID);
     const ref = useRef<{
         previousViewableItems: Array<ViewToken<unknown>>;
         reportID: string;

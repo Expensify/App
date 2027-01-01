@@ -10771,10 +10771,12 @@ describe('ReportActionsUtils', () => {
             return actions.map((action) => action.reportActionID);
         }
 
+        const question = conciergeComment('50', '2026-08-31 00:00:00.000', {actorAccountID: 12345});
+
         it('returns the newest persisted Concierge comment', () => {
             const older = conciergeComment('100', '2026-09-01 00:00:00.000');
             const newer = conciergeComment('200', '2026-09-02 00:00:00.000');
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([newer, older], persisted([newer, older]))).toBe('200');
+            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([newer, older, question], persisted([newer, older, question]))).toBe('200');
         });
 
         it('shows nothing while a Concierge draft streams, then moves to it once it lands in Onyx', () => {
@@ -10782,14 +10784,14 @@ describe('ReportActionsUtils', () => {
             const previous = conciergeComment('200', '2026-09-02 00:00:00.000');
             // Falling back to the previous answer would ask the user to rate an older reply
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([draft, previous], persisted([previous]))).toBeUndefined();
-            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([draft, previous], persisted([draft, previous]))).toBe('300');
+            expect(ReportActionsUtils.getLatestConciergeFeedbackActionID([draft, previous, question], persisted([draft, previous, question]))).toBe('300');
         });
 
         it('skips Concierge whispers and deleted Concierge comments', () => {
             const whisper = conciergeComment('400', '2026-09-05 00:00:00.000', {originalMessage: {html: 'w', whisperedTo: [1]}} as Partial<ReportAction>);
             const deleted = conciergeComment('350', '2026-09-04 00:00:00.000', {message: [{type: 'COMMENT', html: '', text: ''}]} as Partial<ReportAction>);
             const real = conciergeComment('200', '2026-09-02 00:00:00.000');
-            const sorted = [whisper, deleted, real];
+            const sorted = [whisper, deleted, real, question];
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionID(sorted, persisted(sorted))).toBe('200');
         });
 
@@ -10797,14 +10799,14 @@ describe('ReportActionsUtils', () => {
             const userComment = conciergeComment('500', '2026-09-06 00:00:00.000', {actorAccountID: 12345});
             const created = conciergeComment('450', '2026-09-05 00:00:00.000', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED});
             const real = conciergeComment('200', '2026-09-02 00:00:00.000');
-            const sorted = [userComment, created, real];
+            const sorted = [userComment, created, real, question];
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionID(sorted, persisted(sorted))).toBe('200');
         });
 
         it('skips a Concierge comment that failed to save', () => {
             const failed = conciergeComment('600', '2026-09-07 00:00:00.000', {errors: {someError: 'error'}});
             const real = conciergeComment('200', '2026-09-02 00:00:00.000');
-            const sorted = [failed, real];
+            const sorted = [failed, real, question];
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionID(sorted, persisted(sorted))).toBe('200');
         });
 
@@ -10812,7 +10814,7 @@ describe('ReportActionsUtils', () => {
             const older = conciergeComment('100', '2026-09-01 00:00:00.000');
             const newer = conciergeComment('200', '2026-09-02 00:00:00.000');
             const userComment = conciergeComment('300', '2026-09-03 00:00:00.000', {actorAccountID: 12345});
-            const collection = {[older.reportActionID]: older, [newer.reportActionID]: newer, [userComment.reportActionID]: userComment};
+            const collection = {[question.reportActionID]: question, [older.reportActionID]: older, [newer.reportActionID]: newer, [userComment.reportActionID]: userComment};
 
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionIDFromReportActions(collection)).toBe('200');
         });
@@ -10823,6 +10825,35 @@ describe('ReportActionsUtils', () => {
 
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionIDFromReportActions({[whisper.reportActionID]: whisper, [failed.reportActionID]: failed})).toBeUndefined();
             expect(ReportActionsUtils.getLatestConciergeFeedbackActionIDFromReportActions(undefined)).toBeUndefined();
+        });
+
+        it('shows nothing on the welcome message, which answers nothing the user wrote', () => {
+            // Given a Concierge DM that only holds Concierge's welcome message
+            const chatCreated = conciergeComment('1', '2026-08-31 00:00:00.000', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, actorAccountID: 12345});
+            const welcome = conciergeComment('100', '2026-09-01 00:00:00.000');
+
+            // When the comment that shows the prompt is picked from the chat and from the parent report of a thread on the welcome message
+            const fromList = ReportActionsUtils.getLatestConciergeFeedbackActionID([welcome, chatCreated], persisted([welcome, chatCreated]));
+            const fromCollection = ReportActionsUtils.getLatestConciergeFeedbackActionIDFromReportActions({[chatCreated.reportActionID]: chatCreated, [welcome.reportActionID]: welcome});
+
+            // Then neither shows it, because the user did not ask anything for Concierge to answer
+            expect(fromList).toBeUndefined();
+            expect(fromCollection).toBeUndefined();
+        });
+
+        it('shows the prompt on the first answer in a thread, whose question is the parent message', () => {
+            // Given a thread with only Concierge's first reply
+            const threadCreated = conciergeComment('90', '2026-08-31 12:00:00.000', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, actorAccountID: 12345});
+            const answer = conciergeComment('100', '2026-09-01 00:00:00.000');
+            const sorted = [answer, threadCreated];
+
+            // When the thread hangs off the user's question, and when it hangs off a message Concierge posted
+            const answeringUser = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), [], question);
+            const followingConcierge = ReportActionsUtils.getFeedbackPromptActionIDs(sorted, persisted(sorted), [], conciergeComment('50', '2026-08-31 00:00:00.000'));
+
+            // Then only the reply to the user's question can be rated, because the other one answers nothing the user wrote
+            expect(answeringUser).toEqual(['100']);
+            expect(followingConcierge).toEqual([]);
         });
 
         it('returns undefined for an empty report', () => {
@@ -10885,6 +10916,7 @@ describe('ReportActionsUtils', () => {
             const olderAgentComment = conciergeComment('200', '2026-09-02 00:00:00.000', {actorAccountID: agentAccountID});
             const newerAgentComment = conciergeComment('300', '2026-09-03 00:00:00.000', {actorAccountID: agentAccountID});
             const collection = {
+                [question.reportActionID]: question,
                 [concierge.reportActionID]: concierge,
                 [olderAgentComment.reportActionID]: olderAgentComment,
                 [newerAgentComment.reportActionID]: newerAgentComment,

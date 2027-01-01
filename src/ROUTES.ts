@@ -2833,6 +2833,20 @@ const ROUTES = {
 
     // This is a utility route used to go to the user's concierge chat, or the sign-in page if the user's not authenticated
     CONCIERGE: 'concierge',
+
+    // The Concierge page, listing Concierge conversations next to the open one
+    CONCIERGE_CHATS: 'concierge/chats',
+    CONCIERGE_CONVERSATION: {
+        route: 'concierge/:reportID/:reportActionID?',
+        getRoute: (reportID: string, reportActionID?: string, sourceReportID?: string, sourcePolicyID?: string) => {
+            const baseRoute = reportActionID ? (`concierge/${reportID}/${reportActionID}` as const) : (`concierge/${reportID}` as const);
+            // What the user was viewing when they pressed the help button, which Concierge needs to answer about it
+            if (sourcePolicyID) {
+                return `${baseRoute}?sourcePolicyID=${encodeURIComponent(sourcePolicyID)}` as const;
+            }
+            return sourceReportID ? (`${baseRoute}?sourceReportID=${encodeURIComponent(sourceReportID)}` as const) : baseRoute;
+        },
+    },
     TALK_TO_HUMAN: 'settings/help/talk-to-human',
     TRACK_EXPENSE: 'track-expense',
     SUBMIT_EXPENSE: 'submit-expense',

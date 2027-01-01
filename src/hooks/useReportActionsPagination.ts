@@ -18,10 +18,10 @@ import {useState} from 'react';
 import {useCurrencyListActions} from './useCurrencyList';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
-import useIsFinancialReportOrExpenseThread from './useIsFinancialReportOrExpenseThread';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePaginatedReportActions from './usePaginatedReportActions';
+import useShouldAlignReportToTop from './useShouldAlignReportToTop';
 import useTransactionThread from './useTransactionThread';
 
 type UseReportActionsPaginationResult = {
@@ -44,7 +44,7 @@ type UseReportActionsPaginationResult = {
 function useReportActionsPagination(reportID: string | undefined, reportActionIDFromRoute: string | undefined): UseReportActionsPaginationResult {
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const {isOffline} = useNetwork();
-    const shouldLinkToOldestUnreadReportAction = !useIsFinancialReportOrExpenseThread(reportID);
+    const shouldLinkToOldestUnreadReportAction = !useShouldAlignReportToTop(reportID);
 
     // Once the chat jumps to the newest messages, the unread anchor from mount would only pull the list back to the unread page.
     const [isUnreadAnchorReleased, setIsUnreadAnchorReleased] = useState(false);

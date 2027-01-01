@@ -1,6 +1,7 @@
 import MenuItem from '@components/MenuItem';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
 
+import useConciergePageReportID from '@hooks/useConciergePageReportID';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {guideAccountIDsSelector} from '@hooks/useGuideAccountIDs';
@@ -43,6 +44,7 @@ function ReportDetailsMenuLeaveItem({reportID}: ReportDetailsMenuLeaveItemProps)
     const parentReportAction = useParentReportAction(report);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`);
     const [reportMetadata] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {selector: pendingChatMembersSelector});
+    const conciergePageReportID = useConciergePageReportID();
     const [personalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const currentUserAccountID = currentUserPersonalDetails?.accountID;
@@ -72,7 +74,16 @@ function ReportDetailsMenuLeaveItem({reportID}: ReportDetailsMenuLeaveItemProps)
         ]);
         const guideAccountIDs = guideAccountIDsSelector(getAllPersonalDetails());
         const {isSelfTourViewed, hasCompletedGuidedSetupFlow} = guidedSetupAndTourStatusSelector(onboarding);
-        const lastAccessedReportID = findLastAccessedReport(false, guideAccountIDs, isAnonymousUser, false, report.reportID, allReportNameValuePairs)?.reportID;
+        const lastAccessedReportID = findLastAccessedReport(
+            false,
+            guideAccountIDs,
+            isAnonymousUser,
+            false,
+            report.reportID,
+            allReportNameValuePairs,
+            undefined,
+            conciergePageReportID,
+        )?.reportID;
         if (isRootGroupChat) {
             leaveGroupChat(
                 report,
