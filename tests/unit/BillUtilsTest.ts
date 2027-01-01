@@ -245,7 +245,7 @@ describe('BillUtils', () => {
         };
 
         it('returns true when bill name-value pairs or the linked invoice report are not hydrated', () => {
-            // Given a bill whose name-value pairs are absent, or whose invoiceID points to an unhydrated invoice report
+            // Given a bill whose name-value pairs are absent, or whose invoiceID points to an invoice report that is not loaded
             // When linked-invoice eligibility is checked
             // Then the bill is not hidden because incomplete client metadata must not drop a payable bill
             expect(hasPayableLinkedInvoice({billReportID: 'bill1'})).toBe(true);
