@@ -4691,6 +4691,9 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
          */
         shouldShowAutoApprovalOptions?: boolean;
 
+        /** Defaults to true when absent. The comment is the expense description. */
+        shouldAllowAutoSubmitWithViolationsAndComments?: boolean;
+
         /** Detailed settings for the autoApproval */
         autoApproval?: OnyxCommon.OnyxValueWithOfflineFeedback<
             {

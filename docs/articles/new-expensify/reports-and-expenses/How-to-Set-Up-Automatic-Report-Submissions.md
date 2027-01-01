@@ -11,7 +11,7 @@ When Submissions is enabled, employee expenses are automatically added to a repo
 
 If there’s no open report, a new one is created automatically. Reports are submitted according to your selected frequency—daily, weekly, twice per month, by trip, instantly, or manually.
 
-**Note:** Expenses with violations (like missing receipts or categories) won’t be submitted. See the FAQ below for how those expenses are handled.
+**Note:** Expenses with violations may be held for correction. See the FAQ below for how automatic submission handles them.
 
 ---
 
@@ -59,7 +59,11 @@ That way, travel expenses are grouped together without needing to sort them manu
 
 ## What happens to expenses with violations?
 
-Expenses with violations—like missing receipts, incorrect categories, or amounts over Workspace limits—won’t be submitted. They’re removed from the current report and moved to a new open report. Once the violation is fixed, they’ll be submitted on the next scheduled date.
+Expenses with violations that block automatic submission, such as a missing required receipt, stay open. If other expenses can submit, blocked expenses move to an open report. On the **By trip** schedule, a blocking violation holds the entire report. Once the violation is fixed, the expense can submit on the next scheduled date.
+
+When **Allow expenses with violations to auto-submit when they have comments** is on, employees can explain some violations in the expense’s **Description**. The expense can then submit on the workspace schedule, and the approver can still see the violation. This setting is on by default and appears under **Auto-approve compliant reports** in **Workspaces > [Workspace Name] > Workflows > Advanced**.
+
+Turn this setting off to hold those expenses even when they have a description. Strictly enforced workspace rules, accounting violations, and rules that block submission still apply.
 
 ## Why are reports still submitting automatically after disabling Submissions
 
@@ -97,5 +101,5 @@ Yes. Employees can submit reports manually at any time—even if a scheduled fre
 
 ## Do scheduled submissions include all unsubmitted expenses?
 
-Only compliant expenses will be submitted. Expenses with violations, missing data, or issues will stay in an open report until fixed.
+Scheduled submissions only include eligible expenses. Expenses blocked by violations or missing information stay open until fixed.
 

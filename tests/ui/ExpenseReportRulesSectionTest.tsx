@@ -9,7 +9,7 @@ import type * as PolicyUtilsApprovals from '@libs/PolicyUtils/approvals';
 import ExpenseReportRulesSection from '@pages/workspace/rules/ExpenseReportRulesSection';
 import ToggleSettingOptionRow from '@pages/workspace/workflows/ToggleSettingsOptionRow';
 
-import {enablePolicyAutoReimbursementLimit, setPolicyPreventPayoutNonReimbursableReports} from '@userActions/Policy/Policy';
+import {enablePolicyAutoReimbursementLimit, setPolicyAllowAutoSubmitWithViolationsAndComments, setPolicyPreventPayoutNonReimbursableReports} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
@@ -70,6 +70,7 @@ jest.mock('@userActions/Policy/Policy', () => ({
     enableAutoApprovalOptions: jest.fn(),
     enablePolicyAutoReimbursementLimit: jest.fn(),
     setPolicyPreventSelfApproval: jest.fn(),
+    setPolicyAllowAutoSubmitWithViolationsAndComments: jest.fn(),
     setPolicyPreventPayoutNonReimbursableReports: jest.fn(),
 }));
 
@@ -139,6 +140,49 @@ describe('ExpenseReportRulesSection', () => {
         const autoApproveProps = mockedToggleSettingOptionRow.mock.calls.at(AUTO_APPROVE_TOGGLE_INDEX)?.[0];
         expect(autoApproveProps).toBeDefined();
         expect(autoApproveProps?.isActive).toBe(true);
+    });
+
+    describe('automatic submission with expense comments', () => {
+        const getCommentOverrideToggle = () => {
+            const autoApproveProps = mockedToggleSettingOptionRow.mock.calls.at(AUTO_APPROVE_TOGGLE_INDEX)?.[0];
+            return React.Children.toArray(autoApproveProps?.subMenuItems).find(
+                (item): item is React.ReactElement<React.ComponentProps<typeof ToggleSettingOptionRow>> =>
+                    React.isValidElement<React.ComponentProps<typeof ToggleSettingOptionRow>>(item) && item.type === ToggleSettingOptionRow,
+            );
+        };
+
+        it('defaults to on and saves when switched off', async () => {
+            // Given an existing workspace with auto-approval on and no saved preference
+            mockedUsePolicy.mockReturnValue({
+                ...PAYMENTS_ENABLED_POLICY,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                autoApproval: {limit: 5000},
+            });
+
+            // When the rules section renders and the admin switches the setting off
+            renderSection();
+            const toggle = getCommentOverrideToggle();
+            expect(toggle?.props.isActive).toBe(true);
+            await toggle?.props.onToggle(false);
+
+            // Then the workspace opts out of auto-submitting violations with comments
+            expect(setPolicyAllowAutoSubmitWithViolationsAndComments).toHaveBeenCalledWith(POLICY_ID, false, true);
+        });
+
+        it('hides the setting when auto-approval is off', () => {
+            // Given a workspace with auto-approval off
+            mockedUsePolicy.mockReturnValue({
+                ...PAYMENTS_ENABLED_POLICY,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                autoApproval: {limit: 0},
+            });
+
+            // When the rules section renders
+            renderSection();
+
+            // Then the comment override is absent
+            expect(getCommentOverrideToggle()).toBeUndefined();
+        });
     });
 
     describe('prevent marking non-reimbursable reports as paid', () => {
