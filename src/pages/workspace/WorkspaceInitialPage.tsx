@@ -43,6 +43,7 @@ import {getPolicyRules} from '@libs/actions/Policy/Rules';
 import {hasAgentErrorsSelector} from '@libs/AgentUtils';
 import goBackFromWorkspaceSettingPages from '@libs/Navigation/helpers/goBackFromWorkspaceSettingPages';
 import WorkspaceCreationReveal from '@libs/Navigation/helpers/WorkspaceCreationReveal';
+import {finishWorkspaceOpen} from '@libs/Navigation/helpers/workspaceOpenDiagnostics';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {canMemberRead, shouldShowPolicy as checkIfShouldShowPolicy, goBackFromInvalidPolicy, isPendingDeletePolicy} from '@libs/PolicyUtils';
@@ -174,6 +175,7 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
     useNetwork({onReconnect: fetchPolicyData});
     useFocusEffect(
         useCallback(() => {
+            finishWorkspaceOpen('menuFocus');
             fetchPolicyData();
         }, [fetchPolicyData]),
     );

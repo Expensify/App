@@ -1,10 +1,12 @@
 import FocusTrapForScreens from '@components/FocusTrap/FocusTrapForScreen';
 
+import useIsWorkspacesTabFocused from '@hooks/useIsWorkspacesTabFocused';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import createSplitNavigator from '@libs/Navigation/AppNavigator/createSplitNavigator';
 import useSplitNavigatorScreenOptions from '@libs/Navigation/AppNavigator/useSplitNavigatorScreenOptions';
 import withAgentAccessDenied from '@libs/Navigation/AppNavigator/withAgentAccessDenied';
+import Animations from '@libs/Navigation/PlatformStackNavigation/navigationOptions/animation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceNavigatorParamList, WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
 
@@ -51,8 +53,13 @@ const CENTRAL_PANE_WORKSPACE_SCREENS = {
 const Split = createSplitNavigator<WorkspaceSplitNavigatorParamList>();
 
 function WorkspaceSplitNavigator({route}: PlatformStackScreenProps<WorkspaceNavigatorParamList, typeof NAVIGATORS.WORKSPACE_SPLIT_NAVIGATOR>) {
-    const splitNavigatorScreenOptions = useSplitNavigatorScreenOptions();
+    const {centralScreen, sidebarScreen} = useSplitNavigatorScreenOptions();
+    const isWorkspacesTabFocused = useIsWorkspacesTabFocused();
     const styles = useThemeStyles();
+
+    // The web stack uses the departing screen's last options when it pops. Disable its slide while
+    // the tab is hidden so navigateToWorkspacesPage can reveal the menu without flashing the old page.
+    const screenOptions = isWorkspacesTabFocused ? centralScreen : {...centralScreen, web: {...centralScreen.web, animation: Animations.NONE}};
 
     return (
         <FocusTrapForScreens>
@@ -62,12 +69,12 @@ function WorkspaceSplitNavigator({route}: PlatformStackScreenProps<WorkspaceNavi
                     sidebarScreen={SCREENS.WORKSPACE.INITIAL}
                     defaultCentralScreen={SCREENS.WORKSPACE.PROFILE}
                     parentRoute={route}
-                    screenOptions={splitNavigatorScreenOptions.centralScreen}
+                    screenOptions={screenOptions}
                 >
                     <Split.Screen
                         name={SCREENS.WORKSPACE.INITIAL}
                         getComponent={loadWorkspaceInitialPage}
-                        options={splitNavigatorScreenOptions.sidebarScreen}
+                        options={sidebarScreen}
                     />
                     {ObjectUtils.typedEntries(CENTRAL_PANE_WORKSPACE_SCREENS).map(([screenName, componentGetter]) => (
                         <Split.Screen

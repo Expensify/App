@@ -1,10 +1,12 @@
 import HorizontalSafeArea from '@components/HorizontalSafeArea';
 import ScreenSafeAreaInsets from '@components/ScreenSafeAreaInsets';
 
+import {markWorkspaceOpen} from '@libs/Navigation/helpers/workspaceOpenDiagnostics';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {TransitionHandle} from '@libs/Navigation/TransitionTracker';
 
 import NAVIGATORS from '@src/NAVIGATORS';
+import SCREENS from '@src/SCREENS';
 
 import type {BottomTabNavigationOptions} from '@react-navigation/bottom-tabs';
 import type {NativeBottomTabNavigationOptions} from '@react-navigation/bottom-tabs/unstable';
@@ -64,19 +66,25 @@ type ScreenLayoutProps = ScreenLayoutArgs<
     TransitionAwareNavigation
 >;
 
-function ScreenLayout({children, navigation}: ScreenLayoutProps) {
+function ScreenLayout({children, navigation, route}: ScreenLayoutProps) {
     const transitionHandleRef = useRef<TransitionHandle | null>(null);
     // Net-count overlapping starts so a single handle spans rapid back/forward re-fires — no decrement-to-zero seam for `runAfterTransitions` to flush through, and `transitionEnd` for the wrong leg can't end the active one.
     const pendingTransitionsRef = useRef(0);
 
     useLayoutEffect(() => {
         const transitionStartListener = navigation.addListener('transitionStart', () => {
+            if (route.name === SCREENS.WORKSPACE.MEMBERS) {
+                markWorkspaceOpen('membersStart');
+            }
             pendingTransitionsRef.current += 1;
             if (!transitionHandleRef.current) {
                 transitionHandleRef.current = TransitionTracker.startTransition('navigation');
             }
         });
         const transitionEndListener = navigation.addListener('transitionEnd', () => {
+            if (route.name === SCREENS.WORKSPACE.MEMBERS) {
+                markWorkspaceOpen('membersEnd');
+            }
             if (pendingTransitionsRef.current > 0) {
                 pendingTransitionsRef.current -= 1;
             }
@@ -100,7 +108,7 @@ function ScreenLayout({children, navigation}: ScreenLayoutProps) {
                 TransitionTracker.endTransition(handleToEnd);
             });
         };
-    }, [navigation]);
+    }, [navigation, route.name]);
 
     return children;
 }

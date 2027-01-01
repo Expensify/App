@@ -1,10 +1,14 @@
+import getPlatform from '@libs/getPlatform';
 import {getPreservedNavigatorState} from '@libs/Navigation/AppNavigator/createSplitNavigator/usePreserveNavigatorState';
+import getActiveTabName from '@libs/Navigation/helpers/getActiveTabName';
 import {isWorkspaceNavigatorRouteName} from '@libs/Navigation/helpers/isNavigatorName';
 import {getWorkspacesTabStateFromSessionStorage} from '@libs/Navigation/helpers/lastVisitedTabPathUtils';
 import navigateToWorkspacesPage from '@libs/Navigation/helpers/navigateToWorkspacesPage';
 import {getTabState} from '@libs/Navigation/helpers/tabNavigatorUtils';
+import {markWorkspaceOpen, startWorkspaceOpen} from '@libs/Navigation/helpers/workspaceOpenDiagnostics';
 import navigationRef from '@libs/Navigation/navigationRef';
 
+import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -30,6 +34,7 @@ function useRestoreWorkspacesTabOnNavigate() {
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
 
     return async () => {
+        const pressTime = __DEV__ ? performance.now() : 0;
         // Find the last route the user had open in the Workspaces tab (workspace, domain, or list).
         // Priority: live nav state (root level) -> inside TabNavigator -> preserved state -> session storage.
         const rootState = navigationRef.isReady() ? navigationRef.getRootState() : undefined;
@@ -57,8 +62,19 @@ function useRestoreWorkspacesTabOnNavigate() {
         const paramsDomainAccountID =
             params && 'domainAccountID' in params && (typeof params.domainAccountID === 'string' || typeof params.domainAccountID === 'number') ? params.domainAccountID : undefined;
 
+        if (
+            __DEV__ &&
+            getPlatform() === CONST.PLATFORM.WEB &&
+            shouldUseNarrowLayout &&
+            getActiveTabName(lastTabNavigatorRoute) === NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR &&
+            lastWorkspacesTabNavigatorRoute?.name === NAVIGATORS.WORKSPACE_SPLIT_NAVIGATOR
+        ) {
+            startWorkspaceOpen(pressTime);
+            markWorkspaceOpen('readStart');
+        }
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the tab bar never renders inside a Search scope, so no snapshot redirect applies here
         const [allPolicies, allDomains, session] = await Onyx.multiGet([ONYXKEYS.COLLECTION.POLICY, ONYXKEYS.COLLECTION.DOMAIN, ONYXKEYS.SESSION]);
+        markWorkspaceOpen('readEnd');
 
         // Fetch the policy/domain to verify it's still accessible (not deleted/hidden) before restoring
         const lastViewedPolicy =

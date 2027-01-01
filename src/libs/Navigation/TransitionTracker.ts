@@ -2,6 +2,8 @@ import Log from '@libs/Log';
 
 import CONST from '@src/CONST';
 
+import {markWorkspaceOpen} from './helpers/workspaceOpenDiagnostics';
+
 type TransitionHandle = symbol;
 
 type TransitionKind = 'navigation' | 'other';
@@ -108,6 +110,7 @@ function startTransition(kind: TransitionKind = 'other'): TransitionHandle {
     }
 
     const timeout = setTimeout(() => {
+        markWorkspaceOpen('transitionTimeout');
         const entry = activeTransitions.get(handle);
         activeTransitions.delete(handle);
         if (entry?.kind === 'navigation') {
@@ -117,6 +120,7 @@ function startTransition(kind: TransitionKind = 'other'): TransitionHandle {
     }, CONST.MAX_TRANSITION_DURATION_MS);
 
     activeTransitions.set(handle, {timeout, kind});
+    markWorkspaceOpen(kind === 'navigation' ? 'navStart' : 'otherStart');
 
     for (const listener of transitionStartListeners) {
         invokeSafely(() => listener(kind));
@@ -138,6 +142,7 @@ function endTransition(handle: TransitionHandle): void {
     }
 
     clearTimeout(entry.timeout);
+    markWorkspaceOpen(entry.kind === 'navigation' ? 'navEnd' : 'otherEnd');
     activeTransitions.delete(handle);
     if (entry.kind === 'navigation') {
         activeNavigationCount -= 1;
@@ -167,6 +172,9 @@ function runAfterTransitions({
         return {cancel: () => {}};
     }
     const waitForNavigationOnly = waitForUpcomingTransition === 'navigation';
+    if (waitForUpcomingTransition) {
+        markWorkspaceOpen(activeNavigationCount === 0 ? 'awaitStart' : 'alreadyActive');
+    }
     // Gate on nav-active only: a concurrent non-nav transition ending would otherwise flush callbacks before the upcoming navigation. Web fires transitionStart before the nav state event, so a mid-flight nav must still take the active-end path.
     if (waitForUpcomingTransition && activeNavigationCount === 0) {
         let cancelled = false;
@@ -187,6 +195,7 @@ function runAfterTransitions({
             clearTimeout(transitionStartTimeoutId);
 
             if (didTimeout && !cancelled) {
+                markWorkspaceOpen('startTimeout');
                 Log.info('[TransitionTracker] waitForUpcomingTransition timed out before a transition started', false, {timeoutMs: maxWaitForUpcomingTransitionMs});
             }
 
