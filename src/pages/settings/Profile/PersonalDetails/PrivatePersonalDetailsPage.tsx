@@ -16,7 +16,6 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import StateSelector from '@components/StateSelector';
 import TextInput from '@components/TextInput';
 
-import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -46,7 +45,6 @@ import React, {useEffect, useRef, useState} from 'react';
 function PrivatePersonalDetailsPage() {
     const route = useRoute<PlatformStackRouteProp<SettingsNavigatorParamList, typeof SCREENS.SETTINGS.PROFILE.PRIVATE_PERSONAL_DETAILS>>();
     const fieldToFocus = route.params?.fieldToFocus;
-    const {inputCallbackRef} = useAutoFocusInput(false, true);
     const [privatePersonalDetails] = useOnyx(ONYXKEYS.PRIVATE_PERSONAL_DETAILS);
     const [draftValues] = useOnyx(ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT);
     const [isLoadingApp = true] = useOnyx(ONYXKEYS.IS_LOADING_APP);
@@ -256,7 +254,7 @@ function PrivatePersonalDetailsPage() {
                                     spellCheck={false}
                                     autoCapitalize="words"
                                     autoComplete="given-name"
-                                    ref={fieldToFocus === INPUT_IDS.LEGAL_FIRST_NAME ? inputCallbackRef : undefined}
+                                    autoFocus={fieldToFocus === INPUT_IDS.LEGAL_FIRST_NAME}
                                 />
                             </FSClassView>
                             <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
@@ -271,7 +269,7 @@ function PrivatePersonalDetailsPage() {
                                     spellCheck={false}
                                     autoCapitalize="words"
                                     autoComplete="family-name"
-                                    ref={fieldToFocus === INPUT_IDS.LEGAL_LAST_NAME ? inputCallbackRef : undefined}
+                                    autoFocus={fieldToFocus === INPUT_IDS.LEGAL_LAST_NAME}
                                 />
                             </FSClassView>
                             <FSClassView forwardedFSClass={CONST.FULLSTORY.CLASS.MASK}>
@@ -301,7 +299,7 @@ function PrivatePersonalDetailsPage() {
                                     spellCheck={false}
                                     inputMode={CONST.INPUT_MODE.TEL}
                                     autoComplete="tel"
-                                    ref={fieldToFocus === INPUT_IDS.PHONE_NUMBER ? inputCallbackRef : undefined}
+                                    autoFocus={fieldToFocus === INPUT_IDS.PHONE_NUMBER}
                                 />
                             </FSClassView>
                         </FormFields>
@@ -318,7 +316,7 @@ function PrivatePersonalDetailsPage() {
                                     defaultValue={initialStreet1}
                                     shouldSaveDraft
                                     autoComplete="address-line1"
-                                    ref={fieldToFocus === INPUT_IDS.ADDRESS_LINE_1 ? inputCallbackRef : undefined}
+                                    autoFocus={fieldToFocus === INPUT_IDS.ADDRESS_LINE_1}
                                     renamedInputKeys={{
                                         street: INPUT_IDS.ADDRESS_LINE_1,
                                         street2: INPUT_IDS.ADDRESS_LINE_2,

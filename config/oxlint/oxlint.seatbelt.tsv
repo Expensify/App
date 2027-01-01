@@ -562,6 +562,7 @@
 "../../src/pages/settings/Profile/CustomStatus/StatusClearAfterPage.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/settings/Profile/CustomStatus/StatusPage.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/settings/Profile/PersonalDetails/PrivatePersonalDetailsPage.tsx"	"react-hooks/purity"	2
+"../../src/pages/settings/Profile/PersonalDetails/PrivatePersonalDetailsPage.tsx"	"rulesdir/no-screen-autofocus"	4
 "../../src/pages/settings/Profile/PronounsPage.tsx"	"react-hooks/set-state-in-effect"	1
 "../../src/pages/settings/Security/TwoFactorAuth/EnabledPage.tsx"	"@typescript-eslint/no-unnecessary-type-assertion"	1
 "../../src/pages/settings/SettingsMenuItem.tsx"	"@typescript-eslint/no-deprecated/MenuItem"	1

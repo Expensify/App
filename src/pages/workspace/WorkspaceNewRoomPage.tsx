@@ -88,7 +88,7 @@ type WorkspaceNewRoomPageProps = {
     /** When provided, the workspace picker is hidden and the room is created under this policy */
     policyID?: string;
 
-    /** Used when the enclosing panel controls when the room name can receive focus. */
+    /** Workspace creation defers focus until navigation settles. New Chat manages focus when switching tabs. */
     roomNameInputRef?: Ref<AnimatedTextInputRef>;
 };
 
@@ -258,7 +258,6 @@ function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID, roomNameInputRef}:
         <ScreenWrapper
             {...(isLocked
                 ? {
-                      onEntryTransitionEnd: roomNameInputRef ? undefined : () => roomPageInputRef.current?.focus(),
                       shouldEnableMaxHeight: true,
                       shouldEnableKeyboardAvoidingView: true,
                       enableEdgeToEdgeBottomSafeAreaPadding: true,
