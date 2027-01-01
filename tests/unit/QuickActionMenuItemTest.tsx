@@ -213,4 +213,41 @@ describe('QuickActionMenuItem', () => {
         // getIcons only returns the Concierge icon for a thread when it knows which report is the Concierge DM, so it has to be passed in.
         expect(mockGetIcons).toHaveBeenLastCalledWith(expect.objectContaining({conciergeReportID: CONCIERGE_REPORT_ID}));
     });
+
+    // `getWorkspaceIcon` no longer falls back to the module-level policy cache, so these two rows would drop an
+    // uploaded workspace avatar for the generated one if the component stopped forwarding its policy.
+    // See https://github.com/Expensify/App/issues/66415.
+    it('passes the quick action report policy to getIcons', async () => {
+        // Given a quick action pointing at a workspace chat whose policy is in Onyx
+        const quickActionPolicyID = '991002';
+        const workspaceChat = {
+            ...createPolicyExpenseChat(Number(QUICK_ACTION_REPORT_ID)),
+            reportID: QUICK_ACTION_REPORT_ID,
+            policyID: quickActionPolicyID,
+            ownerAccountID: 1,
+        };
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${quickActionPolicyID}`, createRandomPolicy(Number(quickActionPolicyID), CONST.POLICY.TYPE.TEAM));
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${QUICK_ACTION_REPORT_ID}`, workspaceChat);
+        await Onyx.merge(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, {action: CONST.QUICK_ACTIONS.REQUEST_SCAN, chatReportID: QUICK_ACTION_REPORT_ID});
+        await waitForBatchedUpdates();
+
+        // When the quick action row renders
+        render(
+            <OnyxListItemProvider>
+                <QuickActionMenuItem reportID={QUICK_ACTION_REPORT_ID} />
+            </OnyxListItemProvider>,
+        );
+        await waitForBatchedUpdates();
+
+        // Then getIcons receives that policy rather than resolving it itself
+        expect(mockGetIcons).toHaveBeenLastCalledWith(expect.objectContaining({policy: expect.objectContaining({id: quickActionPolicyID})}));
+    });
+
+    it('passes the workspace chat policy to getIcons for the workspace fallback quick action', async () => {
+        // Given no stored quick action, so the row falls back to the active policy's workspace chat
+        await renderWithActivePolicy(CONST.POLICY.TYPE.TEAM);
+
+        // Then getIcons receives that workspace's policy
+        expect(mockGetIcons).toHaveBeenLastCalledWith(expect.objectContaining({policy: expect.objectContaining({id: ACTIVE_POLICY_ID})}));
+    });
 });

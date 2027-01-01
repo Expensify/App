@@ -129,7 +129,7 @@ beforeAll(() => {
 describe('getIcons', () => {
     it('should return a fallback icon if the report is empty', () => {
         const report = createMock<Report>({});
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
     });
 
@@ -143,7 +143,7 @@ describe('getIcons', () => {
         };
 
         // When the ticket avatar is resolved
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
 
         // Then it represents the assigned support rep
         expect(icons).toHaveLength(1);
@@ -195,7 +195,7 @@ describe('getIcons', () => {
         expect(isChatThread(report)).toBe(true);
         expect(isThread(report)).toBe(true);
 
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
         expect(icons.at(0)?.name).toBe('Email Two');
     });
@@ -207,7 +207,7 @@ describe('getIcons', () => {
             parentReportActionID: '1',
         };
 
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS, conciergeReportID: '1'});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS, conciergeReportID: '1'});
         expect(icons).toHaveLength(1);
         expect(icons.at(0)?.id).toBe(CONST.ACCOUNT_ID.CONCIERGE);
     });
@@ -222,7 +222,7 @@ describe('getIcons', () => {
         // Verify report type conditions
         expect(isTaskReport(report)).toBe(true);
 
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
         expect(icons.at(0)?.name).toBe('Email One');
     });
@@ -236,7 +236,7 @@ describe('getIcons', () => {
         };
         const translateWithHiddenMarker: LocalizedTranslate = (path, ...parameters) => (path === 'common.hidden' ? 'HiddenMarker' : translateLocal(path, ...parameters));
 
-        const icons = getIcons({report, formatPhoneNumber, translate: translateWithHiddenMarker, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateWithHiddenMarker, personalDetails: FAKE_PERSONAL_DETAILS});
 
         expect(icons).toHaveLength(1);
         expect(icons.at(0)?.name).toBe('HiddenMarker');
@@ -248,7 +248,7 @@ describe('getIcons', () => {
             chatType: CONST.REPORT.CHAT_TYPE.DOMAIN_ALL,
             reportName: '#domain-test',
         };
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
         expect(icons.at(0)?.name).toBe('domain-test');
     });
@@ -333,7 +333,7 @@ describe('getIcons', () => {
         expect(isIOUReport(report)).toBe(true);
         expect(isMoneyRequestReport(report)).toBe(true);
 
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(2);
         expect(icons.at(0)?.name).toBe('Email\u0020Two');
         expect(icons.at(1)?.name).toBe('Email One');
@@ -349,7 +349,7 @@ describe('getIcons', () => {
         expect(isSelfDM(report)).toBe(true);
         expect(isChatReport(report)).toBe(true);
 
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
         expect(icons.at(0)?.name).toBe('Email Five');
     });
@@ -359,7 +359,7 @@ describe('getIcons', () => {
             ...LHNTestUtils.getFakeReport([], 0, true),
             chatType: CONST.REPORT.CHAT_TYPE.SYSTEM,
         };
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
         expect(icons.at(0)?.id).toBe(CONST.ACCOUNT_ID.NOTIFICATIONS);
     });
@@ -374,7 +374,7 @@ describe('getIcons', () => {
         expect(isGroupChat(report)).toBe(true);
         expect(isChatReport(report)).toBe(true);
 
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
     });
 
@@ -383,7 +383,7 @@ describe('getIcons', () => {
             ...LHNTestUtils.getFakeReport([1, 2, 3], 0, true),
             chatType: CONST.REPORT.CHAT_TYPE.GROUP,
         };
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
     });
 
@@ -393,7 +393,7 @@ describe('getIcons', () => {
             chatType: CONST.REPORT.CHAT_TYPE.GROUP,
             avatarUrl: 'https://example.com/avatar.png',
         };
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
     });
 
@@ -419,7 +419,7 @@ describe('getIcons', () => {
         const report: Report = {
             ...LHNTestUtils.getFakeReport([1], 0, true),
         };
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
         expect(icons.at(0)?.name).toBe('Email One');
     });
@@ -429,7 +429,7 @@ describe('getIcons', () => {
             ...LHNTestUtils.getFakeReport([1, 2, 3, 4], 0, true),
             type: undefined,
         };
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(4);
     });
 
@@ -576,7 +576,7 @@ describe('getIcons', () => {
         expect(isMoneyRequestReport(report)).toBe(true);
         expect(getOneTransactionThreadReportID(report, chatReport, reportActions)).toBeFalsy();
 
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
 
         expect(icons).toHaveLength(2);
         expect(icons.at(0)?.name).toBe('Email\u0020Two');
@@ -592,7 +592,7 @@ describe('getIcons', () => {
                 },
             },
         };
-        const icons = getIcons({report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
+        const icons = getIcons({policy: undefined, report, formatPhoneNumber, translate: translateLocal, personalDetails: FAKE_PERSONAL_DETAILS});
         expect(icons).toHaveLength(1);
         expect(icons.at(0)?.id).toBe(CONST.ACCOUNT_ID.CONCIERGE);
     });

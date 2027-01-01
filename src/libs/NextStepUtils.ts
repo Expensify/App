@@ -365,7 +365,7 @@ function buildOptimisticNextStep(params: BuildOptimisticNextStepParams): ReportN
                 nextStep = {
                     messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY,
                     icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
-                    actorAccountID: isPayer(currentUserAccountIDParam, currentUserEmailParam, report, undefined) ? currentUserAccountIDParam : -1,
+                    actorAccountID: isPayer(currentUserAccountIDParam, currentUserEmailParam, report, undefined, policy) ? currentUserAccountIDParam : -1,
                 };
             }
             break;
