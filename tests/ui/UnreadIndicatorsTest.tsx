@@ -674,66 +674,68 @@ describe('Unread Indicators', () => {
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`,
             callback: (val) => (reportActions = val),
         });
-        return signInAndGetAppWithUnreadChat()
-            // Navigate to the chat and simulate leaving a comment from the current user
-            .then(() => navigateToSidebarOptionWithoutAct(0))
-            .then(async () => {
-                const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`);
-                // Leave a comment as the current user
-                addComment({
-                    report,
-                    notifyReportID: REPORT_ID,
-                    ancestors: [],
-                    text: 'Current User Comment 1',
-                    timezoneParam: CONST.DEFAULT_TIME_ZONE,
-                    currentUserAccountID: USER_A_ACCOUNT_ID,
-                    delegateAccountID: undefined,
-                    conciergeReportID: undefined,
-                });
-                return waitForBatchedUpdates();
-            })
-            .then(() => {
-                // Simulate the response from the server so that the comment can be deleted in this test
-                lastReportAction = getLastReportAction(reportActions);
-                Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
-                    lastMessageText: getReportActionText(lastReportAction),
-                    lastActorAccountID: lastReportAction?.actorAccountID,
-                    reportID: REPORT_ID,
-                });
-                return waitForBatchedUpdates();
-            })
-            .then(async () => {
-                // Verify the chat preview text matches the last comment from the current user
-                const hintText = TestHelper.translateLocal('accessibilityHints.lastChatMessagePreview');
-                const alternateText = screen.queryAllByLabelText(hintText, {includeHiddenElements: true});
-                expect(alternateText).toHaveLength(1);
-
-                // This message is visible on the sidebar and the report screen, so there are two occurrences.
-                expect(screen.getAllByText('Current User Comment 1').at(0)).toBeOnTheScreen();
-
-                const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`);
-                if (lastReportAction) {
-                    deleteReportComment({
+        return (
+            signInAndGetAppWithUnreadChat()
+                // Navigate to the chat and simulate leaving a comment from the current user
+                .then(() => navigateToSidebarOptionWithoutAct(0))
+                .then(async () => {
+                    const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`);
+                    // Leave a comment as the current user
+                    addComment({
                         report,
-                        reportAction: lastReportAction,
-                        originalReportActions: undefined,
-                        reportActions: undefined,
+                        notifyReportID: REPORT_ID,
                         ancestors: [],
-                        isReportArchived: undefined,
-                        isOriginalReportArchived: undefined,
-                        currentEmail: '',
-                        isOffline: false,
-                        currentUserAccountID: 1,
+                        text: 'Current User Comment 1',
+                        timezoneParam: CONST.DEFAULT_TIME_ZONE,
+                        currentUserAccountID: USER_A_ACCOUNT_ID,
+                        delegateAccountID: undefined,
+                        conciergeReportID: undefined,
                     });
-                }
-                return waitForBatchedUpdates();
-            })
-            .then(() => {
-                const hintText = TestHelper.translateLocal('accessibilityHints.lastChatMessagePreview');
-                const alternateText = screen.queryAllByLabelText(hintText, {includeHiddenElements: true});
-                expect(alternateText).toHaveLength(1);
-                expect(screen.getAllByText('Comment 9').at(0)).toBeOnTheScreen();
-            });
+                    return waitForBatchedUpdates();
+                })
+                .then(() => {
+                    // Simulate the response from the server so that the comment can be deleted in this test
+                    lastReportAction = getLastReportAction(reportActions);
+                    Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
+                        lastMessageText: getReportActionText(lastReportAction),
+                        lastActorAccountID: lastReportAction?.actorAccountID,
+                        reportID: REPORT_ID,
+                    });
+                    return waitForBatchedUpdates();
+                })
+                .then(async () => {
+                    // Verify the chat preview text matches the last comment from the current user
+                    const hintText = TestHelper.translateLocal('accessibilityHints.lastChatMessagePreview');
+                    const alternateText = screen.queryAllByLabelText(hintText, {includeHiddenElements: true});
+                    expect(alternateText).toHaveLength(1);
+
+                    // This message is visible on the sidebar and the report screen, so there are two occurrences.
+                    expect(screen.getAllByText('Current User Comment 1').at(0)).toBeOnTheScreen();
+
+                    const report = await OnyxUtils.get(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`);
+                    if (lastReportAction) {
+                        deleteReportComment({
+                            report,
+                            reportAction: lastReportAction,
+                            originalReportActions: undefined,
+                            reportActions: undefined,
+                            ancestors: [],
+                            isReportArchived: undefined,
+                            isOriginalReportArchived: undefined,
+                            currentEmail: '',
+                            isOffline: false,
+                            currentUserAccountID: 1,
+                        });
+                    }
+                    return waitForBatchedUpdates();
+                })
+                .then(() => {
+                    const hintText = TestHelper.translateLocal('accessibilityHints.lastChatMessagePreview');
+                    const alternateText = screen.queryAllByLabelText(hintText, {includeHiddenElements: true});
+                    expect(alternateText).toHaveLength(1);
+                    expect(screen.getAllByText('Comment 9').at(0)).toBeOnTheScreen();
+                })
+        );
     });
 
     it('Move the new line indicator to the next message when the unread message is deleted', async () => {

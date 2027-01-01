@@ -1568,31 +1568,33 @@ describe('ReportActionsUtils', () => {
                     whisperedTo: [],
                 },
             };
-            return waitForBatchedUpdates()
-                // When Onyx is updated with the data and the sidebar re-renders
-                .then(() => {
-                    const reportDataSet: ReportCollectionDataSet = {
-                        [`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report,
-                    };
-                    const actionDataSet: ReportActionsCollectionDataSet = {
-                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`]: {[action.reportActionID]: action, [action2.reportActionID]: action2},
-                    };
-                    return Onyx.multiSet({...reportDataSet, ...actionDataSet});
-                })
-                .then(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            const connection = Onyx.connect({
-                                key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
-                                callback: () => {
-                                    connection.unsubscribe();
-                                    const res = ReportActionsUtils.getLastVisibleAction(report.reportID);
-                                    expect(res).toEqual(action2);
-                                    resolve();
-                                },
-                            });
-                        }),
-                );
+            return (
+                waitForBatchedUpdates()
+                    // When Onyx is updated with the data and the sidebar re-renders
+                    .then(() => {
+                        const reportDataSet: ReportCollectionDataSet = {
+                            [`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report,
+                        };
+                        const actionDataSet: ReportActionsCollectionDataSet = {
+                            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`]: {[action.reportActionID]: action, [action2.reportActionID]: action2},
+                        };
+                        return Onyx.multiSet({...reportDataSet, ...actionDataSet});
+                    })
+                    .then(
+                        () =>
+                            new Promise<void>((resolve) => {
+                                const connection = Onyx.connect({
+                                    key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`,
+                                    callback: () => {
+                                        connection.unsubscribe();
+                                        const res = ReportActionsUtils.getLastVisibleAction(report.reportID);
+                                        expect(res).toEqual(action2);
+                                        resolve();
+                                    },
+                                });
+                            }),
+                    )
+            );
         });
 
         it('keeps the first action when timestamps and IDs tie', () => {
