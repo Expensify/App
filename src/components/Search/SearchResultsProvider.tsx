@@ -87,8 +87,8 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     // Adjust state during rendering rather than in a useEffect, because the value is used in the same render below. The reference check
     // bounds this to one extra pass, see https://react.dev/reference/react/useState#storing-information-from-previous-renders.
     const [lastNonEmptySearchResults, setLastNonEmptySearchResults] = useState<SearchResults | undefined>(undefined);
-    if (snapshotSearchResults?.data && !shouldUseLiveData && snapshotSearchResults !== lastNonEmptySearchResults) {
-        setLastNonEmptySearchResults(snapshotSearchResults);
+    if (reconciledSnapshotResults?.data && !shouldUseLiveData && reconciledSnapshotResults !== lastNonEmptySearchResults) {
+        setLastNonEmptySearchResults(reconciledSnapshotResults);
     }
 
     let shownSearchResults: SearchResults | undefined = currentSearchResults;
