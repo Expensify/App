@@ -366,6 +366,20 @@ describe('MoneyRequestReportUtils', () => {
     describe('shouldWaitForTransactions', () => {
         const zeroTotalReport = {...reportBaseMock, total: 0};
 
+        test('waits for all deferred expenses during the first online report load', () => {
+            // Given a deferred report where only one of two expenses arrived through a separate update
+            const report = {...reportBaseMock, transactionCount: 2, hasDeferredTransactions: true};
+            const first = createMock<Transaction>({reportID: report.reportID, transactionID: '1'});
+            const second = createMock<Transaction>({reportID: report.reportID, transactionID: '2'});
+
+            // When opening it online, the partial list waits for OpenReport
+            expect(shouldWaitForTransactions(report, [first], undefined, true, false)).toBe(true);
+
+            // Then the full list can render, and an offline open never gets stuck loading
+            expect(shouldWaitForTransactions(report, [first, second], undefined, true, false)).toBe(false);
+            expect(shouldWaitForTransactions(report, [first], undefined, true, true)).toBe(false);
+        });
+
         test('ignores a stored loading flag when no report load is pending', () => {
             const reportLoadingState: ReportLoadingState = {isLoadingInitialReportActions: true, hasOnceLoadedReportActions: false};
 
@@ -566,6 +580,18 @@ describe('MoneyRequestReportUtils', () => {
 
     describe('getTotalAmountForIOUReportPreviewButton', () => {
         const formatAmount = (amount = 0, currency: string = CONST.CURRENCY.USD) => `${currency} ${(amount / 100).toFixed(2)}`;
+
+        it('shows only the amount owed when the card expense arrives first', () => {
+            // Given a deferred $30 report with $10 owed to the employee
+            const report = {...reportBaseMock, total: -3000, reimbursableTotal: -1000, nonReimbursableTotal: -2000, transactionCount: 2, hasDeferredTransactions: true};
+            const card = createMock<Transaction>({reportID: report.reportID, transactionID: '1', amount: -2000, reimbursable: false});
+
+            // When the Pay button only has the card expense cached
+            const result = getTotalAmountForIOUReportPreviewButton(report, policyBaseMock, CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY, [card], formatAmount);
+
+            // Then it uses the report's reimbursable amount
+            expect(result).toBe('USD 10.00');
+        });
 
         it('returns the reimbursable total for a bill even when all of its expenses are held', () => {
             // Given a bill whose single expense is held and whose reimbursable total differs from total

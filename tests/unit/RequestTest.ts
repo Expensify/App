@@ -1,5 +1,6 @@
 import CONST from '@src/CONST';
-import {READ_COMMANDS, WRITE_COMMANDS} from '@src/libs/API/types';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@src/libs/API/types';
+import HttpUtils from '@src/libs/HttpUtils';
 import Log from '@src/libs/Log';
 import * as Request from '@src/libs/Request';
 import type {Middleware} from '@src/libs/Request';
@@ -156,6 +157,52 @@ test('Request.processWithMiddleware() measures the request phases for measured c
             expect(mockStartSpan).not.toHaveBeenCalled();
         });
     });
+});
+
+test('OpenApp defers payment transactions only on an empty first load', async () => {
+    // Given a new session with no cached transactions
+    await Onyx.clear();
+    const xhr = jest.spyOn(HttpUtils, 'xhr');
+    const openApp = {command: WRITE_COMMANDS.OPEN_APP, data: {authToken: 'testToken'}};
+    try {
+        // When OpenApp runs and is retried after an expense is cached
+        await Request.processWithMiddleware(openApp);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}1`, {transactionID: '1'});
+        await Request.processWithMiddleware(openApp);
+
+        // Then only the first attempt opts in and the queued request stays unchanged
+        expect(xhr.mock.calls.at(0)?.[1]).toHaveProperty('canDeferPaymentTransactions', true);
+        expect(xhr.mock.calls.at(1)?.[1]).not.toHaveProperty('canDeferPaymentTransactions');
+        expect(openApp.data).not.toHaveProperty('canDeferPaymentTransactions');
+    } finally {
+        xhr.mockRestore();
+        await Onyx.clear();
+    }
+});
+
+test('reconnects, offline requests and returning sessions keep payment transactions', async () => {
+    // Given an empty transaction collection
+    await Onyx.clear();
+    const xhr = jest.spyOn(HttpUtils, 'xhr');
+    try {
+        // When recovering, replaying an offline request or refreshing after a successful load
+        await Request.processWithMiddleware({command: SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, data: {}});
+        await Request.processWithMiddleware({command: WRITE_COMMANDS.OPEN_APP, data: {}, initiatedOffline: true});
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 123);
+        await Request.processWithMiddleware({command: WRITE_COMMANDS.OPEN_APP, data: {}});
+        await Onyx.set(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, null);
+        await Onyx.set(ONYXKEYS.HAS_LOADED_APP, true);
+        await Request.processWithMiddleware({command: WRITE_COMMANDS.OPEN_APP, data: {}});
+
+        // Then the server should send the full transaction collection every time
+        expect(xhr).toHaveBeenCalledTimes(4);
+        for (const [, parameters] of xhr.mock.calls) {
+            expect(parameters).not.toHaveProperty('canDeferPaymentTransactions');
+        }
+    } finally {
+        xhr.mockRestore();
+        await Onyx.clear();
+    }
 });
 
 test('Request.processWithMiddleware() keeps startup on the StartupData span names', () => {

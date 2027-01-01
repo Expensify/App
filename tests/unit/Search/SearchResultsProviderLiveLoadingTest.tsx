@@ -70,6 +70,17 @@ describe('SearchResultsProvider live to-do loading flag', () => {
         expect(result.current.currentSearchResults?.data).toEqual({});
     });
 
+    it('keeps an unknown live total absent even with an older snapshot', () => {
+        // Given a breakdown that needs details from a deferred report
+        mockTodoMetadata = {count: 2, total: undefined, currency: CONST.CURRENCY.USD};
+
+        // When the snapshot carries an amount for a different breakdown
+        const {result} = renderProvider({isLoading: false, offset: 0, hash: 1, total: 3000});
+
+        // Then the footer keeps the count without displaying a stale amount or zero
+        expect(result.current.currentSearchResults?.search).toMatchObject({count: 2, total: undefined});
+    });
+
     it('shows the figures the to-do list worked out, including the report count, over the snapshot', () => {
         // Given the to-do list corrected the server's figures for reports that left it on this device
         mockTodoMetadata = {count: 125, total: 125000, currency: 'USD', reportCount: 119};

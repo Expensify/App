@@ -6,7 +6,7 @@ import type {SearchKey} from '@libs/SearchKeyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportNameValuePairs, SearchResults} from '@src/types/onyx';
+import type {Report, ReportNameValuePairs, SearchResults} from '@src/types/onyx';
 
 import createMock from '../../utils/createMock';
 
@@ -76,6 +76,44 @@ describe('useTodoSearchResults', () => {
         mockAreApprovalRulesComputed = true;
         mockReportNameValuePairs = {};
         listReports([]);
+    });
+
+    it('counts deferred expenses and uses the available report breakdowns for Pay', () => {
+        // Given a mixed report whose expense rows have not been fetched
+        mockReports = {
+            [`${mockReportCollectionKey}A`]: createMock<Report>({
+                reportID: 'A',
+                hasDeferredTransactions: true,
+                transactionCount: 2,
+                currency: CONST.CURRENCY.USD,
+                total: -3000,
+                reimbursableTotal: -1000,
+                nonReimbursableTotal: -2000,
+            }),
+        };
+
+        // When viewing the reimbursable amount and a breakdown that requires expense details
+        const {result} = renderHook(() => useTodoSearchResults(CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.FOOTER_TOTAL.REIMBURSABLE, undefined));
+        const billable = renderHook(() => useTodoSearchResults(CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.FOOTER_TOTAL.BILLABLE, undefined));
+
+        // Then the count includes both expenses and the unknown amount is not shown as zero
+        expect(result.current?.metadata).toMatchObject({count: 2, total: 1000, currency: CONST.CURRENCY.USD});
+        expect(billable.result.current?.metadata).toMatchObject({count: 2, total: undefined});
+    });
+
+    it('counts deferred expenses across currencies without adding unlike amounts', () => {
+        // Given two payment reports whose summaries use different currencies
+        const summary = {hasDeferredTransactions: true, transactionCount: 2, total: -3000};
+        mockReports = {
+            [`${mockReportCollectionKey}A`]: createMock<Report>({...summary, reportID: 'A', currency: CONST.CURRENCY.USD}),
+            [`${mockReportCollectionKey}B`]: createMock<Report>({...summary, reportID: 'B', currency: CONST.CURRENCY.EUR}),
+        };
+
+        // When viewing the Pay list before conversion amounts arrive
+        const {result} = renderHook(() => useTodoSearchResults(CONST.SEARCH.SEARCH_KEYS.PAY, undefined, undefined));
+
+        // Then the expense count is available but there is no single currency total
+        expect(result.current?.metadata).toMatchObject({count: 4, total: undefined});
     });
 
     it('takes a counted report off once this device has listed it and it leaves', () => {
