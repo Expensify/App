@@ -1,4 +1,4 @@
-import useDebouncedState from '@hooks/useDebouncedState';
+import useSettledThemePreference from '@hooks/useSettledThemePreference';
 import useThemePreferenceWithStaticOverride from '@hooks/useThemePreferenceWithStaticOverride';
 
 import DomUtils from '@libs/DomUtils';
@@ -16,13 +16,8 @@ type ThemeProviderProps = React.PropsWithChildren & {
 
 function ThemeProvider({children, theme: staticThemePreference}: ThemeProviderProps) {
     const themePreference = useThemePreferenceWithStaticOverride(staticThemePreference);
-    const [, debouncedTheme, setDebouncedTheme] = useDebouncedState(themePreference);
-
-    useEffect(() => {
-        setDebouncedTheme(themePreference);
-    }, [setDebouncedTheme, themePreference]);
-
-    const theme = themes[debouncedTheme];
+    const settledThemePreference = useSettledThemePreference(themePreference);
+    const theme = themes[settledThemePreference];
 
     useEffect(() => {
         /*
