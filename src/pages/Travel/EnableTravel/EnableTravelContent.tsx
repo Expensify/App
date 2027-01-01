@@ -7,7 +7,7 @@ import useLocalize from '@hooks/useLocalize';
 import useSubPage from '@hooks/useSubPage';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {setTravelProvisioningEnabledSteps} from '@libs/actions/Travel';
+import {getTravelTermsStatus, setTravelProvisioningEnabledSteps} from '@libs/actions/Travel';
 import Navigation from '@libs/Navigation/Navigation';
 import {areTravelPersonalDetailsMissing} from '@libs/PersonalDetailsUtils';
 import {getAdminsPrivateEmailDomains, isNonUSDPolicy, isWorkspaceProvisionedForTravel} from '@libs/PolicyUtils';
@@ -129,9 +129,18 @@ function EnableTravelContent({policy, policyID, account, privatePersonalDetails,
 
     useEffect(() => {
         if (!isFlowEntryMount && persistedEnabledSteps) {
+            // A refresh drops the request but keeps the saved loading flag, so load the status again
+            if (travelProvisioning?.isLoadingTermsStatus) {
+                getTravelTermsStatus(policyID);
+            }
             return;
         }
         setTravelProvisioningEnabledSteps(enabledStepNames);
+
+        // The terms step needs to know whether the workspace's domain already accepted the terms before it can skip them
+        if (!isProvisioned) {
+            getTravelTermsStatus(policyID);
+        }
         // Persist once for this mount only — later flag changes (e.g. legal name getting saved) shouldn't
         // re-trigger this, since enabledStepNames is already frozen for the rest of this flow session.
         // eslint-disable-next-line react-hooks/exhaustive-deps

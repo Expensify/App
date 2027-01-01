@@ -28,6 +28,12 @@ type TravelProvisioning = {
     /** Booking domain selected during the enable-travel flow when the admin belongs to multiple private domains */
     domain?: string;
 
+    /** Domains whose admins already accepted the Travel terms, so this admin can enable Travel on them without accepting again */
+    domainsWithAcceptedTerms?: string[];
+
+    /** Whether the domains with accepted terms are still being loaded for this enable-travel flow */
+    isLoadingTermsStatus?: boolean;
+
     /**
      * Ordered list of step names the enablement stepper decided this workspace needs, frozen at flow entry.
      * Each step of the flow is a separate navigation push (a fresh mount of EnableTravelContent), and completing
