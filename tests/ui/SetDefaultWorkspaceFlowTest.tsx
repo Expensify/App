@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- card lists are keyed by cardID */
+/* eslint-disable hosted/naming-convention -- card lists are keyed by cardID */
 import {act, render} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
