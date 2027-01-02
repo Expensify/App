@@ -15,7 +15,7 @@ import {
     isTransactionThread,
 } from '@libs/ReportActionsUtils';
 import {
-    chatIncludesChronosWithID,
+    chatIncludesChronos,
     isArchivedNonExpenseReport,
     isCanceledTaskReport,
     isExpenseOrBillReport,
@@ -150,7 +150,7 @@ function useReportActionsListRenderItem({
                 displayAsGroup={
                     !isAfterCollapsedRun &&
                     !shouldKeepBillPayActorHeader(reportAction, previousReportAction, reportStable, isInvoiceLinkedToBill) &&
-                    !isConsecutiveChronosAutomaticTimerAction(renderedVisibleReportActions, canonicalIndex, chatIncludesChronosWithID(reportAction?.reportID), isOffline) &&
+                    !isConsecutiveChronosAutomaticTimerAction(renderedVisibleReportActions, canonicalIndex, chatIncludesChronos(report), isOffline) &&
                     isConsecutiveActionMadeByPreviousActor(renderedVisibleReportActions, canonicalIndex, isOffline)
                 }
                 shouldHideThreadDividerLine={shouldHideThreadDividerLine}
