@@ -33,41 +33,39 @@ type TextBaseProps<TFormID extends OnyxFormKey> = {
     isMarkdownEnabled?: boolean;
 };
 
-type TextBasePropsWidened = {
-    fieldID: string;
-    hint?: string;
-    isRequired?: boolean;
-    title: string;
-    label: string;
-    characterLimit?: number;
-    formID: OnyxFormKey;
-    onSubmit: (values: FormOnyxValues<OnyxFormKey>) => void;
-    isMarkdownEnabled?: boolean;
-};
-
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function TextBaseImpl({fieldID, hint, isRequired, title, label, onSubmit, formID, characterLimit = CONST.MERCHANT_NAME_MAX_BYTES, isMarkdownEnabled = false}: TextBasePropsWidened) {
+function TextBase<TFormID extends OnyxFormKey>({
+    fieldID,
+    hint,
+    isRequired,
+    title,
+    label,
+    onSubmit,
+    formID,
+    characterLimit = CONST.MERCHANT_NAME_MAX_BYTES,
+    isMarkdownEnabled = false,
+}: TextBaseProps<TFormID>) {
     const {translate} = useLocalize();
     const [form] = useOnyx(formID);
     const styles = useThemeStyles();
 
-    const currentValue = (form as Record<string, unknown>)?.[fieldID] ?? '';
+    const formValues: Record<string, unknown> | undefined = form;
+    const currentValue = formValues?.[fieldID] ?? '';
     const {inputCallbackRef} = useAutoFocusInput(true);
 
-    const normalizeValues = (values: FormOnyxValues<OnyxFormKey>) => {
-        const fieldValue = (values as Record<string, unknown>)[fieldID];
+    const normalizeValues = (values: FormOnyxValues<TFormID>) => {
+        const fields: Record<string, unknown> = values;
+        const fieldValue = fields[fieldID];
         if (isMarkdownEnabled || typeof fieldValue !== 'string') {
             return values;
         }
         return {...values, [fieldID]: StringUtils.lineBreaksToSpaces(fieldValue)};
     };
 
-    const validate = (values: FormOnyxValues<OnyxFormKey>) => {
-        const errors: FormInputErrors<OnyxFormKey> = {};
-        const fieldValue = (values as Record<string, unknown>)[fieldID] ?? '';
+    const validate = (values: FormOnyxValues<TFormID>) => {
+        const errors: FormInputErrors<TFormID> = {};
+        const fieldErrors: Record<string, string | undefined> = errors;
+        const fields: Record<string, unknown> = values;
+        const fieldValue = fields[fieldID] ?? '';
 
         if (typeof fieldValue !== 'string') {
             return errors;
@@ -76,15 +74,15 @@ function TextBaseImpl({fieldID, hint, isRequired, title, label, onSubmit, formID
         const trimmedValue = fieldValue.trim();
 
         if (isRequired && !isRequiredFulfilled(fieldValue)) {
-            (errors as Record<string, string>)[fieldID] = translate('common.error.fieldRequired');
+            fieldErrors[fieldID] = translate('common.error.fieldRequired');
         } else {
             const {isValid, byteLength} = isValidInputLength(trimmedValue, characterLimit);
 
             if (!isValid) {
-                (errors as Record<string, string>)[fieldID] = translate('common.error.characterLimitExceedCounter', byteLength, characterLimit);
+                fieldErrors[fieldID] = translate('common.error.characterLimitExceedCounter', byteLength, characterLimit);
             } else if (fieldID === EXPENSE_RULE_INPUT_IDS.RENAME_MERCHANT || fieldID === MERCHANT_RULE_INPUT_IDS.MERCHANT) {
                 if (trimmedValue && isInvalidMerchantValue(trimmedValue)) {
-                    (errors as Record<string, string>)[fieldID] = translate('iou.error.invalidMerchant');
+                    fieldErrors[fieldID] = translate('iou.error.invalidMerchant');
                 }
             }
         }
@@ -129,10 +127,6 @@ function TextBaseImpl({fieldID, hint, isRequired, title, label, onSubmit, formID
             </AutoGrowHeightInputContainer>
         </FormProvider>
     );
-}
-
-function TextBase<TFormID extends OnyxFormKey>(props: TextBaseProps<TFormID>) {
-    return <TextBaseImpl {...(props as unknown as TextBasePropsWidened)} />;
 }
 
 export default TextBase;
