@@ -16106,8 +16106,16 @@ describe('actions/Report', () => {
             });
             await waitForBatchedUpdates();
 
-            // Pass parentReport as the same report (simulating viewing transaction thread directly)
-            Report.resolveActionableMentionWhisper(transactionThreadReport, whisperAction, CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE, false, 1, transactionThreadReport);
+            // Pass parentReport as the same report (simulating viewing transaction thread directly), and the ancestor the caller read from Onyx
+            Report.resolveActionableMentionWhisper(
+                transactionThreadReport,
+                whisperAction,
+                CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE,
+                false,
+                1,
+                transactionThreadReport,
+                ancestorIOUReport,
+            );
             await waitForBatchedUpdates();
 
             // Verify the invitee was added to the transaction thread participants
@@ -16123,6 +16131,44 @@ describe('actions/Report', () => {
                 notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS,
                 role: CONST.REPORT.ROLE.MEMBER,
             });
+        });
+
+        it.each([
+            ['no ancestor report is passed', undefined],
+            ['the passed ancestor report is not the one parentReportID points to', {reportID: '99', type: CONST.REPORT.TYPE.IOU}],
+        ])('should not add invitees to the ancestor report when %s', async (_, ancestorReport: OnyxTypes.Report | undefined) => {
+            // Given a transaction thread whose stored ancestor IOU report is in Onyx
+            global.fetch = TestHelper.createGlobalFetchMock();
+            const TRANSACTION_THREAD_ID = '25';
+            const ANCESTOR_IOU_REPORT_ID = '26';
+            const INVITEE_ACCOUNT_ID = 200;
+            const transactionThreadReport: OnyxTypes.Report = {...createRandomReport(25, undefined), reportID: TRANSACTION_THREAD_ID, parentReportID: ANCESTOR_IOU_REPORT_ID};
+            const ancestorIOUReport: OnyxTypes.Report = {...createRandomReport(26, undefined), reportID: ANCESTOR_IOU_REPORT_ID, type: CONST.REPORT.TYPE.IOU, participants: {}};
+            const whisperAction = createMock<OnyxTypes.ReportAction>({
+                reportActionID: '25001',
+                reportID: TRANSACTION_THREAD_ID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER,
+                originalMessage: {inviteeAccountIDs: [INVITEE_ACCOUNT_ID], inviteeEmails: ['user1@example.com']},
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${TRANSACTION_THREAD_ID}`, transactionThreadReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${ANCESTOR_IOU_REPORT_ID}`, ancestorIOUReport);
+            await waitForBatchedUpdates();
+
+            // When the whisper is resolved from the thread itself without the matching ancestor
+            Report.resolveActionableMentionWhisper(
+                transactionThreadReport,
+                whisperAction,
+                CONST.REPORT.ACTIONABLE_MENTION_WHISPER_RESOLUTION.INVITE,
+                false,
+                1,
+                transactionThreadReport,
+                ancestorReport,
+            );
+            await waitForBatchedUpdates();
+
+            // Then the stored ancestor is left alone, because the action only uses the ancestor its caller passes and no longer reads it from Onyx
+            const updatedAncestorReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${ANCESTOR_IOU_REPORT_ID}` as const);
+            expect(updatedAncestorReport?.participants?.[INVITEE_ACCOUNT_ID]).toBeUndefined();
         });
 
         it('should remove optimistically added participants on failure rollback', async () => {

@@ -8,6 +8,7 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isPolicyAdmin, isPolicyMember, isPolicyOwner} from '@libs/PolicyUtils';
 import {getActionableMentionWhisperMessage, getOriginalMessage, isSystemUserMentioned} from '@libs/ReportActionsUtils';
 import {canInviteMembersToReport, isSupportTicket} from '@libs/ReportUtils';
@@ -49,6 +50,9 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
 
     // Subscribe to the full report here — the resolve action needs heartbeat fields for its failure-revert payload.
     const [actionOwnerReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${actionOwnerReportStable?.reportID}`);
+
+    // When the thread is opened on its own, parentReport is the thread, so inviting also adds people to the report above it
+    const [actionOwnerParentReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(actionOwnerReport?.parentReportID)}`);
     const [targetAccountDetails] = usePersonalDetailsByIDs(getOriginalMessage(action)?.inviteeAccountIDs);
 
     const isReportInPolicy = !!policyID && policyID !== CONST.POLICY.ID_FAKE && personalPolicyID !== policyID;
@@ -77,6 +81,7 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
                                 isOriginalReportArchived,
                                 currentUserAccountID,
                                 parentReport,
+                                actionOwnerParentReport,
                             )
                         }
                     >
@@ -94,6 +99,7 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
                                 isOriginalReportArchived,
                                 currentUserAccountID,
                                 parentReport,
+                                actionOwnerParentReport,
                             )
                         }
                     >
@@ -110,6 +116,7 @@ function MentionWhisperContent({action, actionOwnerReportStable, parentReport, o
                             isOriginalReportArchived,
                             currentUserAccountID,
                             parentReport,
+                            actionOwnerParentReport,
                         )
                     }
                 >
