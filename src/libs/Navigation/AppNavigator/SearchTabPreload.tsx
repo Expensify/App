@@ -3,6 +3,7 @@ import {getSearchTabRouteParams} from '@components/Navigation/NavigationTabBar/g
 import useOnyx from '@hooks/useOnyx';
 
 import getSearchTabPreloadTarget from '@libs/Navigation/helpers/getSearchTabPreloadTarget';
+import getTabNavigatorKeyToPreload from '@libs/Navigation/helpers/getTabNavigatorKeyToPreload';
 import {setIdlePreloadedSearchTabRoute} from '@libs/Navigation/helpers/searchTabPreloadStore';
 import {getTabNavigatorState, isTabPreloaded} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import navigationRef from '@libs/Navigation/navigationRef';
@@ -24,7 +25,7 @@ type SearchTabPreloadProps = {
     /** Whether the app is still loading its initial data, so the preload waits for it. */
     isLoadingApp: OnyxEntry<boolean>;
 
-    /** Key of the tab navigator state, set once that navigator exists. */
+    /** Key of the tab navigator state to preload Spend into, undefined while there is none or its tab bar can't be reached. */
     tabNavigatorStateKey: string | undefined;
 };
 
@@ -40,8 +41,12 @@ function SearchTabPreload({isLoadingApp, tabNavigatorStateKey}: SearchTabPreload
     const preloadSearchTab = useEffectEvent(() => {
         const rootState = navigationRef.getRootState();
         const target = getSearchTabPreloadTarget(rootState);
+        // A page that covers the tab bar may have just been opened, before the effect below could cancel this task.
+        if (!target || target !== getTabNavigatorKeyToPreload(rootState)) {
+            return;
+        }
         // Already preloaded, but its screens are not mounted yet, so the target check alone would let a rescheduled task preload it again.
-        if (!target || isTabPreloaded(rootState, NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR)) {
+        if (isTabPreloaded(rootState, NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR)) {
             return;
         }
         // Key of the Spend route the preload marks.

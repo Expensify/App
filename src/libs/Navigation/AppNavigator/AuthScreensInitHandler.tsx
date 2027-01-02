@@ -22,7 +22,8 @@ import {isQAServerActive} from '@libs/ApiUtils';
 import {isSharedProductHost} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
-import {getReportsTabPreloadTarget, getTabNavigatorStateKey} from '@libs/Navigation/helpers/tabNavigatorUtils';
+import getTabNavigatorKeyToPreload from '@libs/Navigation/helpers/getTabNavigatorKeyToPreload';
+import {getReportsTabPreloadTarget} from '@libs/Navigation/helpers/tabNavigatorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {isOnboardingSkippedForSession} from '@libs/OnboardingUtils';
@@ -144,7 +145,7 @@ function AuthScreensInitHandler() {
 
     const topmostReportID = useRootNavigationState(Navigation.getFocusedReportId);
     // Not `Navigation.isNavigationReady()`: that resolves on the container's first render, before this navigator exists.
-    const tabNavigatorStateKey = useRootNavigationState(getTabNavigatorStateKey);
+    const tabNavigatorStateKey = useRootNavigationState(getTabNavigatorKeyToPreload);
     const topmostOneTransactionThreadReportID = useOneTransactionThreadReportID(topmostReportID);
     // We use a ref so the Pusher callback (registered once on mount) always reads the latest value without re-subscribing.
     const topmostOneTransactionThreadReportIDRef = useRef(topmostOneTransactionThreadReportID);
@@ -320,8 +321,10 @@ function AuthScreensInitHandler() {
         // Mounting the whole Reports tab off-idle would compete with the flows that made the thread busy in the first place.
         const task = Scheduler.scheduleWhenIdle(
             () => {
-                const target = getReportsTabPreloadTarget(navigationRef.getRootState());
-                if (!target) {
+                const rootState = navigationRef.getRootState();
+                const target = getReportsTabPreloadTarget(rootState);
+                // A page that covers the tab bar may have just been opened, before this effect could cancel the task.
+                if (!target || target !== getTabNavigatorKeyToPreload(rootState)) {
                     return;
                 }
 

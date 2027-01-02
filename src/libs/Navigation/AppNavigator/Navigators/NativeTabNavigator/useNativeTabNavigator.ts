@@ -51,6 +51,9 @@ function useNativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNaviga
     const tabState = useNavigationState((parentState) => parentState.routes.find((parentRoute) => parentRoute.key === route.key)?.state);
     const activeTabRoute = getActiveTabRoute(tabState);
     const isAtTabRoot = isTabRouteAtRoot(activeTabRoute);
+    // Opening a report from another tab pushes a new tab navigator with the report in it. Mounting its other tabs along
+    // with it blocks taps on the report for seconds, so each one waits until it is preloaded or opened.
+    const isPushedTabNavigator = useNavigationState((parentState) => parentState.routes.find((parentRoute) => parentRoute.name === NAVIGATORS.TAB_NAVIGATOR)?.key !== route.key);
     const [isTabRootRevealing, setIsTabRootRevealing] = useIsTabRootRevealing(isAtTabRoot, activeTabRoute?.key);
     // `tabState` above reaches this hook one commit after the tab navigator rendered it, and by then a stack inside a tab
     // may already have pushed its screen. A bar that joins that push has to be told to hide before the push starts, so
@@ -113,7 +116,16 @@ function useNativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNaviga
 
     const isTabItemSelectedOverCurrentTabOnPress = (routeName: string) => isNativeTabItemSelectedOverCurrentTabOnPress(routeName, {isAnonymousUser});
 
-    return {getShouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled, isTabItemSelectedOverCurrentTabOnPress, setIsTabRootRevealing};
+    return {
+        isPushedTabNavigator,
+        getShouldShowNativeTabBar,
+        dotColors,
+        tabLabels,
+        tabRouterOverride,
+        isTabSelectionEnabled,
+        isTabItemSelectedOverCurrentTabOnPress,
+        setIsTabRootRevealing,
+    };
 }
 
 export default useNativeTabNavigator;

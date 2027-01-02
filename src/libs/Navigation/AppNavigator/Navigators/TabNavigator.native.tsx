@@ -39,7 +39,7 @@ import type {NativeTabLayoutProps} from './NativeTabNavigator/NativeTabLayout';
 import getActiveTabRoute from './NativeTabNavigator/getActiveTabRoute';
 import isTabHostFullWidth from './NativeTabNavigator/isTabHostFullWidth';
 import MoreMenuStateContext, {isMoreItemSelectedByMenu} from './NativeTabNavigator/MoreMenuStateContext';
-import {getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName} from './NativeTabNavigator/nativeTabItemUtils';
+import {getFlatNavTabHiddenRouteName, getFlatNavTabHostRouteName, isNativeTabItemName} from './NativeTabNavigator/nativeTabItemUtils';
 import NativeTabLayout from './NativeTabNavigator/NativeTabLayout';
 import TabRootRevealingContext from './NativeTabNavigator/TabRootRevealingContext';
 import tabScreenListeners from './NativeTabNavigator/tabScreenListeners';
@@ -119,9 +119,10 @@ type NativeTabNavigatorProps = {
 
 function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigatorProps) {
     const resolveSearchSectionID = useContext(FlatNavSearchSectionContext);
-    const {getShouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled, isTabItemSelectedOverCurrentTabOnPress, setIsTabRootRevealing} = useNativeTabNavigator({
-        isFlatNavTabBarEnabled,
-    });
+    const {isPushedTabNavigator, getShouldShowNativeTabBar, dotColors, tabLabels, tabRouterOverride, isTabSelectionEnabled, isTabItemSelectedOverCurrentTabOnPress, setIsTabRootRevealing} =
+        useNativeTabNavigator({
+            isFlatNavTabBarEnabled,
+        });
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const isTabBarVertical = useHasVerticalBar();
     const {screenOptions, getTabOptions} = useNativeTabBarOptions({isTabBarVertical, dotColors, tabLabels});
@@ -146,6 +147,8 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
         return route.name in tabLabels
             ? {
                   ...screenOptions,
+                  // The flat nav placeholders cost little and show a skeleton right at the tap, so they always mount.
+                  lazy: isPushedTabNavigator && !isNativeTabItemName(route.name),
                   ...selectedItemOptions,
                   ...getTabOptions(route.name, route.name === SCREENS.NATIVE_TAB_ITEM.MORE ? getMoreTabItemIDFromState(navigation) : undefined),
                   tabBarStyle,
@@ -155,6 +158,7 @@ function NativeTabNavigator({isFlatNavTabBarEnabled = false}: NativeTabNavigator
               }
             : {
                   ...screenOptions,
+                  lazy: isPushedTabNavigator,
                   ...selectedItemOptions,
                   ...HIDDEN_TAB_OPTIONS,
                   tabBarStyle,

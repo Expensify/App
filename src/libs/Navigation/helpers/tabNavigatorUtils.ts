@@ -66,6 +66,11 @@ function getFocusedTabRouteName(rootState: RootNavigationState): string | undefi
     return tabState?.index === undefined ? undefined : tabState.routes.at(tabState.index)?.name;
 }
 
+/** Whether another tab navigator sits below the top one, which happens when a report or workspace is opened from a different tab. */
+function isTopTabNavigatorPushed(rootState: RootNavigationState): boolean {
+    return (rootState?.routes.filter((route) => route.name === NAVIGATORS.TAB_NAVIGATOR).length ?? 0) > 1;
+}
+
 /** Undefined when preloading would be pure cost: a preloaded key drops `shouldFreeze`, with nothing to warm in return. */
 function getTabPreloadTarget(rootState: RootNavigationState, tabRouteName: string): string | undefined {
     const tabState = getTabNavigatorState(rootState);
@@ -106,5 +111,6 @@ export {
     isReportsTabPreloaded,
     isTabPreloaded,
     isTabRoutePreloaded,
+    isTopTabNavigatorPushed,
 };
 export type {RootNavigationState};
