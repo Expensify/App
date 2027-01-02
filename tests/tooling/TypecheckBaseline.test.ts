@@ -381,7 +381,7 @@ describe('TypecheckBaseline', () => {
         });
 
         it('records a higher count and passes when recording increases', () => {
-            // Given a file with more errors than its row and a new file with errors, in the run on main
+            // Given a file with more errors than its row and a new file with errors
             const counts = new Map([
                 ['src/a.ts', 4],
                 ['src/b.ts', 3],
@@ -391,7 +391,7 @@ describe('TypecheckBaseline', () => {
             // When the run is planned with recording on
             const run = TypecheckBaseline.planBaselineRun({...defaults, counts, shouldRecordIncreases: true, isCI: true});
 
-            // Then it passes and writes the higher counts, so a stale pull request can't stop deploys
+            // Then it passes and writes the higher counts instead of failing
             expect(run.passed).toBe(true);
             expect(run.exceeded).toEqual([]);
             expect(run.recorded).toEqual([
