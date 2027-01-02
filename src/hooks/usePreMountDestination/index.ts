@@ -1,4 +1,5 @@
 import Log from '@libs/Log';
+import dismissModalOverPreInsertedRoute from '@libs/Navigation/helpers/dismissModalOverPreInsertedRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {Scheduler} from '@libs/Scheduler';
@@ -81,8 +82,7 @@ function usePreMountDestination(route: Route | undefined, options?: UsePreMountD
                 Navigation.revealRouteBeforeDismissingModal(route, {afterTransition});
                 return;
             }
-            Navigation.clearFullscreenPreInsertedFlag();
-            Navigation.dismissModal({afterTransition});
+            dismissModalOverPreInsertedRoute(afterTransition);
             return;
         }
 
