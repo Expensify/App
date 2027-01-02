@@ -8,11 +8,14 @@ import DateField from '@components/MoneyRequestConfirmationList/sections/DateFie
 import {updateDistanceRateOnExpenseDateChange} from '@libs/actions/IOU/MoneyRequest';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import React from 'react';
+import Onyx from 'react-native-onyx';
 
 import createRandomTransaction from '../../../utils/collections/transaction';
+import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
 
 let mockActiveTransaction: OnyxTypes.Transaction | undefined;
 let mockOnyxValues: Record<string, unknown> = {};
@@ -81,8 +84,8 @@ describe('DateField create flow', () => {
         mockOnyxValues = {};
     });
 
-    it('passes the transaction draft to updateDistanceRateOnExpenseDateChange when the date changes', () => {
-        // Given a distance expense being created, whose fields live in the transaction draft
+    it('recalculates the distance rate from the transaction draft, the last used rates and the rules when the date changes', async () => {
+        // Given a distance expense being created, whose fields live in the transaction draft, and stored rates and rules
         const draftTransaction = createRandomTransaction(1);
         mockActiveTransaction = {
             ...draftTransaction,
@@ -93,6 +96,16 @@ describe('DateField create flow', () => {
                 customUnit: {customUnitID: 'unit', customUnitRateID: 'rate'},
             },
         };
+        const lastSelectedDistanceRates = {policy1: 'rate2'};
+        const ruleKey = `${ONYXKEYS.COLLECTION.RULE}rule1` as const;
+        const rule: OnyxTypes.Rule = {
+            scope: CONST.RULES.SCOPE.POLICY,
+            scopeID: 'policy1',
+            triggers: Object.fromEntries([['1', CONST.RULES.TRIGGERS.REPORT_SUBMIT]]),
+            filters: {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, right: ['submitter@test.com']},
+            actions: Object.fromEntries([['1', {name: CONST.RULES.ACTIONS.FORWARD_TO, approver: 'approver@test.com'}]]),
+        };
+        await Onyx.multiSet({[ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES]: lastSelectedDistanceRates, [ruleKey]: rule});
 
         render(
             <ConfirmationFieldsProvider
@@ -109,8 +122,12 @@ describe('DateField create flow', () => {
         // When the user picks a new date
         fireEvent.press(screen.getByText('Pick new date'));
 
-        // Then updateDistanceRateOnExpenseDateChange receives the transaction returned by useTransactionSelector, which is the draft rather than the missing saved transaction
-        expect(updateDistanceRateOnExpenseDateChange).toHaveBeenCalledWith(expect.objectContaining({transaction: mockActiveTransaction}));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the rate is recalculated from the draft rather than the missing saved transaction, with the stored rates and rules that decide the new rate and its tax
+        expect(updateDistanceRateOnExpenseDateChange).toHaveBeenCalledWith(
+            expect.objectContaining({transaction: mockActiveTransaction, lastSelectedDistanceRates, rules: {[ruleKey]: rule}}),
+        );
     });
 });
 

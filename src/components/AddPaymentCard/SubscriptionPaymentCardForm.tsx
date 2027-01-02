@@ -27,6 +27,7 @@ import {useRoute} from '@react-navigation/native';
 import {accountIDSelector} from '@selectors/Session';
 import React, {useEffect, useState} from 'react';
 import {StyleSheet, View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import PaymentCardForm from './PaymentCardForm';
 
@@ -45,8 +46,6 @@ function SubscriptionPaymentCardForm({headerText, onSubmit, children}: Subscript
     const route = useRoute();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const [accountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
-    const [fundList] = useOnyx(ONYXKEYS.FUND_LIST);
     const [isVerifyingSetupIntent] = useOnyx(ONYXKEYS.SUBSCRIPTION_VERIFY_SETUP_INTENT_PENDING);
 
     const [hasSubmittedPaymentCard, setHasSubmittedPaymentCard] = useState(false);
@@ -67,7 +66,7 @@ function SubscriptionPaymentCardForm({headerText, onSubmit, children}: Subscript
         };
     }, []);
 
-    const addPaymentCard = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ADD_PAYMENT_CARD_FORM>) => {
+    const addPaymentCard = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ADD_PAYMENT_CARD_FORM>) => {
         const cardData = {
             cardNumber: getMCardNumberString(values.cardNumber),
             cardMonth: getMonthFromExpirationDateString(values.expirationDate),
@@ -79,7 +78,8 @@ function SubscriptionPaymentCardForm({headerText, onSubmit, children}: Subscript
         };
         setHasSubmittedPaymentCard(true);
         onSubmit?.();
-        addSubscriptionPaymentCard(accountID ?? CONST.DEFAULT_NUMBER_ID, cardData, fundList, route.name);
+        const [session, fundList] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.FUND_LIST]);
+        addSubscriptionPaymentCard(accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID, cardData, fundList, route.name);
     };
 
     return (

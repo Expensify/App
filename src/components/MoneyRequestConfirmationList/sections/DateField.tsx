@@ -31,6 +31,7 @@ import INPUT_IDS from '@src/types/form/MoneyRequestDateForm';
 import {format} from 'date-fns';
 import React, {useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import AutomaticFieldHint from './AutomaticFieldHint';
 import ExpenseFieldContainer from './ExpenseFieldContainer';
@@ -65,8 +66,6 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
     const policyForTrackExpense = usePolicy(isTrackExpense ? policyForMovingExpensesID : undefined);
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const [lastSelectedDistanceRates] = useOnyx(ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES);
-    const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
     const policy = usePolicy(report?.policyID);
     const personalPolicy = usePersonalPolicy();
 
@@ -97,6 +96,29 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
     const dateErrorText = shouldDisplayFieldError && createdMissing ? translate('common.error.enterDate') : '';
     const inlineDateErrorText = fieldError ? translate(fieldError) : '';
 
+    const updateDistanceRate = async (newDate: string) => {
+        if (!transactionID) {
+            return;
+        }
+
+        const [lastSelectedDistanceRates, rules] = await Onyx.multiGet([ONYXKEYS.NVP_LAST_SELECTED_DISTANCE_RATES, ONYXKEYS.COLLECTION.RULE]);
+        updateDistanceRateOnExpenseDateChange({
+            transactionID,
+            transaction,
+            newCreated: newDate,
+            reportID,
+            isPolicyExpenseChat: isPolicyExpenseChatReportUtil(report),
+            isTrackExpense,
+            policy,
+            policyForTrackExpense,
+            lastSelectedDistanceRates,
+            isDraft: shouldUseTransactionDraft(action),
+            personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
+            getCurrencyDecimals,
+            rules,
+        });
+    };
+
     const handleDateChange = (newDate: string) => {
         if (!transactionID) {
             return;
@@ -123,21 +145,7 @@ function DateField({shouldDisplayFieldError, didConfirm, isReadOnly, fieldError,
         setMoneyRequestCreated(transactionID, newDate, shouldUseTransactionDraft(action), transactionHasReceipt);
 
         if (action !== CONST.IOU.ACTION.EDIT) {
-            updateDistanceRateOnExpenseDateChange({
-                transactionID,
-                transaction,
-                newCreated: newDate,
-                reportID,
-                isPolicyExpenseChat: isPolicyExpenseChatReportUtil(report),
-                isTrackExpense,
-                policy,
-                policyForTrackExpense,
-                lastSelectedDistanceRates,
-                isDraft: shouldUseTransactionDraft(action),
-                personalPolicyOutputCurrency: personalPolicy?.outputCurrency,
-                getCurrencyDecimals,
-                rules,
-            });
+            updateDistanceRate(newDate);
         }
     };
 
