@@ -28,6 +28,7 @@ import useSearchResults from '@hooks/useSearchResults';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {initializeApprovalBuilderDraft} from '@libs/actions/ApprovalWorkflowBuilder';
 import {clearPolicyErrorField, setWorkspaceApprovalMode} from '@libs/actions/Policy/Policy';
 import {clearApprovalWorkflow, clearApprovalWorkflowRulesErrors, initializeApprovalCreationDraft, selectApprovalWorkflowForEdit} from '@libs/actions/Workflow';
 import {getLatestErrorField} from '@libs/ErrorUtils';
@@ -179,7 +180,7 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
     const policy = usePolicy(policyID);
     const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(policyID);
     const {showConfirmModal} = useConfirmModal();
-    const {isBetaEnabledOrUnknown} = usePermissions();
+    const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
 
     const isSmartLimitEnabled = policy?.areApprovalsLockedByExpensifyCard ?? false;
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -247,15 +248,23 @@ function WorkflowsApprovalsTab({policyID}: WorkflowsApprovalsTabProps) {
 
     // User should be allowed to add new Approval Workflow only if he's upgraded to Control Plan, otherwise redirected to the Upgrade Page
     const addApprovalAction = () => {
-        initializeApprovalCreationDraft({availableMembers, usedApproverEmails});
+        // The builder opens on the whole workflow, while the step-by-step flow starts by asking who it's for
+        const isBuilderEnabled = isBetaEnabled(CONST.BETAS.APPROVAL_WORKFLOW_BUILDER);
+        if (isBuilderEnabled) {
+            initializeApprovalBuilderDraft({policyID, availableMembers, usedApproverEmails});
+        } else {
+            initializeApprovalCreationDraft({availableMembers, usedApproverEmails});
+        }
 
-        const expensesFromRoute = createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path);
+        const startRoute = isBuilderEnabled
+            ? ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_NEW.getRoute(policyID)
+            : createDynamicRoute(DYNAMIC_ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_EXPENSES_FROM.path);
         if (!isControlPolicy(policy)) {
-            Navigation.navigate(getApprovalsUpgradeRoute(policy, expensesFromRoute));
+            Navigation.navigate(getApprovalsUpgradeRoute(policy, startRoute));
             return;
         }
 
-        Navigation.navigate(expensesFromRoute);
+        Navigation.navigate(startRoute);
     };
 
     const isHRAdvancedModeEnabled = isHRAdvancedMode(policy);

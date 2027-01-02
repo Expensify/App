@@ -152,6 +152,29 @@ function isOptionalOverLimitApprover(approver: Approver | undefined): boolean {
     return approver?.overLimitAmount !== undefined;
 }
 
+/**
+ * Whether a step of a workflow being edited has no approver yet. A step can hold a condition before it has an approver, and an
+ * agent still being created has an account ID before it has an email.
+ */
+function isEmptyApprovalStep(approver: Approver | undefined): boolean {
+    return !approver?.email && !approver?.accountID;
+}
+
+/** A step with no approver yet. It only needs a placeholder approver when it has a condition to keep. */
+function buildEmptyApprovalStep(overLimitAmount: number | undefined): Approver | undefined {
+    return overLimitAmount === undefined ? undefined : {email: '', displayName: '', overLimitAmount};
+}
+
+/** Every report goes to the first approver, so only the steps after it can get just the reports over an amount */
+function canApprovalStepHaveCondition(stepIndex: number): boolean {
+    return stepIndex > 0;
+}
+
+/** Whether a step only gets the reports over an amount */
+function hasApprovalStepConditions(approvers: Array<Approver | undefined>): boolean {
+    return approvers.some(isOptionalOverLimitApprover);
+}
+
 /** Whether approval workflow rules send a report for `amount` to the approver, which skips an optional over-limit approver the report isn't over */
 function doesApproverGetReport(approver: Approver, amount: number): boolean {
     return approver.overLimitAmount === undefined || amount > approver.overLimitAmount;
@@ -2351,6 +2374,21 @@ function getApproverChainKey(chain: Approver[]): string {
     );
 }
 
+/** Whether the workflow's members or steps differ from the ones it started with. A workflow that started from nothing has none of either. */
+function hasApprovalWorkflowChanged(
+    workflow: Pick<ApprovalWorkflowOnyx, 'members' | 'approvers'>,
+    initialWorkflow: Pick<ApprovalWorkflowOnyx, 'members' | 'approvers'> | undefined,
+): boolean {
+    const getMemberEmailsKey = (members: Member[]) => getWorkflowMemberEmails(members).sort().join(',');
+    const getStepsKey = (approvers: Array<Approver | undefined>) => getApproverChainKey(approvers.filter((approver): approver is Approver => !!approver));
+    return getStepsKey(workflow.approvers) !== getStepsKey(initialWorkflow?.approvers ?? []) || getMemberEmailsKey(workflow.members) !== getMemberEmailsKey(initialWorkflow?.members ?? []);
+}
+
+/** Whether the draft is a new workflow being created in the workspace, rather than an edit or another workspace's draft */
+function isNewApprovalWorkflowDraft(approvalWorkflow: OnyxEntry<ApprovalWorkflowOnyx>, policyID: string | undefined): approvalWorkflow is ApprovalWorkflowOnyx {
+    return approvalWorkflow?.action === CONST.APPROVAL_WORKFLOW.ACTION.CREATE && approvalWorkflow.policyID === policyID;
+}
+
 /**
  * True when the policy's default workflow has rules of its own, meaning at least one rule declares itself part
  * of it through `isDefaultApprovalWorkflow`.
@@ -3031,6 +3069,8 @@ export {
     getApprovalsUpgradeRoute,
     buildApproverChainFromRules,
     getApproverChainKey,
+    hasApprovalWorkflowChanged,
+    isNewApprovalWorkflowDraft,
     buildApprovalWorkflowRules,
     buildApprovalWorkflowRulesForSave,
     calculateApprovers,
@@ -3075,6 +3115,10 @@ export {
     getEligibleExistingBusinessBankAccounts,
     getOpenConnectedToPolicyBusinessBankAccounts,
     isOptionalOverLimitApprover,
+    isEmptyApprovalStep,
+    buildEmptyApprovalStep,
+    canApprovalStepHaveCondition,
+    hasApprovalStepConditions,
     isOverLimitAmountBelowPreviousApprover,
     INITIAL_APPROVAL_WORKFLOW,
     mergeWorkflowMembersWithAvailableMembers,

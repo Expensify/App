@@ -1708,6 +1708,7 @@ const CONST = {
         COMMUTER_EXCLUSIONS: 'commuterExclusions',
         COMMUTER_EXCLUSIONS_ARRANGEMENTS: 'commuterExclusionsArrangements',
         MULTIPLE_APPROVERS: 'multipleApprovers',
+        APPROVAL_WORKFLOW_BUILDER: 'approvalWorkflowBuilder',
         GLOBAL_REIMBURSEMENTS: 'globalReimbursements',
         WISE_REIMBURSEMENTS: 'wiseReimbursements',
         MISMATCHED_REIMBURSEMENT_CURRENCY: 'mismatchedReimbursementCurrency',
@@ -10894,6 +10895,11 @@ const CONST = {
         APPROVER_CONDITION: {
             ALWAYS: 'always',
             OVER_AMOUNT: 'overAmount',
+        },
+        /** How the workflow editor shows the steps: Simple hides the report amount conditions, Advanced shows them */
+        EDITOR_MODE: {
+            SIMPLE: 'simple',
+            ADVANCED: 'advanced',
         },
     },
 

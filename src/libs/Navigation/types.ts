@@ -1175,6 +1175,9 @@ type WorkspaceSplitNavigatorParamList = {
 
         /** Whether the page was reached by picking a new approver, rather than by opening an approver already in the workflow */
         isAddingApprover?: string;
+
+        /** Whether the approval workflow builder opened the page to add a condition to a step that has none */
+        isAddingCondition?: string;
     };
     [SCREENS.WORKSPACE.WORKFLOWS_APPROVALS_FORK]: {
         policyID: string;
