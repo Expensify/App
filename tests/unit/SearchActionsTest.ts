@@ -559,7 +559,7 @@ describe('SearchActions', () => {
             allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined,
             allTransactions: OnyxCollection<Transaction> = {},
             selectedTransactions: Record<string, {reportID: string}> = {tx1: {reportID}},
-            delegateAccountID?: number,
+            isActingAsDelegate = false,
         ) {
             return rejectMoneyRequestsOnSearch({
                 personalDetailsByLogins: {},
@@ -572,7 +572,8 @@ describe('SearchActions', () => {
                 currentUserAccountIDParam: 1,
                 currentUserLogin: 'test@example.com',
                 isASAPSubmitBetaEnabled: false,
-                delegateAccountID,
+                delegateAccountID: undefined,
+                isActingAsDelegate,
                 getCurrencyDecimals: jest.fn(() => 2),
                 allReportsTransactionsAndViolations,
                 allTransactions,
@@ -677,8 +678,8 @@ describe('SearchActions', () => {
         it('rejects each selected expense with its own request when a copilot rejects them', () => {
             // Given two selected expenses
 
-            // When a copilot rejects them
-            reject(undefined, {}, {tx1: {reportID}, tx2: {reportID}}, 77);
+            // When a copilot, whose details haven't loaded yet, rejects them
+            reject(undefined, {}, {tx1: {reportID}, tx2: {reportID}}, true);
 
             // Then nothing is queued in bulk, because each expense's history has to say that the copilot rejected it
             expect(jest.mocked(rejectMoneyRequest)).toHaveBeenCalledTimes(2);
@@ -722,6 +723,7 @@ describe('SearchActions', () => {
                 currentUserLogin: 'test@example.com',
                 isASAPSubmitBetaEnabled: false,
                 delegateAccountID: undefined,
+                isActingAsDelegate: false,
                 getCurrencyDecimals: jest.fn(() => 2),
                 allReportsTransactionsAndViolations,
                 allTransactions,
@@ -756,7 +758,7 @@ describe('SearchActions', () => {
             searchData?: SearchResultDataType,
             currentSearchKey?: SearchKey,
             allReports: OnyxCollection<Report> = {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport},
-            delegateAccountID?: number,
+            isActingAsDelegate = false,
         ) {
             rejectExpenseReportsOnSearch({
                 hash: 123,
@@ -769,7 +771,8 @@ describe('SearchActions', () => {
                 currentUserDisplayName: 'Approver',
                 currentUserAvatarSource: undefined,
                 isTrackIntentUser: false,
-                delegateAccountID,
+                delegateAccountID: undefined,
+                isActingAsDelegate,
                 rules: undefined,
             });
         }
@@ -795,8 +798,8 @@ describe('SearchActions', () => {
             const secondReport: Report = {...liveReport, reportID: 'report2'};
             const reports = {[`${ONYXKEYS.COLLECTION.REPORT}${LIVE_REPORT_ID}`]: liveReport, [`${ONYXKEYS.COLLECTION.REPORT}report2`]: secondReport};
 
-            // When a copilot rejects them
-            rejectReports([LIVE_REPORT_ID, 'report2'], undefined, undefined, reports, 77);
+            // When a copilot, whose details haven't loaded yet, rejects them
+            rejectReports([LIVE_REPORT_ID, 'report2'], undefined, undefined, reports, true);
 
             // Then nothing is queued in bulk, because each report's history has to say that the copilot rejected it
             expect(mockRejectExpenseReport).toHaveBeenCalledTimes(2);

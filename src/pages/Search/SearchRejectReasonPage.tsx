@@ -29,6 +29,7 @@ import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/MoneyRequestRejectReasonForm';
 
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import React, {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
@@ -53,6 +54,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
     const {isBetaEnabled} = usePermissions();
     const {accountID: currentUserAccountID, login: currentUserLogin, displayName: currentUserDisplayName, avatar: currentUserAvatar} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     // When coming from the report view, selectedTransactions is empty, build it from selectedTransactionIDs
     const selectedTransactionsForReject =
         route.name === SCREENS.SEARCH.MONEY_REQUEST_REPORT_REJECT_TRANSACTIONS && reportID
@@ -109,6 +111,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
                 currentUserAvatarSource: currentUserAvatar,
                 isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                 delegateAccountID,
+                isActingAsDelegate,
                 rules,
             });
             clearSelectedTransactions();
@@ -133,6 +136,7 @@ function SearchRejectReasonPage({route}: SearchRejectReasonPageProps) {
             currentUserLogin: currentUserLogin ?? '',
             isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
             delegateAccountID,
+            isActingAsDelegate,
             getCurrencyDecimals,
             allReportsTransactionsAndViolations,
             allTransactions,

@@ -147,7 +147,7 @@ import Onyx from 'react-native-onyx';
 import type {RejectMoneyRequestData} from './IOU/RejectMoneyRequest';
 import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 
-import {buildBulkActionOnyxData} from './BulkAction';
+import {buildBulkActionOnyxData, canQueueBulkAction} from './BulkAction';
 import {markExportInitiatedLocally} from './Export';
 import {payMoneyRequest} from './IOU/PayMoneyRequest';
 import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
@@ -2406,6 +2406,7 @@ function rejectMoneyRequestsOnSearch({
     currentUserLogin,
     isASAPSubmitBetaEnabled,
     delegateAccountID,
+    isActingAsDelegate,
     getCurrencyDecimals,
     allReportsTransactionsAndViolations,
     allTransactions,
@@ -2422,6 +2423,7 @@ function rejectMoneyRequestsOnSearch({
     currentUserLogin: string;
     isASAPSubmitBetaEnabled: boolean;
     delegateAccountID: number | undefined;
+    isActingAsDelegate: boolean;
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     allReportsTransactionsAndViolations: ReportTransactionsAndViolationsByReportID | undefined;
 
@@ -2450,9 +2452,7 @@ function rejectMoneyRequestsOnSearch({
 
     const isSingleReport = Object.keys(transactionsByReport).length === 1;
 
-    // A single expense is rejected right away. The status modal of a bulk action can't finish offline, and a bulk action can't record which copilot
-    // acted, so each expense is rejected on its own then.
-    const shouldRejectInOneRequest = Object.values(transactionsByReport).flat().length > 1 && !getIsOffline() && !delegateAccountID;
+    const shouldRejectInOneRequest = canQueueBulkAction(Object.values(transactionsByReport).flat().length, isActingAsDelegate);
     const transactionIDsToQueue: string[] = [];
     let urlToNavigateBack;
     for (const [reportID, selectedTransactionIDs] of Object.entries(transactionsByReport)) {
@@ -2550,7 +2550,7 @@ function rejectMoneyRequestsOnSearch({
         }
     }
     if (transactionIDsToQueue.length > 0) {
-        queueBulkRejectSelected({transactionIDList: transactionIDsToQueue.join(',')}, comment);
+        queueBulkRejectSelected({transactionIDList: transactionIDsToQueue.join(',')}, comment, Object.keys(transactionsByReport));
     }
     return urlToNavigateBack;
 }
@@ -2575,6 +2575,7 @@ type RejectExpenseReportsOnSearchParams = {
     currentUserAvatarSource: AvatarSource | undefined;
     isTrackIntentUser: boolean | undefined;
     delegateAccountID: number | undefined;
+    isActingAsDelegate: boolean;
     rules: OnyxCollection<Rule>;
 };
 
@@ -2595,10 +2596,11 @@ function rejectExpenseReportsOnSearch({
     currentUserAvatarSource,
     isTrackIntentUser,
     delegateAccountID,
+    isActingAsDelegate,
     rules,
 }: RejectExpenseReportsOnSearchParams) {
-    if (reportIDs.length > 1 && !getIsOffline() && !delegateAccountID) {
-        queueBulkRejectSelected({reportIDList: reportIDs.join(',')}, comment);
+    if (canQueueBulkAction(reportIDs.length, isActingAsDelegate)) {
+        queueBulkRejectSelected({reportIDList: reportIDs.join(',')}, comment, reportIDs);
         return;
     }
 
@@ -2858,9 +2860,9 @@ function queueBulkExpenseAction(
     }
 }
 
-/** Queues a reject, with one reason, for the given expenses or whole reports in one request. The reports the user can't reject are listed as failed. */
-function queueBulkRejectSelected(selection: {transactionIDList: string} | {reportIDList: string}, comment: string) {
-    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.REJECT);
+/** Queues a reject, with one reason, for the given expenses, which are on reportIDs, or whole reports in one request. The reports the user can't reject are listed as failed. */
+function queueBulkRejectSelected(selection: {transactionIDList: string} | {reportIDList: string}, comment: string, reportIDs: string[]) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.REJECT, undefined, reportIDs);
     write(WRITE_COMMANDS.QUEUE_BULK_REJECT_EXPENSES, {...selection, comment: getParsedComment(comment), bulkActionID}, onyxData);
 }
 
