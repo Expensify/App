@@ -4,6 +4,7 @@ import DateUtils from '@libs/DateUtils';
 import fileURIToPath from '@libs/fileURIToPath';
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
+import revokeBlobURL from '@libs/revokeBlobURL';
 import saveLastRoute from '@libs/saveLastRoute';
 import {decodeURIComponentSafely} from '@libs/Url';
 
@@ -975,6 +976,9 @@ function cleanFileObjectName(fileObject: FileObject | null): FileObject | null {
         if (fileObject.name !== cleanName) {
             const updatedFile = new File([fileObject], cleanName, {type: fileObject.type});
             const inputSource = URL.createObjectURL(updatedFile);
+            if (fileObject.uri && fileObject.uri !== inputSource) {
+                revokeBlobURL(fileObject.uri);
+            }
             updatedFile.uri = inputSource;
             return updatedFile;
         }

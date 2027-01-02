@@ -92,4 +92,54 @@ describe('useLocalReceiptThumbnail', () => {
 
         expect(result.current.thumbnailUri).toBe(uri);
     });
+
+    it('revokes a generated web blob thumbnail when the last consumer unmounts, while keeping precached source URIs intact', async () => {
+        const revokeSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        const sourceUri = 'blob:http://localhost/original-receipt-1';
+        const generatedThumbUri = 'blob:http://localhost/generated-thumb-1';
+        mockGenerateThumbnail.mockResolvedValueOnce(generatedThumbUri);
+
+        const {result, unmount} = renderHook(() => useLocalReceiptThumbnail(sourceUri, true));
+        await act(async () => {
+            await Promise.resolve();
+        });
+        expect(result.current.thumbnailUri).toBe(generatedThumbUri);
+
+        unmount();
+        expect(revokeSpy).toHaveBeenCalledWith(generatedThumbUri);
+
+        // Precached source URIs belong to the caller, not the thumbnail cache, so unmounting must not revoke them.
+        revokeSpy.mockClear();
+        const precachedUri = 'blob:http://localhost/precached-receipt-1';
+        precacheReceiptImage(precachedUri);
+        const {unmount: unmountPrecached} = renderHook(() => useLocalReceiptThumbnail(precachedUri, true));
+        unmountPrecached();
+        expect(revokeSpy).not.toHaveBeenCalled();
+
+        revokeSpy.mockRestore();
+    });
+
+    it('revokes a generated web blob thumbnail when the consumer unmounts while generation is still in flight', async () => {
+        const revokeSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        const sourceUri = 'blob:http://localhost/original-receipt-inflight';
+        const generatedThumbUri = 'blob:http://localhost/generated-thumb-inflight';
+        let resolveThumb: ((value: string | null) => void) | undefined;
+        mockGenerateThumbnail.mockImplementationOnce(
+            () =>
+                new Promise<string | null>((resolve) => {
+                    resolveThumb = resolve;
+                }),
+        );
+
+        const {unmount} = renderHook(() => useLocalReceiptThumbnail(sourceUri, true));
+        unmount();
+
+        await act(async () => {
+            resolveThumb?.(generatedThumbUri);
+            await Promise.resolve();
+        });
+
+        expect(revokeSpy).toHaveBeenCalledWith(generatedThumbUri);
+        revokeSpy.mockRestore();
+    });
 });

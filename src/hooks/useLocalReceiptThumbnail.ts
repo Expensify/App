@@ -1,4 +1,5 @@
 import {addUpgradeFragment} from '@libs/ReceiptStorage/receiptUpgrades';
+import revokeBlobURL from '@libs/revokeBlobURL';
 
 import {generateThumbnail} from '@pages/iou/request/step/IOURequestStepScan/cropImageToAspectRatio';
 
@@ -18,7 +19,11 @@ function releaseUri(uri: string) {
     const count = (thumbnailRefCount.get(uri) ?? 1) - 1;
     if (count <= 0) {
         thumbnailRefCount.delete(uri);
+        const cachedUri = thumbnailCache.get(uri);
         thumbnailCache.delete(uri);
+        if (cachedUri && cachedUri !== uri) {
+            revokeBlobURL(cachedUri);
+        }
     } else {
         thumbnailRefCount.set(uri, count);
     }
@@ -86,13 +91,25 @@ function useLocalReceiptThumbnail(sourceUri: string | undefined, isLocalFile: bo
         generateThumbnail(sourceUri, {shouldSkip: () => cancelled || thumbnailCache.has(sourceUri)})
             .then((uri) => {
                 if (cancelled) {
+                    if (uri && uri !== sourceUri) {
+                        revokeBlobURL(uri);
+                    }
                     return;
                 }
+                let nextThumbnailUri = uri ?? undefined;
                 if (uri) {
-                    thumbnailCache.set(sourceUri, uri);
+                    const existingUri = thumbnailCache.get(sourceUri);
+                    if (existingUri && existingUri !== uri) {
+                        if (uri !== sourceUri) {
+                            revokeBlobURL(uri);
+                        }
+                        nextThumbnailUri = existingUri;
+                    } else {
+                        thumbnailCache.set(sourceUri, uri);
+                    }
                 }
                 startTransition(() => {
-                    setAsyncResult({source: sourceUri, uri: uri ?? undefined, done: true});
+                    setAsyncResult({source: sourceUri, uri: nextThumbnailUri, done: true});
                 });
             })
             .catch(() => {

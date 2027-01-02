@@ -6,6 +6,7 @@ import {
     appendExtensionFromMimeType,
     appendTimeToFileName,
     canvasFallback,
+    cleanFileObjectName,
     createFile,
     getAttachmentDownloadID,
     getConvertedJpegFileName,
@@ -1174,6 +1175,23 @@ describe('FileUtils', () => {
             // When an extension is requested
             // Then nothing is produced, since a bare ".mp4" is not a usable file name
             expect(appendExtensionFromMimeType('', 'video/mp4')).toBe('');
+        });
+    });
+
+    describe('cleanFileObjectName', () => {
+        it('revokes the superseded blob URL when renaming a file with disallowed characters', () => {
+            const createSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValue('blob:http://localhost/cleaned-file');
+            const revokeSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+            const originalFile = Object.assign(new File(['content'], 'bad name#1.png', {type: 'image/png'}), {
+                uri: 'blob:http://localhost/original-file',
+            });
+
+            const result = cleanFileObjectName(originalFile);
+
+            expect(result?.uri).toBe('blob:http://localhost/cleaned-file');
+            expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/original-file');
+            createSpy.mockRestore();
+            revokeSpy.mockRestore();
         });
     });
 });

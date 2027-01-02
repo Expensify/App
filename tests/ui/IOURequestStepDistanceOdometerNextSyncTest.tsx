@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-member-access */
 /* eslint-disable @typescript-eslint/no-unsafe-call */
 /* eslint-disable @typescript-eslint/no-non-null-assertion */
-import {act, fireEvent, render, screen} from '@testing-library/react-native';
+import {act, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -12,7 +12,7 @@ import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavig
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
 
 import handleMoneyRequestStepDistanceNavigation from '@pages/iou/request/step/IOURequestStepDistance/handleMoneyRequestStepDistanceNavigation';
-import IOURequestStepDistanceOdometer from '@pages/iou/request/step/IOURequestStepDistanceOdometer';
+import IOURequestStepDistanceOdometer, {useOdometerImageSource} from '@pages/iou/request/step/IOURequestStepDistanceOdometer';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -357,5 +357,38 @@ describe('IOURequestStepDistanceOdometer - create-flow Next does not write the s
         const draftTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`);
         expect(draftTransaction?.comment?.odometerStart).toBe(100);
         expect(draftTransaction?.comment?.odometerEnd).toBe(300);
+    });
+
+    it('creates one blob URL for a File odometer image without uri across re-renders and revokes it on swap or unmount', () => {
+        const createSpy = jest.spyOn(URL, 'createObjectURL').mockReturnValueOnce('blob:http://localhost/odometer-1').mockReturnValueOnce('blob:http://localhost/odometer-2');
+        const revokeSpy = jest.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+        const firstFile = new File(['odometer-1'], 'odometer1.jpg', {type: 'image/jpeg'});
+        const secondFile = new File(['odometer-2'], 'odometer2.jpg', {type: 'image/jpeg'});
+
+        const {result, rerender, unmount} = renderHook(({image}: {image: File | undefined}) => useOdometerImageSource(image), {
+            initialProps: {image: firstFile},
+        });
+
+        expect(result.current).toBe('blob:http://localhost/odometer-1');
+        expect(createSpy).toHaveBeenCalledTimes(1);
+
+        // Re-rendering with the same File must not allocate another blob URL
+        rerender({image: firstFile});
+        expect(result.current).toBe('blob:http://localhost/odometer-1');
+        expect(createSpy).toHaveBeenCalledTimes(1);
+        expect(revokeSpy).not.toHaveBeenCalled();
+
+        // Swapping to a second File must revoke the first blob URL
+        rerender({image: secondFile});
+        expect(result.current).toBe('blob:http://localhost/odometer-2');
+        expect(createSpy).toHaveBeenCalledTimes(2);
+        expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/odometer-1');
+
+        // Unmounting must revoke the active blob URL
+        unmount();
+        expect(revokeSpy).toHaveBeenCalledWith('blob:http://localhost/odometer-2');
+
+        createSpy.mockRestore();
+        revokeSpy.mockRestore();
     });
 });
