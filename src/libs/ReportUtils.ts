@@ -3321,31 +3321,19 @@ function canSubmitReport(
     const isReportSubmitter = report?.ownerAccountID === currentUserAccountID;
     // A role that cannot create expenses cannot submit its own report.
     const canSubmitOwnReport = !isReportSubmitter || canSubmitOwnReportOnPolicy(policy, currentUserEmailParam);
-    const hasAllPendingRTERViolations = allHavePendingRTERViolation(transactions, allViolations, currentUserEmailParam, currentUserAccountID, report, reportOwnerLogin, policy);
-    const hasTransactionWithoutRTERViolation = hasAnyTransactionWithoutRTERViolation(
-        transactions,
-        allViolations,
-        currentUserEmailParam,
-        currentUserAccountID,
-        report,
-        reportOwnerLogin,
-        policy,
-    );
-    const hasNoSubmittableTransaction =
-        transactions.length > 0 &&
-        !transactions.some((transaction) =>
-            isTransactionSubmittable(transaction, report, allViolations, currentUserEmailParam, currentUserAccountID, reportOwnerLogin, policy, isScanningTransaction),
-        );
+    const isAllowedToSubmit = isReportSubmitter || report?.managerID === currentUserAccountID || isAdmin;
+
+    // The checks below read every expense and its violations, so return early when the answer is already no
+    if (!isReportOpen || !canSubmitOwnReport || !isAllowedToSubmit || isReportArchived || transactions.length === 0) {
+        return false;
+    }
 
     return (
-        isReportOpen &&
-        canSubmitOwnReport &&
-        (report?.ownerAccountID === currentUserAccountID || report?.managerID === currentUserAccountID || isAdmin) &&
-        !hasNoSubmittableTransaction &&
-        !hasAllPendingRTERViolations &&
-        hasTransactionWithoutRTERViolation &&
-        !isReportArchived &&
-        transactions.length > 0
+        transactions.some((transaction) =>
+            isTransactionSubmittable(transaction, report, allViolations, currentUserEmailParam, currentUserAccountID, reportOwnerLogin, policy, isScanningTransaction),
+        ) &&
+        !allHavePendingRTERViolation(transactions, allViolations, currentUserEmailParam, currentUserAccountID, report, reportOwnerLogin, policy) &&
+        hasAnyTransactionWithoutRTERViolation(transactions, allViolations, currentUserEmailParam, currentUserAccountID, report, reportOwnerLogin, policy)
     );
 }
 
