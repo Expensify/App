@@ -97,16 +97,19 @@ describe('ReceiptTelemetry middleware', () => {
         expect(result?.params).toMatchObject({resultClass: 'transient', jsonCode: CONST.JSON_CODE.NO_RESPONSE, errorMessage: CONST.ERROR.FAILED_TO_FETCH});
     });
 
-    it('marks a 407 as transient, because Reauthentication replays the request', async () => {
-        // Given the auth token expired and the server answers 407
-        const response: Response<OnyxKey> = {jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED};
+    it.each([
+        ['407, because Reauthentication replays the request', CONST.JSON_CODE.NOT_AUTHENTICATED],
+        ['426, because the queue keeps the request for the updated app', CONST.JSON_CODE.UPDATE_REQUIRED],
+    ])('marks a %s as transient', async (_label, jsonCode) => {
+        // Given the server answers with a code the request recovers from
+        const response: Response<OnyxKey> = {jsonCode};
 
         // When the response goes through the middleware
         await ReceiptTelemetry(Promise.resolve(response), buildReceiptRequest(), true);
 
         // Then it is not counted as a permanent loss
         const [result] = getLines(lines, 'serverResult');
-        expect(result).toMatchObject({level: 'info', params: {resultClass: 'transient', jsonCode: 407}});
+        expect(result).toMatchObject({level: 'info', params: {resultClass: 'transient', jsonCode}});
     });
 
     it('keeps a rejected edit with no receipt at info level so routine rejections do not raise server alerts', async () => {

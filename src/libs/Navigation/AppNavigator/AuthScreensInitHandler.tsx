@@ -19,6 +19,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import {init, isClientTheLeader} from '@libs/ActiveClientManager';
 import {isQAServerActive} from '@libs/ApiUtils';
+import {hasAuthToken} from '@libs/CurrentUserStore';
 import {isSharedProductHost} from '@libs/ExperienceCookie';
 import Log from '@libs/Log';
 import getCurrentUrl from '@libs/Navigation/currentUrl';
@@ -212,6 +213,7 @@ function AuthScreensInitHandler() {
                 shouldEndClassicBrowserSession: false,
             });
             return () => {
+                Session.discardPendingRequests();
                 Session.cleanupSession();
             };
         }
@@ -304,6 +306,9 @@ function AuthScreensInitHandler() {
         clearStaleExportDownloads();
 
         return () => {
+            if (!hasAuthToken()) {
+                Session.discardPendingRequests();
+            }
             Session.cleanupSession();
         };
 
