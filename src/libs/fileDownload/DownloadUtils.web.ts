@@ -1,6 +1,7 @@
 import alert from '@components/Alert';
 
 import * as ApiUtils from '@libs/ApiUtils';
+import getSavedAuthImage from '@libs/getSavedAuthImage';
 import getAPIAuthorizationHeader from '@libs/Network/getAPIAuthorizationHeader';
 import {getAuthToken} from '@libs/Network/NetworkStore';
 import openExternalLink from '@libs/openExternalLink';
@@ -53,14 +54,22 @@ const fetchFileDownload: FileDownload = (
         headers: authorizationHeader,
     };
 
-    return fetch(url, fetchOptions)
-        .then((response) => {
-            const contentType = response.headers.get('content-type');
-            if (!response.ok || isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
-            }
-            return response.blob();
-        })
+    const getFile = async () => {
+        // An image that the app already showed is saved in the browser, so it doesn't have to come from the server again
+        const savedImage = requestType === 'get' && !formData ? await getSavedAuthImage(url) : undefined;
+        if (savedImage) {
+            return savedImage;
+        }
+
+        const response = await fetch(url, fetchOptions);
+        const contentType = response.headers.get('content-type');
+        if (!response.ok || isErrorResponseForFileDownload(contentType, fileName)) {
+            throw new Error();
+        }
+        return response.blob();
+    };
+
+    return getFile()
         .then((blob) => {
             // Create blob link to download
             const href = URL.createObjectURL(new Blob([blob]));
