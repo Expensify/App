@@ -8,6 +8,7 @@ import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
+import useCategoryFlagLimits from '@hooks/useCategoryFlagLimits';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -62,6 +63,7 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave, pro
     const formRef = useRef<FormRef>(null);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const openGeneratedRule = useOpenGeneratedRule(policyID);
+    const {categoryFlagLimits} = useCategoryFlagLimits(policyID);
     useLoadPolicyCategoriesWhenEnabled(policyID);
     const {refusal, standardRule, isChecking, checkThenSavePrompt, trySuggestedPrompt, resetCheck} = useAgentRulePromptCheck({
         policyID,
@@ -70,7 +72,10 @@ function AddAgentRuleWriteTab({policyID, checkedPrompt, isTabActive, onSave, pro
         checkedPrompt,
         savePrompt: (prompt) => onSave({[INPUT_IDS.PROMPT]: prompt}),
         getStandardRuleDraft: (answer) => {
-            const {draft} = getGeneratedRuleDraft(answer.ruleType, answer.rule, {policyCategories, isCategoryEligible: isCategoryEligibleForGeneratedRule});
+            const {draft} = getGeneratedRuleDraft(answer.ruleType, answer.rule, {
+                policyCategories,
+                isCategoryEligible: (category, ruleType) => isCategoryEligibleForGeneratedRule(category, ruleType, categoryFlagLimits),
+            });
             // The draft keeps only the categories that the workspace has, and it has none before the categories load. A
             // draft without a generated category does not do what the admin asked for. Therefore the agent rule saves.
             return draft && doesDraftKeepGeneratedCategories(answer.rule, draft.values) ? draft : undefined;

@@ -90,6 +90,7 @@ async function seedWorkspace(locale: Locale = CONST.LOCALES.EN, policyOverrides:
         await Onyx.set(ONYXKEYS.NETWORK, {shouldForceOffline: false});
         await Onyx.set(ONYXKEYS.BETAS, []);
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_RULES_FETCH_STATUS}${POLICY_ID}`, CONST.RULES.FETCH_STATUS.LOADED);
         await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${POLICY_ID}`, {
             Meals: {name: 'Meals', enabled: true},
             Travel: {name: 'Travel', enabled: true},

@@ -234,6 +234,7 @@ async function getPolicyRules(policyID: string | undefined) {
             if (!isCurrentFetch()) {
                 return;
             }
+            const flagSnapshots = await readOnceOnyxValue(ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT);
             // Cache clear drops the status before notifying subscribers, so confirm it before applying the snapshot.
             const currentStatus = await readOnceOnyxValue(key);
             if (!currentStatus) {
@@ -257,7 +258,15 @@ async function getPolicyRules(policyID: string | undefined) {
             fetchState.canRetry = false;
             rulesConnection.unsubscribe();
             const updates = getPolicyRulesSnapshotUpdates(policyID, response.rules, cachedRules);
-            await Onyx.multiSet(updates);
+            const newSnapshotKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORY_FLAG_SNAPSHOT}${rand64()}` as const;
+            // Retire old markers with stale rows and save the new marker with replacement rows.
+            const staleSnapshots = Object.fromEntries(
+                Object.entries(flagSnapshots ?? {})
+                    .filter(([, snapshotPolicyID]) => snapshotPolicyID === policyID)
+                    .map(([snapshotKey]) => [snapshotKey, null]),
+            );
+            updates[newSnapshotKey] = policyID;
+            await Onyx.multiSet({...updates, ...staleSnapshots});
             status = LOADED;
         };
         await fetchAndApplyRules(true);
