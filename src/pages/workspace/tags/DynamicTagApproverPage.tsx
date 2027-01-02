@@ -1,6 +1,6 @@
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
-import WorkspaceMembersSelectionList from '@components/WorkspaceMembersSelectionList';
+import WorkspaceMembersClearableSelectionList from '@components/WorkspaceMembersClearableSelectionList';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
@@ -57,11 +57,12 @@ function DynamicTagApproverPage({route}: DynamicTagApproverPageProps) {
                     title={translate('workspace.tags.approverDescription')}
                     onBackButtonPress={goBack}
                 />
-                <WorkspaceMembersSelectionList
+                <WorkspaceMembersClearableSelectionList
+                    key={`${policyID}_${tagName}`}
                     policyID={policyID}
                     selectedApprover={tagApprover ?? ''}
-                    setApprover={(email) => {
-                        setPolicyTagApprover(policy, tagName, email);
+                    onSave={(email) => {
+                        setPolicyTagApprover(policy, tagName, email || tagApprover || '');
                         Navigation.setNavigationActionToMicrotaskQueue(goBack);
                     }}
                 />

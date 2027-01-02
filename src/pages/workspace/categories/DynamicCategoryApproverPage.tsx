@@ -1,6 +1,6 @@
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
-import WorkspaceMembersSelectionList from '@components/WorkspaceMembersSelectionList';
+import WorkspaceMembersClearableSelectionList from '@components/WorkspaceMembersClearableSelectionList';
 
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
@@ -53,11 +53,12 @@ function DynamicCategoryApproverPage({
                     title={translate('workspace.rules.categoryRules.approver')}
                     onBackButtonPress={() => Navigation.goBack(categorySettingsBackPath)}
                 />
-                <WorkspaceMembersSelectionList
+                <WorkspaceMembersClearableSelectionList
+                    key={`${policyID}_${categoryName}`}
                     policyID={policyID}
                     selectedApprover={selectedApprover}
-                    setApprover={(email) => {
-                        setPolicyCategoryApprover(policyID, categoryName, email, policy?.rules?.approvalRules ?? []);
+                    onSave={(email) => {
+                        setPolicyCategoryApprover(policyID, categoryName, email || selectedApprover, policy?.rules?.approvalRules ?? []);
                         Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack(categorySettingsBackPath));
                     }}
                 />

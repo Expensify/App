@@ -1,3 +1,5 @@
+import WorkspaceMembersConfirmedSelectionList from '@components/WorkspaceMembersConfirmedSelectionList';
+
 import useLocalize from '@hooks/useLocalize';
 
 import {updateZenefitsFinalApprover} from '@libs/actions/connections/Zenefits';
@@ -38,7 +40,16 @@ function ZenefitsFinalApproverPage({
         <MergeFinalApproverPageBase
             policyID={policyID}
             config={config}
-        />
+        >
+            {({selectedApprover, saveApprover}) => (
+                <WorkspaceMembersConfirmedSelectionList
+                    key={policyID}
+                    policyID={policyID}
+                    selectedApprover={selectedApprover}
+                    onSave={saveApprover}
+                />
+            )}
+        </MergeFinalApproverPageBase>
     );
 }
 

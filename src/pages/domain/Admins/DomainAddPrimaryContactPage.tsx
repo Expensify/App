@@ -6,6 +6,7 @@ import SelectionList from '@components/SelectionList';
 import InviteMemberListItem from '@components/SelectionList/ListItem/InviteMemberListItem';
 import type {ListItem} from '@components/SelectionList/types';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDebouncedState from '@hooks/useDebouncedState';
 import useLocalize from '@hooks/useLocalize';
@@ -140,6 +141,30 @@ function DomainAddPrimaryContactPage({route}: DomainAddPrimaryContactPageProps) 
     const filteredData =
         shouldMoveInitialSelectionToTop(data.length) && technicalContactEmailKey ? moveInitialSelectionToTop(sortedApprovers, [technicalContactEmailKey], 0) : sortedApprovers;
 
+    const draft = useAccountingSelectionDraft(
+        filteredData,
+        (option) => {
+            if (!option.login || !option.accountID) {
+                return false;
+            }
+            if (isAccountLocked) {
+                showLockedAccountModal();
+                return false;
+            }
+            const savePrimaryContact = () => {
+                setPrimaryContact(domainAccountID, option.login, technicalContactSettings?.technicalContactEmail);
+                Navigation.goBack(ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(domainAccountID));
+            };
+            if (isConsolidatedBillingOn) {
+                runWithPaymentCard(CONST.DOMAIN.PAYMENT_CARD_FLOW.PRIMARY_CONTACT, savePrimaryContact);
+                // The payment-card dialog can be cancelled without abandoning this draft.
+                return false;
+            }
+            savePrimaryContact();
+        },
+        data,
+    );
+
     return (
         <DomainNotFoundPageWrapper domainAccountID={domainAccountID}>
             <ScreenWrapper
@@ -151,29 +176,9 @@ function DomainAddPrimaryContactPage({route}: DomainAddPrimaryContactPageProps) 
                     onBackButtonPress={() => Navigation.goBack(ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(domainAccountID))}
                 />
                 <SelectionList
-                    data={filteredData}
-                    onSelectRow={(option) => {
-                        if (!option.login || !option.accountID) {
-                            return;
-                        }
-                        if (isAccountLocked) {
-                            showLockedAccountModal();
-                            return;
-                        }
-                        if (option.login === technicalContactSettings?.technicalContactEmail) {
-                            Navigation.goBack(ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(domainAccountID));
-                            return;
-                        }
-                        const savePrimaryContact = () => {
-                            setPrimaryContact(domainAccountID, option.login, technicalContactSettings?.technicalContactEmail);
-                            Navigation.goBack(ROUTES.DOMAIN_ADMINS_SETTINGS.getRoute(domainAccountID));
-                        };
-                        if (isConsolidatedBillingOn) {
-                            runWithPaymentCard(CONST.DOMAIN.PAYMENT_CARD_FLOW.PRIMARY_CONTACT, savePrimaryContact);
-                            return;
-                        }
-                        savePrimaryContact();
-                    }}
+                    data={draft.data}
+                    onSelectRow={draft.selectRow}
+                    confirmButtonOptions={draft.confirmButtonOptions}
                     ListItem={InviteMemberListItem}
                     canSelectMultiple={false}
                     initiallyFocusedItemKey={technicalContactEmailKey}

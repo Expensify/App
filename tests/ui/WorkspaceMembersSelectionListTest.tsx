@@ -1,6 +1,8 @@
 import {act, render} from '@testing-library/react-native';
 
 import SelectionList from '@components/SelectionList';
+import WorkspaceMembersClearableSelectionList from '@components/WorkspaceMembersClearableSelectionList';
+import WorkspaceMembersConfirmedSelectionList from '@components/WorkspaceMembersConfirmedSelectionList';
 import WorkspaceMembersSelectionList from '@components/WorkspaceMembersSelectionList';
 
 import CONST from '@src/CONST';
@@ -79,6 +81,112 @@ describe('WorkspaceMembersSelectionList', () => {
 
     beforeEach(() => {
         mockedSelectionList.mockClear();
+    });
+
+    it('keeps Save disabled when the saved approver is tapped in the picker without clearing', () => {
+        // Given the Save picker with a saved approver
+        const onSave = jest.fn();
+        render(
+            <WorkspaceMembersConfirmedSelectionList
+                policyID="policyID"
+                selectedApprover={initialApprover}
+                onSave={onSave}
+            />,
+        );
+        const props = mockedSelectionList.mock.lastCall?.[0];
+        const row = props?.data.find((item) => item.keyForList === initialApprover);
+        if (!row || !props) {
+            throw new Error('Expected saved approver');
+        }
+
+        // When the saved approver is tapped and Save is pressed
+        act(() => props.onSelectRow(row));
+        expect(mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(true);
+        act(() => mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
+
+        // Then nothing is saved
+        expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('saves an empty approver when the saved approver is tapped in the clearable picker', () => {
+        // Given the clearable picker with a saved approver
+        const onSave = jest.fn();
+        render(
+            <WorkspaceMembersClearableSelectionList
+                policyID="policyID"
+                selectedApprover={initialApprover}
+                onSave={onSave}
+            />,
+        );
+        const props = mockedSelectionList.mock.lastCall?.[0];
+        const row = props?.data.find((item) => item.keyForList === initialApprover);
+        if (!row || !props) {
+            throw new Error('Expected saved approver');
+        }
+
+        // When the saved approver is tapped
+        act(() => props.onSelectRow(row));
+
+        // Then nothing is saved yet and Save is enabled
+        expect(onSave).not.toHaveBeenCalled();
+        expect(mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.isDisabled).toBe(false);
+
+        // When Save is pressed
+        act(() => mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
+
+        // Then an empty approver is saved once
+        expect(onSave.mock.calls).toEqual([['']]);
+    });
+
+    it('saves the picked member after a search hides it', () => {
+        // Given the Save picker where another approver was picked
+        const onSave = jest.fn();
+        render(
+            <WorkspaceMembersConfirmedSelectionList
+                policyID="policyID"
+                selectedApprover={initialApprover}
+                onSave={onSave}
+            />,
+        );
+        const props = mockedSelectionList.mock.lastCall?.[0];
+        const row = props?.data.find((item) => item.keyForList === updatedApprover);
+        if (!row || !props) {
+            throw new Error('Expected another approver');
+        }
+        act(() => props.onSelectRow(row));
+
+        // When a search hides the picked member and Save is pressed
+        act(() => mockedSelectionList.mock.lastCall?.[0].textInputOptions?.onChangeText?.('User 1'));
+        expect(onSave).not.toHaveBeenCalled();
+        act(() => mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
+
+        // Then the picked member is saved once
+        expect(onSave).toHaveBeenCalledTimes(1);
+        expect(onSave).toHaveBeenCalledWith(updatedApprover);
+    });
+
+    it('reports the member on tap and shows no Save in the immediate picker', () => {
+        // Given the immediate picker with a saved approver
+        const setApprover = jest.fn();
+        render(
+            <WorkspaceMembersSelectionList
+                policyID="policyID"
+                selectedApprover={initialApprover}
+                setApprover={setApprover}
+            />,
+        );
+        const props = mockedSelectionList.mock.lastCall?.[0];
+        const row = props?.data.find((item) => item.keyForList === updatedApprover);
+        if (!row || !props) {
+            throw new Error('Expected another approver');
+        }
+
+        // When another member is tapped
+        act(() => props.onSelectRow(row));
+
+        // Then that member is reported right away and there is no Save button
+        expect(setApprover).toHaveBeenCalledWith(updatedApprover);
+        expect(props.confirmButtonOptions).toBeUndefined();
     });
 
     it('pins the initial selected approver to the top and disables mount-time focused scroll', () => {

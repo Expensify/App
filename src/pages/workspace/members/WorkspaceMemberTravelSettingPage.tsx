@@ -6,6 +6,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import SelectionList from '@components/SelectionList';
 import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
@@ -58,11 +59,13 @@ function WorkspaceMemberTravelSettingPage({policy, route}: WorkspaceMemberTravel
     };
 
     const changeTravelAccess = ({value}: TravelMemberOption) => {
-        if (canChangeTravelSetting) {
-            setPolicyTravelMemberAccess(policy, [member], value);
+        if (!canChangeTravelSetting) {
+            return false;
         }
+        setPolicyTravelMemberAccess(policy, [member], value);
         navigateBackToDetails();
     };
+    const draft = useAccountingSelectionDraft(getTravelMemberAccessOptions(translate, canUseTravel), changeTravelAccess);
 
     return (
         <AccessOrNotFoundWrapper
@@ -82,12 +85,13 @@ function WorkspaceMemberTravelSettingPage({policy, route}: WorkspaceMemberTravel
                 <View style={[styles.flex1]}>
                     <SelectionList
                         ListItem={SingleSelectListItem}
-                        data={getTravelMemberAccessOptions(translate, canUseTravel)}
-                        onSelectRow={changeTravelAccess}
-                        shouldSingleExecuteRowSelect
+                        data={draft.data}
+                        onSelectRow={draft.selectRow}
+                        confirmButtonOptions={draft.confirmButtonOptions}
                         shouldUpdateFocusedIndex
                         alternateNumberOfSupportedLines={2}
                         disableKeyboardShortcuts
+                        addBottomSafeAreaPadding
                     />
                 </View>
             </ScreenWrapper>
