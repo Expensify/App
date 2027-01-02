@@ -8897,6 +8897,8 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                         return 'Odoo';
                     case CONST.POLICY.CONNECTIONS.NAME.COUNT:
                         return 'COUNT';
+                    case CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS:
+                        return 'FreshBooks';
                     default: {
                         return '';
                     }
@@ -9164,6 +9166,10 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                             return 'Φόρτωση δεδομένων';
                         case 'countSyncPayments':
                             return 'Συγχρονισμός πληρωμών προμηθευτών';
+                        case 'freshbooksSyncTitle':
+                            return 'Γίνεται συγχρονισμός δεδομένων FreshBooks';
+                        case 'freshbooksSyncConnection':
+                            return 'Γίνεται αρχικοποίηση σύνδεσης με το FreshBooks';
                         case 'campfireSyncImportData':
                             return 'Φόρτωση δεδομένων';
                         case 'campfireSyncPayments':
@@ -9242,6 +9248,7 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             businessCentral: 'Dynamics 365 Business Central',
             odoo: 'Odoo',
             count: 'COUNT',
+            freshbooks: 'FreshBooks',
             qboConnectionExpiring: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online λήγει στις ${date}.`,
             qboConnectionExpired: ({date}: {date: string}) => `Η σύνδεσή σας με το QuickBooks Online έληξε στις ${date}.`,
             netSuiteOAuthMigrationRequired: 'Αναβαθμίστε τη σύνδεσή σας με το NetSuite σε OAuth 2.0 έως τον Φεβρουάριο 2027.',

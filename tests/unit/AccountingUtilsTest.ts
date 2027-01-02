@@ -84,6 +84,17 @@ describe('AccountingUtils', () => {
         expect(isOnboardingAccountingConnector(connectionName)).toBe(true);
     });
 
+    it('keeps FreshBooks unavailable with its beta until its setup flow exists', () => {
+        // Given an account with every accounting connection beta, including FreshBooks
+        const isBetaEnabled = () => true;
+
+        // When checking whether FreshBooks can be set up
+        const isAvailable = isAccountingConnectionAvailable(CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS, undefined, isBetaEnabled);
+
+        // Then it stays unavailable, so onboarding lists it as Soon instead of offering a connector the Connections page can't connect yet
+        expect(isAvailable).toBe(false);
+    });
+
     describe('getQBORefreshTokenExpiryDate', () => {
         it('converts the stored epoch seconds into a date', () => {
             const expiry = addDays(new Date(), 10);

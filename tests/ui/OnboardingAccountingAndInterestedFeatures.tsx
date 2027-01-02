@@ -262,7 +262,7 @@ describe('Onboarding interested features and accounting pages', () => {
         await waitForBatchedUpdatesWithAct();
         // Then the catalog contains connections, waitlist choices, and the IES alias without a standalone Other option
         const radios = screen.getAllByRole(CONST.ROLE.RADIO);
-        expect(radios).toHaveLength(18);
+        expect(radios).toHaveLength(19);
         expect(accountingOptions.filter((option) => !option.isComingSoon && option.connectionName).map((option) => option.connectionName)).toEqual(
             CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => name !== CONST.POLICY.CONNECTIONS.NAME.ODOO),
         );
@@ -279,7 +279,7 @@ describe('Onboarding interested features and accounting pages', () => {
         for (const row of result.UNSAFE_getAllByType(AccountingOptionRow)) {
             expect(within(row).UNSAFE_queryAllByType(RadioButton)).toHaveLength(1);
         }
-        expect(result.UNSAFE_getAllByType(Icon).filter((icon) => icon.props.width === 28 && icon.props.height === 28)).toHaveLength(18);
+        expect(result.UNSAFE_getAllByType(Icon).filter((icon) => icon.props.width === 28 && icon.props.height === 28)).toHaveLength(19);
         expect(screen.queryAllByRole(CONST.ROLE.TAB)).toHaveLength(0);
     });
 
@@ -370,7 +370,7 @@ describe('Onboarding interested features and accounting pages', () => {
         expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(1);
         expect(screen.getByText('Certinia')).toBeOnTheScreen();
         fireEvent.press(screen.getByLabelText(TestHelper.translateLocal('common.clear')));
-        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(18);
+        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(19);
     });
 
     it('retains a confirmed custom name independently of search and navigation', async () => {
@@ -404,7 +404,7 @@ describe('Onboarding interested features and accounting pages', () => {
         searchFor('   ');
         continueOnboarding();
         // Then validation prevents submission and whitespace does not hide the catalog
-        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(18);
+        expect(screen.getAllByRole(CONST.ROLE.RADIO)).toHaveLength(19);
         expect(screen.getByText(TestHelper.translateLocal('onboarding.errorSelection'))).toBeOnTheScreen();
         expect(mockCompleteOnboardingFlow).not.toHaveBeenCalled();
         searchFor('Unconfirmed Books');
@@ -832,7 +832,7 @@ describe('Onboarding interested features and accounting pages', () => {
     });
 
     it('lists beta-gated connectors as Soon interest-only choices when their betas are off', async () => {
-        // Given an account without the Business Central or COUNT betas
+        // Given an account without the Business Central, COUNT or FreshBooks betas
         mockIsBetaEnabled.mockReturnValue(false);
         // When opening accounting onboarding
         const result = renderAccountingPage();
@@ -846,8 +846,9 @@ describe('Onboarding interested features and accounting pages', () => {
         };
         expect(isSoon('Dynamics 365 Business Central')).toBe(true);
         expect(isSoon('COUNT')).toBe(true);
+        expect(isSoon('FreshBooks')).toBe(true);
         expect(isSoon('Digits')).toBe(false);
-        expect(screen.getAllByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toHaveLength(6);
+        expect(screen.getAllByText(TestHelper.translateLocal('onboarding.accounting.soon'))).toHaveLength(7);
 
         // When Business Central is picked and submitted
         fireEvent.press(screen.getByRole(CONST.ROLE.RADIO, {name: 'Dynamics 365 Business Central'}));

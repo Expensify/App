@@ -51,14 +51,18 @@ describe('accountingIntegrationIconNames', () => {
         }
     });
 
-    it.each(CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES)('uses the shared icon when building %s integration data', (name) => {
-        // Given the assets loaded from the shared connector icon names
-        const expectedIcon = icons[accountingIntegrationIconNames[name]];
-        // When building integration data for Connections or its setup flow
-        const data = getAccountingIntegrationData(name, 'policy123', translateLocal, EXISTING_CONNECTIONS, {expensifyIcons: icons});
-        // Then the connector uses its shared identity rather than its own icon-name literal
-        expect(data?.icon).toBe(expectedIcon);
-    });
+    // FreshBooks has no Connections setup flow yet, so it builds no integration data until that flow is added
+    it.each(CONST.POLICY.CONNECTIONS.ACCOUNTING_CONNECTION_NAMES.filter((name) => name !== CONST.POLICY.CONNECTIONS.NAME.FRESHBOOKS))(
+        'uses the shared icon when building %s integration data',
+        (name) => {
+            // Given the assets loaded from the shared connector icon names
+            const expectedIcon = icons[accountingIntegrationIconNames[name]];
+            // When building integration data for Connections or its setup flow
+            const data = getAccountingIntegrationData(name, 'policy123', translateLocal, EXISTING_CONNECTIONS, {expensifyIcons: icons});
+            // Then the connector uses its shared identity rather than its own icon-name literal
+            expect(data?.icon).toBe(expectedIcon);
+        },
+    );
 
     it.each([true, false])('preserves the explicit IES override %s when choosing QBO artwork', (isIntuitEnterpriseSuiteOverride) => {
         // Given an existing IES connection whose identity can be overridden for a new setup
