@@ -1260,7 +1260,7 @@ function formatSearchFeedLabel(translate: LocalizedTranslate, label: SearchFeedL
     }
 }
 
-function getPlaidInstitutionIconUrl(feedName?: CardFeedWithNumber | CardFeedWithDomainID) {
+function getPlaidInstitutionIconUrl(feedName?: string) {
     const institutionId = getPlaidInstitutionId(feedName);
     if (!institutionId) {
         return '';
@@ -1268,8 +1268,8 @@ function getPlaidInstitutionIconUrl(feedName?: CardFeedWithNumber | CardFeedWith
     return `${CONST.COMPANY_CARD_PLAID}${institutionId}.png`;
 }
 
-function getPlaidInstitutionId(feedName?: CardFeedWithNumber | CardFeedWithDomainID) {
-    const feedNameWithoutDomainID = getCompanyCardFeed(feedName);
+function getPlaidInstitutionId(feedName?: string) {
+    const feedNameWithoutDomainID = feedName ? getCardFeedWithoutDomainID(feedName) : undefined;
     const feed = feedNameWithoutDomainID?.split('.');
     if (!feed || feed?.at(0) !== CONST.BANK_ACCOUNT.SETUP_TYPE.PLAID) {
         return '';
