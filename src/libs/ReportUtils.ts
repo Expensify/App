@@ -225,6 +225,7 @@ import {
     isDynamicExternalWorkflowApproveFailedAction,
     isDynamicExternalWorkflowSubmitFailedAction,
     isExportIntegrationAction,
+    isExportOutcomeAction,
     isForwardedAction,
     isIntegrationMessageAction,
     isMoneyRequestAction,
@@ -15540,7 +15541,7 @@ function isExportInProgress(reportActions: OnyxEntry<ReportActions> | ReportActi
 
         // Every outcome ends the attempt, finished exports and reconciled ones included, unlike `hasExportError` which only
         // counts failures. A pending one is this client's own optimistic action, which says nothing about what the server did.
-        const isOutcome = (isExportIntegration || isIntegrationMessageAction(action)) && !action.pendingAction;
+        const isOutcome = isExportOutcomeAction(action);
         // Resetting the approval state invalidates the export the same way it invalidates a finished one in `isExported`.
         if ((isOutcome || RESET_APPROVAL_ACTION_TYPES.has(action.actionName)) && action.created > lastExportResolvedCreated) {
             lastExportResolvedCreated = action.created;

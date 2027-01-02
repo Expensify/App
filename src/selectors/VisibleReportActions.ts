@@ -2,6 +2,7 @@
 import {canCreateRoomsOnPolicy} from '@libs/PolicyUtils/permissions';
 import {
     getIOUReportIDFromReportActionPreview,
+    getLatestExportOutcomeCreated,
     isActionableReportMentionWhisper,
     isActionableWhisperRequiringWritePermission,
     isActionOfType,
@@ -72,6 +73,7 @@ function computeReportVisibility(
     getReport: GetReport,
 ): Record<string, boolean> {
     const reportVisibility: Record<string, boolean> = {};
+    const latestExportOutcomeCreated = getLatestExportOutcomeCreated(reportActions);
 
     for (const [actionID, action] of Object.entries(reportActions)) {
         if (!action) {
@@ -95,7 +97,18 @@ function computeReportVisibility(
             reportVisibility[action.reportActionID] = false;
             continue;
         }
-        reportVisibility[action.reportActionID] = shouldReportActionBeVisible(action, actionID, undefined, currentUserAccountID, undefined, isSupportTicketReport);
+        reportVisibility[action.reportActionID] = shouldReportActionBeVisible(
+            action,
+            actionID,
+            undefined,
+            currentUserAccountID,
+            undefined,
+            isSupportTicketReport,
+            reportActions,
+            undefined,
+            undefined,
+            latestExportOutcomeCreated,
+        );
     }
 
     return reportVisibility;

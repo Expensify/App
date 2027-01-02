@@ -1,4 +1,5 @@
 import {getOriginalMessage, isReportActionVisible} from '@libs/ReportActionsUtils';
+import {buildOptimisticExportIntegrationAction} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -35,6 +36,27 @@ beforeEach(async () => {
 });
 
 describe('getAllVisibleReportActions', () => {
+    it('recomputes pending export visibility from its input snapshot when a distinct outcome arrives', async () => {
+        // Given a cached pending start, with no reportID on the action itself
+        const reportID = 'export-visibility';
+        const key = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}` as const;
+        const start = {...buildOptimisticExportIntegrationAction(CONST.POLICY.CONNECTIONS.NAME.QBO), reportActionID: 'start', created: '2026-12-30 10:00:00.000'};
+        await Onyx.set(key, {start});
+        await waitForBatchedUpdates();
+        expect((await getVisibleReportActions())?.[reportID]?.start).toBe(true);
+
+        // When only its sibling outcome changes, leaving the pending start untouched
+        const outcome = getFakeReportAction(2, {reportActionID: 'outcome', actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION, created: '2026-12-30 10:00:01.000'});
+        await Onyx.merge(key, {outcome});
+        await waitForBatchedUpdates();
+
+        // Then the selector hides the obsolete start using the supplied report snapshot, not action.reportID
+        expect((await getVisibleReportActions())?.[reportID]?.start).toBe(false);
+        await Onyx.set(key, {start});
+        await waitForBatchedUpdates();
+        expect((await getVisibleReportActions())?.[reportID]?.start).toBe(true);
+    });
+
     it.each([
         CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_DEQUEUED,
         CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_ACH_CANCELED,

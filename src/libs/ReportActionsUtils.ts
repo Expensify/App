@@ -1767,6 +1767,22 @@ function isReportPreviewHiddenForBillReceiver(reportAction: OnyxEntry<ReportActi
     return !!linkedReportID && !!getReportOrDraftReport({reportID: linkedReportID})?.isHiddenForBillReceiver;
 }
 
+/** An acknowledged export or integration message resolves a pending export attempt, including failures. */
+function isExportOutcomeAction(action: OnyxEntry<ReportAction>): boolean {
+    return !!action && ((isExportIntegrationAction(action) && getOriginalMessage(action)?.type !== CONST.EXPORT_TEMPLATE) || isIntegrationMessageAction(action)) && !action.pendingAction;
+}
+
+/** Compute once for a visibility batch, rather than searching the report again for every pending start. */
+function getLatestExportOutcomeCreated(reportActions: OnyxEntry<ReportActions> | Array<ReportAction | null | undefined>): string {
+    let latestCreated = '';
+    for (const action of Object.values(reportActions ?? {})) {
+        if (action && isExportOutcomeAction(action) && action.created > latestCreated) {
+            latestCreated = action.created;
+        }
+    }
+    return latestCreated;
+}
+
 /**
  * Checks if a reportAction is fit for display, meaning that it's not deprecated, is of a valid
  * and supported type, it's not deleted and also not closed.
@@ -1782,12 +1798,27 @@ function shouldReportActionBeVisible(
     reportActions?: OnyxEntry<ReportActions>,
     policy?: OnyxEntry<Policy>,
     currentUserEmail?: string,
+    latestExportOutcomeCreated?: string,
 ): boolean {
     if (!reportAction) {
         return false;
     }
 
     const actionName = reportAction.actionName;
+
+    if (
+        isExportIntegrationAction(reportAction) &&
+        reportAction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD &&
+        isEmptyObject(reportAction.errors) &&
+        !getOriginalMessage(reportAction)?.markedManually &&
+        reportAction.created
+    ) {
+        const outcomeCreated = latestExportOutcomeCreated ?? getLatestExportOutcomeCreated(reportActions ?? getAllReportActions(reportAction.reportID ?? reportID));
+        // Keep the stored start for export-progress checks; only its obsolete row disappears after an acknowledged outcome.
+        if (outcomeCreated && outcomeCreated >= reportAction.created) {
+            return false;
+        }
+    }
 
     if (isReportActionDeprecated(reportAction, key)) {
         return false;
@@ -1940,6 +1971,7 @@ function isReportActionVisible(
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
     reportActions?: OnyxEntry<ReportActions>,
+    latestExportOutcomeCreated?: string,
 ): boolean {
     if (!reportAction?.reportActionID) {
         return false;
@@ -1951,7 +1983,18 @@ function isReportActionVisible(
     // from what's cached in visibleReportActions (which reflects persisted Onyx data).
     // We must recalculate visibility at runtime to ensure accuracy for these transient states.
     if (reportAction.pendingAction) {
-        return shouldReportActionBeVisible(reportAction, reportAction.reportActionID, canUserPerformWriteAction, currentUserAccountID, reportID, isSupportTicketReport, reportActions);
+        return shouldReportActionBeVisible(
+            reportAction,
+            reportAction.reportActionID,
+            canUserPerformWriteAction,
+            currentUserAccountID,
+            reportID,
+            isSupportTicketReport,
+            reportActions,
+            undefined,
+            undefined,
+            latestExportOutcomeCreated,
+        );
     }
 
     if (visibleReportActions && reportID) {
@@ -1986,6 +2029,8 @@ function isReportActionVisibleAsLastAction(
     reportID?: string,
     // TODO: Remove optional (?) once all callers pass currentUserAccountID. Refactor issue: https://github.com/Expensify/App/issues/66408
     currentUserAccountID?: number,
+    reportActions?: OnyxEntry<ReportActions>,
+    latestExportOutcomeCreated?: string,
 ): boolean {
     if (!reportAction) {
         return false;
@@ -2003,7 +2048,7 @@ function isReportActionVisibleAsLastAction(
     return (
         (!(isWhisperAction(reportAction) && !isReportPreviewAction(reportAction) && !isMoneyRequestAction(reportAction) && !isModifiedExpenseAction(reportAction)) ||
             isActionableMentionWhisper(reportAction)) &&
-        isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActions, currentUserAccountID) &&
+        isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActions, currentUserAccountID, reportActions, latestExportOutcomeCreated) &&
         reportAction.actionName !== CONST.REPORT.ACTIONS.TYPE.CREATED &&
         reportAction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE
     );
@@ -2049,12 +2094,16 @@ function getLastVisibleAction(
     }
 
     // Skip visibility work for older actions, but keep forward traversal so equal actions retain the first match.
+    let latestExportOutcomeCreated: string | undefined;
     let newest: ReportAction | undefined;
     for (const action of reportActions) {
         if (!action || (newest && !isNewerReportAction(action, newest))) {
             continue;
         }
-        if (isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID)) {
+        if (action.pendingAction && isExportIntegrationAction(action)) {
+            latestExportOutcomeCreated ??= getLatestExportOutcomeCreated(reportActions);
+        }
+        if (isReportActionVisibleAsLastAction(action, canUserPerformWriteAction, visibleReportActionsData, reportID, currentUserAccountID, undefined, latestExportOutcomeCreated)) {
             newest = action;
         }
     }
@@ -2290,6 +2339,7 @@ function getVisibleReportActionsForDisplay(
     currentUserAccountID?: number,
 ): ReportAction[] {
     const visibleReportActions: ReportAction[] = [];
+    const latestExportOutcomeCreated = getLatestExportOutcomeCreated(reportActions);
 
     for (const [collectionKey, reportAction] of Object.entries(reportActions)) {
         if (isReportActionDeprecated(reportAction, collectionKey)) {
@@ -2301,7 +2351,7 @@ function getVisibleReportActionsForDisplay(
             continue;
         }
 
-        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData, currentUserAccountID)) {
+        if (isReportActionVisible(reportAction, actionReportID, canUserPerformWriteAction, visibleReportActionsData, currentUserAccountID, undefined, latestExportOutcomeCreated)) {
             visibleReportActions.push(reportAction);
         }
     }
@@ -7036,6 +7086,8 @@ export {
     isMemberChangeAction,
     isLeavePolicyAction,
     isExportIntegrationAction,
+    isExportOutcomeAction,
+    getLatestExportOutcomeCreated,
     isIntegrationMessageAction,
     isMessageDeleted,
     useTableReportViewActionRenderConditionals,

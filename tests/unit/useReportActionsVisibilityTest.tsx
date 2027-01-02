@@ -6,6 +6,8 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import useReportActionsVisibility from '@hooks/useReportActionsVisibility';
 import useVisibleReportActions from '@hooks/useVisibleReportActions';
 
+import {buildOptimisticExportIntegrationAction} from '@libs/ReportUtils';
+
 import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
 import CONST from '@src/CONST';
@@ -94,6 +96,35 @@ describe('useReportActionsVisibility scopes visibility per report', () => {
         await Onyx.clear();
         TestHelper.signInWithTestUser(1, 'test@test.com');
         await waitForBatchedUpdates();
+    });
+
+    it('hides a pending export when its outcome arrives outside the displayed page', async () => {
+        // Given a still-visible start on a fixed page, with no server outcome loaded yet
+        const start = {...buildOptimisticExportIntegrationAction(CONST.POLICY.CONNECTIONS.NAME.QBO), reportActionID: 'start', reportID: REPORT_A, created: '2026-12-30 10:00:00.000'};
+        const actions = {start};
+        await setReportActions(REPORT_A, actions);
+        await waitForBatchedUpdates();
+        const props = buildHookProps(REPORT_A, actions);
+        const {result, unmount} = renderHook(() => useReportActionsVisibility(props), {wrapper});
+        await waitForBatchedUpdates();
+        expect(result.current.sortedVisibleReportActions).toEqual([start]);
+
+        // When a distinct finished action arrives in storage without changing the displayed page
+        const outcome = getFakeReportAction(2, {
+            reportActionID: 'outcome',
+            reportID: REPORT_A,
+            actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
+            created: '2026-12-30 10:00:01.000',
+        });
+        await act(async () => {
+            await setReportActions(REPORT_A, {outcome});
+            await waitForBatchedUpdates();
+        });
+
+        // Then visibility updates without navigation or reload, while the pagination input keeps the stored start
+        expect(result.current.sortedVisibleReportActions).toEqual([]);
+        expect(result.current.sortedReportActions).toEqual([start]);
+        unmount();
     });
 
     it('hides reopened support surveys from rows while retaining page freshness', async () => {
