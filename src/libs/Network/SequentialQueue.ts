@@ -192,7 +192,6 @@ let pauseWatchdogTimeoutID: ReturnType<typeof setTimeout> | null = null;
 // Identifies which pause() call the watchdog is armed for, so a stale race handler can't touch a later pause.
 let pauseGeneration = 0;
 let lastSeenUpdateID = 0;
-let lastUpdateIDAppliedToClient = 0;
 let pauseStartTime = 0;
 const sequentialQueueRequestThrottle = new RequestThrottle('SequentialQueue');
 
@@ -288,11 +287,10 @@ function subscribeToNetworkStateForPauseWatchdog() {
 
 // Progress while paused re-arms the watchdog. Gated on leadership + an actual advance — this key syncs
 // cross-tab on web, so a demoted tab would otherwise be re-armed forever by the new leader's progress.
-// Use connectWithoutView since this only drives the network queue's watchdog timer and OpenApp tracking, and doesn't affect any UI.
+// Use connectWithoutView since this only drives the network queue's watchdog timer and doesn't affect any UI.
 Onyx.connectWithoutView({
     key: ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT,
     callback: (value) => {
-        lastUpdateIDAppliedToClient = value ?? 0;
         if (value === undefined) {
             return;
         }
@@ -344,9 +342,6 @@ type PendingOpenAppStorage = {
 
     /** The update its data ends at, or 0 when the server sent none */
     lastUpdateID: number;
-
-    /** Whether the client can lack updates after that one, which an incremental reconnect wouldn't bring */
-    hasGap: boolean;
     timeLimit: ReturnType<typeof setTimeout>;
 };
 
@@ -357,7 +352,7 @@ const pendingOpenAppStorage = new Set<PendingOpenAppStorage>();
 let openAppsToStore: PendingOpenAppStorage[] = [];
 
 /** Resolves once the answered OpenApps are stored, failed to store or ran out of time. Undefined when there is nothing to wait for. */
-function getPendingOpenAppStorage(): Promise<{didStore: boolean; lastUpdateID: number; hasGap: boolean}> | undefined {
+function getPendingOpenAppStorage(): Promise<{didStore: boolean; lastUpdateID: number}> | undefined {
     const pending = [...pendingOpenAppStorage].filter((storage) => storage.accountID === getCurrentAccountID());
     if (pending.length === 0) {
         return;
@@ -365,15 +360,7 @@ function getPendingOpenAppStorage(): Promise<{didStore: boolean; lastUpdateID: n
     return Promise.all(pending.map((storage) => storage.promise)).then((results) => ({
         didStore: results.every(Boolean),
         lastUpdateID: Math.max(...pending.map((storage) => storage.lastUpdateID)),
-        hasGap: pending.some((storage) => storage.hasGap),
     }));
-}
-
-/** Call it when a response moves the client to the given update without saying which update came before it. */
-function markGapAfterOpenApp(lastUpdateID: number) {
-    for (const storage of pendingOpenAppStorage) {
-        storage.hasGap ||= lastUpdateID > storage.lastUpdateID;
-    }
 }
 
 function finishOpenAppStorage(storage: PendingOpenAppStorage, didStore: boolean) {
@@ -392,9 +379,6 @@ function trackOpenAppStorage(lastUpdateID: number) {
         resolve: resolveStorage,
         accountID: getCurrentAccountID(),
         lastUpdateID,
-
-        // A response outside the queue can be applied before OpenApp is answered
-        hasGap: lastUpdateIDAppliedToClient > lastUpdateID,
 
         // A save can hang, and a tab that loses the lead while paused never stores, so reconnects can't wait forever.
         timeLimit: setTimeout(() => {
@@ -465,10 +449,6 @@ async function storeQueuedData({isAfterPause = false} = {}): Promise<void> {
     }
     const openApps = openAppsToStore;
     openAppsToStore = [];
-    if (isAfterPause) {
-        // An update applied during the pause is about to be overwritten by the older OpenApp data
-        markGapAfterOpenApp(lastUpdateIDAppliedToClient);
-    }
     let didStore = false;
     try {
         await flushOnyxUpdatesQueue();
@@ -1117,7 +1097,6 @@ function resetQueue(): void {
     currentRequestPromise = null;
     isQueuePaused = false;
     lastSeenUpdateID = 0;
-    lastUpdateIDAppliedToClient = 0;
     clearPauseWatchdog();
     isReadyPromise = Promise.resolve();
     isReadyPromisePending = false;
@@ -1136,7 +1115,6 @@ export {
     getPendingOpenAppStorage,
     isPaused,
     isRunning,
-    markGapAfterOpenApp,
     pause,
     push,
     registerPauseWatchdogEscalation,

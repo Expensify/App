@@ -1,6 +1,5 @@
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import Log from '@libs/Log';
-import {markGapAfterOpenApp} from '@libs/Network/SequentialQueue';
 
 import {reconnectApp} from '@userActions/App';
 import * as OnyxUpdates from '@userActions/OnyxUpdates';
@@ -66,15 +65,12 @@ const SaveResponseInOnyx: Middleware = <TKey extends OnyxKey>(requestResponse: P
         // Run a full ReconnectApp after applying so the client gets everything in the gap.
         const clientLastUpdateID = OnyxUpdates.getPersistedLastUpdateID();
         const responseLastUpdateID = Number(response?.lastUpdateID ?? CONST.DEFAULT_NUMBER_ID);
-        const canHaveSkippedUpdates =
-            !shouldApplyWithoutAdvancingLastUpdateID && !requestsExemptFromFullReconnect.has(request.command) && !Number(response?.previousUpdateID ?? CONST.DEFAULT_NUMBER_ID);
-        const shouldFullReconnectAfterApply = canHaveSkippedUpdates && !!clientLastUpdateID && responseLastUpdateID > clientLastUpdateID;
-
-        // Right after a sign-in the client has no ID yet, so the check above can't see a gap after an OpenApp that is still being stored.
-        // That isn't worth a full ReconnectApp on its own, but a reconnect that waits for the OpenApp has to be a full one.
-        if (canHaveSkippedUpdates) {
-            markGapAfterOpenApp(responseLastUpdateID);
-        }
+        const shouldFullReconnectAfterApply =
+            !shouldApplyWithoutAdvancingLastUpdateID &&
+            !requestsExemptFromFullReconnect.has(request.command) &&
+            !!clientLastUpdateID &&
+            responseLastUpdateID > clientLastUpdateID &&
+            !Number(response?.previousUpdateID ?? CONST.DEFAULT_NUMBER_ID);
 
         if (shouldFullReconnectAfterApply) {
             Log.info('[SaveResponseInOnyx] Response has a lastUpdateID but no previousUpdateID, running a full ReconnectApp after applying it', false, {

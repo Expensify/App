@@ -598,8 +598,9 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0, shouldForceFull = fal
             }
             didStore = storedOpenApp.didStore;
             if (!shouldForceFull) {
-                // Starts at the OpenApp even if newer updates were applied meanwhile, because its older data may have been written over them.
-                reconnectUpdateID = storedOpenApp.hasGap ? 0 : storedOpenApp.lastUpdateID;
+                // Starts at the OpenApp even if the client has a newer ID by now. Right after a sign-in the server answers without
+                // previousUpdateID, so updates in between may be missing, or overwritten by the older OpenApp data.
+                reconnectUpdateID = storedOpenApp.lastUpdateID;
             }
         }
         if (!hasLoadedApp || !didStore) {

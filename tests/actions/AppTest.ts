@@ -2,7 +2,7 @@ import {waitFor} from '@testing-library/react-native';
 
 import * as ActiveClientManager from '@libs/ActiveClientManager';
 import * as API from '@libs/API';
-import {AUTHENTICATION_COMMAND, READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
+import {AUTHENTICATION_COMMAND, READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import HttpUtils from '@libs/HttpUtils';
 import Log from '@libs/Log';
@@ -274,36 +274,20 @@ describe('actions/App', () => {
                 expect(await getOnyxValue(ONYXKEYS.HAS_LOADED_APP)).toBe(true);
             });
 
-            test.each([
-                ['a queued request', WRITE_COMMANDS.HANDLE_RESTRICTED_EVENT],
-                ['a request outside the queue', SIDE_EFFECT_REQUEST_COMMANDS.LOAD_PERSONAL_DETAILS],
-            ] as const)('goes full when %s may have skipped updates', async (source, command) => {
-                // Given a fresh sign-in, where the client has no update ID yet, and another response that moves it to ID 150
-                // without saying what came before
+            test.each(['a queued request without a previous ID', 'a Pusher event'])('starts at the OpenApp when %s moved the client further', async (source) => {
+                // Given a fresh sign-in with an OpenApp that ends at ID 100, and something that moves the client to ID 150 while it is being stored
                 const storage = delayStorage(ONYXKEYS.NVP_TRY_NEW_DOT);
-                mockFetch.mockAPICommand(command, () => ({lastUpdateID: 150, onyxData: []}));
-                await startOpenApp({storedUpdateID: null, writeNextRequest: () => App.handleRestrictedEvent('test')});
-
-                // When the app reconnects while the OpenApp data is being stored
-                await reconnect();
-                await waitForBatchedUpdates();
-                storage.release();
-                await waitForBatchedUpdates();
-
-                // Then the reconnect asks for everything, because the updates between 100 and 150 may be missing
-                expect(getAppRequests()).toEqual(['OpenApp', 'ReconnectApp']);
-                expect(getReconnectUpdateIDFrom()).toBeNull();
-            });
-
-            test.each(['a queued request', 'a Pusher event'])('stays incremental when %s brings the next update', async (source) => {
-                // Given a fresh sign-in with an OpenApp that ends at ID 100 and is being stored
-                const storage = delayStorage(ONYXKEYS.NVP_TRY_NEW_DOT);
-                if (source === 'a queued request') {
-                    mockFetch.mockAPICommand(WRITE_COMMANDS.HANDLE_RESTRICTED_EVENT, () => ({previousUpdateID: 100, lastUpdateID: 101, onyxData: []}));
-                    await startOpenApp({storedUpdateID: null, writeNextRequest: () => App.handleRestrictedEvent('test')});
-                } else {
+                mockFetch.mockAPICommand(WRITE_COMMANDS.RECONNECT_APP, () => ({
+                    previousUpdateID: 100,
+                    lastUpdateID: 150,
+                    onyxData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.PREFERRED_THEME, value: CONST.THEME.DARK}],
+                }));
+                if (source === 'a Pusher event') {
                     await startOpenApp({storedUpdateID: null});
-                    await applyOnyxUpdatesReliably({type: CONST.ONYX_UPDATE_TYPES.PUSHER, previousUpdateID: 100, lastUpdateID: 101, updates: []});
+                    await applyOnyxUpdatesReliably({type: CONST.ONYX_UPDATE_TYPES.PUSHER, previousUpdateID: 100, lastUpdateID: 150, updates: []});
+                } else {
+                    mockFetch.mockAPICommand(WRITE_COMMANDS.HANDLE_RESTRICTED_EVENT, () => ({lastUpdateID: 150, onyxData: []}));
+                    await startOpenApp({storedUpdateID: null, writeNextRequest: () => App.handleRestrictedEvent('test')});
                 }
 
                 // When the app reconnects, like the server asks for after a sign-in
@@ -312,24 +296,35 @@ describe('actions/App', () => {
                 storage.release();
                 await waitForBatchedUpdates();
 
-                // Then the account isn't downloaded again, because update 101 follows the OpenApp data without a gap
+                // Then the account isn't downloaded again, and an update between 100 and 150 that the client never got is stored
                 expect(getAppRequests()).toEqual(['OpenApp', 'ReconnectApp']);
                 expect(getReconnectUpdateIDFrom()).toBe('100');
+                expect(await getOnyxValue(ONYXKEYS.PREFERRED_THEME)).toBe(CONST.THEME.DARK);
             });
 
-            test('goes full when a newer update was applied before the OpenApp data', async () => {
+            test('brings back a newer update that the OpenApp data overwrote', async () => {
                 // Given an OpenApp that ends at ID 100 and waits for the queue to unpause
                 await startOpenApp({shouldPause: true});
+                mockFetch.mockAPICommand(WRITE_COMMANDS.RECONNECT_APP, () => ({
+                    previousUpdateID: 100,
+                    lastUpdateID: 101,
+                    onyxData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_TRY_NEW_DOT, value: {classicRedirect: {dismissed: false}}}],
+                }));
 
                 // When update 101 is applied first, so the older OpenApp data is written over it
-                await Onyx.merge(ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT, 101);
+                await applyOnyxUpdatesReliably({
+                    type: CONST.ONYX_UPDATE_TYPES.AIRSHIP,
+                    previousUpdateID: 100,
+                    lastUpdateID: 101,
+                    updates: [{eventType: '', data: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_TRY_NEW_DOT, value: {classicRedirect: {dismissed: false}}}]}],
+                });
                 await reconnect(101);
                 SequentialQueue.unpause();
                 await waitForBatchedUpdates();
 
-                // Then the reconnect asks for everything, because starting from 101 would never bring update 101 back
-                expect(getAppRequests()).toEqual(['OpenApp', 'ReconnectApp']);
-                expect(getReconnectUpdateIDFrom()).toBeNull();
+                // Then the reconnect starts before it and stores it again, because nothing else would
+                expect(getReconnectUpdateIDFrom()).toBe('100');
+                expect(await getOnyxValue(ONYXKEYS.NVP_TRY_NEW_DOT)).toEqual({classicRedirect: {dismissed: false}});
             });
 
             test('still reconnects after the session token is refreshed while waiting', async () => {
