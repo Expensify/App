@@ -324,6 +324,64 @@ describe('ExpensifyCardPage', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it.each([
+        {cardType: 'virtual', isVirtual: true},
+        {cardType: 'physical', isVirtual: false},
+    ])('only shows the wallet button for a $cardType card when signed in directly', async ({isVirtual}) => {
+        // Given an eligible card viewed by a copilot, not its directly signed-in owner.
+        await TestHelper.signInWithTestUser();
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.CARD_LIST, {
+                [userCardID]: {
+                    cardID: 1234,
+                    state: CONST.EXPENSIFY_CARD.STATE.OPEN,
+                    fundID: '12345',
+                    domainName: 'wallet-domain',
+                    nameValuePairs: {isVirtual, cardTitle: 'Test Card'},
+                    availableSpend: 50000,
+                    fraud: null,
+                },
+            });
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {
+                delegatedAccess: {
+                    delegate: 'copilot@example.com',
+                    delegates: [{email: 'copilot@example.com', role: CONST.DELEGATE_ROLE.ALL}],
+                },
+            });
+        });
+
+        // When the copilot opens the card details and wallet eligibility checks settle.
+        const {unmount} = renderPage(SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD, {cardID: userCardID});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the unsupported wallet action is hidden even though the card itself is eligible.
+        expect(screen.getByText(TestHelper.translateLocal(isVirtual ? 'cardPage.virtualCardNumber' : 'cardPage.physicalCardNumber'))).toBeOnTheScreen();
+        expect(screen.queryByText('Add to wallet')).not.toBeOnTheScreen();
+
+        // When the owner signs in directly, having assigned a copilot must not prevent enrollment.
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: null}});
+        });
+        const walletButton = await screen.findByText('Add to wallet');
+        fireEvent.press(walletButton);
+
+        // Then the owner can still enroll the eligible card.
+        expect(handleAddCardToWallet).toHaveBeenCalledWith(expect.objectContaining({cardID: 1234}), expect.any(String), expect.any(String), {
+            isUnifiedPushProvisioningEnabled: anyBoolean,
+        });
+
+        // When the same mounted page switches back into copilot mode, the action must disappear again.
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
+        });
+
+        // Then a previously visible wallet button cannot remain available to the copilot.
+        expect(screen.queryByText('Add to wallet')).not.toBeOnTheScreen();
+
+        unmount();
+        await waitForBatchedUpdatesWithAct();
+    });
+
     it('does not show the wallet button for a physical card that is not activated', async () => {
         // Given a physical card that is not activated, so it is not eligible for wallet provisioning.
         await TestHelper.signInWithTestUser();
