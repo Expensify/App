@@ -7,9 +7,11 @@ import {useContext} from 'react';
 
 import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
 
+import getTableColumnWidths from './getTableColumnWidths';
 import HTMLTableScroll from './HTMLTableScroll';
 import TableChildrenRenderer, {getElementChildren} from './TableChildrenRenderer';
 import TableColumnAlignmentContext from './TableColumnAlignmentContext';
+import TableColumnWidthsContext from './TableColumnWidthsContext';
 import TableContentWidthContext from './TableContentWidthContext';
 import TableLinkColumnContext from './TableLinkColumnContext';
 import {getLinkColumnIndex} from './TableRowLink';
@@ -41,19 +43,20 @@ function TableRenderer({tnode}: CustomRendererProps<TBlock>) {
     const fallbackContentWidth = useContentWidth();
     const viewportWidth = measuredContentWidth || fallbackContentWidth;
     const chevronWidth = linkColumnIndex === undefined ? 0 : variables.htmlTableChevronColumnWidth;
-    const columnsWidth = columnAlignments.length * variables.htmlTableColumnMaxWidth + 2 * variables.tableRowPaddingHorizontal + chevronWidth;
-    const contentWidth = Math.max(viewportWidth, columnsWidth);
+    const {columnWidths, contentWidth} = getTableColumnWidths(tnode, viewportWidth, chevronWidth);
 
     return (
         <TableColumnAlignmentContext.Provider value={columnAlignments}>
-            <TableLinkColumnContext.Provider value={linkColumnIndex}>
-                <HTMLTableScroll
-                    viewportWidth={viewportWidth}
-                    contentWidth={contentWidth}
-                >
-                    <TableChildrenRenderer tnode={tnode} />
-                </HTMLTableScroll>
-            </TableLinkColumnContext.Provider>
+            <TableColumnWidthsContext.Provider value={columnWidths}>
+                <TableLinkColumnContext.Provider value={linkColumnIndex}>
+                    <HTMLTableScroll
+                        viewportWidth={viewportWidth}
+                        contentWidth={contentWidth}
+                    >
+                        <TableChildrenRenderer tnode={tnode} />
+                    </HTMLTableScroll>
+                </TableLinkColumnContext.Provider>
+            </TableColumnWidthsContext.Provider>
         </TableColumnAlignmentContext.Provider>
     );
 }
