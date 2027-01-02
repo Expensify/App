@@ -47,6 +47,8 @@ const translations: TranslationDeepObject<typeof en> = {
         attachPDF: 'Joindre un PDF',
         replacePDF: 'Remplacer le PDF',
         createFailed: 'Nous n’avons pas pu créer cette facture. Veuillez réessayer.',
+        payBills: ({count}) => ({one: 'Payer 1 facture', other: `Payer ${count} factures`}),
+        approveBills: ({count}) => ({one: 'Approuver 1 facture', other: `Approuver ${count} factures`}),
     },
     common: {
         discard: 'Ignorer',

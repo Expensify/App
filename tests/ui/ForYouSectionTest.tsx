@@ -7,6 +7,7 @@ import useTodoCounts from '@hooks/useTodoCounts';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as NetworkStateModule from '@libs/NetworkState';
+import {buildQueryStringFromFilterFormValues} from '@libs/SearchQueryUtils';
 
 import ForYouSection from '@pages/home/ForYouSection';
 
@@ -35,6 +36,13 @@ jest.mock('@libs/Navigation/Navigation', () => ({
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
 
 jest.mock('@hooks/useTodoCounts', () => jest.fn());
+
+let mockEnabledBetas: string[] = [];
+jest.mock('@hooks/usePermissions', () =>
+    jest.fn(() => ({
+        isBetaEnabled: (beta: string) => mockEnabledBetas.includes(beta),
+    })),
+);
 
 // `useNetwork` reads this through `useSyncExternalStore` without a notification, so set it before the render
 // under test rather than after.
@@ -151,6 +159,8 @@ type TodoFixture = {
     reportsToApprove: TodoReport[];
     reportsToPay: TodoReport[];
     reportsToExport: TodoReport[];
+    billsToApprove?: TodoReport[];
+    billsToPay?: TodoReport[];
 };
 
 const BASE_TODOS: TodoFixture = {
@@ -203,22 +213,24 @@ async function seedDomainAdmin(domainAccountID: number, requesterAccountIDs: num
 // Drive the component by controlling the mocked hook's return value from the report-bucket fixtures.
 function setTodoCounts(todos: TodoFixture) {
     const reportIDs = (reports: TodoReport[]) => reports.map((report) => report.reportID);
+    const billsToApprove = todos.billsToApprove ?? [];
+    const billsToPay = todos.billsToPay ?? [];
     mockUseTodoCounts.mockReturnValue({
         counts: {
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: todos.reportsToSubmit.length,
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: todos.reportsToApprove.length,
             [CONST.SEARCH.SEARCH_KEYS.PAY]: todos.reportsToPay.length,
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: todos.reportsToExport.length,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 0,
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 0,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: billsToApprove.length,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: billsToPay.length,
         },
         reportIDs: {
             [CONST.SEARCH.SEARCH_KEYS.SUBMIT]: reportIDs(todos.reportsToSubmit),
             [CONST.SEARCH.SEARCH_KEYS.APPROVE]: reportIDs(todos.reportsToApprove),
             [CONST.SEARCH.SEARCH_KEYS.PAY]: reportIDs(todos.reportsToPay),
             [CONST.SEARCH.SEARCH_KEYS.EXPORT]: reportIDs(todos.reportsToExport),
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: [],
-            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: [],
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: reportIDs(billsToApprove),
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: reportIDs(billsToPay),
         },
     });
 }
@@ -275,6 +287,7 @@ describe('ForYouSection', () => {
     beforeEach(async () => {
         mockIsOffline = false;
         mockIsFocused = true;
+        mockEnabledBetas = [CONST.BETAS.NEW_DOT_BILL_PAY];
         mockUseResponsiveLayout.mockReturnValue({
             shouldUseNarrowLayout: false,
             isSmallScreenWidth: false,
@@ -1174,6 +1187,78 @@ describe('ForYouSection', () => {
             await waitForBatchedUpdatesWithAct();
 
             expect(screen.queryByText(/homePage\.forYouSection\.reviewDomainAdminRequests/)).not.toBeOnTheScreen();
+        });
+    });
+
+    describe('bill tasks', () => {
+        const BILL_TODOS: TodoFixture = {
+            ...BASE_TODOS,
+            billsToApprove: [{reportID: 'bill1'}],
+            billsToPay: [{reportID: 'bill2'}],
+        };
+
+        it('shows a task for the bills that wait for approval and for payment', async () => {
+            // Given one bill that waits for the user's approval and one bill ready for the user to pay
+            setTodoCounts(BILL_TODOS);
+
+            // When Home renders the For You tasks
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then each kind of bill gets its own task with its count
+            expect(screen.getByText('billPay.approveBills:{"count":1}')).toBeOnTheScreen();
+            expect(screen.getByText('billPay.payBills:{"count":1}')).toBeOnTheScreen();
+        });
+
+        it('hides the bill tasks from users without the newDotBillPay beta', async () => {
+            // Given bills that wait for the user, but no newDotBillPay beta
+            mockEnabledBetas = [];
+            setTodoCounts(BILL_TODOS);
+
+            // When Home renders the For You tasks
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // Then no bill task shows, because New Expensify hides bills from users without the beta
+            expect(screen.queryByText(/billPay\.approveBills/)).not.toBeOnTheScreen();
+            expect(screen.queryByText(/billPay\.payBills/)).not.toBeOnTheScreen();
+        });
+
+        it('opens Spend > Bills > Needs approval from the approve task', async () => {
+            // Given a bill that waits for the user's approval
+            setTodoCounts(BILL_TODOS);
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Begin on the first task, which is the approve task
+            pressFirstBeginButton();
+
+            // Then Home opens the Bills search that lists the bills the user must approve
+            expect(mockNavigate).toHaveBeenCalledWith(
+                ROUTES.SEARCH_ROOT.getRoute({
+                    query: buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.BILL, action: CONST.SEARCH.ACTION_FILTERS.APPROVE, to: [`${ACCOUNT_ID}`]}),
+                    searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE,
+                }),
+            );
+        });
+
+        it('opens Spend > Bills > Ready to pay from the pay task', async () => {
+            // Given one bill that waits for approval and one bill ready for the user to pay
+            setTodoCounts(BILL_TODOS);
+            renderForYouSection();
+            await waitForBatchedUpdatesWithAct();
+
+            // When the user presses Begin on the second task, which is the pay task
+            const [, payButton] = screen.getAllByText('Begin');
+            fireEvent.press(payButton);
+
+            // Then Home opens the Bills search that lists the bills ready for the user to pay
+            expect(mockNavigate).toHaveBeenCalledWith(
+                ROUTES.SEARCH_ROOT.getRoute({
+                    query: buildQueryStringFromFilterFormValues({type: CONST.SEARCH.DATA_TYPES.BILL, action: CONST.SEARCH.ACTION_FILTERS.PAY, payer: `${ACCOUNT_ID}`}),
+                    searchKey: CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
+                }),
+            );
         });
     });
 });

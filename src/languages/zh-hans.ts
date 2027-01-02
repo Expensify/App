@@ -47,6 +47,8 @@ const translations: TranslationDeepObject<typeof en> = {
         attachPDF: '附加 PDF',
         replacePDF: '替换 PDF',
         createFailed: '无法创建此账单。请重试。',
+        payBills: ({count}) => ({one: '支付 1 笔账单', other: `支付 ${count} 笔账单`}),
+        approveBills: ({count}) => ({one: '批准 1 笔账单', other: `批准 ${count} 笔账单`}),
     },
     common: {
         discard: '丢弃',

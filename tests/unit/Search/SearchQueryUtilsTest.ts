@@ -7812,6 +7812,17 @@ describe('SearchQueryUtils', () => {
             expect(shouldRefetch).toBe(true);
         });
 
+        test.each(['action:approve to:1', 'action:pay payer:1'])('returns true for bill searches with the %s filter', (filter) => {
+            // Given a bill action search whose membership changes when a bill is approved or paid
+            const queryJSON = buildSearchQueryJSON(`type:bill ${filter}`);
+
+            // When checking whether report actions should refetch it
+            const shouldRefetch = queryJSON && shouldRefetchSearchOnReportActionChange(queryJSON);
+
+            // Then it should, because approving or paying a bill adds a report action without changing a transaction
+            expect(shouldRefetch).toBe(true);
+        });
+
         test.each([
             `${CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE}:${CONST.SEARCH.APPROVAL_CHANGE.NONE}`,
             `-${CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE}:${CONST.SEARCH.APPROVAL_CHANGE.NONE}`,

@@ -233,6 +233,7 @@ const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
 ]);
 // Report workflow changes can affect these filters without changing a transaction.
 const WORKFLOW_FILTER_KEYS = new Set<SearchFilterKey>([
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVER,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_APPROVAL,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.ANY_SUBMISSION,

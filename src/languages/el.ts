@@ -43,6 +43,8 @@ const translations: TranslationDeepObject<typeof en> = {
         attachPDF: 'Επισύναψη PDF',
         replacePDF: 'Αντικατάσταση PDF',
         createFailed: 'Δεν μπορέσαμε να δημιουργήσουμε αυτόν τον λογαριασμό. Δοκιμάστε ξανά.',
+        payBills: ({count}) => ({one: 'Πληρωμή 1 λογαριασμού', other: `Πληρωμή ${count} λογαριασμών`}),
+        approveBills: ({count}) => ({one: 'Έγκριση 1 λογαριασμού', other: `Έγκριση ${count} λογαριασμών`}),
     },
     common: {
         discard: 'Απόρριψη',

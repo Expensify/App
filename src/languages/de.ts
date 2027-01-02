@@ -47,6 +47,8 @@ const translations: TranslationDeepObject<typeof en> = {
         attachPDF: 'PDF anhängen',
         replacePDF: 'PDF ersetzen',
         createFailed: 'Diese Rechnung konnte nicht erstellt werden. Bitte versuche es erneut.',
+        payBills: ({count}) => ({one: '1 Rechnung bezahlen', other: `${count} Rechnungen bezahlen`}),
+        approveBills: ({count}) => ({one: '1 Rechnung genehmigen', other: `${count} Rechnungen genehmigen`}),
     },
     common: {
         discard: 'Verwerfen',

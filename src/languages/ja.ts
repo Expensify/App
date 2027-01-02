@@ -47,6 +47,8 @@ const translations: TranslationDeepObject<typeof en> = {
         attachPDF: 'PDFを添付',
         replacePDF: 'PDFを置き換える',
         createFailed: 'この請求書を作成できませんでした。もう一度お試しください。',
+        payBills: ({count}) => ({one: '1件の請求書を支払う', other: `${count}件の請求書を支払う`}),
+        approveBills: ({count}) => ({one: '1件の請求書を承認', other: `${count}件の請求書を承認`}),
     },
     common: {
         discard: '破棄',
