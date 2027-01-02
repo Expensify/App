@@ -33,12 +33,14 @@ import {
     isExpenseUnreported,
     isPerDiemRequest,
     isScanning,
+    isUnreportedExpenseEditableByCurrentUser,
 } from '@libs/TransactionUtils';
 import {getInlineMerchantErrorMessage} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {
+    CardList,
     IntroSelected,
     PersonalDetailsList,
     Policy,
@@ -123,6 +125,12 @@ type TransactionEditPermissionsParams = {
     reportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
 
     originalTransaction?: OnyxEntry<Transaction>;
+
+    /** The viewer's cards, which tell whether an unreported card expense is theirs. Whoever added the expense stands in for a card the list lacks. */
+    cardList?: OnyxEntry<CardList>;
+
+    /** Without it, no unreported card expense counts as the viewer's */
+    currentUserAccountID?: number;
 
     /** When true, all editing is disabled regardless of permissions. */
     disabled?: boolean;
@@ -436,6 +444,8 @@ function resolveTransactionEditPermissions({
     chatReportNVP,
     reportNameValuePairs,
     originalTransaction,
+    cardList,
+    currentUserAccountID,
     disabled,
     shouldSelectPolicyForUnreported,
 }: Omit<TransactionEditPermissionsParams, 'rules'>): RuleDependent<TransactionEditPermissions> {
@@ -449,22 +459,20 @@ function resolveTransactionEditPermissions({
     const isTransactionScanning = isScanning(transaction);
 
     // Matches MoneyRequestView's isEditable.
-    // For unreported expenses the user always owns these. When the transaction
-    // thread report hasn't been loaded into Onyx yet (common in Search), we
-    // can't evaluate canUserPerformWriteAction — skip the check and let
-    // canEditMoneyRequest be the gatekeeper instead of blocking all editing.
+    // Unreported expenses skip the write access check, and canEdit below decides whether they belong to the user.
+    // When the transaction thread report hasn't been loaded into Onyx yet (common in Search), we can't evaluate
+    // canUserPerformWriteAction, so canEdit decides too instead of blocking all editing.
     const isEditable = isUnreported || !transactionThreadReport || !!canUserPerformWriteAction(transactionThreadReport, isTransactionThreadArchived);
     if (!isEditable) {
         return NO_EDIT;
     }
 
     // Matches MoneyRequestView's canEdit.
-    // For unreported expenses, parentReportAction may not be loaded; they are
-    // always editable by the owner.
-    const canEdit =
-        isUnreported ||
-        (isMoneyRequestAction(parentReportAction) &&
-            resolveCanEditMoneyRequest(parentReportAction, transaction, isChatReportArchived, parentReport, policy, parentReportActions, false, reportNameValuePairs));
+    // For unreported expenses, parentReportAction may not be loaded, so their owner comes from the card list first.
+    const canEdit = isUnreported
+        ? isUnreportedExpenseEditableByCurrentUser(transaction, cardList, currentUserAccountID, !!currentUserAccountID && parentReportAction?.actorAccountID === currentUserAccountID)
+        : isMoneyRequestAction(parentReportAction) &&
+          resolveCanEditMoneyRequest(parentReportAction, transaction, isChatReportArchived, parentReport, policy, parentReportActions, false, reportNameValuePairs);
     // A function still depends on the rules, so only a settled false returns early.
     if (canEdit === false) {
         return NO_EDIT;

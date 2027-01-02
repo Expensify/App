@@ -8993,6 +8993,223 @@ describe('ReportUtils', () => {
             expect(canEditMoneyRequest({...trackExpenseAction, actorAccountID: currentUserAccountID}, transaction, undefined, false, selfDMReport, viewerOwnPolicy)).toBe(true);
         });
 
+        // Sets up an unreported expense that another member tracked in their own self DM, and returns what the checks need
+        const setUpTrackedExpenseOfMember = async (id: number, managedCard: boolean) => {
+            const otherMemberAccountID = 99;
+            const selfDMReport: Report = {
+                reportID: String(id),
+                type: CONST.REPORT.TYPE.CHAT,
+                chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                ownerAccountID: otherMemberAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const workspace: Policy = {
+                ...createRandomPolicy(id, CONST.POLICY.TYPE.CORPORATE),
+                role: CONST.POLICY.ROLE.ADMIN,
+            };
+            const transaction = {
+                ...createRandomTransaction(id),
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                managedCard,
+            };
+            const trackExpenseAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+                ...createRandomReportAction(id),
+                reportID: selfDMReport.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                actorAccountID: otherMemberAccountID,
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: ''}],
+                previousMessage: undefined,
+                originalMessage: {
+                    IOUTransactionID: transaction.transactionID,
+                    amount: 530,
+                    currency: CONST.CURRENCY.USD,
+                    type: CONST.IOU.REPORT_ACTION_TYPE.TRACK,
+                },
+            };
+
+            const reportCollectionDataSet: ReportCollectionDataSet = {
+                [`${ONYXKEYS.COLLECTION.REPORT}${selfDMReport.reportID}`]: selfDMReport,
+            };
+            const transactionCollectionDataSet: TransactionCollectionDataSet = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction,
+            };
+
+            await Onyx.multiSet({
+                [ONYXKEYS.PERSONAL_DETAILS_LIST]: participantsPersonalDetails,
+                [ONYXKEYS.SESSION]: {email: currentUserEmail, accountID: currentUserAccountID},
+                ...reportCollectionDataSet,
+                ...transactionCollectionDataSet,
+            });
+            await waitForBatchedUpdates();
+
+            return {selfDMReport, workspace, transaction, trackExpenseAction};
+        };
+
+        it('should not let a card admin edit an unreported managed card expense that belongs to another member', async () => {
+            // Given an unreported managed card expense in another member's self DM, and a viewer who is an admin of the card's workspace
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98101, true);
+
+            // When the admin checks whether they can edit the expense
+            const canAdminEdit = canEditMoneyRequest(trackExpenseAction, transaction, undefined, false, selfDMReport, workspace);
+
+            // Then editing is not offered, because Auth only lets the cardholder edit an unreported card expense and rejects anyone else with "This request cannot be edited"
+            expect(canAdminEdit).toBe(false);
+        });
+
+        it('should decide who holds an unreported managed card expense from the card list, not from who added its action', async () => {
+            // Given an unreported managed card expense whose action the viewer added, on a card that the card list gives to another member, as a failed card deactivation leaves it for an admin
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98105, true);
+            const cardTransaction = {...transaction, cardID: 123};
+
+            // When checking whether the viewer can edit the expense
+            const canViewerEdit = canEditMoneyRequest(
+                {...trackExpenseAction, actorAccountID: currentUserAccountID},
+                cardTransaction,
+                undefined,
+                false,
+                selfDMReport,
+                workspace,
+                undefined,
+                false,
+                undefined,
+                {123: {...createRandomExpensifyCard(123), accountID: 99}},
+            );
+
+            // Then editing is not offered, because Auth goes by who holds the card
+            expect(canViewerEdit).toBe(false);
+        });
+
+        it('should let whoever added an unreported managed card expense edit it when the card list no longer has the card', async () => {
+            // Given an unreported managed card expense that the viewer added, on a deactivated card that the card list no longer has
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98109, true);
+            const cardTransaction = {...transaction, cardID: 123};
+
+            // When checking whether the viewer can edit the expense
+            const canViewerEdit = canEditMoneyRequest(
+                {...trackExpenseAction, actorAccountID: currentUserAccountID},
+                cardTransaction,
+                undefined,
+                false,
+                selfDMReport,
+                workspace,
+                undefined,
+                false,
+                undefined,
+                {},
+            );
+
+            // Then editing is offered, because Auth still lets the cardholder edit an expense of a deactivated card
+            expect(canViewerEdit).toBe(true);
+        });
+
+        it('should let the cardholder edit an unreported managed card expense whose action another member added', async () => {
+            // Given an unreported managed card expense on the viewer's card, with an action that another member added
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98106, true);
+            const cardTransaction = {...transaction, cardID: 123};
+
+            // When checking whether the viewer can edit the expense
+            const canCardholderEdit = canEditMoneyRequest(trackExpenseAction, cardTransaction, undefined, false, selfDMReport, workspace, undefined, false, undefined, {
+                123: {...createRandomExpensifyCard(123), accountID: currentUserAccountID},
+            });
+
+            // Then editing is offered, because the viewer is the cardholder
+            expect(canCardholderEdit).toBe(true);
+        });
+
+        it('should not treat a card list entry without a cardholder as a card that the viewer holds', async () => {
+            // Given an unreported managed card expense of another member, and the entry that updating their card leaves in the card list of the admin
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98107, true);
+            const cardTransaction = {...transaction, cardID: 123};
+            const cardList = {123: {...createRandomExpensifyCard(123), accountID: undefined}};
+
+            // When the admin checks whether they can edit the expense
+            const canAdminEdit = canEditMoneyRequest(trackExpenseAction, cardTransaction, undefined, false, selfDMReport, workspace, undefined, false, undefined, cardList);
+
+            // Then editing is not offered, because only an entry that names its cardholder is a card of the viewer
+            expect(canAdminEdit).toBe(false);
+        });
+
+        it('should let the cardholder edit a field of an unreported managed card expense whose action another member added', async () => {
+            // Given an unreported managed card expense on the viewer's card, with an action that another member added
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98108, true);
+            const cardTransaction = {...transaction, cardID: 123};
+            const cardList = {123: {...createRandomExpensifyCard(123), accountID: currentUserAccountID}};
+
+            // When checking whether the viewer can change the description of the expense
+            const canCardholderEdit = canEditFieldOfMoneyRequest({
+                rules: undefined,
+                reportAction: trackExpenseAction,
+                fieldToEdit: CONST.EDIT_REQUEST_FIELD.DESCRIPTION,
+                transaction: cardTransaction,
+                report: selfDMReport,
+                policy: workspace,
+                reportNameValuePairs: undefined,
+                cardList,
+            });
+
+            // Then editing is offered, because the field check passes the card list on and the viewer is the cardholder
+            expect(canCardholderEdit).toBe(true);
+        });
+
+        it('should let a card admin move an unreported managed card expense of another member to a report', async () => {
+            // Given an unreported managed card expense with a track action in another member's self DM, and a viewer who is an admin of the card's workspace
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98102, true);
+
+            // When the admin checks whether they can change the report of the expense
+            const canAdminMove = canEditFieldOfMoneyRequest({
+                rules: undefined,
+                reportAction: trackExpenseAction,
+                fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                transaction,
+                report: selfDMReport,
+                policy: workspace,
+                reportNameValuePairs: undefined,
+            });
+
+            // Then moving is offered, because the backend lets a card admin report the expense for its cardholder even though they cannot edit its details
+            expect(canAdminMove).toBe(true);
+        });
+
+        it('should not let someone move an unreported expense of another member that is not from a managed card', async () => {
+            // Given an unreported expense that is not from a managed card, tracked by another member in their own self DM
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98103, false);
+
+            // When checking whether the viewer can change the report of the expense
+            const canMove = canEditFieldOfMoneyRequest({
+                rules: undefined,
+                reportAction: trackExpenseAction,
+                fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                transaction,
+                report: selfDMReport,
+                policy: workspace,
+                reportNameValuePairs: undefined,
+            });
+
+            // Then moving is not offered, because only expenses from a managed card skip the normal edit check
+            expect(canMove).toBe(false);
+        });
+
+        it('should not let a card admin move an unreported managed card expense whose action was deleted', async () => {
+            // Given an unreported managed card expense of another member whose track action was deleted
+            const {selfDMReport, workspace, transaction, trackExpenseAction} = await setUpTrackedExpenseOfMember(98104, true);
+            const deletedTrackExpenseAction = {...trackExpenseAction, message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: '', html: ''}]};
+
+            // When checking whether the admin can change the report of the expense
+            const canMove = canEditFieldOfMoneyRequest({
+                rules: undefined,
+                reportAction: deletedTrackExpenseAction,
+                fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                transaction,
+                report: selfDMReport,
+                policy: workspace,
+                reportNameValuePairs: undefined,
+            });
+
+            // Then moving is not offered, because a deleted expense cannot be moved
+            expect(canMove).toBe(false);
+        });
+
         it('should still let a policy admin edit an expense on an unapproved invoice report', async () => {
             // Invoice reports are workspace reports, so restricting admin rights to reported expenses must not strip
             // them here. Dynamic External Workflow is set deliberately because only the admin check short-circuits

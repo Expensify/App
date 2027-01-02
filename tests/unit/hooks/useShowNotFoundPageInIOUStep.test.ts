@@ -23,8 +23,9 @@ describe('useShowNotFoundPageInIOUStep', () => {
     it('should return false for report approver/manager', async () => {
         // Given an expense report and current user as the approver
         const currentUserAccountID = 123;
+        // Report ID 0 is the unreported expense ID, so this report takes another index to hold a reported expense
         const iouReport: Report = {
-            ...createRandomReport(0, undefined),
+            ...createRandomReport(2, undefined),
             type: CONST.REPORT.TYPE.EXPENSE,
             managerID: currentUserAccountID,
         };
@@ -222,5 +223,84 @@ describe('useShowNotFoundPageInIOUStep', () => {
         await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {archivedDate: '2026-04-22 10:00:00'});
         rerender(undefined);
         expect(result.current).toBe(true);
+    });
+
+    describe('an unreported expense of another member that a card admin looks at', () => {
+        const currentUserAccountID = 200;
+        const cardholderAccountID = 201;
+
+        // Sets up the current user as an admin who opens the expense the cardholder tracked in their own self DM, and returns what the hook needs
+        const setUpCardholderExpense = async (id: number, managedCard: boolean) => {
+            const selfDMReport: Report = {
+                ...createRandomReport(id, CONST.REPORT.CHAT_TYPE.SELF_DM),
+                ownerAccountID: cardholderAccountID,
+                stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+            };
+            const trackExpenseAction: ReportAction = {
+                ...createRandomReportAction(id),
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                reportID: selfDMReport.reportID,
+                actorAccountID: cardholderAccountID,
+                originalMessage: {
+                    type: CONST.IOU.REPORT_ACTION_TYPE.TRACK,
+                },
+            };
+            const transactionThread: Report = {
+                ...createRandomReport(id + 1000, undefined),
+                parentReportID: selfDMReport.reportID,
+                parentReportActionID: trackExpenseAction.reportActionID,
+            };
+            const transaction: Transaction = {
+                ...createRandomTransaction(id),
+                reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                managedCard,
+            };
+
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReport.reportID}`, selfDMReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${selfDMReport.reportID}`, {
+                [trackExpenseAction.reportActionID]: trackExpenseAction,
+            });
+
+            return {transactionThread, transaction};
+        };
+
+        it('should not show the not found page of the report step for an expense from a managed card', async () => {
+            // Given a card admin who opens the report step of an unreported managed card expense that belongs to another member
+            const {transactionThread, transaction} = await setUpCardholderExpense(98201, true);
+
+            // When the hook checks the report step
+            const {result} = renderHook(() =>
+                useShowNotFoundPageInIOUStep(CONST.IOU.ACTION.EDIT, CONST.IOU.TYPE.CREATE, undefined, transactionThread, transaction, CONST.EDIT_REQUEST_FIELD.REPORT),
+            );
+
+            // Then the page opens, because Auth lets a card admin move the expense even though they cannot edit its details
+            expect(result.current).toBe(false);
+        });
+
+        it('should still show the not found page of the other steps for an expense from a managed card', async () => {
+            // Given the same expense, opened on a step that edits its details
+            const {transactionThread, transaction} = await setUpCardholderExpense(98202, true);
+
+            // When the hook checks a step that does not name the report field
+            const {result} = renderHook(() => useShowNotFoundPageInIOUStep(CONST.IOU.ACTION.EDIT, CONST.IOU.TYPE.CREATE, undefined, transactionThread, transaction));
+
+            // Then the page is not found, because Auth rejects detail edits from anyone but the cardholder
+            expect(result.current).toBe(true);
+        });
+
+        it('should still show the not found page of the report step for an expense that is not from a managed card', async () => {
+            // Given an unreported expense that is not from a managed card, which belongs to another member
+            const {transactionThread, transaction} = await setUpCardholderExpense(98203, false);
+
+            // When the hook checks the report step
+            const {result} = renderHook(() =>
+                useShowNotFoundPageInIOUStep(CONST.IOU.ACTION.EDIT, CONST.IOU.TYPE.CREATE, undefined, transactionThread, transaction, CONST.EDIT_REQUEST_FIELD.REPORT),
+            );
+
+            // Then the page is not found, because only expenses from a managed card skip the normal edit check
+            expect(result.current).toBe(true);
+        });
     });
 });

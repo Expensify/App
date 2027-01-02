@@ -427,7 +427,7 @@ function MoneyRequestView({
     const isEditable = !!canUserPerformWriteActionReportUtils(transactionThreadReport, isReportArchived) && !readonly;
     const canEdit =
         isMoneyRequestAction(parentReportAction) &&
-        canEditMoneyRequest(parentReportAction, transaction, rules, isChatReportArchived, moneyRequestReport, policy, parentReportActions, false, reportNameValuePairs) &&
+        canEditMoneyRequest(parentReportAction, transaction, rules, isChatReportArchived, moneyRequestReport, policy, parentReportActions, false, reportNameValuePairs, cardList) &&
         isEditable;
     const companyCardPageURL = `${environmentURL}/${ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(transactionThreadReport?.policyID)}`;
     const {personalCardsWithBrokenConnection} = useCardFeedErrors();
@@ -466,6 +466,7 @@ function MoneyRequestView({
             reportNameValuePairs,
             transaction,
             rules,
+            cardList,
         }) ||
             (shouldShowSplitIndicator && isSplitAvailable));
     const canEditMerchant =
@@ -480,6 +481,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         });
 
     const canEditDate =
@@ -494,6 +496,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         });
 
     const canEditDistanceOrRate = isPolicyAccessible(policy, currentUserEmailParam) || isTrackExpense || isP2PDistanceRequest;
@@ -511,6 +514,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         }) &&
         canEditDistanceOrRate;
 
@@ -526,6 +530,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         }) &&
         canEditDistanceOrRate;
 
@@ -542,6 +547,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         }) &&
         (!isPerDiemRequest || canSubmitPerDiemExpenseFromWorkspace(policy) || (isExpenseUnreported && !!perDiemOriginalPolicy));
 
@@ -549,8 +555,7 @@ function MoneyRequestView({
     // its tag lists have nothing to do with the expense. Show the expense's full tag in a single generic "Tag" row instead.
     const shouldShowFullTransactionTag = isExpenseUnreported && !isPerDiemRequest && !!parentReportAction && !isActionCreator(parentReportAction, currentUserAccountIDParam);
     const policyTagLists = shouldShowFullTransactionTag ? [{name: translate('common.tag'), required: false, tags: {}, orderWeight: 0}] : getTagLists(policyTagList);
-    // The full tag row is display-only. Domain admins can still edit another user's unreported managed card expense,
-    // but pressing the row would edit or clear the tag against the viewer's unrelated tag lists.
+    // The full tag row is display-only, because pressing it would edit or clear the tag against the viewer's unrelated tag lists.
     const canEditTag = canEdit && !shouldShowFullTransactionTag;
     const policyHasEnabledTags = hasEnabledTags(policyTagLists);
 
@@ -583,6 +588,7 @@ function MoneyRequestView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         });
     const shouldShowAttendees = shouldShowAttendeesTransactionUtils(iouType, policy);
 

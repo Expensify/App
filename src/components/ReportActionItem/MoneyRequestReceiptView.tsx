@@ -321,6 +321,7 @@ function MoneyRequestReceiptView({
             report: moneyRequestReport,
             policy,
             rules,
+            cardList,
         });
 
     let iouType;
