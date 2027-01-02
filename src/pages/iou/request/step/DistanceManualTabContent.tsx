@@ -18,13 +18,26 @@ type DistanceManualTabContentProps = {
     currentDistance: number | undefined;
     distanceUnit: Unit;
     onSubmit: () => void;
+
+    /** Whether the distance is being saved, which shows a spinner on Save */
+    isSaving: boolean;
+
     manualFormError: string;
     onInputChange: (value: string) => void;
     manualTextInputRef: React.RefObject<BaseTextInputRef | null>;
     manualNumberFormRef: React.RefObject<AmountEditingRef | null>;
 };
 
-function DistanceManualTabContent({currentDistance, distanceUnit, onSubmit, manualFormError, onInputChange, manualTextInputRef, manualNumberFormRef}: DistanceManualTabContentProps) {
+function DistanceManualTabContent({
+    currentDistance,
+    distanceUnit,
+    onSubmit,
+    isSaving,
+    manualFormError,
+    onInputChange,
+    manualTextInputRef,
+    manualNumberFormRef,
+}: DistanceManualTabContentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isExtraSmallScreenHeight} = useResponsiveLayout();
@@ -57,6 +70,7 @@ function DistanceManualTabContent({currentDistance, distanceUnit, onSubmit, manu
                     size={isExtraSmallScreenHeight ? CONST.BUTTON_SIZE.MEDIUM : CONST.BUTTON_SIZE.LARGE}
                     style={styles.w100}
                     onPress={onSubmit}
+                    isLoading={isSaving}
                     testID="next-button"
                     sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.DISTANCE_MANUAL_NEXT_BUTTON}
                 >

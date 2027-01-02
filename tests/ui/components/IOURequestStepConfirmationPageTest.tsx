@@ -631,9 +631,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
             });
 
             fireEvent.press(screen.getByText(translateLocal('iou.createExpense')));
-            await waitForBatchedUpdatesWithAct();
 
-            expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1);
+            await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1));
             expect(jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(0)?.[0].transactionParams).toEqual(
                 expect.objectContaining({amount: 1234, merchant: 'Starbucks', created: '2025-01-15'}),
             );
@@ -650,10 +649,9 @@ describe('IOURequestStepConfirmationPageTest', () => {
 
                 // When the user submits the scan
                 fireEvent.press(screen.getByText(translateLocal('iou.createExpense')));
-                await waitForBatchedUpdatesWithAct();
 
                 // Then the expense is created carrying the cached position, with no location read holding the tap up
-                expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1);
+                await waitFor(() => expect(TrackExpense.planRequestMoney).toHaveBeenCalledTimes(1));
                 expect(jest.mocked(TrackExpense.planRequestMoney).mock.calls.at(0)?.[0].gpsPoint).toEqual({lat: 40.7128, long: -74.006});
                 expect(getCurrentPosition).not.toHaveBeenCalled();
             });

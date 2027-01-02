@@ -114,7 +114,7 @@ jest.mock('@react-navigation/native', () => {
         ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
         createNavigationContainerRef: jest.fn(() => mockRef),
         useIsFocused: () => true,
-        useNavigation: () => ({navigate: jest.fn(), addListener: jest.fn()}),
+        useNavigation: () => ({navigate: jest.fn(), addListener: jest.fn(), isFocused: () => true}),
         useFocusEffect: jest.fn(),
         usePreventRemove: jest.fn(),
         useRoute: jest.fn(() => ({key: 'distance-odometer', name: 'Money_Request_Distance_Create', params: {}})),

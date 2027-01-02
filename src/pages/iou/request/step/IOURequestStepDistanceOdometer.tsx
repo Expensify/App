@@ -26,6 +26,7 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -46,11 +47,13 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import getPlatform from '@libs/getPlatform';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import Log from '@libs/Log';
+import closeFlowOnReturn from '@libs/Navigation/helpers/closeFlowOnReturn';
 import Navigation from '@libs/Navigation/Navigation';
 import {roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {getOdometerImageIdentity, getOdometerTotalDistance} from '@libs/OdometerUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isPolicyExpenseChat as isPolicyExpenseChatUtils} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import shouldUseDefaultExpensePolicyUtil from '@libs/shouldUseDefaultExpensePolicy';
 import {startSpan} from '@libs/telemetry/activeSpans';
 
@@ -63,10 +66,11 @@ import SCREENS from '@src/SCREENS';
 import {personalDetailsLoginSelector} from '@src/selectors/PersonalDetails';
 import type Transaction from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
-import {useIsFocused} from '@react-navigation/native';
+import {useIsFocused, useNavigation} from '@react-navigation/native';
 import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import lodashIsEmpty from 'lodash/isEmpty';
 import React, {useEffect, useRef, useState} from 'react';
@@ -102,6 +106,7 @@ function IOURequestStepDistanceOdometer({
     },
     transaction,
     currentUserPersonalDetails,
+    navigation: startPageNavigation,
 }: IOURequestStepDistanceOdometerProps) {
     const {getCurrencyDecimals, getCurrencySymbol} = useCurrencyListActions();
     const {translate, fromLocaleDigit, numberFormat} = useLocalize();
@@ -148,6 +153,8 @@ function IOURequestStepDistanceOdometer({
 
     // isEditing: we're changing an already existing odometer expense; isEditingConfirmation: we navigated here by pressing 'Distance' field from the confirmation step during the creation of a new odometer expense to adjust the input before submitting
     const isEditing = action === CONST.IOU.ACTION.EDIT;
+    // Not the prop, which belongs to the whole start page when this is one of its tabs
+    const navigation = useNavigation();
     const isEditingSplit = (iouType === CONST.IOU.TYPE.SPLIT || iouType === CONST.IOU.TYPE.SPLIT_EXPENSE) && isEditing;
     const currentTransaction = isEditingSplit && !lodashIsEmpty(splitDraftTransaction) ? splitDraftTransaction : transaction;
     const isEditingConfirmation = routeName !== SCREENS.MONEY_REQUEST.DISTANCE_CREATE && !isEditing;
@@ -382,7 +389,7 @@ function IOURequestStepDistanceOdometer({
     });
 
     // Navigate to next page following Manual tab pattern
-    const navigateToNextPage = async () => {
+    const navigateToNextPage = (startWithLoading?: StartWithLoading) => {
         const start = parseFloat(DistanceRequestUtils.normalizeOdometerText(startReading, fromLocaleDigit));
         const end = parseFloat(DistanceRequestUtils.normalizeOdometerText(endReading, fromLocaleDigit));
         const calculatedDistance = getOdometerTotalDistance(start, end, currentTransaction?.comment);
@@ -430,7 +437,12 @@ function IOURequestStepDistanceOdometer({
             const previousEnd = transaction?.comment?.odometerEnd;
             const hasChanges = previousDistance !== calculatedDistance || previousStart !== start || previousEnd !== end;
 
-            if (hasChanges) {
+            if (!hasChanges) {
+                Navigation.goBack();
+                return;
+            }
+
+            runWithLoading(async () => {
                 const [rules, recentWaypoints, introSelected, policyTags, policyCategories, reportPolicyTags, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] =
                     // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
                     await Onyx.multiGet([
@@ -478,8 +490,13 @@ function IOURequestStepDistanceOdometer({
                     rules,
                     parentReportNameValuePairs,
                 });
-            }
-            Navigation.goBack();
+                // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
+                if (!navigation.isFocused()) {
+                    closeFlowOnReturn(navigation);
+                    return;
+                }
+                Navigation.goBack();
+            }, startWithLoading);
             return;
         }
 
@@ -499,32 +516,40 @@ function IOURequestStepDistanceOdometer({
             return;
         }
 
-        if (shouldSkipConfirmation) {
-            // Skip-confirmation submit navigates away and should never be blocked by discard modal
-            shouldBypassDiscardConfirmationRef.current = true;
-        }
+        // Skip-confirmation submit navigates away and should never be blocked by discard modal. Next has saved the readings
+        // to the draft, so going back before the next step opens doesn't have to ask either.
+        shouldBypassDiscardConfirmationRef.current = true;
+        runWithLoading(async () => {
+            // The user can come back from the next step, and leaving this page has to ask again then
+            shouldBypassDiscardConfirmationRef.current = shouldSkipConfirmation;
+            // On a busy device the user can leave or switch tabs before this runs, and the next step would open over what they went to
+            if (!shouldSkipConfirmation && !navigation.isFocused()) {
+                return;
+            }
 
-        startSpan(CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION, {
-            name: CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION,
-            op: CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION,
-            attributes: {
-                [CONST.TELEMETRY.ATTRIBUTE_IOU_TYPE]: iouType,
-                [CONST.TELEMETRY.ATTRIBUTE_HAS_RECEIPT]: !!(odometerStartImage ?? odometerEndImage),
-            },
-        });
+            startSpan(CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION, {
+                name: CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION,
+                op: CONST.TELEMETRY.SPAN_ODOMETER_TO_CONFIRMATION,
+                attributes: {
+                    [CONST.TELEMETRY.ATTRIBUTE_IOU_TYPE]: iouType,
+                    [CONST.TELEMETRY.ATTRIBUTE_HAS_RECEIPT]: !!(odometerStartImage ?? odometerEndImage),
+                },
+            });
 
-        navigateToNextStep({
-            odometerStart: start,
-            odometerEnd: end,
-            odometerUnit,
-            odometerDistance: calculatedDistance,
-            unit,
-            previousOdometerDraft: odometerDraft,
-        });
+            await navigateToNextStep({
+                odometerStart: start,
+                odometerEnd: end,
+                odometerUnit,
+                odometerDistance: calculatedDistance,
+                unit,
+                previousOdometerDraft: odometerDraft,
+                flowNavigation: shouldSkipConfirmation ? startPageNavigation.getParent() : undefined,
+            });
+        }, startWithLoading);
     };
 
     // Handle form submission with validation
-    const handleNext = () => {
+    const handleNext = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (blockDistanceRequestIfNeeded()) {
             return;
         }
@@ -561,7 +586,7 @@ function IOURequestStepDistanceOdometer({
         }
 
         // When validation passes, call navigateToNextPage
-        navigateToNextPage();
+        navigateToNextPage(startWithLoading);
     };
 
     const getHasUnsavedChanges = () =>

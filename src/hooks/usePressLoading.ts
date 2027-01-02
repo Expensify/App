@@ -30,7 +30,11 @@ type UsePressLoadingReturn = {
     startWithLoading: StartWithLoading;
 };
 
-type Press = {isWaitingForFrame: boolean};
+type Press = {
+    isWaitingForFrame: boolean;
+    /** Ends the wait for the frame early. Does nothing once the wait is over. */
+    startNow: () => void;
+};
 
 /** Resolves once the next frame is drawn, or after `MAX_FRAME_WAIT_MS` when the browser draws none. */
 function waitForNextPaint(): Promise<void> {
@@ -69,10 +73,14 @@ function usePressLoading({isLoading = false, resetOnFocus = true}: UsePressLoadi
         if (activePressRef.current) {
             return;
         }
-        const press: Press = {isWaitingForFrame: true};
+        const {promise: leavePromise, resolve: startNow} = Promise.withResolvers<void>();
+        const press: Press = {isWaitingForFrame: true, startNow};
         activePressRef.current = press;
         setIsPressed(true);
-        await waitForNextPaint();
+        // Once the user leaves the screen nobody sees the spinner, and what they do next must find the work done
+        const unsubscribeBlur = navigationContext?.addListener('blur', () => startNow());
+        await Promise.race([waitForNextPaint(), leavePromise]);
+        unsubscribeBlur?.();
         press.isWaitingForFrame = false;
         try {
             await runAfterPaint();
@@ -83,6 +91,9 @@ function usePressLoading({isLoading = false, resetOnFocus = true}: UsePressLoadi
         }
         requestAnimationFrame(() => release(press, navigationContext?.isFocused() ?? true));
     };
+
+    // A closed panel takes its screens away without a blur event, and a button can go away by itself
+    useEffect(() => () => activePressRef.current?.startNow(), []);
 
     useEffect(() => {
         if (!resetOnFocus || !isPressed || !navigationContext) {

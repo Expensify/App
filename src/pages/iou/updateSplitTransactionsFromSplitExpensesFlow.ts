@@ -1,4 +1,6 @@
 import {createTransitionBarrier} from '@libs/API';
+import type {FlowNavigation} from '@libs/Navigation/helpers/closeFlowOnReturn';
+import closeFlowOnReturn from '@libs/Navigation/helpers/closeFlowOnReturn';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import popReportsSplitNavigatorToReport from '@libs/Navigation/helpers/popReportsSplitNavigatorToReport';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
@@ -17,11 +19,16 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
+type SplitExpensesFlowParams = UpdateSplitTransactionsData & {
+    /** Navigation of the split flow when the user has opened another panel over it since they pressed Save. That panel stays open. */
+    coveredFlowNavigation?: FlowNavigation;
+};
+
 /**
  * Saves the split-expenses flow: writes the splits through updateSplitTransactions and moves the user off screens the save
  * invalidates. Which screens those are depends on where the save was started from, which only the view layer knows.
  */
-function updateSplitTransactionsFromSplitExpensesFlow(params: UpdateSplitTransactionsData) {
+function updateSplitTransactionsFromSplitExpensesFlow({coveredFlowNavigation, ...params}: SplitExpensesFlowParams) {
     // Saving navigates, so every branch below holds its write until that transition ends. The factory registers
     // nothing until writeWhenReady invokes it, so one barrier serves whichever branch runs.
     const splitWriteParams = {...params, isFromSplitExpensesFlow: true, writeBarrier: createTransitionBarrier('navigation')};
@@ -77,7 +84,7 @@ function updateSplitTransactionsFromSplitExpensesFlow(params: UpdateSplitTransac
     // SPLIT_REPORT_ID, so if the modal dismissal animation revealed them, the user would
     // briefly see FullPageNotFoundView before the pop landed them on selfDM.
     const selfDMReportID = params.transactionReport?.reportID;
-    if (isSelfDMSplit && selfDMReportID) {
+    if (isSelfDMSplit && selfDMReportID && !coveredFlowNavigation) {
         popReportsSplitNavigatorToReport(selfDMReportID);
         Navigation.dismissModal();
         requestAnimationFrame(() => {
@@ -103,20 +110,33 @@ function updateSplitTransactionsFromSplitExpensesFlow(params: UpdateSplitTransac
 
     const targetReportID = params.expenseReport?.reportID ?? String(CONST.DEFAULT_NUMBER_ID);
 
-    if (isSearchPageTopmostFullScreenRoute || !params.transactionReport?.parentReportID) {
+    if (coveredFlowNavigation || isSearchPageTopmostFullScreenRoute || !params.transactionReport?.parentReportID) {
         // Returns to Search, not the expense report, so rail flags would sit unconsumed and highlight stale rows the
         // next time that report is opened from the Inbox.
         const growlTransactionID = isSearchPageTopmostFullScreenRoute && !isReverseSplitOperation ? getNewSplitTransactionIDs().at(-1) : undefined;
         updateSplitTransactions({...splitWriteParams, shouldFlagNewSplitsForReportTable: false, growlTransactionID});
         signalExpenseAddedGrowl(growlTransactionID, CONST.SEARCH.DATA_TYPES.EXPENSE);
 
-        // Going back to the super wide RHP would land on the report this save empties and deletes, for example a
-        // single-expense table opened from Spend, so close the whole modal and leave the user on Search instead.
-        if (isLastTransactionInReport && !!expenseReportID && Navigation.getTopmostSuperWideRHPReportID() === expenseReportID) {
-            Navigation.dismissModal();
-        } else if (!isSelfDMSplit) {
-            Navigation.navigateBackToLastSuperWideRHPScreen();
+        const leaveSplitFlow = () => {
+            // Going back to the super wide RHP would land on the report this save empties and deletes, for example a
+            // single-expense table opened from Spend, so close the whole modal and leave the user on Search instead.
+            if (isLastTransactionInReport && !!expenseReportID && Navigation.getTopmostSuperWideRHPReportID() === expenseReportID) {
+                Navigation.dismissModal();
+            } else if (!isSelfDMSplit) {
+                Navigation.navigateBackToLastSuperWideRHPScreen();
+            }
+        };
+
+        if (coveredFlowNavigation) {
+            // The chat behind the panel must not stay on the replaced expense, because that one can't be shown anymore
+            if (!isSearchPageTopmostFullScreenRoute) {
+                popReportsSplitNavigatorToReport(isSelfDMSplit ? selfDMReportID : targetReportID);
+            }
+            closeFlowOnReturn(coveredFlowNavigation, isSelfDMSplit ? undefined : leaveSplitFlow);
+            return;
         }
+
+        leaveSplitFlow();
 
         // After the modal is dismissed, remove the transaction thread report screen
         // to avoid navigating back to a report removed by the split transaction.

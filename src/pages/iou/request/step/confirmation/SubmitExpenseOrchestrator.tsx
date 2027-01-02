@@ -1,13 +1,16 @@
 import useOnyx from '@hooks/useOnyx';
 import type {AfterTransition} from '@hooks/usePreMountDestination';
+import usePressLoading from '@hooks/usePressLoading';
 
 import {armTransitionBarrier} from '@libs/API';
 import getIsNarrowLayout from '@libs/getIsNarrowLayout';
 import Log from '@libs/Log';
+import {releaseFlowDiscardPromptSuppression, suppressFlowDiscardPrompt} from '@libs/Navigation/helpers/discardPromptState';
 import isReportOpenInRHP from '@libs/Navigation/helpers/isReportOpenInRHP';
 import isReportOpenInSuperWideRHP from '@libs/Navigation/helpers/isReportOpenInSuperWideRHP';
 import isReportTopmostSplitNavigator from '@libs/Navigation/helpers/isReportTopmostSplitNavigator';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
+import isSidePanelOpen from '@libs/Navigation/helpers/isSidePanelOpen';
 import markPendingWriteForSearchPage from '@libs/Navigation/helpers/markPendingWriteForSearchPage';
 import runAfterClosingScreenUnmount from '@libs/Navigation/helpers/runAfterClosingScreenUnmount';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
@@ -119,6 +122,15 @@ type SubmitExpenseOrchestratorProps = {
 
     /** Reveals the pre-mounted destination behind the confirmation RHP and dismisses the modal. */
     revealPreMountDestination: (afterTransition?: AfterTransition) => void;
+
+    /** Whether the user has closed the create flow. Going back one step inside it doesn't count. */
+    hasLeftFlow: () => boolean;
+
+    /** Whether another screen is open instead of the confirmation, also when the user only went back one step. */
+    hasLeftConfirmation: () => boolean;
+
+    /** Ends a submitted flow that another panel covers: removes the pre-mounted destination and closes the flow once the user comes back to it. */
+    finishCoveredFlow: () => void;
 };
 
 /**
@@ -152,11 +164,15 @@ function SubmitExpenseOrchestrator({
     isFromGlobalCreateOnTransaction,
     isFromFloatingActionButtonOnTransaction,
     revealPreMountDestination,
+    hasLeftFlow,
+    hasLeftConfirmation,
+    finishCoveredFlow,
     children,
 }: SubmitExpenseOrchestratorProps) {
     const [destinationReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${destinationReportID}`);
     const [destinationReportDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${destinationReportID}`);
     const [isConfirming, setIsConfirming] = useState(false);
+    const {startWithLoading} = usePressLoading();
     const confirmingSafetyTimeout = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
     useEffect(() => {
@@ -453,8 +469,17 @@ function SubmitExpenseOrchestrator({
     };
 
     const dispatchSubmitHandler = (locationPermissionGranted: boolean) => {
-        startSubmitSpans();
         const rootState = navigationRef.getRootState();
+        // On a busy device the user can leave the flow before this runs. If the side panel is still open, it shows something else
+        // by then, such as the report they went back to, and dismissing would close that.
+        if (hasLeftFlow() && isSidePanelOpen()) {
+            createTransaction({locationPermissionGranted, shouldHandleNavigation: false});
+            finishCoveredFlow();
+            setIsConfirming(false);
+            return;
+        }
+
+        startSubmitSpans();
         const snapshot = buildNavigationSnapshot(rootState);
         const handler = getSubmitHandler(snapshot);
 
@@ -477,11 +502,26 @@ function SubmitExpenseOrchestrator({
     // memoizing every handler + all their captured props for no measurable gain.
     const onConfirm = () => {
         setIsConfirming(true);
-        if (!gpsRequired) {
-            dispatchSubmitHandler(false);
+        if (gpsRequired) {
+            hasLocationPermission().then((isGranted) => dispatchSubmitHandler(isGranted));
             return;
         }
-        hasLocationPermission().then((isGranted) => dispatchSubmitHandler(isGranted));
+        // The submit work would block the spinner that isConfirming turns on, so it waits until the spinner can be drawn.
+        // This also covers the Ctrl+Enter shortcut, which confirms without pressing the button.
+        startWithLoading(() => {
+            // The user can be back on an earlier step by now. What they typed there is being sent, so closing the flow must not ask about discarding it.
+            // A flow that another panel covers is closed by finishCoveredFlow, which doesn't ask.
+            if (hasLeftConfirmation() && !hasLeftFlow()) {
+                suppressFlowDiscardPrompt();
+            }
+            try {
+                dispatchSubmitHandler(false);
+            } catch (error) {
+                releaseFlowDiscardPromptSuppression();
+                setIsConfirming(false);
+                throw error;
+            }
+        });
     };
 
     return children({onConfirm, isConfirming});

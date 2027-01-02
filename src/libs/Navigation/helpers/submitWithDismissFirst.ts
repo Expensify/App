@@ -9,9 +9,13 @@ import type {SubmitExpenseContext} from '@libs/telemetry/submitFollowUpAction';
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 
+import type {FlowNavigation} from './closeFlowOnReturn';
+
+import closeFlowOnReturn from './closeFlowOnReturn';
 import getTopmostReportParams from './getTopmostReportParams';
 import isReportTopmostSplitNavigator from './isReportTopmostSplitNavigator';
 import isSearchTopmostFullScreenRoute from './isSearchTopmostFullScreenRoute';
+import isSidePanelOpen from './isSidePanelOpen';
 
 type WriteOverrides = {
     shouldHandleNavigation: boolean;
@@ -30,6 +34,8 @@ type SubmitWithDismissFirstParams = {
     isLookingAroundUser?: boolean;
     /** Whether the sole destination for this expense is the current user's self-DM (Personal Space). */
     isSelfDMDestination?: boolean;
+    /** Navigation of the whole flow, for a submit that starts after the press. The user can have closed or covered the flow by then. */
+    flowNavigation?: FlowNavigation;
 };
 
 function startDismissFirstTracking(
@@ -59,6 +65,8 @@ function startDismissFirstTracking(
  *   6. Destination not loaded    -> write immediately, then reveal-and-dismiss
  *   7. Fallback                  -> start tracking with default fast path, write with defaults
  *
+ * With `flowNavigation`, none of them runs when the open panel no longer belongs to the flow, only the write.
+ *
  * Must not be called from `src/libs/actions/` — view-layer only.
  */
 function submitWithDismissFirst({
@@ -68,7 +76,15 @@ function submitWithDismissFirst({
     isFromGlobalCreate = false,
     isLookingAroundUser = false,
     isSelfDMDestination = false,
+    flowNavigation,
 }: SubmitWithDismissFirstParams): void {
+    // If the side panel is still open after the user has left the flow, it shows something else, and dismissing would close that
+    if (flowNavigation?.isFocused() === false && isSidePanelOpen()) {
+        executeWrite({shouldHandleNavigation: false});
+        closeFlowOnReturn(flowNavigation);
+        return;
+    }
+
     const shouldStayOnSearch = isSearchTopmostFullScreenRoute();
 
     if (shouldStayOnSearch) {

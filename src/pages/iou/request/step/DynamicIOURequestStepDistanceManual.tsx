@@ -23,6 +23,7 @@ import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
 import usePolicyForTransaction from '@hooks/usePolicyForTransaction';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -36,10 +37,12 @@ import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {shouldUseTransactionDraft} from '@libs/IOUUtils';
 import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
+import closeFlowOnReturn from '@libs/Navigation/helpers/closeFlowOnReturn';
 import Navigation from '@libs/Navigation/Navigation';
 import {rand64, roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {generateReportID, isMoneyRequestReport as isMoneyRequestReportReportUtils, isPolicyExpenseChat as isPolicyExpenseChatUtils} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import shouldUseDefaultExpensePolicyUtil from '@libs/shouldUseDefaultExpensePolicy';
 import {getDistanceInMeters} from '@libs/TransactionUtils';
 
@@ -52,6 +55,7 @@ import {personalDetailsLoginSelector} from '@src/selectors/PersonalDetails';
 import {reportPreviewActionsSelector} from '@src/selectors/ReportAction';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
 import type Transaction from '@src/types/onyx/Transaction';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
@@ -80,6 +84,7 @@ function DynamicIOURequestStepDistanceManual({
     },
     transaction,
     currentUserPersonalDetails,
+    navigation,
 }: DynamicIOURequestStepDistanceManualProps) {
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.MONEY_REQUEST_STEP_DISTANCE_MANUAL.path);
     // The page is also mounted on the static distance create screen, where there is nothing to go back to within the flow.
@@ -238,7 +243,7 @@ function DynamicIOURequestStepDistanceManual({
         translate,
     });
 
-    const navigateToNextPage = async (amount: string) => {
+    const navigateToNextPage = async (amount: string, startWithLoading?: StartWithLoading) => {
         const distanceAsFloat = roundToTwoDecimalPlaces(parseFloat(amount));
 
         if (action === CONST.IOU.ACTION.EDIT) {
@@ -264,7 +269,12 @@ function DynamicIOURequestStepDistanceManual({
             const isDistanceUnitChanged = transactionDistanceUnit && transactionDistanceUnit !== unit;
             const shouldUpdateTransaction = isDistanceChanged || isDistanceUnitChanged;
 
-            if (shouldUpdateTransaction) {
+            if (!shouldUpdateTransaction) {
+                Navigation.goBack(backTo);
+                return;
+            }
+
+            runWithLoading(async () => {
                 const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, recentWaypoints, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] =
                     // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
                     await Onyx.multiGet([
@@ -308,8 +318,13 @@ function DynamicIOURequestStepDistanceManual({
                     rules,
                     parentReportNameValuePairs,
                 });
-            }
-            Navigation.goBack(backTo);
+                // On a busy device the user can go back before the save runs, and going back again would close the screen they went back to
+                if (!navigation.isFocused()) {
+                    closeFlowOnReturn(navigation);
+                    return;
+                }
+                Navigation.goBack(backTo);
+            }, startWithLoading);
             return;
         }
 
@@ -388,10 +403,11 @@ function DynamicIOURequestStepDistanceManual({
             chatReportPreviewActions,
             existingTransactionDraft: transactionDrafts?.[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
             policyDraft: reportPolicyDraft,
+            flowNavigation: shouldSkipConfirmation ? navigation.getParent() : undefined,
         });
     };
 
-    const submitAndNavigateToNextPage = () => {
+    const submitAndNavigateToNextPage = (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (blockDistanceRequestIfNeeded()) {
             return;
         }
@@ -410,7 +426,12 @@ function DynamicIOURequestStepDistanceManual({
         }
 
         suppressDiscardPrompt();
-        navigateToNextPage(value);
+        if (!isEditing && shouldSkipConfirmation) {
+            // This press creates the expense, which is slow. Otherwise Next only opens the confirmation.
+            runWithLoading(() => navigateToNextPage(value), startWithLoading);
+            return;
+        }
+        navigateToNextPage(value, startWithLoading);
     };
 
     return (

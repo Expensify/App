@@ -8,6 +8,7 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShowNotFoundPageInIOUStep from '@hooks/useShowNotFoundPageInIOUStep';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -18,6 +19,7 @@ import {getStringFieldHasUnsavedChanges} from '@libs/MoneyRequestUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {getDefaultTimeTrackingRate} from '@libs/PolicyUtils';
 import {getPolicyExpenseChat} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {computeTimeAmount, formatTimeMerchant} from '@libs/TimeTrackingUtils';
 
@@ -27,8 +29,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
-import {useFocusEffect} from '@react-navigation/native';
+import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -56,6 +59,8 @@ function IOURequestStepHours({
     explicitPolicyID,
 }: IOURequestStepHoursProps) {
     const isEditingConfirmation = routeName === SCREENS.MONEY_REQUEST.STEP_HOURS_EDIT;
+    // Not the prop, which belongs to the whole start page when this is one of its tabs
+    const navigation = useNavigation();
     const isEmbeddedInStartPage = routeName === SCREENS.MONEY_REQUEST.CREATE;
     const policyID = explicitPolicyID ?? report?.policyID;
     const isTransactionDraft = shouldUseTransactionDraft(action);
@@ -117,7 +122,17 @@ function IOURequestStepHours({
 
     const navigateBack = () => Navigation.goBack(isEditingConfirmation ? ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, iouType, transactionID, reportID) : undefined);
 
-    const saveTime = async () => {
+    // The draft is saved at the press, and only opening the next page waits for the spinner
+    const openConfirmation = (confirmationReportID: string, startWithLoading?: StartWithLoading) =>
+        runWithLoading(() => {
+            // On a busy device the user can leave or switch tabs before this runs, and the next page would open over what they went to
+            if (!navigation.isFocused()) {
+                return;
+            }
+            navigateToConfirmationPage(iouType, transactionID, confirmationReportID, backToReport);
+        }, startWithLoading);
+
+    const saveTime = async (startWithLoading?: StartWithLoading) => {
         if (rate === undefined) {
             return;
         }
@@ -154,15 +169,15 @@ function IOURequestStepHours({
                 setTransactionReport(transactionID, {reportID: policyExpenseChat.reportID}, isTransactionDraft);
                 setMoneyRequestParticipantsFromReport(transactionID, policyExpenseChat, accountID);
 
-                return Navigation.setNavigationActionToMicrotaskQueue(() => navigateToConfirmationPage(iouType, transactionID, policyExpenseChat.reportID, backToReport));
+                return Navigation.setNavigationActionToMicrotaskQueue(() => openConfirmation(policyExpenseChat.reportID, startWithLoading));
             }
             setMoneyRequestParticipantsFromReport(transactionID, report, accountID);
         }
 
-        navigateToConfirmationPage(iouType, transactionID, reportID, backToReport);
+        openConfirmation(reportID, startWithLoading);
     };
 
-    const handleNext = async () => {
+    const handleNext = async (_event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (policy) {
             const [userBillingGracePeriodEnds, ownerBillingGracePeriodEnd, amountOwed] = await Onyx.multiGet([
                 ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END,
@@ -175,7 +190,7 @@ function IOURequestStepHours({
                 return;
             }
         }
-        saveTime();
+        saveTime(startWithLoading);
     };
 
     return (

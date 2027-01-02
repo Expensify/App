@@ -63,6 +63,9 @@ type MoneyRequestAttendeesSelectorProps = {
 
     /** Size of the button that confirms the selection. Defaults to large, as in the footer of a full page */
     confirmButtonSize?: ValueOf<typeof CONST.BUTTON_SIZE>;
+
+    /** Whether the selection is being saved, which shows a spinner on the button that confirms it */
+    isLoading?: boolean;
 };
 
 function MoneyRequestAttendeeListItem(props: ListItemProps<OptionData>) {
@@ -118,6 +121,7 @@ function MoneyRequestAttendeeSelector({
     searchInputLabel,
     confirmButtonText,
     confirmButtonSize = CONST.BUTTON_SIZE.LARGE,
+    isLoading = false,
 }: MoneyRequestAttendeesSelectorProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
@@ -243,6 +247,7 @@ function MoneyRequestAttendeeSelector({
                     onPress={confirmSelection}
                     size={confirmButtonSize}
                     isDisabled={shouldShowErrorMessage}
+                    isLoading={isLoading}
                     sentryLabel={CONST.SENTRY_LABEL.MONEY_REQUEST.ATTENDEES_SAVE_BUTTON}
                 >
                     <Button.KeyboardShortcut />

@@ -28,6 +28,7 @@ import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
+import usePressLoading from '@hooks/usePressLoading';
 import useReportOrReportDraft from '@hooks/useReportOrReportDraft';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSplitEffectivePolicy from '@hooks/useSplitEffectivePolicy';
@@ -53,6 +54,7 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {calculateSplitAmountFromPercentage, calculateSplitPercentagesFromAmounts} from '@libs/IOUUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import navigationRef from '@libs/Navigation/navigationRef';
 import OnyxTabNavigator, {TabScreenWithFocusTrapWrapper, TopTab} from '@libs/Navigation/OnyxTabNavigator';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {MoneyRequestNavigatorParamList} from '@libs/Navigation/types';
@@ -70,12 +72,15 @@ import variables from '@styles/variables';
 import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
+import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
+import type {Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import KeyboardUtils from '@src/utils/keyboard';
 
+import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
@@ -96,7 +101,13 @@ type DynamicSplitExpensePageProps = PlatformStackScreenProps<
 
 const TAB_NAVIGATOR_HEIGHT_LANDSCAPE = variables.tabSelectorButtonHeight + variables.tabSelectorButtonPadding;
 
-function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
+/** The keys of the panels in the side panel navigator, with the one on screen last. Empty when it is closed. */
+function getOpenPanelKeys() {
+    const topmostRoute = navigationRef.getRootState()?.routes.at(-1);
+    return topmostRoute?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR ? (topmostRoute.state?.routes.map(({key}) => key) ?? []) : [];
+}
+
+function DynamicSplitExpensePage({route, navigation}: DynamicSplitExpensePageProps) {
     const styles = useThemeStyles();
     const {translate, dateFnsLocale, formatPhoneNumber} = useLocalize();
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
@@ -338,7 +349,10 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
         );
     };
 
-    const onSaveSplitExpense = async () => {
+    // Shared by the Save buttons of all tabs, so switching tabs while one of them waits can't save twice
+    const {isLoading: isSaving, startWithLoading} = usePressLoading();
+
+    const onSaveSplitExpense = () => {
         if (isPerDiemRequest(transaction) && hasCustomUnitOutOfPolicyViolation) {
             showConfirmModal({
                 title: translate('iou.splitExpense'),
@@ -404,76 +418,91 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             return;
         }
 
-        const [
-            reportDrafts,
-            allSnapshots,
-            policyRecentlyUsedCurrencies,
-            quickAction,
-            allPolicyTags,
-            policyCategories,
-            policyRecentlyUsedCategories,
-            introSelected,
-            allReportTransactions,
-            allTransactionViolations,
-            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
-        ] = await Onyx.multiGet([
-            ONYXKEYS.COLLECTION.REPORT_DRAFT,
-            ONYXKEYS.COLLECTION.SNAPSHOT,
-            ONYXKEYS.RECENTLY_USED_CURRENCIES,
-            ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
-            ONYXKEYS.COLLECTION.POLICY_TAGS,
-            `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`,
-            `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getIOURequestPolicyID(transaction, currentReport)}`,
-            ONYXKEYS.NVP_INTRO_SELECTED,
-            ONYXKEYS.COLLECTION.TRANSACTION,
-            ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
-        ]);
-        updateSplitTransactionsFromSplitExpensesFlow({
-            translate,
-            isVendorMatchingBetaEnabled,
-            getCurrencyDecimals,
-            getCurrencySymbol,
-            allTransactionsList: allTransactions,
-            reportTransactionsAndViolations: getReportTransactionsAndViolationsIndex(allReportTransactions, allTransactionViolations),
-            allReportsList: allReports,
-            reportDrafts,
-            allReportActionsList: allReportActions,
-            allReportNameValuePairsList: allReportNameValuePairs,
-            allSnapshots,
-            allPolicyTags,
-            transactionData: {
-                reportID: draftTransaction?.reportID ?? String(CONST.DEFAULT_NUMBER_ID),
-                originalTransactionID: draftTransaction?.comment?.originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID),
-                splitExpenses,
-                splitExpensesTotal: draftTransaction?.comment?.splitExpensesTotal ?? 0,
-            },
-            searchContext: {
-                currentSearchHash: isSearchBackPath ? currentSearchHash : undefined,
-                currentSearchQueryJSON: isSearchBackPath ? currentSearchQueryJSON : undefined,
-                activeGroupSearchHashes,
-                clearSelectedTransactions,
-            },
-            policyCategories,
-            policy: expenseReportPolicy,
-            policyRecentlyUsedCategories,
-            iouReport,
-            firstIOU: iouActions.at(0),
-            extraIOUActions: iouActions.slice(1),
-            isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
-            currentUserPersonalDetails,
-            transactionViolations,
-            policyRecentlyUsedCurrencies: policyRecentlyUsedCurrencies ?? [],
-            quickAction,
-            personalDetails,
-            transactionReport: draftTransactionReport,
-            expenseReport,
-            isOffline,
-            delegateAccountID,
-            isTrackIntentUser: isTrackIntentUserSelector(introSelected),
-            formatPhoneNumber,
-            rules,
-            accountIDToName,
-            personalDetailsByLogins: getPersonalDetailsByLogin(),
+        const panelKeysAtPress = getOpenPanelKeys();
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}` as const;
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- compared with the live transactions that are read when the save starts
+        const transactionAtPress = Onyx.get(transactionKey);
+        startWithLoading(async () => {
+            const [
+                reportDrafts,
+                allSnapshots,
+                policyRecentlyUsedCurrencies,
+                quickAction,
+                allPolicyTags,
+                policyCategories,
+                policyRecentlyUsedCategories,
+                introSelected,
+                allReportTransactions,
+                allTransactionViolations,
+                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- save-time read of the live transactions and violations; a Search snapshot would not match the live violations the next step is checked against
+            ] = await Onyx.multiGet([
+                ONYXKEYS.COLLECTION.REPORT_DRAFT,
+                ONYXKEYS.COLLECTION.SNAPSHOT,
+                ONYXKEYS.RECENTLY_USED_CURRENCIES,
+                ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+                ONYXKEYS.COLLECTION.POLICY_TAGS,
+                `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${getNonEmptyStringOnyxID(expenseReport?.policyID)}`,
+                `${ONYXKEYS.COLLECTION.POLICY_RECENTLY_USED_CATEGORIES}${getIOURequestPolicyID(transaction, currentReport)}`,
+                ONYXKEYS.NVP_INTRO_SELECTED,
+                ONYXKEYS.COLLECTION.TRANSACTION,
+                ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+            ]);
+            // Splitting an expense that was deleted since the press would bring it back. One that wasn't stored at the press either is only in the search results.
+            const isDeleted = (storedTransaction: OnyxEntry<Transaction>) => !storedTransaction || storedTransaction.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
+            if (!isDeleted(await transactionAtPress) && isDeleted(allReportTransactions?.[transactionKey])) {
+                return;
+            }
+            // On a busy device the user can open another panel before this runs, and leaving the split flow would close that one.
+            const topmostPanelKey = getOpenPanelKeys().at(-1);
+            const isOtherPanelOpen = !!topmostPanelKey && !panelKeysAtPress.includes(topmostPanelKey);
+            updateSplitTransactionsFromSplitExpensesFlow({
+                coveredFlowNavigation: isOtherPanelOpen ? navigation.getParent() : undefined,
+                translate,
+                isVendorMatchingBetaEnabled,
+                getCurrencyDecimals,
+                getCurrencySymbol,
+                allTransactionsList: allTransactions,
+                reportTransactionsAndViolations: getReportTransactionsAndViolationsIndex(allReportTransactions, allTransactionViolations),
+                allReportsList: allReports,
+                reportDrafts,
+                allReportActionsList: allReportActions,
+                allReportNameValuePairsList: allReportNameValuePairs,
+                allSnapshots,
+                allPolicyTags,
+                transactionData: {
+                    reportID: draftTransaction?.reportID ?? String(CONST.DEFAULT_NUMBER_ID),
+                    originalTransactionID: draftTransaction?.comment?.originalTransactionID ?? String(CONST.DEFAULT_NUMBER_ID),
+                    splitExpenses,
+                    splitExpensesTotal: draftTransaction?.comment?.splitExpensesTotal ?? 0,
+                },
+                searchContext: {
+                    currentSearchHash: isSearchBackPath ? currentSearchHash : undefined,
+                    currentSearchQueryJSON: isSearchBackPath ? currentSearchQueryJSON : undefined,
+                    activeGroupSearchHashes,
+                    clearSelectedTransactions,
+                },
+                policyCategories,
+                policy: expenseReportPolicy,
+                policyRecentlyUsedCategories,
+                iouReport,
+                firstIOU: iouActions.at(0),
+                extraIOUActions: iouActions.slice(1),
+                isASAPSubmitBetaEnabled: isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
+                currentUserPersonalDetails,
+                transactionViolations,
+                policyRecentlyUsedCurrencies: policyRecentlyUsedCurrencies ?? [],
+                quickAction,
+                personalDetails,
+                transactionReport: draftTransactionReport,
+                expenseReport,
+                isOffline,
+                delegateAccountID,
+                isTrackIntentUser: isTrackIntentUserSelector(introSelected),
+                formatPhoneNumber,
+                rules,
+                accountIDToName,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
+            });
         });
     };
 
@@ -580,6 +609,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
                 size={CONST.BUTTON_SIZE.LARGE}
                 style={[styles.w100]}
                 onPress={onSaveSplitExpense}
+                isLoading={isSaving}
                 sentryLabel={CONST.SENTRY_LABEL.SPLIT_EXPENSE.SAVE_BUTTON}
             >
                 <Button.KeyboardShortcut enterKeyEventListenerPriority={1} />

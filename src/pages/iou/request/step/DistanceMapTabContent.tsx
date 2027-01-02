@@ -46,6 +46,10 @@ type DistanceMapTabContentProps = {
     transaction: OnyxEntry<Transaction>;
     policy: OnyxEntry<Policy>;
     submitWaypoints: () => void;
+
+    /** Whether the distance is being saved or the expense is being created, which shows a spinner on the button */
+    isSaving: boolean;
+
     buttonText: string;
     errorState: ErrorState;
     loadingState: LoadingState;
@@ -68,6 +72,7 @@ function DistanceMapTabContent({
     transaction,
     policy,
     submitWaypoints,
+    isSaving,
     buttonText,
     errorState,
     loadingState,
@@ -130,7 +135,7 @@ function DistanceMapTabContent({
                         size={CONST.BUTTON_SIZE.LARGE}
                         style={[styles.w100, styles.mb5, styles.ph5, styles.flexShrink0]}
                         onPress={submitWaypoints}
-                        isLoading={!isOffline && (isLoadingRoute || shouldFetchRoute || isLoading)}
+                        isLoading={isSaving || (!isOffline && (isLoadingRoute || shouldFetchRoute || isLoading))}
                         sentryLabel={CONST.SENTRY_LABEL.IOU_REQUEST_STEP.DISTANCE_MAP_NEXT_BUTTON}
                     >
                         <Button.KeyboardShortcut allowBubble />
