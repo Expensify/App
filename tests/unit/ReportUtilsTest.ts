@@ -23410,6 +23410,45 @@ describe('ReportUtils', () => {
             // Then submitting is blocked, because the violation is shown for that workspace and the backend enforces it
             expect(result).toBe(true);
         });
+
+        it('should return true for an autoReportedRejectedExpense warning when the submitter checks their own report', () => {
+            // Given a rejected expense warning on an expense report owned by the submitter
+            const submitterAccountID = 100;
+            const transaction = buildOptimisticTransaction({
+                transactionParams: {
+                    amount: 100,
+                    currency: CONST.CURRENCY.USD,
+                    reportID,
+                    comment: '',
+                    attendees: [],
+                    created: '2024-01-01',
+                    merchant: CONST.TRANSACTION.DEFAULT_MERCHANT,
+                    category: '',
+                },
+            });
+            const transactionViolations = {
+                [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]: [
+                    {name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE, type: CONST.VIOLATION_TYPES.WARNING, showInReview: true},
+                ],
+            };
+            const report = {...createRandomReport(0, undefined), reportID, type: CONST.REPORT.TYPE.EXPENSE, ownerAccountID: submitterAccountID};
+            const corporatePolicy = createRandomPolicy(0, CONST.POLICY.TYPE.CORPORATE);
+
+            // When the submitter checks whether strict policy rules block submitting that report
+            const result = shouldBlockSubmitDueToStrictPolicyRules(
+                reportID,
+                transactionViolations,
+                true,
+                submitterAccountID,
+                'submitter@example.com',
+                [transaction],
+                report,
+                corporatePolicy,
+            );
+
+            // Then submitting is blocked, because the warning is visible to the submitter when the report is passed through
+            expect(result).toBe(true);
+        });
     });
 
     describe('shouldBlockSubmitDueToDeletedWorkspace', () => {
