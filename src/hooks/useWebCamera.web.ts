@@ -44,6 +44,14 @@ function queryCameraPermission(): Promise<PermissionState> {
         .catch(() => 'denied' as const);
 }
 
+/**
+ * On phones that have ultra-wide lens, react-webcam uses ultra-wide by default.
+ * On Android the last deviceId is of regular lens camera.
+ */
+function getRegularLensID(devices: MediaDeviceInfo[]) {
+    return devices.findLast((device) => device.kind === 'videoinput')?.deviceId;
+}
+
 type UseWebCameraOptions = {
     /** Additional cleanup to run on unmount */
     onUnmount?: () => void;
@@ -62,10 +70,7 @@ function useWebCamera({onUnmount}: UseWebCameraOptions = {}) {
     const viewfinderLayout = useRef<LayoutRectangle>(null);
     const getScreenshotTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-    /**
-     * On phones that have ultra-wide lens, react-webcam uses ultra-wide by default.
-     * The last deviceId is of regular lens camera.
-     */
+    /** Starts the camera to ask for the permission and to find the lens, and stops it again. The viewfinder then starts it with that lens. */
     const requestCameraPermission = () => {
         if (!isMobile()) {
             return;
@@ -100,19 +105,8 @@ function useWebCamera({onUnmount}: UseWebCameraOptions = {}) {
                 navigator.mediaDevices
                     .enumerateDevices()
                     .then((devices) => {
-                        let lastBackDeviceId = '';
-                        for (let i = devices.length - 1; i >= 0; i--) {
-                            const device = devices.at(i);
-                            if (device?.kind === 'videoinput') {
-                                lastBackDeviceId = device.deviceId;
-                                break;
-                            }
-                        }
-                        if (!lastBackDeviceId) {
-                            setDeviceConstraints(defaultConstraints);
-                            return;
-                        }
-                        setDeviceConstraints({deviceId: lastBackDeviceId});
+                        const deviceId = getRegularLensID(devices);
+                        setDeviceConstraints(deviceId ? {deviceId} : defaultConstraints);
                     })
                     .catch(() => {
                         setDeviceConstraints(defaultConstraints);
@@ -122,6 +116,31 @@ function useWebCamera({onUnmount}: UseWebCameraOptions = {}) {
                 setDeviceConstraints(defaultConstraints);
                 setCameraPermissionState('denied');
             });
+    };
+
+    /**
+     * Shows the viewfinder when the camera is already allowed. Most browsers list the lenses then, so the camera doesn't have
+     * to be started an extra time to find the right one, which takes most of a second on a phone.
+     */
+    const openAllowedCamera = () => {
+        // In WebKit the last lens can be the telephoto one, and only a running camera tells which lens is the regular one
+        if (!isMobile() || isMobileWebKit() || !navigator.mediaDevices.enumerateDevices) {
+            requestCameraPermission();
+            return;
+        }
+        navigator.mediaDevices
+            .enumerateDevices()
+            .then((devices) => {
+                const deviceId = getRegularLensID(devices);
+                // Some browsers hide the IDs until the page has used the camera
+                if (!deviceId) {
+                    requestCameraPermission();
+                    return;
+                }
+                setCameraPermissionState('granted');
+                setDeviceConstraints({deviceId});
+            })
+            .catch(requestCameraPermission);
     };
 
     useEffect(() => {
@@ -135,7 +154,7 @@ function useWebCamera({onUnmount}: UseWebCameraOptions = {}) {
                     return;
                 }
                 if (state === 'granted') {
-                    requestCameraPermission();
+                    openAllowedCamera();
                 } else {
                     setCameraPermissionState(state);
                 }
