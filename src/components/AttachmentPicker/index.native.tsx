@@ -42,9 +42,6 @@ import type AttachmentPickerProps from './types';
 
 import AttachmentCamera from './AttachmentCamera';
 
-/** Gives the popover a frame to finish dismissing on iOS. Launching immediately would close the gallery/camera along with it. */
-const MODAL_DISMISS_DELAY_MS = 200;
-
 const EXTENSION_TO_NATIVE_TYPE: Record<string, string> = {
     pdf: String(types.pdf),
     doc: String(types.doc),
@@ -209,6 +206,7 @@ function AttachmentPicker({
     shouldHideGalleryOption = false,
     acceptedFileTypes,
     fileLimit = 1,
+    onSelectPicker,
     onOpenPicker,
     shouldSkipAttachmentTypeModal = false,
 }: AttachmentPickerProps) {
@@ -222,18 +220,14 @@ function AttachmentPicker({
     const [isAttachmentCameraVisible, setIsAttachmentCameraVisible] = useState(false);
 
     const completeAttachmentSelection = useRef<(data: FileObject[]) => void>(() => {});
-    const onModalHide = useRef<(() => void) | undefined>(undefined);
+    const pickerRequest = useRef<Item | 'active' | null>(null);
     const onCanceled = useRef<() => void>(() => {});
     const onClosed = useRef<() => void>(() => {});
     const popoverRef = useRef(null);
-    const modalDismissTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     useEffect(() => {
         return () => {
-            if (!modalDismissTimeoutRef.current) {
-                return;
-            }
-            clearTimeout(modalDismissTimeoutRef.current);
+            pickerRequest.current = null;
         };
     }, []);
 
@@ -502,10 +496,6 @@ function AttachmentPicker({
     const handleCameraCapture = useCallback(
         (photos: CapturedPhoto[]) => {
             setIsAttachmentCameraVisible(false);
-            if (modalDismissTimeoutRef.current) {
-                clearTimeout(modalDismissTimeoutRef.current);
-                modalDismissTimeoutRef.current = null;
-            }
             const assets: Asset[] = photos.map((photo) => ({
                 uri: photo.uri,
                 fileName: photo.fileName,
@@ -514,8 +504,8 @@ function AttachmentPicker({
                 height: photo.height,
             }));
             Promise.resolve(pickAttachment(assets)).finally(() => {
+                pickerRequest.current = null;
                 onClosed.current();
-                delete onModalHide.current;
             });
         },
         [pickAttachment],
@@ -523,19 +513,18 @@ function AttachmentPicker({
 
     const handleCameraClose = useCallback(() => {
         setIsAttachmentCameraVisible(false);
-        if (modalDismissTimeoutRef.current) {
-            clearTimeout(modalDismissTimeoutRef.current);
-            modalDismissTimeoutRef.current = null;
-        }
+        pickerRequest.current = null;
         onCanceled.current();
         onClosed.current();
-        delete onModalHide.current;
     }, []);
 
     /**
      * Opens the attachment modal, or directly launches the document picker when shouldSkipAttachmentTypeModal is true.
      */
     const open = (onPickedHandler: (files: FileObject[]) => void, onCanceledHandler: () => void = () => {}, onClosedHandler: () => void = () => {}) => {
+        if (pickerRequest.current) {
+            return;
+        }
         completeAttachmentSelection.current = onPickedHandler;
         onCanceled.current = onCanceledHandler;
         onClosed.current = onClosedHandler;
@@ -559,61 +548,47 @@ function AttachmentPicker({
         setIsVisible(true);
     };
 
-    /**
-     * Setup native attachment selection to start after this popover closes
-     *
-     * @param {Object} item - an item from this.menuItemData
-     * @param {Function} item.pickAttachment
-     */
-    const selectItem = useCallback(
-        (item: Item) => {
-            if (modalDismissTimeoutRef.current) {
-                clearTimeout(modalDismissTimeoutRef.current);
-                modalDismissTimeoutRef.current = null;
-            }
+    const selectItem = (item: Item) => {
+        if (pickerRequest.current) {
+            return;
+        }
+        pickerRequest.current = item;
+        if ('pickAttachment' in item) {
+            onSelectPicker?.();
+        }
+        close();
+    };
 
-            /* Presenting a second modal while the first is still dismissing fails silently on iOS, so
-             * defer the camera launch to onModalHide. onPress items report completion themselves and
-             * skip the promise-based pickAttachment chain below. */
-            if ('onPress' in item) {
-                onModalHide.current = () => {
-                    modalDismissTimeoutRef.current = setTimeout(() => {
-                        modalDismissTimeoutRef.current = null;
-                        item.onPress();
-                        delete onModalHide.current;
-                    }, MODAL_DISMISS_DELAY_MS);
-                };
-                close();
-                return;
-            }
+    // On iOS, the picker can fail to open if the popover is still dismissing.
+    const launchPendingPicker = () => {
+        const item = pickerRequest.current;
+        if (!item || item === 'active') {
+            return;
+        }
 
-            onOpenPicker?.();
-            /* setTimeout delays execution to the frame after the modal closes
-             * without this on iOS closing the modal closes the gallery/camera as well */
-            onModalHide.current = () => {
-                modalDismissTimeoutRef.current = setTimeout(() => {
-                    modalDismissTimeoutRef.current = null;
-                    item.pickAttachment()
-                        .catch((error: Error) => {
-                            if (JSON.stringify(error).includes('OPERATION_CANCELED')) {
-                                return;
-                            }
+        pickerRequest.current = 'active';
+        if ('onPress' in item) {
+            item.onPress();
+            return;
+        }
 
-                            showGeneralAlert(error.message);
-                            throw error;
-                        })
-                        .then((result) => pickAttachment(result))
-                        .catch(console.error)
-                        .finally(() => {
-                            onClosed.current();
-                            delete onModalHide.current;
-                        });
-                }, MODAL_DISMISS_DELAY_MS);
-            };
-            close();
-        },
-        [onOpenPicker, pickAttachment, showGeneralAlert],
-    );
+        onOpenPicker?.();
+        item.pickAttachment()
+            .catch((error: Error) => {
+                if (JSON.stringify(error).includes('OPERATION_CANCELED')) {
+                    return;
+                }
+
+                showGeneralAlert(error.message);
+                throw error;
+            })
+            .then((result) => pickAttachment(result))
+            .catch(console.error)
+            .finally(() => {
+                pickerRequest.current = null;
+                onClosed.current();
+            });
+    };
 
     useKeyboardShortcut(
         CONST.KEYBOARD_SHORTCUTS.ENTER,
@@ -644,16 +619,17 @@ function AttachmentPicker({
         <>
             <Popover
                 onClose={() => {
-                    if (modalDismissTimeoutRef.current) {
-                        clearTimeout(modalDismissTimeoutRef.current);
-                        modalDismissTimeoutRef.current = null;
+                    // A late popover close must not cancel the active picker.
+                    if (pickerRequest.current === 'active') {
+                        return;
                     }
+                    pickerRequest.current = null;
                     close();
                     onCanceled.current();
                 }}
                 isVisible={isVisible}
                 anchorRef={popoverRef}
-                onModalHide={() => onModalHide.current?.()}
+                onModalHide={launchPendingPicker}
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
                 <View style={[!shouldUseNarrowLayout && styles.createMenuContainer, bottomSafeAreaPaddingStyle]}>
