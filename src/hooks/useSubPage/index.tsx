@@ -14,10 +14,23 @@ function EmptySubPage() {
 }
 
 /**
- * Non-generic implementation so OXC's React Compiler can memoize the hook.
- * OXC bails on type params inside hooks ("Unsupported declaration type for hoisting").
+ * @param pages - array of objects with pageName and component to display in each page
+ * @param onFinished - callback triggered after finishing the last page
+ * @param startFrom - index of the page to start from (used when no subPage param in URL)
+ * @param onPageChange - callback called before Next moves to another page, except in edit mode
+ * @param skipPages - array of page names to skip
+ * @param buildRoute - function that returns the route for a given page name and optional action
+ * @param shouldReplaceRoute - when true, page changes replace the current route instead of pushing a new one
  */
-function useSubPageImpl({pages, onFinished, startFrom = 0, skipPages = [], onPageChange = () => {}, buildRoute, shouldReplaceRoute = false}: UseSubPageProps<SubPageProps, string>) {
+export default function useSubPage<TProps extends SubPageProps, TPageName extends string = string>({
+    pages,
+    onFinished,
+    startFrom = 0,
+    skipPages = [],
+    onPageChange = () => {},
+    buildRoute,
+    shouldReplaceRoute = false,
+}: UseSubPageProps<TProps, TPageName>) {
     const navigation = useNavigation();
     const route = useRoute();
     const params = route.params as {subPage?: string; action?: 'edit'} | undefined;
@@ -40,7 +53,7 @@ function useSubPageImpl({pages, onFinished, startFrom = 0, skipPages = [], onPag
     const lastPageIndex = findLastPageIndex(pages, skipPages);
     const lastPageName = pages.at(lastPageIndex)?.pageName;
 
-    const navigateToPage = (pageName: string, action?: 'edit') => {
+    const navigateToPage = (pageName: TPageName, action?: 'edit') => {
         if (shouldReplaceRoute) {
             Navigation.navigate(buildRoute(pageName, action), {forceReplace: true});
             return;
@@ -109,7 +122,7 @@ function useSubPageImpl({pages, onFinished, startFrom = 0, skipPages = [], onPag
         navigateToPage(pageName, shouldEdit ? 'edit' : undefined);
     };
 
-    const resetToPage = (pageName?: string) => {
+    const resetToPage = (pageName?: TPageName) => {
         const targetPage = pageName ?? pages.at(0)?.pageName;
         if (targetPage) {
             navigateToPage(targetPage);
@@ -121,9 +134,10 @@ function useSubPageImpl({pages, onFinished, startFrom = 0, skipPages = [], onPag
     }
 
     const currentPage = pages.at(pageIndex);
+    const CurrentPage: ComponentType<SubPageProps & TProps> = currentPage?.component ?? EmptySubPage;
 
     return {
-        CurrentPage: currentPage?.component ?? EmptySubPage,
+        CurrentPage,
         isEditing,
         currentPageName,
         pageIndex,
@@ -133,20 +147,5 @@ function useSubPageImpl({pages, onFinished, startFrom = 0, skipPages = [], onPag
         moveTo,
         resetToPage,
         isRedirecting,
-    };
-}
-
-/**
- * @param pages - array of objects with pageName and component to display in each page
- * @param onFinished - callback triggered after finishing the last page
- * @param startFrom - index of the page to start from (used when no subPage param in URL)
- * @param onPageChange - callback triggered after finishing each page
- * @param skipPages - array of page names to skip
- * @param buildRoute - function that returns the route for a given page name and optional action
- */
-export default function useSubPage<TProps extends SubPageProps, TPageName extends string = string>(props: UseSubPageProps<TProps, TPageName>) {
-    return useSubPageImpl(props as unknown as UseSubPageProps<SubPageProps, string>) as ReturnType<typeof useSubPageImpl> & {
-        CurrentPage: ComponentType<SubPageProps & TProps>;
-        resetToPage: (pageName?: TPageName) => void;
     };
 }
