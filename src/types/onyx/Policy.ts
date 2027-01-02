@@ -263,6 +263,9 @@ type TaxRate = OnyxCommon.OnyxValueWithOfflineFeedback<{
     /** Indicates if the tax rate is disabled. */
     isDisabled?: boolean;
 
+    /** Indicates if the tax rate uses the VAT-exclusive reverse-charge formula (tax = gross × rate) rather than the standard VAT-inclusive formula. */
+    isReverseCharge?: boolean;
+
     /** Indicates if the tax rate is selected. */
     isSelected?: boolean;
 

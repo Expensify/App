@@ -34,6 +34,7 @@ import {
     getCurrency,
     getReimbursable,
     getTaxName,
+    getTaxReverseCharge,
     getWaypoints,
     hasValidModifiedAmount,
     isDistanceRequest,
@@ -821,7 +822,9 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
         updatedValues.currency = getCurrency(transaction);
         const amount = hasValidModifiedAmount(transaction) ? Number(transaction?.modifiedAmount) : (transaction?.amount ?? 0);
         if (mergeTransaction?.taxValue && amount) {
-            updatedValues.taxAmount = convertToBackendAmount(calculateTaxAmount(mergeTransaction?.taxValue, amount, getCurrencyDecimals(getCurrency(transaction))));
+            updatedValues.taxAmount = convertToBackendAmount(
+                calculateTaxAmount(mergeTransaction?.taxValue, amount, getCurrencyDecimals(getCurrency(transaction)), getTaxReverseCharge(policy, mergeTransaction?.taxCode ?? '')),
+            );
         }
     }
 
@@ -906,7 +909,9 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
         updatedValues.taxName = getTaxName(translate, policy, transaction) ?? transaction?.taxValue ?? '';
         updatedValues.taxPolicyID = policy?.id;
         if (mergeTransaction?.amount) {
-            updatedValues.taxAmount = convertToBackendAmount(calculateTaxAmount(transaction?.taxValue, mergeTransaction.amount, getCurrencyDecimals(getCurrency(transaction))));
+            updatedValues.taxAmount = convertToBackendAmount(
+                calculateTaxAmount(transaction?.taxValue, mergeTransaction.amount, getCurrencyDecimals(getCurrency(transaction)), getTaxReverseCharge(policy, transaction?.taxCode ?? '')),
+            );
         }
     }
 

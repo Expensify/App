@@ -7,7 +7,7 @@ import {getMemberDefaultCategory} from '@libs/CategoryUtils';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {arePolicyRulesEnabled, getDistanceRateCustomUnit} from '@libs/PolicyUtils';
-import {calculateTaxAmount, getCategoryTaxCode, getDefaultTaxCode, getTaxValue, hasTaxRateWithMatchingValue} from '@libs/TransactionUtils';
+import {calculateTaxAmount, getCategoryTaxCode, getDefaultTaxCode, getTaxReverseCharge, getTaxValue, hasTaxRateWithMatchingValue} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -177,7 +177,9 @@ function useTaxAmount({
 
     // A kept amount is read off a transaction, which holds it in the smallest currency units already, so only a
     // freshly calculated one is converted.
-    const taxAmountInSmallestCurrencyUnits = shouldKeepMovedTaxAmount ? Math.abs(keptTaxAmount ?? 0) : convertToBackendAmount(calculateTaxAmount(taxPercentage, taxableAmount, taxDecimals));
+    const taxAmountInSmallestCurrencyUnits = shouldKeepMovedTaxAmount
+        ? Math.abs(keptTaxAmount ?? 0)
+        : convertToBackendAmount(calculateTaxAmount(taxPercentage, taxableAmount, taxDecimals, getTaxReverseCharge(policy, taxCodeForPercentage)));
 
     return {categoryTaxCode, defaultTaxCode, defaultTaxValue, shouldHoldBackDefault, shouldKeepCurrentTaxSelection, taxAmountInSmallestCurrencyUnits, areRulesLoading};
 }

@@ -4,7 +4,7 @@ import {updateMoneyRequestTaxRate} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import type {TaxRatesOption} from '@libs/TaxOptionsListUtils';
-import {calculateTaxAmount, getAmount, getCurrency, getTaxValue} from '@libs/TransactionUtils';
+import {calculateTaxAmount, getAmount, getCurrency, getTaxReverseCharge, getTaxValue} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -127,7 +127,7 @@ function useUpdateTransactionTaxRate({transactionID, transaction, report, policy
 
         const decimals = getCurrencyDecimals(getCurrency(currentTransaction));
         const taxValue = getTaxValue(policy, currentTransaction, taxes.code) ?? '';
-        const taxAmount = taxValue ? calculateTaxAmount(taxValue, getAmount(currentTransaction, false, true), decimals) : undefined;
+        const taxAmount = taxValue ? calculateTaxAmount(taxValue, getAmount(currentTransaction, false, true), decimals, getTaxReverseCharge(policy, taxes.code)) : undefined;
 
         if (isEditingSplit) {
             setDraftSplitTransaction(

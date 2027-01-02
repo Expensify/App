@@ -35,15 +35,16 @@ function getTaxCodeForDisplay(transaction: Transaction, policy: OnyxEntry<Policy
 }
 
 /**
- * Calculates tax amount from the given expense amount and tax percentage
+ * Calculates tax amount from the given expense amount and tax percentage.
+ * RC codes use VAT-exclusive math (tax = gross × rate); standard codes use VAT-inclusive divisor math.
  */
-function calculateTaxAmount(percentage: string | undefined, amount: number, decimals: number) {
+function calculateTaxAmount(percentage: string | undefined, amount: number, decimals: number, isReverseCharge = false) {
     if (!percentage) {
         return 0;
     }
 
-    const divisor = Number(percentage.slice(0, -1)) / 100 + 1;
-    const taxAmount = (amount - amount / divisor) / 100;
+    const rate = Number(percentage.slice(0, -1)) / 100;
+    const taxAmount = isReverseCharge ? (amount * rate) / 100 : (amount - amount / (rate + 1)) / 100;
     return parseFloat(taxAmount.toFixed(decimals));
 }
 
@@ -165,6 +166,13 @@ function getTaxValue(policy: OnyxEntry<Policy>, transaction: OnyxEntry<Partial<T
 }
 
 /**
+ * Returns whether the resolved tax code is a reverse-charge (VAT-exclusive) rate.
+ */
+function getTaxReverseCharge(policy: OnyxEntry<Policy>, taxCode: string): boolean {
+    return getPolicyTaxRate(policy, resolveCurrentTaxCode(policy, taxCode))?.isReverseCharge ?? false;
+}
+
+/**
  * Computes tax amount, code, and value when a workspace distance expense uses a given mileage rate.
  */
 function getDistanceRateTaxUpdates(
@@ -191,7 +199,7 @@ function getDistanceRateTaxUpdates(
     const taxValue = taxCode ? getTaxValue(policy, transaction, taxCode) : undefined;
     const mileageRates = DistanceRequestUtils.getMileageRates(policy);
     const rateCurrency = mileageRates[customUnitRateID]?.currency ?? transaction?.currency ?? CONST.CURRENCY.USD;
-    const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, taxableAmount, getCurrencyDecimals(rateCurrency)));
+    const taxAmount = convertToBackendAmount(calculateTaxAmount(taxValue, taxableAmount, getCurrencyDecimals(rateCurrency), getTaxReverseCharge(policy, taxCode)));
 
     return {taxAmount, taxCode, taxValue, categoryTaxCode};
 }
@@ -210,7 +218,7 @@ function getCalculatedTaxAmount(
     const taxableAmount = Math.abs(getAmount(transaction));
     const taxCode = transaction?.taxCode ?? getDefaultTaxCode(policy, transaction, currency) ?? '';
     const taxPercentage = getTaxValue(policy, transaction, taxCode) ?? '';
-    return convertToBackendAmount(calculateTaxAmount(taxPercentage, taxableAmount, decimals));
+    return convertToBackendAmount(calculateTaxAmount(taxPercentage, taxableAmount, decimals, getTaxReverseCharge(policy, taxCode)));
 }
 
 /**
@@ -358,7 +366,9 @@ function getCategoryTaxDetails(
 
     const categoryTaxPercentage = getTaxValue(policy, transaction, categoryTaxCode);
     const categoryTaxAmount = categoryTaxPercentage
-        ? convertToBackendAmount(calculateTaxAmount(categoryTaxPercentage, getAmount(transaction), getCurrencyDecimals(getCurrency(transaction))))
+        ? convertToBackendAmount(
+              calculateTaxAmount(categoryTaxPercentage, getAmount(transaction), getCurrencyDecimals(getCurrency(transaction)), getTaxReverseCharge(policy, categoryTaxCode)),
+          )
         : undefined;
 
     return {categoryTaxCode, categoryTaxAmount, categoryTaxValue: categoryTaxPercentage};
@@ -375,6 +385,7 @@ export {
     getTaxCodeForDisplay,
     getTaxName,
     getTaxRateTitle,
+    getTaxReverseCharge,
     getTaxValue,
     getWorkspaceTaxesSettingsName,
     hasTaxRateWithMatchingValue,
