@@ -310,6 +310,27 @@ describe('useLifecycleActions', () => {
         }
     });
 
+    it('disables Approve in the More menu while a bulk action runs on the report', async () => {
+        // Given a bulk action that is removing the hold from expenses on the report
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, managerID: ACCOUNT_ID});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`, {isActionLoading: true});
+
+        // When the More menu builds its options
+        const {result} = renderHook(() =>
+            useLifecycleActions({
+                reportID: REPORT_ID,
+                startApprovedAnimation: jest.fn(),
+                startPaidAnimation: jest.fn(),
+                startSubmittedAnimation: jest.fn(),
+                onHoldMenuOpen: jest.fn(),
+            }),
+        );
+        await waitForBatchedUpdates();
+
+        // Then the user can't approve with the amounts from before the hold is removed
+        expect(result.current.actions[CONST.REPORT.SECONDARY_ACTIONS.APPROVE].disabled).toBe(true);
+    });
+
     it.each([
         {type: CONST.REPORT.TYPE.BILL, modalAction: ModalActions.CONFIRM, shouldCancel: true},
         {type: CONST.REPORT.TYPE.BILL, modalAction: ModalActions.DISMISS, shouldCancel: false},

@@ -10,10 +10,10 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
-const mockApprovalButtonProps: {current?: {onApprove: unknown; shouldPassMenuHidden?: boolean}} = {};
+const mockApprovalButtonProps: {current?: {onApprove: unknown; shouldPassMenuHidden?: boolean; isLoading?: boolean}} = {};
 jest.mock('@components/ExpenseHeaderApprovalButton', () => ({
     __esModule: true,
-    default: (props: {onApprove: unknown; shouldPassMenuHidden?: boolean}) => {
+    default: (props: {onApprove: unknown; shouldPassMenuHidden?: boolean; isLoading?: boolean}) => {
         mockApprovalButtonProps.current = props;
         return null;
     },
@@ -74,5 +74,22 @@ describe('Approve buttons that read Onyx when approving', () => {
         expect(mockApprovalButtonProps.current?.onApprove).toBe(mockApproveExpenseReport);
         // And it asks the menu to run it at the press with the hide promise
         expect(mockApprovalButtonProps.current?.shouldPassMenuHidden).toBe(true);
+    });
+
+    it('keeps the report header button loading while a bulk action runs on the report', async () => {
+        // Given a bulk action that is removing the hold from expenses on the report
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1`, {isActionLoading: true});
+
+        // When the Approve button renders
+        render(
+            <ApprovePrimaryAction
+                reportID="1"
+                chatReportID="2"
+            />,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user can't approve with the amounts from before the hold is removed
+        expect(mockApprovalButtonProps.current?.isLoading).toBe(true);
     });
 });

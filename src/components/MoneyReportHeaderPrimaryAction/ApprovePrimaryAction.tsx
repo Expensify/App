@@ -3,6 +3,7 @@ import ExpenseHeaderApprovalButton from '@components/ExpenseHeaderApprovalButton
 import {usePaymentAnimationsContext} from '@components/PaymentAnimationsContext';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailsByLogin from '@hooks/usePersonalDetailsByLogin';
 import usePolicy from '@hooks/usePolicy';
@@ -16,6 +17,7 @@ import {canIOUBePaid as canIOUBePaidAction, getNextApproverAccountID, hasHeldExp
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import {isActionLoadingSelector} from '@selectors/ReportMetaData';
 import React from 'react';
 
 import useConfirmApproval from './useConfirmApproval';
@@ -39,6 +41,10 @@ function ApprovePrimaryAction({reportID, chatReportID, isDisabled}: ApprovePrima
     const [expenseReportPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(iouReport?.policyID)}`);
     const policyApprovalRules = usePolicyApprovalRules(iouReport?.policyID);
     const personalDetailsByLogins = usePersonalDetailsByLogin();
+
+    // While the hold is being removed the amounts still leave out the held expenses, so the button waits for it to finish
+    const {isOffline} = useNetwork();
+    const [isActionLoading] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(reportID)}`, {selector: isActionLoadingSelector});
 
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
@@ -99,6 +105,7 @@ function ApprovePrimaryAction({reportID, chatReportID, isDisabled}: ApprovePrima
             transactions={transactions}
             shouldShowPayButton={shouldShowPayButton}
             isDisabled={!!isBlockSubmitDueToPreventSelfApproval || isDisabled}
+            isLoading={!isOffline && !!isActionLoading}
         />
     );
 }
