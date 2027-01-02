@@ -90,6 +90,9 @@ type DeleteMoneyRequestFunctionParams = {
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'];
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
 
+    /** RNVP of `iouReport`, needed to recalculate its title when the title is a formula. Falls back to the module-level Onyx cache when omitted */
+    iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
+
     /** Delays the write and its optimistic data until it settles. READs started meanwhile wait for the write. */
     writeBarrier?: WriteReadyBarrier;
 };
@@ -109,6 +112,9 @@ type PrepareToCleanUpMoneyRequestParams = {
     policy?: OnyxEntry<OnyxTypes.Policy>;
     currentUserAccountID: number;
     chatReportActions?: OnyxEntry<OnyxTypes.ReportActions>;
+
+    /** RNVP of `iouReport`, needed to recalculate its title when the title is a formula. Falls back to the module-level Onyx cache when omitted */
+    iouReportNameValuePairs?: OnyxEntry<OnyxTypes.ReportNameValuePairs>;
 };
 
 /** Builds the Onyx surface a delete needs to touch: updated report + preview action, thread/report deletion flags, sticky-total marker. */
@@ -127,6 +133,7 @@ function prepareToCleanUpMoneyRequest({
     policy,
     currentUserAccountID,
     chatReportActions,
+    iouReportNameValuePairs,
 }: PrepareToCleanUpMoneyRequestParams): PrepareToCleanUpMoneyRequestResult {
     const allTransactions = getAllTransactions();
     const allReportActions = getAllReportActionsFromIOU();
@@ -294,7 +301,7 @@ function prepareToCleanUpMoneyRequest({
                     overlay[priorTxn.transactionID] = {...priorTxn, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
                 }
             }
-            updatedIOUReport = maybeUpdateReportNameForFormulaTitle(updatedIOUReport, policy, getCurrencyDecimals, overlay);
+            updatedIOUReport = maybeUpdateReportNameForFormulaTitle(updatedIOUReport, policy, getCurrencyDecimals, overlay, iouReportNameValuePairs);
         }
     }
 
@@ -884,6 +891,7 @@ function deleteMoneyRequest({
     policy,
     getCurrencyDecimals,
     chatReportActions,
+    iouReportNameValuePairs,
     writeBarrier,
 }: DeleteMoneyRequestFunctionParams) {
     if (!transactionID) {
@@ -916,6 +924,7 @@ function deleteMoneyRequest({
         policy,
         currentUserAccountID,
         chatReportActions,
+        iouReportNameValuePairs,
     });
 
     // STEP 2: Build Onyx data
