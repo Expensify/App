@@ -39,13 +39,7 @@ type DateOfBirthStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPage
         shouldShowPatriotActLink?: boolean;
     };
 
-type DateOfBirthStepPropsWidened = Omit<DateOfBirthStepProps<keyof OnyxFormValuesMapping>, never>;
-
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function DateOfBirthStepImpl({
+function DateOfBirthStep<TFormID extends keyof OnyxFormValuesMapping>({
     formID,
     formTitle,
     customValidate,
@@ -57,14 +51,14 @@ function DateOfBirthStepImpl({
     footerComponent,
     shouldShowPatriotActLink = false,
     forwardedFSClass = CONST.FULLSTORY.CLASS.MASK,
-}: DateOfBirthStepPropsWidened) {
+}: DateOfBirthStepProps<TFormID>) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
     const minDate = subYears(new Date(), CONST.DATE_BIRTH.MAX_AGE);
     const maxDate = subYears(new Date(), CONST.DATE_BIRTH.MIN_AGE_FOR_PAYMENT);
 
-    const validate = (values: FormOnyxValues<keyof OnyxFormValuesMapping>): FormInputErrors<keyof OnyxFormValuesMapping> => {
+    const validate = (values: FormOnyxValues<TFormID>): FormInputErrors<TFormID> => {
         const errors = getFieldRequiredErrors(values, stepFields, translate);
 
         const formValues: Record<string, unknown> = values;
@@ -111,10 +105,6 @@ function DateOfBirthStepImpl({
             {shouldShowPatriotActLink && <PatriotActLink containerStyles={[styles.mt2]} />}
         </FormProvider>
     );
-}
-
-function DateOfBirthStep<TFormID extends keyof OnyxFormValuesMapping>(props: DateOfBirthStepProps<TFormID>) {
-    return <DateOfBirthStepImpl {...(props as unknown as DateOfBirthStepPropsWidened)} />;
 }
 
 export default DateOfBirthStep;

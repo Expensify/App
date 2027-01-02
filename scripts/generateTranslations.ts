@@ -169,7 +169,7 @@ class TranslationGenerator {
     /**
      * CLI instance for user prompts.
      */
-    /* eslint-disable @typescript-eslint/naming-convention */
+    /* eslint-disable hosted/naming-convention */
     private readonly cli: CLI<{
         flags: {
             'dry-run': {description: string};
@@ -199,7 +199,7 @@ class TranslationGenerator {
             };
         };
     }>;
-    /* eslint-enable @typescript-eslint/naming-convention */
+    /* eslint-enable hosted/naming-convention */
 
     /**
      * If a complex template expression comes from an existing translation file rather than ChatGPT, then the hashes of its spans will be serialized from the translated version of those spans.
@@ -218,7 +218,7 @@ class TranslationGenerator {
         this.api = api;
         this.languagesDir = process.env.LANGUAGES_DIR ?? path.join(__dirname, '../src/languages');
 
-        /* eslint-disable @typescript-eslint/naming-convention */
+        /* eslint-disable hosted/naming-convention */
         this.cli = new CLI({
             flags: {
                 'dry-run': {
@@ -292,7 +292,7 @@ class TranslationGenerator {
                 },
             },
         } as const);
-        /* eslint-enable @typescript-eslint/naming-convention */
+        /* eslint-enable hosted/naming-convention */
 
         this.targetLanguages = this.cli.namedArgs.locales;
         this.compareRef = this.cli.namedArgs['compare-ref'];

@@ -1,12 +1,13 @@
-import {getAdminExpensifyCardFeedEntries, partitionExpensifyCardFeedsForSelector} from '@libs/ExpensifyCardFeedSelectorUtils';
+import {filterTravelBillingFeedsForPolicy, getAdminExpensifyCardFeedEntries, partitionExpensifyCardFeedsForSelector} from '@libs/ExpensifyCardFeedSelectorUtils';
 import type {ExpensifyCardFeedEntry, ExpensifyCardFeedProgram} from '@libs/ExpensifyCardFeedSelectorUtils';
 
+import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useOnyx from './useOnyx';
 
-/** Pass a program set (e.g. TRAVEL_US) to list travel feeds; defaults to the US/GB card feeds. */
+/** Pass a program set to list other feeds than the default US/GB card feeds. With TRAVEL_US, feeds on another workspace's account are left out unless the policy is already linked to them. */
 function useExpensifyCardFeedsForFeedSelector(
     policyID: string | undefined,
     programs?: ExpensifyCardFeedProgram[],
@@ -23,7 +24,8 @@ function useExpensifyCardFeedsForFeedSelector(
     if (!policyID) {
         return {primaryFeeds: [], otherFeeds: [], allFeeds: []};
     }
-    const allFeeds = getAdminExpensifyCardFeedEntries(cardSettingsCollection, policies, domains, currentUserAccountID, programs);
+    const adminFeeds = getAdminExpensifyCardFeedEntries(cardSettingsCollection, policies, domains, currentUserAccountID, programs);
+    const allFeeds = programs?.includes(CONST.TRAVEL.PROGRAM_TRAVEL_US) ? filterTravelBillingFeedsForPolicy(adminFeeds, policyID, policies, domains) : adminFeeds;
     const {primary, other} = partitionExpensifyCardFeedsForSelector(allFeeds, policyID);
     return {primaryFeeds: primary, otherFeeds: other, allFeeds};
 }

@@ -442,15 +442,19 @@ describe('system message presentation', () => {
         });
 
         const legacyDelegateMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE>['originalMessage'] & {delegateAccountID: number} = {delegateAccountID: 2};
-        it.each([{actorAccountID: 2}, {delegateAccountID: 2}, {originalMessage: legacyDelegateMessage}])('keeps different actor/delegate identities in separate runs: %s', (overrides) => {
-            // Given updates attributed to different users or delegates
-            const actions = [systemAction('1'), systemAction('2', overrides), systemAction('3', overrides)];
-            // When constructing same-user groups
-            const state = getSystemMessageDisplayState(actions, new Set());
-            // Then the identity change starts a separate group
-            expect(state.displayReportActions.map((action) => action.reportActionID)).toEqual(['1', '2']);
-            expect(state.runsByAnchorReportActionID.get('2')?.reportActionIDs).toEqual(['2', '3']);
-        });
+        const historySupportMessage: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE>['originalMessage'] & {supportAccountID: number} = {supportAccountID: 2};
+        it.each([{actorAccountID: 2}, {delegateAccountID: 2}, {originalMessage: legacyDelegateMessage}, {supportAccountID: 2}, {originalMessage: historySupportMessage}])(
+            'keeps different actor/delegate/support agent identities in separate runs: %s',
+            (overrides) => {
+                // Given updates attributed to different users, delegates or support agents acting as the customer
+                const actions = [systemAction('1'), systemAction('2', overrides), systemAction('3', overrides)];
+                // When constructing same-user groups
+                const state = getSystemMessageDisplayState(actions, new Set());
+                // Then the identity change starts a separate group
+                expect(state.displayReportActions.map((action) => action.reportActionID)).toEqual(['1', '2']);
+                expect(state.runsByAnchorReportActionID.get('2')?.reportActionIDs).toEqual(['2', '3']);
+            },
+        );
 
         it('groups actions attributed to the same admin even when the raw submission actor differs', () => {
             const actions = [makeAction('1', CONST.REPORT.ACTIONS.TYPE.SUBMITTED, {adminAccountID: 2}), systemAction('2', {actorAccountID: 2})];

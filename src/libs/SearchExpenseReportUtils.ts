@@ -15,5 +15,5 @@ function buildExpenseReportsSearchQuery(reportIDs: string[]): SearchQueryString 
     return buildSearchQueryString(normalizedQueryJSON);
 }
 
-// eslint-disable-next-line import/prefer-default-export -- Utility file with a single named export for now; other expense report Search helpers belong here too.
+// eslint-disable-next-line hosted/prefer-default-export -- Utility file with a single named export for now; other expense report Search helpers belong here too.
 export {buildExpenseReportsSearchQuery};

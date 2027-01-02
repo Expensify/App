@@ -29,6 +29,9 @@ type SingleSelectPopupProps<T> = {
     /** Search input place holder */
     searchPlaceholder?: string;
 
+    /** Whether the search input takes focus when the popup opens */
+    autoFocus?: boolean;
+
     /** The default value to set when reset is clicked */
     defaultValue?: string;
 
@@ -59,6 +62,7 @@ function SingleSelectPopup<T extends string>({
     onChange,
     isSearchable,
     searchPlaceholder,
+    autoFocus,
     defaultValue,
     style,
     selectionListStyle,
@@ -103,6 +107,7 @@ function SingleSelectPopup<T extends string>({
                     hasTitle={!!label}
                     isSearchable={isSearchable}
                     searchPlaceholder={searchPlaceholder}
+                    autoFocus={autoFocus}
                     selectionListStyle={selectionListStyle}
                     shouldShowList={shouldShowList}
                     itemHeight={itemHeight}

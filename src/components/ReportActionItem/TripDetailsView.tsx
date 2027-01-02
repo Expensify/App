@@ -29,6 +29,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import StringUtils from '@libs/StringUtils';
 import {canDecideBooking, getBookingDeadlineText, getBookingStatusBadge, isBookingDeadlinePassed} from '@libs/TravelApprovalUtils';
+import {registerTripBookingCard} from '@libs/TripBookingCards';
 
 import variables from '@styles/variables';
 
@@ -442,15 +443,19 @@ function TripDetailsView({tripRoomReport, shouldShowHorizontalRule, tripTransact
             </View>
             <View style={[styles.gap5]}>
                 {reservationsData.map(({reservations, pnrID, currency, totalFareAmount}) => (
-                    <BookingSection
+                    <View
                         key={pnrID}
-                        reservations={reservations}
-                        pnrID={pnrID}
-                        totalFareAmount={totalFareAmount}
-                        currency={currency}
-                        tripRoomReport={tripRoomReport}
-                        bookingApproval={tripData?.bookingApprovalState?.[pnrID]}
-                    />
+                        ref={(card) => (card ? registerTripBookingCard(tripRoomReport.reportID, pnrID, card) : undefined)}
+                    >
+                        <BookingSection
+                            reservations={reservations}
+                            pnrID={pnrID}
+                            totalFareAmount={totalFareAmount}
+                            currency={currency}
+                            tripRoomReport={tripRoomReport}
+                            bookingApproval={tripData?.bookingApprovalState?.[pnrID]}
+                        />
+                    </View>
                 ))}
             </View>
             <SpacerView

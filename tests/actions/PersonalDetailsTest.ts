@@ -50,6 +50,41 @@ describe('actions/PersonalDetails', () => {
         jest.restoreAllMocks();
     });
 
+    describe('phone number address country', () => {
+        it.each([
+            ['US', '9833330123', '+19833330123'],
+            ['GB', '020 7123 4567', '+442071234567'],
+            ['US', '+442071234567', '+442071234567'],
+            ['', '9876543210', '+919876543210'],
+        ] as const)('uses %s to submit %s as %s in profile and card flows', (country, phoneNumber, expectedPhoneNumber) => {
+            // Given personal details entered from India with a potentially different address country
+            const values = {
+                country,
+                phoneNumber,
+                legalFirstName: 'Test',
+                legalLastName: 'User',
+                addressLine1: '123 Main St',
+                addressLine2: '',
+                zipPostCode: '94105',
+                city: 'Test City',
+                state: 'Test State',
+                dob: '1990-01-01',
+            };
+
+            // When the profile update and the card shipping/reveal payload are built
+            PersonalDetailsActions.updatePrivatePersonalDetails(values, '123456', 91);
+            const cardParameters = PersonalDetailsActions.buildSetPersonalDetailsAndShipExpensifyCardsParams(values, 91);
+
+            // Then both API paths submit the same address-based number, preserving explicit calling codes
+            expect(mockAPI.write).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_PRIVATE_PERSONAL_DETAILS,
+                expect.objectContaining({phoneNumber: expectedPhoneNumber, addressCountry: country}),
+                expect.anything(),
+            );
+            expect(cardParameters).toEqual(expect.objectContaining({phoneNumber: expectedPhoneNumber, addressCountry: country}));
+        });
+    });
+
     describe('updatePrivatePersonalDetailsForWallet', () => {
         const values = {
             legalFirstName: ' Jane ',
@@ -334,7 +369,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     displayName: expectedDisplayName,
                                     firstName: legalFirstName,
@@ -471,7 +506,7 @@ describe('actions/PersonalDetails', () => {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                     value: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         123: {
                             displayName,
                             firstName: legalFirstName,
@@ -520,7 +555,7 @@ describe('actions/PersonalDetails', () => {
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                     value: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         456: {
                             displayName,
                             firstName: legalFirstName,
@@ -561,7 +596,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     firstName: 'New',
                                     lastName: 'Name',
@@ -576,7 +611,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     firstName: 'Old',
                                     lastName: 'Name',
@@ -606,7 +641,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     firstName: 'New',
                                     lastName: 'Name',
@@ -620,7 +655,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     firstName: 'Old',
                                     lastName: 'Name',
@@ -665,7 +700,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     avatar: mockFile.uri,
                                     avatarThumbnail: mockFile.uri,
@@ -687,7 +722,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     pendingFields: {
                                         avatar: null,
@@ -701,7 +736,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     avatar: currentUserPersonalDetail.avatar,
                                     avatarThumbnail: currentUserPersonalDetail.avatarThumbnail ?? currentUserPersonalDetail.avatar,
@@ -741,7 +776,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     avatar: mockFile.uri,
                                     avatarThumbnail: mockFile.uri,
@@ -763,7 +798,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     pendingFields: {
                                         avatar: null,
@@ -777,7 +812,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     avatar: currentUserPersonalDetail.avatar,
                                     avatarThumbnail: currentUserPersonalDetail.avatarThumbnail ?? currentUserPersonalDetail.avatar,
@@ -816,7 +851,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     avatar: mockFile.uri,
                                     avatarThumbnail: mockFile.uri,
@@ -838,7 +873,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     pendingFields: {
                                         avatar: null,
@@ -852,7 +887,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     avatar: currentUserPersonalDetail.avatar,
                                     avatarThumbnail: currentUserPersonalDetail.avatarThumbnail ?? currentUserPersonalDetail.avatar,
@@ -890,7 +925,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     avatar: currentUserPersonalDetail.avatar,
                                     avatarThumbnail: currentUserPersonalDetail.avatar,
@@ -980,7 +1015,7 @@ describe('actions/PersonalDetails', () => {
                         onyxMethod: Onyx.METHOD.MERGE,
                         key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                         value: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             123: {
                                 avatar: expectedDefaultAvatar,
                                 fallbackIcon: null,
@@ -993,7 +1028,7 @@ describe('actions/PersonalDetails', () => {
                         onyxMethod: Onyx.METHOD.MERGE,
                         key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                         value: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             123: {
                                 avatar: currentUserPersonalDetail.avatar,
                                 fallbackIcon: currentUserPersonalDetail.fallbackIcon,
@@ -1026,7 +1061,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 123: {
                                     avatar: currentUserPersonalDetail.avatar,
                                     fallbackIcon: undefined,
@@ -1078,7 +1113,7 @@ describe('actions/PersonalDetails', () => {
                             onyxMethod: Onyx.METHOD.MERGE,
                             key: ONYXKEYS.PERSONAL_DETAILS_LIST,
                             value: {
-                                // eslint-disable-next-line @typescript-eslint/naming-convention
+                                // eslint-disable-next-line hosted/naming-convention
                                 456: {
                                     avatar: expectedDefaultAvatar,
                                     fallbackIcon: null,
