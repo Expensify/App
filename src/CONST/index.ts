@@ -1737,6 +1737,7 @@ const CONST = {
         TABLE_EDIT_MODE: 'tableEditMode',
         TAG_VISIBILITY: 'tagVisibility',
         VIOLATIONS_FIXER: 'violationsFixer',
+        CONCIERGE_FLIGHT_BOOKING: 'conciergeFlightBooking',
     },
     OAUTH_CONNECTIONS: {
         PROVIDER: {
@@ -11276,6 +11277,35 @@ const CONST = {
     NAVIGATION_TESTS: {
         DEFAULT_PARENT_ROUTE: {key: 'parentRouteKey', name: 'ParentNavigator'},
         DEFAULT_USE_RESPONSIVE_LAYOUT_VALUE,
+    },
+
+    /** The flight data Concierge attaches to its flight booking replies, read as `originalMessage.flightBooking` */
+    FLIGHT_BOOKING_CARD: {
+        VERSION: 1,
+        TYPE: {
+            RESULTS: 'results',
+            CHECKOUT: 'checkout',
+            OUTCOME: 'outcome',
+        },
+
+        /** The booking statuses an outcome card shows. Any other status keeps the plain message. */
+        STATUS: {
+            CONFIRMED: 'confirmed',
+            PENDING: 'pending',
+            PENDING_APPROVAL: 'pendingApproval',
+        },
+
+        /** Concierge's checkout summary asks for exactly this reply before it books */
+        BOOK_REPLY: 'yes',
+
+        /** A trip of this many legs is a round trip, whose legs are named outbound and return instead of counted */
+        ROUND_TRIP_LEG_COUNT: 2,
+
+        /** The departure day on a card, written the long way in the traveler's language, such as Thursday, January 14th, 2027 */
+        DATE_FORMAT: 'PPPP',
+
+        /** How many flights a results card lists before "Show all" */
+        COLLAPSED_FLIGHT_COUNT: 4,
     },
 
     TRAVEL: {
