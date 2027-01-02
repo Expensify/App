@@ -503,6 +503,35 @@ describe('ReportFetchHandler', () => {
         expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: REPORT_ID, shouldMarkAsRead: true, shouldKeepManualUnreadMarker: false}));
     });
 
+    it.each([false, true])('refreshes a mounted expense after a workspace move only if the destination is uncached (cached: %s)', async (isDestinationCached) => {
+        // Given a mounted Inbox expense whose route will stay the same after the move
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}` as const;
+        const destinationPolicyID = 'destination-policy';
+        await Onyx.merge(reportKey, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE, policyID: 'source-policy'});
+        if (isDestinationCached) {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${destinationPolicyID}`, {lastModified: 1});
+        }
+        await waitForBatchedUpdates();
+        renderHandler();
+        await waitForBatchedUpdates();
+        expect(mockOpenReport).toHaveBeenCalled();
+        mockOpenReport.mockClear();
+
+        // When only the expense's workspace changes, the report needs the new workspace's rate settings
+        await act(async () => {
+            await Onyx.merge(reportKey, {policyID: destinationPolicyID});
+            await waitForBatchedUpdates();
+        });
+
+        // Then an uncached move loads those settings without changing the report's read state
+        expect(mockOpenReport).toHaveBeenCalledTimes(isDestinationCached ? 0 : 1);
+        if (!isDestinationCached) {
+            expect(mockOpenReport).toHaveBeenCalledWith(
+                expect.objectContaining({reportID: REPORT_ID, fullPolicySnapshot: undefined, shouldMarkAsRead: false, shouldKeepManualUnreadMarker: true}),
+            );
+        }
+    });
+
     it('calls openReport again once the pre-mount marker is cleared', async () => {
         // Given a pre-mounted report that has completed its speculative lifecycle
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID});

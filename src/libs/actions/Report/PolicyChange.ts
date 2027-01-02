@@ -211,6 +211,8 @@ function buildDistanceRatePolicyChangeData({
     policy,
     transactions,
     shouldMigrateDistanceRates,
+    shouldDeferCategoryValidation,
+    shouldDeferDistanceRateValidation,
     movedReportActionCreated,
     currentUserAccountID,
     ownerLogin,
@@ -229,6 +231,8 @@ function buildDistanceRatePolicyChangeData({
     policy: Policy;
     transactions: Transaction[];
     shouldMigrateDistanceRates: boolean;
+    shouldDeferCategoryValidation?: boolean;
+    shouldDeferDistanceRateValidation?: boolean;
     movedReportActionCreated: string;
     currentUserAccountID: number;
     ownerLogin: string | undefined;
@@ -319,6 +323,8 @@ function buildDistanceRatePolicyChangeData({
                     enabledTagsByListName,
                     isInvoiceTransaction: false,
                     shouldRemoveRejectedExpenseViolation: true,
+                    shouldDeferCategoryValidation,
+                    shouldDeferDistanceRateValidation,
                     ownerLogin,
                     isVendorMatchingBetaEnabled,
                     iouReport: {...report, policyID: policy.id},

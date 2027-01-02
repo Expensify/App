@@ -175,7 +175,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {useRoute} from '@react-navigation/native';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {policyTypeSelector} from '@selectors/Policy';
+import {fullPolicySnapshotLastModifiedSelector, policyTypeSelector} from '@selectors/Policy';
 import {Str} from 'expensify-common';
 import React, {useState} from 'react';
 import {View} from 'react-native';
@@ -652,9 +652,29 @@ function MoneyRequestView({
     const distance = getDistanceInMeters(transactionBackup ?? updatedTransaction ?? transaction, unit);
     const currency = transactionCurrency ?? CONST.CURRENCY.USD;
     const hasRequiredCompanyCardViolation = transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.COMPANY_CARD_REQUIRED);
+    const isRateUnresolved = isDistanceRequest && rate === undefined && !isTrackExpense;
+    const reportPolicyID = moneyRequestReport?.policyID;
+    const [rateMove, setRateMove] = useState({reportID: parentReportID, policyID: reportPolicyID, awaitingPolicy: false});
+    if (rateMove.reportID !== parentReportID || (reportPolicyID && rateMove.policyID !== reportPolicyID)) {
+        // An initial policy load or navigation to another report is not a workspace move.
+        const didMove = rateMove.reportID === parentReportID && !!rateMove.policyID && !!reportPolicyID;
+        setRateMove({reportID: parentReportID, policyID: reportPolicyID, awaitingPolicy: didMove && isDistanceRequest});
+    }
+    const [fullPolicySnapshotLastModified] = useOnyx(
+        `${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(rateMove.awaitingPolicy ? rateMove.policyID : undefined)}`,
+        {selector: fullPolicySnapshotLastModifiedSelector},
+    );
+    const ratePolicy = distanceOriginalPolicy ?? policy;
+    // OpenReport can return the selected rate without marking the policy as a full snapshot.
+    const hasDestinationRate = ratePolicy?.id === rateMove.policyID && !!customUnitRateID && getDistanceRateCustomUnitRate(ratePolicy, customUnitRateID)?.rate !== undefined;
+    const hasDestinationPolicy = !!fullPolicySnapshotLastModified || (policy?.id === rateMove.policyID && !!policy?.isFromFullPolicy) || hasDestinationRate;
+    if (rateMove.awaitingPolicy && rateMove.reportID === parentReportID && rateMove.policyID === reportPolicyID && hasDestinationPolicy) {
+        setRateMove({...rateMove, awaitingPolicy: false});
+    }
+    const isRatePending = rateMove.awaitingPolicy && isRateUnresolved && isPolicyExpenseChat && !hasDestinationPolicy;
     const isCustomUnitOutOfPolicy =
         transactionViolations.some((violation) => violation.name === CONST.VIOLATIONS.CUSTOM_UNIT_OUT_OF_POLICY) ||
-        (isDistanceRequest && rate === undefined && !isTrackExpense) ||
+        (isRateUnresolved && !isRatePending) ||
         (isDistanceRequest && isSelectedRateEnabled === false && !isExpenseUnreported);
     const calculateFromTransactionData = isTrackExpense && rate === undefined;
     const distanceUnit = calculateFromTransactionData ? transaction?.comment?.customUnit?.distanceUnit : unit;

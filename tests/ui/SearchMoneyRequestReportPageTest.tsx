@@ -23,7 +23,7 @@ import Log from '@libs/Log';
 import useClearReportActionDraftsOnReportChange from '@pages/inbox/report/useClearReportActionDraftsOnReportChange';
 import SearchMoneyRequestReportPage from '@pages/Search/SearchMoneyRequestReportPage';
 
-import {createTransactionThreadReport} from '@userActions/Report';
+import {createTransactionThreadReport, openReport} from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -274,6 +274,37 @@ describe('SearchMoneyRequestReportPage (legacy transaction self-heal)', () => {
     afterEach(async () => {
         await waitForBatchedUpdatesWithAct();
         await Onyx.clear();
+    });
+
+    it.each([1, 3])('refreshes the open expense report when it moves to an uncached workspace (expense count: %i)', async (expenseCount) => {
+        // Given a mounted report with stable IDs, including the case where more than two expenses normally prevent another fetch
+        const transactions = Array.from({length: expenseCount}, (_, index) => buildTransaction(`moved-expense-${index}`, REPORT_ID));
+        const reportActions = transactions.map((transaction) => buildIOUAction(`action-${transaction.transactionID}`, transaction.transactionID));
+        await seedReportActions(REPORT_ID, reportActions);
+        const report = {...mockReport, policyID: 'source-policy'};
+        const {rerender} = renderPage({
+            report,
+            allReportTransactions: Object.fromEntries(transactions.map((transaction) => [transaction.transactionID, transaction])),
+            reportActions,
+            transactionThreadReportID: 'existing-thread',
+        });
+        await waitForBatchedUpdatesWithAct();
+        expect(openReport).toHaveBeenCalledTimes(1);
+        jest.mocked(openReport).mockClear();
+
+        // When the workspace changes in Onyx while the same expense screen remains mounted
+        const originalUseOnyx = mockUseOnyx.getMockImplementation();
+        mockUseOnyx.mockImplementation((key) =>
+            key === `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`
+                ? [{...report, policyID: 'destination-policy'}, {status: 'loaded'}]
+                : (originalUseOnyx?.(key) ?? [undefined, {status: 'loaded'}]),
+        );
+        rerender(<SearchMoneyRequestReportPage {...pageProps} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then OpenReport requests the destination settings without requiring the member to reopen the expense
+        expect(openReport).toHaveBeenCalledTimes(1);
+        expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: REPORT_ID, fullPolicySnapshot: undefined}));
     });
 
     it('self-heals when the report has a single non-IOU action (e.g. just CREATED)', async () => {

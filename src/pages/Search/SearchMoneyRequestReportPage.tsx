@@ -205,9 +205,10 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
 
     useRHPWidth(shouldShowSuperWideRHP ? 'super-wide' : 'wide');
 
-    // Tracks initial mount to ensure openReport is called once for multi-transaction reports
+    // Fetch multi-transaction reports on mount and after a move to an uncached workspace.
     const isInitialMountRef = useRef(true);
     const prevReportIDFromRoute = usePrevious(reportIDFromRoute);
+    const previousReportPolicyID = usePrevious(reportPolicyID);
 
     useEffect(() => {
         // Reset flag when reportID changes (screen stays mounted but navigates to different report)
@@ -215,8 +216,9 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
             isInitialMountRef.current = true;
         }
 
-        // Guard prevents calling openReport for multi-transaction reports
-        if (visibleTransactions.length > 2 && !isInitialMountRef.current) {
+        // The expense can stay mounted after a move, so fetch the destination settings if we have no full policy snapshot.
+        const shouldFetchDestinationPolicy = !!previousReportPolicyID && !!reportPolicyID && previousReportPolicyID !== reportPolicyID && !fullPolicySnapshotLastModified;
+        if (visibleTransactions.length > 2 && !isInitialMountRef.current && !shouldFetchDestinationPolicy) {
             return;
         }
 
@@ -254,9 +256,9 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
         // oneTransactionID updates after transactionThreadReportID,
         // so we need it in dependencies to re-run the effect with the correct remaining transaction.
         // For more details see https://github.com/Expensify/App/pull/80107
-        // We don't want this hook to re-run on the every report change
+        // Watch the policy ID so a workspace move refreshes the report without refetching for unrelated report updates.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [reportIDFromRoute, transactionThreadReportID, oneTransactionID]);
+    }, [reportIDFromRoute, transactionThreadReportID, oneTransactionID, reportPolicyID]);
 
     useOptimisticTransactionThreadOffline(report, reportActions, transactionThreadReportID);
 

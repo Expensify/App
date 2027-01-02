@@ -767,6 +767,8 @@ const ViolationsUtils = {
         iouReport,
         isFromExpenseReport,
         shouldRemoveRejectedExpenseViolation,
+        shouldDeferCategoryValidation,
+        shouldDeferDistanceRateValidation,
         distanceOriginalPolicy,
         ownerLogin: ownerLoginParam,
         isVendorMatchingBetaEnabled,
@@ -784,6 +786,8 @@ const ViolationsUtils = {
         iouReport?: OnyxEntry<Report>;
         isFromExpenseReport?: boolean;
         shouldRemoveRejectedExpenseViolation?: boolean;
+        shouldDeferCategoryValidation?: boolean;
+        shouldDeferDistanceRateValidation?: boolean;
         distanceOriginalPolicy?: OnyxEntry<Policy>;
         ownerLogin: string | undefined;
         /** Undefined while the account betas are still loading, which leaves the inactive vendor violation untouched */
@@ -848,8 +852,8 @@ const ViolationsUtils = {
             // so in-situ creation doesn't trigger a "categoryOutOfPolicy" violation before the server confirms it.
             const isCategoryInPolicy = categoryKey ? !!(categoryData?.enabled || categoryData?.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD) : false;
 
-            // Add 'categoryOutOfPolicy' violation if category is not in policy
-            if (!hasCategoryOutOfPolicyViolation && !isCategoryMissing(categoryKey) && !isCategoryInPolicy) {
+            // An uncached destination's categories are validated by the server when it processes the move.
+            if (!shouldDeferCategoryValidation && !hasCategoryOutOfPolicyViolation && !isCategoryMissing(categoryKey) && !isCategoryInPolicy) {
                 newTransactionViolations.push({name: 'categoryOutOfPolicy', type: CONST.VIOLATION_TYPES.VIOLATION, showInReview: true});
             }
 
@@ -932,7 +936,8 @@ const ViolationsUtils = {
 
         const customUnitRateID = updatedTransaction?.comment?.customUnit?.customUnitRateID;
         const isDistanceRequestForCustomUnit = TransactionUtils.isDistanceRequest(updatedTransaction);
-        if (customUnitRateID && customUnitRateID.length > 0 && (!isSelfDM || isDistanceRequestForCustomUnit)) {
+        const shouldValidateCustomUnit = !isDistanceRequestForCustomUnit || !shouldDeferDistanceRateValidation;
+        if (shouldValidateCustomUnit && customUnitRateID && customUnitRateID.length > 0 && (!isSelfDM || isDistanceRequestForCustomUnit)) {
             // A P2P distance rate (FAKE_P2P_ID) isn't tied to any workspace, so it can never be "out of policy"
             // when the expense is genuinely P2P (a person chat or self DM). Clear any stale violation instead of
             // flagging it. This prevents a spurious "Rate not valid for this workspace" from appearing optimistically

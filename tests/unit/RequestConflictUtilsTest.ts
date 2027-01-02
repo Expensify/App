@@ -404,6 +404,32 @@ describe('RequestConflictUtils', () => {
     });
 
     describe('resolveOpenReportDuplicationConflictAction', () => {
+        it.each([WRITE_COMMANDS.CHANGE_REPORT_POLICY, WRITE_COMMANDS.CHANGE_REPORT_POLICY_AND_INVITE_SUBMITTER])('queues a fresh OpenReport after %s', (command) => {
+            // Given a report opened offline before the user moves it to another workspace
+            const open = {command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1'}};
+            const move = {command, data: {reportID: '1'}};
+
+            // When the report requests the destination settings and then refreshes again
+            const first = resolveOpenReportDuplicationConflictAction<OnyxKey>([open, move], open.data);
+            const repeat = resolveOpenReportDuplicationConflictAction<OnyxKey>([open, move, open], open.data);
+
+            // Then only the request after the move can load the destination settings
+            expect(first).toEqual({conflictAction: {type: 'push'}});
+            expect(repeat).toEqual({conflictAction: {type: 'replace', index: 2}});
+        });
+
+        it('still replaces an OpenReport when a different report changes workspace', () => {
+            // Given a queued workspace change for another report
+            const open = {command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '1'}};
+            const move = {command: WRITE_COMMANDS.CHANGE_REPORT_POLICY, data: {reportID: '2'}};
+
+            // When the original report is opened again
+            const result = resolveOpenReportDuplicationConflictAction<OnyxKey>([open, move], open.data);
+
+            // Then the unrelated move does not require another request
+            expect(result).toEqual({conflictAction: {type: 'replace', index: 0}});
+        });
+
         it('returns push when no matching OpenReport for the reportID exists in the queue', () => {
             const persistedRequests = [{command: 'OpenApp'}, {command: WRITE_COMMANDS.OPEN_REPORT, data: {reportID: '2'}}];
             const result = resolveOpenReportDuplicationConflictAction<OnyxKey>(persistedRequests, {reportID: '1'});

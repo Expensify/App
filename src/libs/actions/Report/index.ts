@@ -102,6 +102,7 @@ import {addSMSDomainIfPhoneNumber} from '@libs/PhoneNumber';
 import {isMapOrGPSRequired} from '@libs/PolicyDistanceRatesUtils';
 import {
     getDefaultApprover,
+    getDistanceRateCustomUnit,
     isGroupPolicy,
     getMemberAccountIDsForWorkspace,
     getReimbursementChoice,
@@ -2146,10 +2147,24 @@ function openReport(params: OpenReportActionParams) {
         },
     ];
 
-    // A request for the newest page replaces a queued one, so it also has to record the results that the queued one's callers wait for. They can be in another tab.
-    const replacedRequest = reportActionID
-        ? undefined
-        : getAll().find((request) => request.command === WRITE_COMMANDS.OPEN_REPORT && request.data?.reportID === reportID && !request.data?.reportActionID);
+    const parameters: OpenReportParams = {
+        reportID,
+        reportActionID,
+        emailList: participantLoginList ? participantLoginList.join(',') : '',
+        accountIDList: participantAccountIDList ? participantAccountIDList.join(',') : '',
+        parentReportActionID,
+        transactionID: transaction?.transactionID,
+        includePartiallySetupBankAccounts: true,
+        useLastUnreadReportAction: shouldMarkAsRead ? true : undefined,
+        includeLockedBankAccounts: true,
+        fullPolicySnapshotPolicyID: fullPolicySnapshot?.policyID,
+        fullPolicySnapshotLastModified: fullPolicySnapshot?.lastModified,
+    };
+
+    // Only inherit results from the request being replaced. An earlier OpenReport may belong to the previous workspace.
+    const queuedRequests = getAll();
+    const conflict = reportActionID || isFromDeepLink ? undefined : resolveOpenReportDuplicationConflictAction(queuedRequests, parameters).conflictAction;
+    const replacedRequest = conflict?.type === 'replace' ? queuedRequests.at(conflict.index) : undefined;
     const openReportResultIDs = replacedRequest ? getExpectedOpenReportResultIDs(replacedRequest) : [];
     if (requestedResultID) {
         openReportResultIDs.push(requestedResultID);
@@ -2179,20 +2194,6 @@ function openReport(params: OpenReportActionParams) {
     }
 
     const finallyData: Array<OnyxUpdate<typeof ONYXKEYS.RAM_ONLY_IS_CHECKING_PUBLIC_ROOM>> = [];
-
-    const parameters: OpenReportParams = {
-        reportID,
-        reportActionID,
-        emailList: participantLoginList ? participantLoginList.join(',') : '',
-        accountIDList: participantAccountIDList ? participantAccountIDList.join(',') : '',
-        parentReportActionID,
-        transactionID: transaction?.transactionID,
-        includePartiallySetupBankAccounts: true,
-        useLastUnreadReportAction: shouldMarkAsRead ? true : undefined,
-        includeLockedBankAccounts: true,
-        fullPolicySnapshotPolicyID: fullPolicySnapshot?.policyID,
-        fullPolicySnapshotLastModified: fullPolicySnapshot?.lastModified,
-    };
 
     if (optimisticSelfDMReport) {
         optimisticData.push({
@@ -9527,6 +9528,12 @@ function buildOptimisticChangePolicyData({
 
     // Queued deletions retain their report ID, but moving the report must not revive or count them.
     const activeReportTransactions = reportTransactions.filter((transaction) => transaction.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE);
+    // The status before this move, which can reopen or close the report, decides whether the expenses are repriced.
+    const shouldMigrateDistanceRates = isOpenOrSubmitted && isGroupPolicy(policy);
+    const distanceCustomUnit = getDistanceRateCustomUnit(policy);
+    // A workspace summary can be selectable before its expense settings are available for optimistic validation.
+    const shouldDeferDistanceRateValidation =
+        shouldMigrateDistanceRates && !policy.isFromFullPolicy && policy.areDistanceRatesEnabled !== false && (!distanceCustomUnit?.rates || !distanceCustomUnit.attributes);
     const {
         optimisticData: distanceRateOptimisticData,
         successData: distanceRateSuccessData,
@@ -9539,8 +9546,9 @@ function buildOptimisticChangePolicyData({
         report,
         policy,
         transactions: activeReportTransactions,
-        // The status before this move, which can reopen or close the report, decides whether the expenses are repriced.
-        shouldMigrateDistanceRates: isOpenOrSubmitted && isGroupPolicy(policy),
+        shouldMigrateDistanceRates,
+        shouldDeferCategoryValidation: policyCategories == null,
+        shouldDeferDistanceRateValidation,
         movedReportActionCreated: optimisticMovedReportAction.created,
         currentUserAccountID,
         ownerLogin,

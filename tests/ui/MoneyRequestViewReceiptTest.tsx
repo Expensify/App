@@ -127,16 +127,17 @@ const expensePolicy: Policy = {
     outputCurrency: CONST.CURRENCY.USD,
 };
 
-const renderMoneyRequestView = () =>
-    render(
-        <ComposeProviders components={[OnyxListItemProvider]}>
-            <MoneyRequestView
-                transactionThreadReport={threadReport}
-                parentReportID={expenseReportID}
-                expensePolicy={expensePolicy}
-            />
-        </ComposeProviders>,
-    );
+const moneyRequestView = (policy = expensePolicy) => (
+    <ComposeProviders components={[OnyxListItemProvider]}>
+        <MoneyRequestView
+            transactionThreadReport={threadReport}
+            parentReportID={expenseReportID}
+            expensePolicy={policy}
+        />
+    </ComposeProviders>
+);
+
+const renderMoneyRequestView = () => render(moneyRequestView());
 
 const setupTestData = async () => {
     const iouReportAction = {
@@ -225,6 +226,73 @@ describe('MoneyRequestView receipt visibility with a wide RHP open', () => {
         await waitFor(() => {
             expect(screen.getByTestId('money-request-receipt-view')).toBeOnTheScreen();
         });
+    });
+
+    async function moveExpenseToUncachedWorkspace() {
+        mockedUseWideRHPState.mockReturnValue(defaultWideRHPStateContextValue);
+        await setupTestData();
+        const destinationPolicy: Policy = {...expensePolicy, id: 'destination-policy', outputCurrency: 'AFN', isFromFullPolicy: false};
+        const destinationPolicyKey = `${ONYXKEYS.COLLECTION.POLICY}${destinationPolicy.id}` as const;
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}` as const;
+        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}` as const;
+        const rateID = 'destination-rate';
+        await act(async () => {
+            await Onyx.set(destinationPolicyKey, destinationPolicy);
+            await Onyx.merge(transactionKey, {iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MANUAL});
+        });
+        const {rerender} = renderMoneyRequestView();
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            await Onyx.merge(reportKey, {policyID: destinationPolicy.id});
+            await Onyx.merge(transactionKey, {
+                modifiedAmount: -800,
+                modifiedCurrency: 'AFN',
+                comment: {customUnit: {customUnitRateID: rateID, distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES, quantity: 10}},
+            });
+        });
+        rerender(moneyRequestView(destinationPolicy));
+        return {destinationPolicy, destinationPolicyKey, rateID, rerender};
+    }
+
+    it('exits the pending rate state when the full policy snapshot arrives without the selected rate', async () => {
+        // Given a moved expense whose rate cannot be checked until the destination settings arrive
+        const {destinationPolicy} = await moveExpenseToUncachedWorkspace();
+        expect(await screen.findByText('iou.fieldPending')).toBeOnTheScreen();
+        expect(screen.queryByText('common.rateOutOfPolicy')).not.toBeOnTheScreen();
+
+        // When the full snapshot arrives without the selected rate
+        await act(async () => Onyx.set(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${destinationPolicy.id}`, {lastModified: 123}));
+
+        // Then the missing rate is out of policy and the expense no longer shows Pending
+        expect(await screen.findByText('common.rateOutOfPolicy')).toBeOnTheScreen();
+        expect(screen.queryByText('iou.fieldPending')).not.toBeOnTheScreen();
+    });
+
+    it('exits the pending rate state when the destination rate arrives without a full policy snapshot', async () => {
+        // Given a mounted distance expense that moves to a workspace whose rates are uncached
+        const {destinationPolicy, destinationPolicyKey, rateID, rerender} = await moveExpenseToUncachedWorkspace();
+        expect(screen.queryByText('common.rateOutOfPolicy')).not.toBeOnTheScreen();
+
+        // When OpenReport supplies the exact rate without a full-policy marker, the same view displays it
+        const policyWithRates: Policy = {
+            ...destinationPolicy,
+            customUnits: {
+                distance: {
+                    name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
+                    customUnitID: 'distance',
+                    attributes: {unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES},
+                    rates: {[rateID]: {customUnitRateID: rateID, rate: 80, currency: 'AFN', enabled: true}},
+                },
+            },
+        };
+        await act(async () => Onyx.set(destinationPolicyKey, policyWithRates));
+        rerender(moneyRequestView(policyWithRates));
+        expect(await screen.findByText(/AFN.*0\.8.*common\.mile/)).toBeOnTheScreen();
+
+        // Then losing the rate later shows the normal warning instead of falling back into move pending
+        await act(async () => Onyx.set(destinationPolicyKey, destinationPolicy));
+        rerender(moneyRequestView(destinationPolicy));
+        expect(await screen.findByText('common.rateOutOfPolicy')).toBeOnTheScreen();
     });
 
     it('hides the inline receipt for the view that owns the wide RHP', async () => {
