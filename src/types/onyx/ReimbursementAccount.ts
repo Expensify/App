@@ -295,6 +295,9 @@ type WiseBusinessOnboarding = {
 
     /** True when the saved business page picks an industry that cannot be onboarded. Built by the server on every send and never stored. */
     hasRestrictedIndustry?: boolean;
+
+    /** The admin already setting up Wise on another copy of this shared bank account, which stops this copy's setup. Built by the server on every send and never stored. */
+    sharedOnboardingAccountID?: number;
 };
 
 /** The step in an reimbursement account's ach data */
