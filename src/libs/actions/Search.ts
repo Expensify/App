@@ -2872,7 +2872,7 @@ function queueBulkUnapproveReports(jsonQuery: string) {
 
 /** Queues an unapprove for each of the given reports in one request. The ones the user can't unapprove are listed as failed. */
 function queueBulkUnapproveSelectedReports(reportIDs: string[]) {
-    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.UNAPPROVE);
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.UNAPPROVE, undefined, reportIDs);
     write(WRITE_COMMANDS.QUEUE_BULK_UNAPPROVE_REPORT, {reportIDList: reportIDs.join(','), bulkActionID}, onyxData);
 }
 

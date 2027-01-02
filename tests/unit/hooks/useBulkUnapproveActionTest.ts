@@ -51,10 +51,9 @@ jest.mock('@hooks/usePermissions', () => ({
     default: () => ({isBetaEnabled: () => false}),
 }));
 
-let mockDelegateAccountID: number | undefined;
 jest.mock('@hooks/usePaymentContext', () => ({
     __esModule: true,
-    default: () => ({delegateAccountID: mockDelegateAccountID}),
+    default: () => ({delegateAccountID: undefined}),
 }));
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -120,10 +119,10 @@ describe('useBulkUnapproveAction', () => {
         Onyx.init({keys: ONYXKEYS});
     });
 
-    beforeEach(() => {
+    beforeEach(async () => {
         jest.clearAllMocks();
         mockIsOffline = false;
-        mockDelegateAccountID = undefined;
+        await Onyx.clear();
     });
 
     it('unapproves several selected reports in one request', async () => {
@@ -174,15 +173,14 @@ describe('useBulkUnapproveAction', () => {
     });
 
     it('unapproves each selected report with its own request when a copilot unapproves them', async () => {
-        // Given two selected reports
-        mockDelegateAccountID = 77;
+        // Given a copilot, whose details haven't loaded yet, acting for the approver of two selected reports
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
 
-        // When a copilot unapproves them
+        // When they unapprove them
         await unapproveReports({report1: CONST.REPORT.TYPE.EXPENSE, report2: CONST.REPORT.TYPE.EXPENSE});
 
         // Then nothing is queued in bulk, because each report's history has to say that the copilot unapproved it
         expect(unapproveExpenseReport).toHaveBeenCalledTimes(2);
-        expect(unapproveExpenseReport).toHaveBeenCalledWith(expect.objectContaining({delegateAccountID: 77}));
         expect(queueBulkUnapproveSelectedReports).not.toHaveBeenCalled();
     });
 

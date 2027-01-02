@@ -5,6 +5,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
 import {
     getPolicyFromSearchSnapshot,
@@ -17,7 +18,6 @@ import {
 import {isBillReport} from '@libs/BillUtils';
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
-import {getIsOffline} from '@libs/NetworkState';
 import {hasAccountingConnections} from '@libs/PolicyUtils';
 import {isUnapproveAction} from '@libs/ReportSecondaryActionUtils';
 import {hasViolations as hasViolationsReportUtils, isExported} from '@libs/ReportUtils';
@@ -33,6 +33,7 @@ import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
 import useConfirmModal from './useConfirmModal';
@@ -83,6 +84,7 @@ function useBulkUnapproveAction({
     const {showConfirmModal} = useConfirmModal();
     const {accountID, email, login: currentUserLogin} = useCurrentUserPersonalDetails();
     const {delegateAccountID} = usePaymentContext();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const {isBetaEnabled} = usePermissions();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -154,10 +156,9 @@ function useBulkUnapproveAction({
             return;
         }
 
-        // The backend's bulk unapprove doesn't cover bills or record which copilot acted, and its status modal can't finish offline, so those selections
-        // are unapproved report by report.
+        // The backend's bulk unapprove doesn't cover bills, so a selection with one is unapproved report by report.
         const hasSelectedBill = uniqueReportIDs.some((reportID) => isBillReport(getReportFromSearchSnapshot(reportID, searchData, allReports)));
-        if (uniqueReportIDs.length > 1 && !hasSelectedBill && !getIsOffline() && !delegateAccountID) {
+        if (!hasSelectedBill && canQueueBulkAction(uniqueReportIDs.length, isActingAsDelegate)) {
             queueBulkUnapproveSelectedReports(uniqueReportIDs);
             playSound(SOUNDS.SUCCESS);
             clearSelectedTransactions();
