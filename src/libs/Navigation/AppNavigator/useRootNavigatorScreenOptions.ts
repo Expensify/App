@@ -11,17 +11,21 @@ import {toViewStyle} from '@libs/WebOnlyStyleUtils';
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
+import SCREENS from '@src/SCREENS';
 
+import type {ParamListBase, RouteProp} from '@react-navigation/native';
 import type {StackCardInterpolationProps} from '@react-navigation/stack';
+
+import {getFocusedRouteNameFromRoute} from '@react-navigation/native';
 
 import type {EnterAnimation} from './useModalCardStyleInterpolator';
 
 import hideKeyboardOnSwipe from './hideKeyboardOnSwipe';
-import RHP_WEB_TRANSITION_SPEC, {getNarrowLayoutTransitionSpec} from './RHPTransitionSpec';
+import RHP_WEB_TRANSITION_SPEC, {getAddExistingExpenseTransitionSpec, getNarrowLayoutTransitionSpec} from './RHPTransitionSpec';
 import useModalCardStyleInterpolator from './useModalCardStyleInterpolator';
 
 type RootNavigatorScreenOptions = {
-    rightModalNavigator: PlatformStackNavigationOptions;
+    rightModalNavigator: (props: {route: RouteProp<ParamListBase>}) => PlatformStackNavigationOptions;
     centeredModalNavigator: PlatformStackNavigationOptions;
     basicModalNavigator: PlatformStackNavigationOptions;
     onboardingModalNavigator: PlatformStackNavigationOptions;
@@ -36,6 +40,13 @@ const commonScreenOptions: PlatformStackNavigationOptions = {
     },
 };
 
+function getRightModalTransitionSpec(route: RouteProp<ParamListBase>, shouldUseNarrowLayout: boolean) {
+    if (!shouldUseNarrowLayout) {
+        return RHP_WEB_TRANSITION_SPEC;
+    }
+    return getFocusedRouteNameFromRoute(route) === SCREENS.RIGHT_MODAL.ADD_EXISTING_EXPENSE ? getAddExistingExpenseTransitionSpec() : getNarrowLayoutTransitionSpec();
+}
+
 const useRootNavigatorScreenOptions = () => {
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
@@ -46,6 +57,7 @@ const useRootNavigatorScreenOptions = () => {
     const fullScreenEnter: EnterAnimation = shouldUseNarrowLayout ? {kind: 'slide-from-width'} : {kind: 'none'};
     const onboardingEnter: EnterAnimation = onboardingIsMediumOrLargerScreenWidth ? {kind: 'fade'} : {kind: 'slide-from-width'};
     const rhpEnter: EnterAnimation = shouldUseNarrowLayout ? {kind: 'slide-from-width'} : {kind: 'slide-and-fade', distancePx: CONST.MODAL.RHP_ENTER_OFFSET_PX_WEB};
+    const interpolateRightModal = (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: rhpEnter, applySidePanelOffset: true});
 
     // Web dims the screen behind a centered modal with the modal's Overlay. Native has no Overlay, so the modal screen's
     // own background dims it.
@@ -72,7 +84,7 @@ const useRootNavigatorScreenOptions = () => {
     };
 
     return {
-        rightModalNavigator: {
+        rightModalNavigator: ({route}) => ({
             ...commonScreenOptions,
             ...hideKeyboardOnSwipe,
             animation: Animations.SLIDE_FROM_RIGHT,
@@ -82,15 +94,11 @@ const useRootNavigatorScreenOptions = () => {
                 presentation: Presentation.TRANSPARENT_MODAL,
                 // The wide RHP draws its own scrim (BaseOverlay), so drop react-navigation's dark card overlay behind the floating card. Narrow keeps it, as nothing else dims the background there.
                 cardOverlayEnabled: shouldUseNarrowLayout,
-                cardStyleInterpolator: (props: StackCardInterpolationProps) =>
-                    modalCardStyleInterpolator({
-                        props,
-                        enter: rhpEnter,
-                        applySidePanelOffset: true,
-                    }),
-                transitionSpec: shouldUseNarrowLayout ? getNarrowLayoutTransitionSpec() : RHP_WEB_TRANSITION_SPEC,
+                cardStyleInterpolator: interpolateRightModal,
+                // A full-screen report dismisses the entire panel, so the child picker's close animation never runs.
+                transitionSpec: getRightModalTransitionSpec(route, shouldUseNarrowLayout),
             },
-        },
+        }),
         basicModalNavigator,
         onboardingModalNavigator: {
             ...basicModalNavigator,

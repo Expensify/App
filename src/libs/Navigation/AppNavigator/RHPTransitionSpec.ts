@@ -21,5 +21,15 @@ function getNarrowLayoutTransitionSpec(): StackNavigationOptions['transitionSpec
     return isMobileSafari() ? MOBILE_SAFARI_NARROW_TRANSITION_SPEC : undefined;
 }
 
-export {getNarrowLayoutTransitionSpec};
+// The expense move waits for the picker to close. The default spring keeps settling after the draft is visible.
+const ADD_EXISTING_EXPENSE_NARROW_TRANSITION_SPEC = {
+    open: TransitionSpecs.TransitionIOSSpec,
+    close: {animation: 'timing', config: {duration: CONST.MODAL.ANIMATION_TIMING.NARROW_SLIDE_DURATION_OUT_WEB}},
+} satisfies StackNavigationOptions['transitionSpec'];
+
+function getAddExistingExpenseTransitionSpec() {
+    return getNarrowLayoutTransitionSpec() ?? ADD_EXISTING_EXPENSE_NARROW_TRANSITION_SPEC;
+}
+
+export {getAddExistingExpenseTransitionSpec, getNarrowLayoutTransitionSpec};
 export default RHP_WEB_TRANSITION_SPEC;
