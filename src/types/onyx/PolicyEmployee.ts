@@ -34,8 +34,14 @@ type PolicyEmployee = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Email of the user this user forwards all reports to when the report total is over the 'approvalLimit' */
         overLimitForwardsTo?: string;
 
-        /** Whether the member holds an active Expensify Card on this workspace, which blocks removing them from it */
-        hasActiveExpensifyCard?: boolean;
+        /**
+         * Set by the backend when the member has Expensify Card expenses that are unreported or on a draft report in this workspace,
+         * even on a deactivated card. The backend refuses to remove the member from the workspace until those expenses are submitted.
+         */
+        hasBlockingExpensifyCardExpenses?: boolean;
+
+        /** Set by the backend when removing the member deactivates one of their Expensify Cards, because no other workspace gives them access to the card's feed */
+        hasExpensifyCardToDeactivateOnRemoval?: boolean;
 
         /** Whether the member is based in an office. When absent, the workspace default applies. */
         hasOfficeWorkArrangement?: boolean;

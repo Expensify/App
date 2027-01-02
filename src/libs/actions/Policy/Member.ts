@@ -425,10 +425,38 @@ function findNextApproverInChain(policy: OnyxEntry<Policy>, selectedMemberEmails
 }
 
 /**
+ * Builds the row state of members whose Expensify Card expenses block removing them: still pending removal, with the error that explains why.
+ * Dismissing the error keeps the member.
+ */
+function buildBlockedMembersState(blockedMemberErrors: Record<string, string>): OnyxCollectionInputValue<PolicyEmployee> {
+    const blockedMembersState: OnyxCollectionInputValue<PolicyEmployee> = {};
+    for (const [email, error] of Object.entries(blockedMemberErrors)) {
+        blockedMembersState[email] = {
+            pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
+            errors: ErrorUtils.getMicroSecondOnyxErrorWithMessage(error),
+        };
+    }
+    return blockedMembersState;
+}
+
+/**
+ * Shows why the members can't be removed on their rows, without asking the server. Their blocked flag only refreshes when the members
+ * pages open, so a request sent on a stale flag could remove them before their submitters are moved to another approver.
+ *
+ * @param blockedMemberErrors - the blocked members, keyed by email with the error their row shows.
+ */
+function setBlockedMemberRemovalErrors(policyID: string, blockedMemberErrors: Record<string, string>) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {employeeList: buildBlockedMembersState(blockedMemberErrors)});
+}
+
+/**
  * Remove the passed members from the policy employeeList
  * Please see https://github.com/Expensify/App/blob/main/README.md#Security for more details
+ *
+ * @param blockedMemberErrors - members the admin also selected, whose Expensify Card expenses block removing them, keyed by email with the error their row shows.
+ * They aren't sent to the API.
  */
-function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[], policyMemberEmailsToAccountIDs: Record<string, number>) {
+function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[], policyMemberEmailsToAccountIDs: Record<string, number>, blockedMemberErrors: Record<string, string> = {}) {
     if (!policy?.id || selectedMemberEmails.length === 0) {
         return;
     }
@@ -498,6 +526,14 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
         };
     }
 
+    // The server refuses to remove these members, so they are left out of the request. Sending them would fail the whole request, and its
+    // failure data would bring back the members the server did remove. Mark them pending immediately so their rows can't be edited
+    // while the request is queued. The error is added when the request finishes, so dismissing it keeps the member.
+    const blockedMembersState = buildBlockedMembersState(blockedMemberErrors);
+    for (const email of Object.keys(blockedMemberErrors)) {
+        optimisticMembersState[email] = {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
+    }
+
     const approvalRules: ApprovalRule[] = policy?.rules?.approvalRules ?? [];
     const optimisticApprovalRules = approvalRules.filter((rule) => !selectedMemberEmailSet.has(rule?.approver ?? ''));
 
@@ -523,7 +559,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: policyKey,
-            value: {employeeList: successMembersState},
+            value: {employeeList: {...successMembersState, ...blockedMembersState}},
         },
     ];
     successData.push(...(announceRoomMembers.successData ?? []), ...(adminRoomMembers.successData ?? []), ...(preferredExporterOnyxData.successData ?? []));
@@ -534,7 +570,7 @@ function removeMembers(policy: OnyxEntry<Policy>, selectedMemberEmails: string[]
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: policyKey,
-            value: {employeeList: failureMembersState, approver: policy?.approver, rules: policy?.rules},
+            value: {employeeList: {...failureMembersState, ...blockedMembersState}, approver: policy?.approver, rules: policy?.rules},
         },
     ];
     failureData.push(...(announceRoomMembers.failureData ?? []), ...(adminRoomMembers.failureData ?? []), ...(preferredExporterOnyxData.failureData ?? []));
@@ -1922,6 +1958,7 @@ function clearWorkspaceMembersSelectedForBulkEdit() {
 
 export {
     removeMembers,
+    setBlockedMemberRemovalErrors,
     buildUpdateWorkspaceMembersRoleOnyxData,
     updateWorkspaceMembersRole,
     requestWorkspaceOwnerChange,
