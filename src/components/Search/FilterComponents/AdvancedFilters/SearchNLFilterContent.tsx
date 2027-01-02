@@ -8,7 +8,9 @@ import ScrollView from '@components/ScrollView';
 import {useSearchQueryContext} from '@components/Search/SearchContext';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
+import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -44,11 +46,12 @@ type SearchNLFilterContentProps = {
     /** Size of the submit button */
     size?: Exclude<ValueOf<typeof CONST.BUTTON_SIZE>, typeof CONST.BUTTON_SIZE.SMALL>;
 
-    /** Whether the input takes the focus once it is shown */
+    /** The full-screen filter requests focus after navigation. The popup leaves focus unchanged. */
     autoFocus?: boolean;
 };
 
 function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle, size = CONST.BUTTON_SIZE.MEDIUM, autoFocus}: SearchNLFilterContentProps) {
+    const {inputCallbackRef} = useAutoFocusInput();
     const {translate} = useLocalize();
     const {isOffline} = useNetwork();
     const styles = useThemeStyles();
@@ -134,7 +137,7 @@ function SearchNLFilterContent({onSuccess, containerStyle, buttonContainerStyle,
                         e.preventDefault();
                         submitQuery();
                     }}
-                    autoFocus={autoFocus}
+                    ref={autoFocus ? (ref) => inputCallbackRef(isTextInputRef(ref) ? ref : null) : undefined}
                     autoGrowHeight
                     maxAutoGrowHeight={variables.textInputAutoGrowMaxHeight}
                 />

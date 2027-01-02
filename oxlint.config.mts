@@ -248,6 +248,7 @@ const config = await buildOxlintConfig({
                 'rulesdir/no-opaque-namespace-usage': 'error',
                 'rulesdir/no-raw-typography': 'error',
                 'rulesdir/no-role-as-accessibility-label': 'error',
+                'rulesdir/no-screen-autofocus': 'error',
                 'rulesdir/no-unsafe-onyx-read': 'error',
                 'rulesdir/prefer-type-fest': 'error',
                 'rulesdir/require-a11y-disable-justification': 'error',

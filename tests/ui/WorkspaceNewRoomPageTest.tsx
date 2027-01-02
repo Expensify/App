@@ -13,7 +13,10 @@ import type * as ValueSelectionListModule from '@components/ValuePicker/ValueSel
 
 import type * as ReportActionsModule from '@libs/actions/Report';
 import {addPolicyReport} from '@libs/actions/Report';
+import TransitionTracker from '@libs/Navigation/TransitionTracker';
 
+import WorkspaceRoomCreatePage from '@pages/workspace/rooms/WorkspaceRoomCreatePage';
+import type {WorkspaceNewRoomPageRef} from '@pages/workspace/WorkspaceNewRoomPage';
 import WorkspaceNewRoomPage from '@pages/workspace/WorkspaceNewRoomPage';
 
 import CONST from '@src/CONST';
@@ -24,7 +27,9 @@ import type * as NavigationCore from '@react-navigation/core';
 import type * as NativeNavigation from '@react-navigation/native';
 import type ReactNative from 'react-native';
 
+import {NavigationContext} from '@react-navigation/core';
 import React from 'react';
+import {TextInput} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -43,6 +48,13 @@ jest.mock('@react-navigation/native', () => ({
     useRoute: () => ({key: 'new-room', name: 'NewRoom'}),
     usePreventRemove: () => {},
 }));
+jest.mock(
+    '@pages/workspace/AccessOrNotFoundWrapper',
+    () =>
+        ({children}: React.PropsWithChildren) =>
+            children,
+);
+jest.mock('@src/SplashScreenStateContext', () => ({useSplashScreenState: () => ({splashScreenState: 'hidden'})}));
 jest.mock('@hooks/useScreenWrapperTransitionStatus', () => ({__esModule: true, default: () => ({didScreenTransitionEnd: true})}));
 jest.mock('@src/hooks/useResponsiveLayout');
 jest.mock('@libs/actions/Report', () => ({
@@ -121,10 +133,13 @@ jest.mock('@components/SelectionList', () => {
 const adminPolicy = createMock<Policy>({id: 'admin-workspace', name: 'Admin workspace', type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN});
 const memberPolicy = createMock<Policy>({id: 'member-workspace', name: 'Member workspace', type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.USER});
 
-function renderNewRoomPage(policyID?: string) {
+function renderNewRoomPage(policyID?: string, ref?: React.Ref<WorkspaceNewRoomPageRef>) {
     return render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
-            <WorkspaceNewRoomPage policyID={policyID} />
+            <WorkspaceNewRoomPage
+                policyID={policyID}
+                ref={ref}
+            />
         </ComposeProviders>,
     );
 }
@@ -146,7 +161,7 @@ function selectRoomOption(page: ReturnType<typeof renderNewRoomPage>, label: str
     fireEvent.press(screen.getByTestId(`room-option-${value}`));
 }
 
-describe('WorkspaceNewRoomPage option state and submit', () => {
+describe('WorkspaceNewRoomPage', () => {
     beforeEach(async () => {
         mockRoomForm = undefined;
         mockRoomPickers.clear();
@@ -165,6 +180,59 @@ describe('WorkspaceNewRoomPage option state and submit', () => {
     afterEach(() => {
         cleanup();
         jest.restoreAllMocks();
+    });
+
+    it('focuses the workspace room name after the panel finishes opening', async () => {
+        const focus = jest.spyOn(TextInput.prototype, 'focus').mockClear();
+        const listeners = new Set<() => void>();
+        const navigation = createMock<NativeNavigation.NavigationProp<NativeNavigation.ParamListBase>>({
+            isFocused: () => true,
+            addListener: jest.fn().mockImplementation((event: string, listener: () => void) => {
+                if (event === 'transitionEnd') {
+                    listeners.add(listener);
+                }
+                return () => {
+                    listeners.delete(listener);
+                };
+            }),
+        });
+        const props = createMock<React.ComponentProps<typeof WorkspaceRoomCreatePage>>({route: {params: {policyID: adminPolicy.id}}});
+        render(
+            <NavigationContext.Provider value={navigation}>
+                <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, HTMLEngineProvider]}>
+                    <WorkspaceRoomCreatePage {...props} />
+                </ComposeProviders>
+            </NavigationContext.Provider>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // The inner screen finishes while the containing panel is still sliding in.
+        const panel = TransitionTracker.startTransition('navigation');
+        try {
+            await act(async () => {
+                for (const listener of listeners) {
+                    listener();
+                }
+            });
+            expect(focus).not.toHaveBeenCalled();
+        } finally {
+            await act(async () => TransitionTracker.endTransition(panel));
+        }
+        expect(focus).toHaveBeenCalledTimes(1);
+        expect(focus.mock.contexts.at(-1)).toHaveProperty('props.accessibilityLabel', 'Room name');
+    });
+
+    it('lets New Chat focus the room name when switching tabs', async () => {
+        const focus = jest.spyOn(TextInput.prototype, 'focus').mockClear();
+        const ref = React.createRef<WorkspaceNewRoomPageRef>();
+        renderNewRoomPage(undefined, ref);
+        await waitForBatchedUpdatesWithAct();
+
+        expect(focus).not.toHaveBeenCalled();
+        expect(ref.current?.isValidInput?.()).toBe(true);
+        act(() => ref.current?.focus?.());
+        expect(focus).toHaveBeenCalledTimes(1);
+        expect(focus.mock.contexts.at(-1)).toHaveProperty('props.accessibilityLabel', 'Room name');
     });
 
     it.each(Object.values(CONST.REPORT.WRITE_CAPABILITIES))('submits selected capability %s and each offered visibility', async (capability) => {

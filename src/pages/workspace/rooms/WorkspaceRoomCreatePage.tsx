@@ -1,3 +1,4 @@
+import useAutoFocusInput from '@hooks/useAutoFocusInput';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 
@@ -18,12 +19,17 @@ type WorkspaceRoomCreatePageProps = PlatformStackScreenProps<SettingsNavigatorPa
 function WorkspaceRoomCreatePage({route}: WorkspaceRoomCreatePageProps) {
     const policy = usePolicy(route.params.policyID);
     const [session] = useOnyx(ONYXKEYS.SESSION);
+    const {inputCallbackRef} = useAutoFocusInput();
+
     return (
         <AccessOrNotFoundWrapper
             policyID={route.params.policyID}
             shouldBeBlocked={!canCreateRoomsOnPolicy(policy, session?.email ?? '')}
         >
-            <WorkspaceNewRoomPage policyID={route.params.policyID} />
+            <WorkspaceNewRoomPage
+                policyID={route.params.policyID}
+                roomNameInputRef={inputCallbackRef}
+            />
         </AccessOrNotFoundWrapper>
     );
 }
