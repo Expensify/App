@@ -4,6 +4,7 @@ import ComposeProviders from '@components/ComposeProviders';
 import FullScreenBlockingViewContextProvider from '@components/FullScreenBlockingViewContextProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import FlatExpenseView from '@components/Search/ExpenseFlatSearchView';
 import type * as ExpenseReportSearchViewModule from '@components/Search/ExpenseReportSearchView';
 import SearchChartView from '@components/Search/SearchChartView';
 import type * as SearchContext from '@components/Search/SearchContext';
@@ -950,6 +951,54 @@ describe('SearchPageNarrow', () => {
             topmostRoute.mockRestore();
             await act(async () => clearActiveTransactionIDs());
         }
+    });
+
+    it('shows only matching expenses while the first From search is in flight', async () => {
+        // Given a complete list with expenses from two people
+        const {rerender} = await renderPinnedExpenseTable();
+        const data = buildExpenseSnapshotData();
+        data.report_2.ownerAccountID = 2;
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {
+                ...getExpenseSnapshot(false),
+                data,
+                search: {...getExpenseSnapshot(false).search, hasMoreResults: false},
+            });
+        });
+
+        // When the user selects the second person before the server responds
+        const refinedQuery = await applyRefinementThatKeepsLoading(rerender, 'from:2');
+        const hash = SearchQueryUtils.buildSearchQueryJSON(refinedQuery)?.hash;
+        const key = `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}` as const;
+        await act(async () => {
+            await Onyx.merge(key, {search: {state: CONST.SEARCH.SNAPSHOT_STATE.LOADING}});
+        });
+        await act(async () => {
+            jest.advanceTimersByTime(CONST.SEARCH.ANIMATION.MAX_STALE_HOLD_DURATION + 1);
+        });
+
+        // Then only that person's expense is visible, and the original list is still cached
+        expect(mockRenderExpenseFlatSearchView.mock.lastCall?.[0].data.map((item) => item.keyForList)).toEqual(['2']);
+        expect(screen.UNSAFE_queryAllByType(SearchLoadingSkeleton)).toHaveLength(0);
+        expect(screen.UNSAFE_getByType(FlatExpenseView)).toBeTruthy();
+        expect(data.transactions_1).toBeDefined();
+
+        // When the server returns an additional expense for that person
+        const snapshot = getExpenseSnapshot(false);
+        await act(async () => {
+            await Onyx.set(key, {
+                search: {...snapshot.search, hash, hasMoreResults: false},
+                data: {
+                    [`${ONYXKEYS.COLLECTION.REPORT}2` as const]: data.report_2,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}2` as const]: data.transactions_2,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}3` as const]: {...data.transactions_3, reportID: '2', merchant: 'Lunch'},
+                },
+            });
+            jest.runAllTimers();
+        });
+
+        // Then the response replaces the preview
+        expect(mockRenderExpenseFlatSearchView.mock.lastCall?.[0].data.map((item) => item.keyForList)).toEqual(expect.arrayContaining(['2', '3']));
     });
 
     it('keeps a pinned column pinned while a filter refinement loads', async () => {
