@@ -38,6 +38,7 @@ function acceptSpotnanaTerms(domain?: string, policyID?: string, taxID?: string)
             key: ONYXKEYS.TRAVEL_PROVISIONING,
             value: {
                 isLoading: true,
+                error: null,
                 errors: null,
             },
         },

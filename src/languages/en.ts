@@ -6094,6 +6094,7 @@ const translations = {
             message:
                 "You're a member of a travel-enabled workspace, but it's not your default workspace. To book, please enable travel on your default workspace or switch your default workspace to one that is travel-enabled.",
         },
+        travelAdminRequired: "Your company already uses Expensify Travel. Ask your company's travel admin to enable it on this workspace.",
         verifyCompany: {
             title: "We're reviewing your request...",
             message: `We're running a few checks on our end to verify your account is ready for Expensify Travel. We'll be in touch shortly!`,

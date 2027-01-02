@@ -5750,6 +5750,7 @@ ${amount} voor ${merchant} - ${date}`,
             title: 'Expensify Travel is uitgeschakeld',
             message: `Je beheerder heeft Expensify Travel uitgeschakeld. Volg het boekingsbeleid van je bedrijf voor reisregelingen.`,
         },
+        travelAdminRequired: 'Je bedrijf gebruikt Expensify Travel al. Vraag de reisbeheerder van je bedrijf om het voor deze workspace in te schakelen.',
         verifyCompany: {
             title: 'We beoordelen je aanvraag...',
             message: `We voeren enkele controles uit om te verifiëren dat je account klaar is voor Expensify Travel. We nemen snel contact met je op!`,

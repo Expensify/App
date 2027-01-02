@@ -5557,6 +5557,7 @@ ${amount}，商户：${merchant} - 日期：${date}`,
             title: 'Expensify Travel 已被禁用',
             message: `您的管理员已关闭 Expensify Travel。请按照您公司的预订政策安排差旅。`,
         },
+        travelAdminRequired: '您的公司已在使用 Expensify Travel。请联系公司的差旅管理员为此工作区启用它。',
         verifyCompany: {
             title: '我们正在审核你的请求…',
             message: `我们正在我们这边进行一些检查，以确认您的账户已为 Expensify Travel 准备就绪。我们很快会与您联系！`,

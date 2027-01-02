@@ -5843,6 +5843,7 @@ ${amount} dla ${merchant} - ${date}`,
             title: 'Expensify Travel zostało wyłączone',
             message: `Twój administrator wyłączył Expensify Travel. Postępuj zgodnie z firmową polityką rezerwacji przy organizowaniu podróży.`,
         },
+        travelAdminRequired: 'Twoja firma już korzysta z Expensify Travel. Poproś administratora podróży w swojej firmie o włączenie go w tym obszarze roboczym.',
         verifyCompany: {
             title: 'Przeglądamy Twoje zgłoszenie…',
             message: `Po naszej stronie wykonujemy teraz kilka kontroli, aby upewnić się, że Twoje konto jest gotowe na Expensify Travel. Wkrótce się z Tobą skontaktujemy!`,

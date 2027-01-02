@@ -59,7 +59,9 @@ function TermsStep({policyID, resolvedDomain, firstIncompletePrerequisitePageNam
     const delegateAccountID = useDelegateAccountID();
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
-    const errorMessage = getLatestErrorMessage(travelProvisioning);
+    const latestErrorMessage = getLatestErrorMessage(travelProvisioning);
+    const errorMessage =
+        latestErrorMessage && travelProvisioning?.error === CONST.TRAVEL.PROVISIONING.ERROR_TRAVEL_ADMIN_REQUIRED ? translate('travel.travelAdminRequired') : latestErrorMessage;
     const isLoading = travelProvisioning?.isLoading;
     const domain = resolvedDomain === CONST.TRAVEL.DEFAULT_DOMAIN ? undefined : resolvedDomain;
 

@@ -5699,6 +5699,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             title: 'Expensify Travelは無効になっています',
             message: `管理者によりExpensify Travelがオフにされました。出張の手配については、会社の予約ポリシーに従ってください。`,
         },
+        travelAdminRequired: '貴社ではすでにExpensify Travelを利用しています。このワークスペースで有効にするには、社内の出張管理者に依頼してください。',
         verifyCompany: {
             title: 'リクエストを確認しています…',
             message: `Expensify Travel をご利用いただく準備ができているか確認するため、こちらでいくつかのチェックを行っています。まもなくご連絡します！`,

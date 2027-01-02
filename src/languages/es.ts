@@ -5756,6 +5756,7 @@ ${amount} para ${merchant} - ${date}`,
             title: 'Expensify Travel ha sido deshabilitado',
             message: 'Tu administrador ha desactivado Expensify Travel. Por favor, sigue la política de reservas de tu empresa para organizar tus viajes.',
         },
+        travelAdminRequired: 'Tu empresa ya usa Expensify Travel. Pide al administrador de viajes de tu empresa que lo habilite en este espacio de trabajo.',
         verifyCompany: {
             title: 'Estamos revisando tu solicitud...',
             message: `Estamos realizando algunas comprobaciones para verificar que tu cuenta esté lista para Expensify Travel. ¡Nos pondremos en contacto contigo en breve!`,
