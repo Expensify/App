@@ -1,24 +1,22 @@
 import {useSearchResultsActions} from '@components/Search/SearchContext';
 
-import CONST from '@src/CONST';
+import {isReportSearchType} from '@libs/SearchQueryUtils';
+
 import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import {useEffect} from 'react';
 
 /**
- * Persists sorted report IDs to Search context so that MoneyRequestReportNavigation
- * can read them without recomputing getSortedSections.
- * Only stores IDs for expense-report searches; clears the context for all other types
- * to force the fallback computation in the navigation header.
+ * Saves sorted report IDs to Search context so MoneyRequestReportNavigation can read them without recomputing getSortedSections.
+ * Clears the context for other search types so navigation falls back to recomputing sections.
  */
 function useSaveSortedReportIDs(type: SearchDataTypes, items: Array<{reportID?: string | undefined}>) {
     const {setSortedReportIDs} = useSearchResultsActions();
 
     useEffect(() => {
-        // Only expense-report searches produce report-level IDs suitable for navigation arrows.
-        // For all other types (expense, invoice, etc.) the items are transaction-level and share
-        // reportIDs, so we clear the context to force the fallback computation in navigation.
-        if (type !== CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT) {
+        // Only report searches produce one row per report for navigation arrows.
+        // Transaction searches can share reportIDs across rows, so clear the context.
+        if (!isReportSearchType(type)) {
             setSortedReportIDs([]);
             return;
         }
