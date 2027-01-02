@@ -31,6 +31,8 @@ function SplashScreenHider() {
     const finishStartup = useEffectEvent(() => {
         setSplashScreenState(CONST.BOOT_SPLASH_STATE.HIDDEN);
         endSpan(CONST.TELEMETRY.SPAN_OD_ND_TRANSITION);
+        // End the child first, Sentry drops child spans that are still open when the parent ends
+        endSpan(CONST.TELEMETRY.SPAN_APP_STARTUP_FROM_JS_START);
         endSpan(CONST.TELEMETRY.SPAN_APP_STARTUP);
         reportFullyDrawn();
         endSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);

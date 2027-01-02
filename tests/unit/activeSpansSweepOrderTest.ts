@@ -64,6 +64,19 @@ describe('cancelSpansByPrefix', () => {
     });
 });
 
+describe('cancelAllSpans', () => {
+    it('ends children before their parent', () => {
+        // Given a parent span with two children, like ManualAppStartup and its AppStartupFromJSStart child
+        startFamily('Manual');
+
+        // When every span is canceled, for example because the tab went to the background during startup
+        cancelAllSpans();
+
+        // Then children end first, because Sentry drops a child still running when its parent ends
+        expect(getEndOrder()).toEqual(['ManualChildB', 'ManualChildA', 'ManualParent']);
+    });
+});
+
 describe('getUniqueSpanByPrefix', () => {
     it('returns the only span matching the prefix', () => {
         startSpan('ManualSendMessageVisible_1', {name: 'send-message-visible'});

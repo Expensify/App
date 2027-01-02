@@ -98,13 +98,13 @@ function cancelSpan(spanId: string) {
     endSpan(spanId);
 }
 
+// Reverse insertion order is children-first. Sentry's isFullFinishedSpan filter drops any descendant that has not ended when the root span does.
 function cancelAllSpans() {
-    for (const [spanId] of activeSpans.entries()) {
+    for (const spanId of [...activeSpans.keys()].reverse()) {
         cancelSpan(spanId);
     }
 }
 
-// Reverse insertion order is children-first. Sentry's isFullFinishedSpan filter drops any descendant that has not ended when the root span does.
 function cancelSpansByPrefix(prefix: string) {
     const spanIDs = [...activeSpans.keys()].filter((spanID) => spanID.startsWith(prefix));
     for (const spanID of spanIDs.reverse()) {

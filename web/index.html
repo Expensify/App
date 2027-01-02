@@ -3,6 +3,18 @@
 <head>
     <meta charset="utf-8" />
     <title>New Expensify</title>
+    <script nonce='nonce-random-value'>
+        // Remember if the tab went to the background, so startup time doesn't count time the user wasn't looking
+        (function () {
+            function markHidden() {
+                if (document.visibilityState === 'hidden' && !document.prerendering) {
+                    window.pageHiddenBeforeAppStart = true;
+                }
+            }
+            markHidden();
+            document.addEventListener('visibilitychange', markHidden);
+        })();
+    </script>
     <meta name="description" content="Corporate cards, reimbursements, receipt scanning, invoicing, and bill pay.">
     <meta name="theme-color" content="#03D47C">
     <meta property="twitter:card" content="summary">
