@@ -3710,6 +3710,7 @@ const CONST = {
         BAD_REQUEST: 400,
         INVALID_SEARCH_QUERY: 401,
         PAYMENT_REQUIRED: 402,
+        FORBIDDEN: 403,
         NOT_AUTHENTICATED: 407,
         CONFLICT: 409,
         SUPPORT_NOT_AUTHORIZED: 411,
@@ -3784,6 +3785,7 @@ const CONST = {
         ALREADY_CREATED_TRANSACTION: 'Transaction already created.',
         ALREADY_PAID: 'The request has already been paid',
         SERVICE_UNAVAILABLE: 'Service unavailable',
+        HIGH_RISK_ACTIONS_PAUSED: 'High risk actions are paused',
     },
     SIGN_OUT_REASON: {
         USER_SIGN_OUT: 'userSignOut',

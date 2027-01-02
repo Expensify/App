@@ -2131,6 +2131,7 @@ function resolveFraudAlert(
             value: {
                 [reportActionID]: {
                     pendingAction: null,
+                    errors: null,
                 },
             },
         },

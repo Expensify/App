@@ -141,7 +141,7 @@ function getRequestUpdates<TKey extends OnyxKey>(request: Request<TKey>, respons
     });
     logReceiptRolledBack({command: request.command, data: request.data, failureData: request.failureData, trigger: 'serverError'});
 
-    return [...reconcileFailureDataWithServerErrors(request.command, request.failureData, response.onyxData, response.message), ...finallyData];
+    return [...reconcileFailureDataWithServerErrors(request.command, request.failureData, response.onyxData, response.message, response.jsonCode), ...finallyData];
 }
 
 // READs write their pages one after another, because each page list has to build on the previous one.

@@ -1,7 +1,9 @@
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {translate} from '@libs/Localize';
 import reconcileFailureDataWithServerErrors from '@libs/reconcileFailureDataWithServerErrors';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {OnyxUpdate} from 'react-native-onyx';
@@ -12,9 +14,43 @@ describe('reconcileFailureDataWithServerErrors', () => {
     const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}101` as const;
     const reportActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}202` as const;
     const actionID = '303';
+    const cardID = 404;
     const clientErrorKey = '1';
     const serverErrorKey = '2';
     const serverReason = 'New expenses cannot be added to this report.';
+    const previousPossibleFraud = {fraudAlertReportID: 202};
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+        return IntlStore.load(CONST.LOCALES.EN);
+    });
+
+    function createFraudAlertFailureData(): Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.CARD_LIST>> {
+        return [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {
+                    [actionID]: {
+                        originalMessage: {resolution: null},
+                        pendingAction: null,
+                        errors: {[clientErrorKey]: 'Unexpected error clearing this alert.'},
+                    },
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.CARD_LIST,
+                value: {
+                    [cardID]: {
+                        nameValuePairs: {
+                            possibleFraud: previousPossibleFraud,
+                        },
+                    },
+                },
+            },
+        ];
+    }
 
     it('returns failureData unchanged when response onyxData has no transaction or report action errors', () => {
         // Given failureData for an expense and response onyxData without transaction or action errors.
@@ -379,6 +415,64 @@ describe('reconcileFailureDataWithServerErrors', () => {
         const result = reconcileFailureDataWithServerErrors(command, failureData, responseOnyxData);
 
         // Then failureData is untouched, so the generic copy shows instead of internal text.
+        expect(result).toBe(failureData);
+    });
+
+    it('shows the localized cooldown message when Auth pauses high-risk actions while clearing a fraud alert', () => {
+        // Given a fraud alert clear attempt whose failureData rolls back the card and flags the alert, while Web-Expensify returns the Auth cooldown response without onyxData errors.
+        const failureData = createFraudAlertFailureData();
+
+        // When reconciling that failureData against a 403 response carrying the high-risk-actions cooldown message.
+        const result = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.RESOLVE_FRAUD_ALERT, failureData, [], '403 High risk actions are paused', CONST.JSON_CODE.FORBIDDEN);
+
+        // Then the report action error becomes the localized cooldown guidance with a Concierge link, while the rollback and card restoration stay intact.
+        const expectedMessage = translate(CONST.LOCALES.EN, 'cardPage.cardFraudAlert.cooldownErrorMessage');
+        expect(expectedMessage).toContain('<concierge-link>');
+        expect(result).toEqual([
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {
+                    [actionID]: {
+                        originalMessage: {resolution: null},
+                        pendingAction: null,
+                        errors: {[clientErrorKey]: expectedMessage},
+                    },
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: ONYXKEYS.CARD_LIST,
+                value: {
+                    [cardID]: {
+                        nameValuePairs: {
+                            possibleFraud: previousPossibleFraud,
+                        },
+                    },
+                },
+            },
+        ]);
+    });
+
+    it('keeps the generic fraud alert error when the 403 is not the high-risk cooldown', () => {
+        // Given a fraud alert clear attempt rejected with a different 403 message.
+        const failureData = createFraudAlertFailureData();
+
+        // When reconciling that failureData against the other 403 response.
+        const result = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.RESOLVE_FRAUD_ALERT, failureData, [], '403 Forbidden', CONST.JSON_CODE.FORBIDDEN);
+
+        // Then failureData is returned unchanged, so the user still sees the generic error.
+        expect(result).toBe(failureData);
+    });
+
+    it('keeps the generic fraud alert error when the cooldown message arrives with a non-403 jsonCode', () => {
+        // Given a fraud alert clear attempt whose response carries the cooldown message under an unrelated jsonCode.
+        const failureData = createFraudAlertFailureData();
+
+        // When reconciling that failureData against the non-403 response.
+        const result = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.RESOLVE_FRAUD_ALERT, failureData, [], '403 High risk actions are paused', CONST.JSON_CODE.EXP_ERROR);
+
+        // Then failureData is returned unchanged, because only Auth's 403 cooldown response should show the cooldown copy.
         expect(result).toBe(failureData);
     });
 });
