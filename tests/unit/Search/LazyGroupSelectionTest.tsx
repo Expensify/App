@@ -2178,6 +2178,32 @@ describe('Lazily loaded group selection', () => {
         expect(result.current.hasSelectedTransactions).toBe(false);
     });
 
+    it('checks coverage only against the expenses in each report when more matching reports load', async () => {
+        // Given all matches selected across multiple reports
+        const {result, rerender} = renderReportSelection();
+        await act(async () => {
+            result.current.selectAllMatchingItems(true);
+            await waitForBatchedUpdatesWithAct();
+        });
+        const coverageSpy = jest.spyOn(selectionBuilders, 'stampGroupCoverageFlags');
+
+        try {
+            // When another page adds a report to the selection
+            reportFilteredData = [firstReport, secondReport, thirdReport];
+            rerender({});
+            await act(async () => waitForBatchedUpdatesWithAct());
+
+            // Then each check visits only that report's expenses, even though all pages remain selected
+            expect(result.current.selectedReports.map((report) => report.reportID)).toEqual(reportFilteredData.map((report) => report.reportID));
+            expect(coverageSpy).toHaveBeenCalled();
+            for (const [{selectedTransactions, loadedRows}] of coverageSpy.mock.calls) {
+                expect(Object.keys(selectedTransactions)).toEqual(loadedRows.map((row) => row.keyForList));
+            }
+        } finally {
+            coverageSpy.mockRestore();
+        }
+    });
+
     it('keeps an excluded report unchecked while selecting reports loaded by pagination', async () => {
         const {result, rerender} = renderReportSelection();
 

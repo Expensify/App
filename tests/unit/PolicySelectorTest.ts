@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/PolicyDraft';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
@@ -8,16 +8,15 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {
     billingRestrictionPolicySelector,
     createAdminPoliciesSelector,
-    createCopySettingsEligibleTargetsSelector,
     createFilteredPoliciesInfoSelector,
     createIOURequestStartPoliciesSelector,
     createMemberCustomFieldsSelector,
     createPoliciesByIDsSelector,
-    createWorkspaceListPoliciesSelector,
     homeAndOfficeCommuterExclusionPolicyNameSelector,
     isAdminForPolicyByIDSelector,
     lastWorkspaceNumberSelector,
     policyNameSelector,
+    workspaceListDataSelector,
 } from '@src/selectors/Policy';
 import type {Policy} from '@src/types/onyx';
 
@@ -402,7 +401,7 @@ describe('isAdminForPolicyByIDSelector', () => {
     });
 });
 
-describe('createCopySettingsEligibleTargetsSelector', () => {
+describe('workspaceListDataSelector copy-settings targets', () => {
     const P = ONYXKEYS.COLLECTION.POLICY;
     const adminLogin = 'admin@example.com';
 
@@ -420,27 +419,24 @@ describe('createCopySettingsEligibleTargetsSelector', () => {
             [`${P}p1`]: makePolicy({type: CONST.POLICY.TYPE.TEAM, employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
             [`${P}p2`]: makePolicy({id: 'p2', type: CONST.POLICY.TYPE.CORPORATE, employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
         };
-        const result = createCopySettingsEligibleTargetsSelector(adminLogin)(policies);
-        expect(result).toContain('p1');
-        expect(result).toContain('p2');
+        const {copySettingsEligibleTargets} = workspaceListDataSelector(policies, adminLogin);
+        expect(copySettingsEligibleTargets).toContain('p1');
+        expect(copySettingsEligibleTargets).toContain('p2');
     });
 
     it('excludes personal policies', () => {
         const policies = {[`${P}p1`]: makePolicy({type: CONST.POLICY.TYPE.PERSONAL})};
-        const result = createCopySettingsEligibleTargetsSelector(adminLogin)(policies);
-        expect(result).toHaveLength(0);
+        expect(workspaceListDataSelector(policies, adminLogin).copySettingsEligibleTargets).toHaveLength(0);
     });
 
     it('excludes Submit policies (not a paid group plan, cannot receive paid settings)', () => {
         const policies = {[`${P}p1`]: makePolicy({type: CONST.POLICY.TYPE.SUBMIT, employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}})};
-        const result = createCopySettingsEligibleTargetsSelector(adminLogin)(policies);
-        expect(result).toHaveLength(0);
+        expect(workspaceListDataSelector(policies, adminLogin).copySettingsEligibleTargets).toHaveLength(0);
     });
 
     it('excludes non-admin policies', () => {
         const policies = {[`${P}p1`]: makePolicy({role: CONST.POLICY.ROLE.USER})};
-        const result = createCopySettingsEligibleTargetsSelector(adminLogin)(policies);
-        expect(result).toHaveLength(0);
+        expect(workspaceListDataSelector(policies, adminLogin).copySettingsEligibleTargets).toHaveLength(0);
     });
 
     it('excludes pending-delete policies', () => {
@@ -450,17 +446,56 @@ describe('createCopySettingsEligibleTargetsSelector', () => {
                 employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}},
             }),
         };
-        const result = createCopySettingsEligibleTargetsSelector(adminLogin)(policies);
-        expect(result).toHaveLength(0);
+        expect(workspaceListDataSelector(policies, adminLogin).copySettingsEligibleTargets).toHaveLength(0);
     });
 
-    it('returns an empty array when policies is undefined', () => {
-        const result = createCopySettingsEligibleTargetsSelector(adminLogin)(undefined);
-        expect(result).toEqual([]);
+    it.each([undefined, CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE])('excludes archived destinations with pendingAction %s', (pendingAction) => {
+        // Given the only other paid admin workspace is archived, including while archival is still pending
+        const policies = {
+            [`${P}p1`]: makePolicy({employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+            [`${P}p2`]: makePolicy({id: 'p2', archivedDate: '2026-12-18 12:00:00', pendingAction, employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+        };
+
+        // When the workspace menu checks whether another destination exists
+        const {copySettingsEligibleTargets} = workspaceListDataSelector(policies, adminLogin);
+
+        // Then only the source remains, so an archived workspace cannot enable Copy settings
+        expect(copySettingsEligibleTargets).toEqual(['p1']);
+    });
+
+    it('retains other active destinations, including workspaces with unrelated pending updates', () => {
+        // Given an archived workspace alongside two active admin workspaces
+        const policies = {
+            [`${P}p1`]: makePolicy({employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+            [`${P}p2`]: makePolicy({id: 'p2', archivedDate: '2026-12-18 12:00:00', employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+            [`${P}p3`]: makePolicy({id: 'p3', pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+        };
+
+        // When the menu looks for eligible destinations
+        const {copySettingsEligibleTargets} = workspaceListDataSelector(policies, adminLogin);
+
+        // Then the other active workspace still enables copying, even before its update completes
+        expect(copySettingsEligibleTargets).toEqual(['p1', 'p3']);
+    });
+
+    it('restores destination eligibility when archival is rolled back or the workspace is unarchived', () => {
+        // Given an archived destination that must not enable copying
+        const destination = makePolicy({id: 'p2', archivedDate: '2026-12-18 12:00:00', employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}});
+        const policies = {
+            [`${P}p1`]: makePolicy({employeeList: {[adminLogin]: {role: CONST.POLICY.ROLE.ADMIN}}}),
+            [`${P}p2`]: destination,
+        };
+        expect(workspaceListDataSelector(policies, adminLogin).copySettingsEligibleTargets).toEqual(['p1']);
+
+        // When rollback or unarchiving clears archivedDate
+        const {copySettingsEligibleTargets} = workspaceListDataSelector({...policies, [`${P}p2`]: {...destination, archivedDate: undefined}}, adminLogin);
+
+        // Then the restored destination can enable copying again
+        expect(copySettingsEligibleTargets).toEqual(['p1', 'p2']);
     });
 });
 
-describe('createWorkspaceListPoliciesSelector', () => {
+describe('workspaceListDataSelector', () => {
     const P = ONYXKEYS.COLLECTION.POLICY;
     const userLogin = 'user@example.com';
 
@@ -477,28 +512,46 @@ describe('createWorkspaceListPoliciesSelector', () => {
             ...overrides,
         });
 
-    it('returns an empty array when policies is undefined', () => {
-        expect(createWorkspaceListPoliciesSelector(userLogin)(undefined)).toEqual([]);
+    it('returns empty lists when policies have not loaded', () => {
+        expect(workspaceListDataSelector(undefined, userLogin)).toEqual({workspaceListPolicies: [], copySettingsEligibleTargets: [], reimburserPolicyIDs: []});
+    });
+
+    it('keeps the reimbursement role of an archived workspace that is hidden from the list', () => {
+        // Given an archived paid workspace the current user administers and reimburses for.
+        const policies = {
+            [`${P}p1`]: makePolicy({
+                archivedDate: '2026-01-01',
+                employeeList: {[userLogin]: {role: CONST.POLICY.ROLE.ADMIN}},
+                achAccount: createMock<NonNullable<Policy['achAccount']>>({reimburser: userLogin}),
+            }),
+        };
+
+        // When archived workspaces are hidden.
+        const {workspaceListPolicies, copySettingsEligibleTargets, reimburserPolicyIDs} = workspaceListDataSelector(policies, userLogin);
+
+        // Then the user is still its reimburser, but it is no copy target because an archived workspace can't take new settings.
+        expect(workspaceListPolicies).toEqual([]);
+        expect(copySettingsEligibleTargets).toEqual([]);
+        expect(reimburserPolicyIDs).toEqual(['p1']);
     });
 
     it('returns an empty array when no policies pass the shouldShowPolicy filter', () => {
         const policies = {
             [`${P}p1`]: makePolicy({type: CONST.POLICY.TYPE.PERSONAL}),
         };
-        expect(createWorkspaceListPoliciesSelector(userLogin)(policies)).toEqual([]);
+        expect(workspaceListDataSelector(policies, userLogin).workspaceListPolicies).toEqual([]);
     });
 
     it('excludes policies where both role and employeeList entry are absent', () => {
         const policies = {
             [`${P}p1`]: makePolicy({role: undefined, employeeList: {}}),
         };
-        expect(createWorkspaceListPoliciesSelector(userLogin)(policies)).toEqual([]);
+        expect(workspaceListDataSelector(policies, userLogin).workspaceListPolicies).toEqual([]);
     });
 
     it('includes a team policy where the user has an explicit role field', () => {
         const policy = makePolicy({id: 'p1', role: CONST.POLICY.ROLE.ADMIN});
-        const result = createWorkspaceListPoliciesSelector(userLogin)({[`${P}p1`]: policy});
-        expect(result).toHaveLength(1);
+        expect(workspaceListDataSelector({[`${P}p1`]: policy}, userLogin).workspaceListPolicies).toHaveLength(1);
     });
 
     it('excludes a policy whose id has not been merged in yet', () => {
@@ -507,7 +560,7 @@ describe('createWorkspaceListPoliciesSelector', () => {
         const policies = {
             [`${P}p1`]: makePolicy({id: undefined}),
         };
-        expect(createWorkspaceListPoliciesSelector(userLogin)(policies)).toEqual([]);
+        expect(workspaceListDataSelector(policies, userLogin).workspaceListPolicies).toEqual([]);
     });
 
     it('still includes an id-less policy when it is a pending join request', () => {
@@ -525,7 +578,7 @@ describe('createWorkspaceListPoliciesSelector', () => {
                 },
             }),
         };
-        const [item] = createWorkspaceListPoliciesSelector(userLogin)(policies);
+        const [item] = workspaceListDataSelector(policies, userLogin).workspaceListPolicies;
         expect(item?.isJoinRequestPending).toBe(true);
         expect(item?.id).toBeUndefined();
         expect(item?.nonMemberDetails?.policyID).toBe('p1');
@@ -542,7 +595,7 @@ describe('createWorkspaceListPoliciesSelector', () => {
             pendingAction: undefined,
             errors: undefined,
         });
-        const [item] = createWorkspaceListPoliciesSelector(userLogin)({[`${P}p1`]: policy});
+        const [item] = workspaceListDataSelector({[`${P}p1`]: policy}, userLogin).workspaceListPolicies;
         expect(Object.keys(item ?? {})).toEqual([
             'id',
             'name',
@@ -567,32 +620,31 @@ describe('createWorkspaceListPoliciesSelector', () => {
 
     it('sets isPendingDelete=true for policies with a DELETE pendingAction', () => {
         const policy = makePolicy({pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
-        const [item] = createWorkspaceListPoliciesSelector(userLogin)({[`${P}p1`]: policy});
+        const [item] = workspaceListDataSelector({[`${P}p1`]: policy}, userLogin).workspaceListPolicies;
         expect(item?.isPendingDelete).toBe(true);
     });
 
     it('sets isPendingDelete=false for policies without a DELETE pendingAction', () => {
         const policy = makePolicy({pendingAction: undefined});
-        const [item] = createWorkspaceListPoliciesSelector(userLogin)({[`${P}p1`]: policy});
+        const [item] = workspaceListDataSelector({[`${P}p1`]: policy}, userLogin).workspaceListPolicies;
         expect(item?.isPendingDelete).toBe(false);
     });
 
     it('still includes a pending-delete policy because shouldShowPendingDeletePolicy is always true', () => {
         const policy = makePolicy({pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
-        const result = createWorkspaceListPoliciesSelector(userLogin)({[`${P}p1`]: policy});
-        expect(result).toHaveLength(1);
+        expect(workspaceListDataSelector({[`${P}p1`]: policy}, userLogin).workspaceListPolicies).toHaveLength(1);
     });
 
     it('sets isJoinRequestPending=false and omits nonMemberDetails when isJoinRequestPending is false', () => {
         const policy = makePolicy({isJoinRequestPending: false});
-        const [item] = createWorkspaceListPoliciesSelector(userLogin)({[`${P}p1`]: policy});
+        const [item] = workspaceListDataSelector({[`${P}p1`]: policy}, userLogin).workspaceListPolicies;
         expect(item?.isJoinRequestPending).toBe(false);
         expect(item?.nonMemberDetails).toBeUndefined();
     });
 
     it('sets isJoinRequestPending=false when flag is true but policyDetailsForNonMembers is absent', () => {
         const policy = makePolicy({isJoinRequestPending: true, policyDetailsForNonMembers: undefined});
-        const [item] = createWorkspaceListPoliciesSelector(userLogin)({[`${P}p1`]: policy});
+        const [item] = workspaceListDataSelector({[`${P}p1`]: policy}, userLogin).workspaceListPolicies;
         expect(item?.isJoinRequestPending).toBe(false);
         expect(item?.nonMemberDetails).toBeUndefined();
     });
@@ -610,10 +662,10 @@ describe('createWorkspaceListPoliciesSelector', () => {
                 },
             },
         });
-        const result = createWorkspaceListPoliciesSelector(userLogin)({[`${P}p1`]: policy});
-        expect(result).toHaveLength(1);
-        expect(result.at(0)?.isJoinRequestPending).toBe(true);
-        expect(result.at(0)?.nonMemberDetails).toEqual({
+        const {workspaceListPolicies} = workspaceListDataSelector({[`${P}p1`]: policy}, userLogin);
+        expect(workspaceListPolicies).toHaveLength(1);
+        expect(workspaceListPolicies.at(0)?.isJoinRequestPending).toBe(true);
+        expect(workspaceListPolicies.at(0)?.nonMemberDetails).toEqual({
             policyID: 'nonMemberPolicyID123',
             name: 'External WS',
             type: CONST.POLICY.TYPE.CORPORATE,
@@ -630,8 +682,8 @@ describe('createWorkspaceListPoliciesSelector', () => {
             [`${P}p2`]: makePolicy({id: 'p2', name: 'Beta'}),
             [`${P}p3`]: makePolicy({id: 'p3', name: 'Gamma'}),
         };
-        const result = createWorkspaceListPoliciesSelector(userLogin)(policies);
-        expect(result.map((p) => p.id)).toEqual(['p1', 'p2', 'p3']);
+        const {workspaceListPolicies} = workspaceListDataSelector(policies, userLogin);
+        expect(workspaceListPolicies.map((p) => p.id)).toEqual(['p1', 'p2', 'p3']);
     });
 
     it('filters out null values in the policy collection', () => {
@@ -640,15 +692,14 @@ describe('createWorkspaceListPoliciesSelector', () => {
             [`${P}p2`]: makePolicy({id: 'p2'}),
         };
         // @ts-expect-error -- intentionally passes a malformed null entry to exercise the selector's runtime guard.
-        const result = createWorkspaceListPoliciesSelector(userLogin)(policies);
-        expect(result).toHaveLength(1);
-        expect(result.at(0)?.id).toBe('p2');
+        const {workspaceListPolicies} = workspaceListDataSelector(policies, userLogin);
+        expect(workspaceListPolicies).toHaveLength(1);
+        expect(workspaceListPolicies.at(0)?.id).toBe('p2');
     });
 
     it('handles undefined currentUserLogin by still including policies that have a role field', () => {
         const policy = makePolicy({role: CONST.POLICY.ROLE.ADMIN});
-        const result = createWorkspaceListPoliciesSelector(undefined)({[`${P}p1`]: policy});
-        expect(result).toHaveLength(1);
+        expect(workspaceListDataSelector({[`${P}p1`]: policy}, undefined).workspaceListPolicies).toHaveLength(1);
     });
 });
 

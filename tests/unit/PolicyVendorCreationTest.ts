@@ -1,7 +1,12 @@
+import type {LocaleContextProps} from '@components/LocaleContextProvider';
+
+import {updateNetSuiteCanCreateVendors} from '@libs/actions/connections/NetSuiteCommands';
 import {createPolicyVendor, isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import {canCreatePolicyVendor, findVendorByName} from '@libs/PolicyUtils';
+import {translate} from '@libs/Localize';
+import {canCreatePolicyVendor, findVendorByName, getVendorCreationIntegrationName} from '@libs/PolicyUtils';
+import reconcileFailureDataWithServerErrors from '@libs/reconcileFailureDataWithServerErrors';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -12,8 +17,10 @@ import createRandomPolicy from '../utils/collections/policies';
 import createRandomTransaction from '../utils/collections/transaction';
 import createMock from '../utils/createMock';
 
+type APIWrite = typeof API.write;
+
 describe('Policy vendor creation', () => {
-    let writeSpy: jest.SpyInstance;
+    let writeSpy: jest.SpyInstance<ReturnType<APIWrite>, Parameters<APIWrite>>;
 
     beforeEach(() => {
         writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
@@ -69,6 +76,185 @@ describe('Policy vendor creation', () => {
 
             // Then it returns false
             expect(canCreatePolicyVendor(memberPolicy)).toBe(false);
+        });
+
+        it('returns true for workspace admins with Sage Intacct Credit Card export and canCreateVendors enabled', () => {
+            // Given a workspace connected to Sage Intacct exporting company cards as Credit Card Charge with canCreateVendors enabled
+            const basePolicy = createRandomPolicy(2);
+            const intacctAdminPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy2',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    intacct: createMock<Connections['intacct']>({
+                        config: {
+                            canCreateVendors: true,
+                            export: {
+                                nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // When checking vendor creation eligibility and integration name
+            // Then creation is allowed and resolves Sage Intacct as the display name
+            expect(canCreatePolicyVendor(intacctAdminPolicy)).toBe(true);
+            const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
+            expect(getVendorCreationIntegrationName(intacctAdminPolicy, mockTranslate)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.intacct);
+
+            // Given Sage Intacct with Vendor Bill export mode instead of Credit Card Charge
+            const vendorBillPolicy: Policy = {
+                ...intacctAdminPolicy,
+                connections: {
+                    intacct: createMock<Connections['intacct']>({
+                        config: {
+                            canCreateVendors: true,
+                            export: {
+                                nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.VENDOR_BILL,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // Then creation is blocked
+            expect(canCreatePolicyVendor(vendorBillPolicy)).toBe(false);
+
+            // Given a dual-connected workspace where QBO is active with canCreateVendors disabled and Intacct has it enabled
+            const dualConnectedPolicy: Policy = {
+                ...intacctAdminPolicy,
+                connections: {
+                    ...intacctAdminPolicy.connections,
+                    quickbooksOnline: createMock<Connections['quickbooksOnline']>({
+                        config: {
+                            nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD,
+                            canCreateVendors: false,
+                        },
+                    }),
+                },
+            };
+
+            // Then creation stays blocked because the active QBO integration has creation disabled
+            expect(canCreatePolicyVendor(dualConnectedPolicy)).toBe(false);
+        });
+        it('supports NetSuite OAuth2 credit card workspaces when canCreateVendors is enabled', () => {
+            // Given a workspace connected to NetSuite over OAuth2 exporting company cards as credit card charge with canCreateVendors enabled
+            const basePolicy = createRandomPolicy(2);
+            const netsuiteAdminPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy2',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    netsuite: createMock<Connections['netsuite']>({
+                        verified: true,
+                        config: {
+                            authType: CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2,
+                        },
+                        options: {
+                            config: {
+                                nonreimbursableExpensesExportDestination: CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE,
+                                canCreateVendors: true,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // When checking if an admin can create a vendor and resolving the integration name
+            // Then creation is allowed and returns NetSuite
+            expect(canCreatePolicyVendor(netsuiteAdminPolicy)).toBe(true);
+            const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
+            expect(getVendorCreationIntegrationName(netsuiteAdminPolicy, mockTranslate)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite);
+
+            // Given the NetSuite toggle is turned off
+            const disabledNetSuitePolicy: Policy = {
+                ...netsuiteAdminPolicy,
+                connections: {
+                    netsuite: createMock<Connections['netsuite']>({
+                        verified: true,
+                        config: {
+                            authType: CONST.NETSUITE_CONFIG.AUTH_TYPE.OAUTH2,
+                        },
+                        options: {
+                            config: {
+                                nonreimbursableExpensesExportDestination: CONST.NETSUITE_EXPORT_DESTINATION.CREDIT_CARD_CHARGE,
+                                canCreateVendors: false,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // Then creation is not allowed
+            expect(canCreatePolicyVendor(disabledNetSuitePolicy)).toBe(false);
+        });
+
+        it('writes UpdateNetSuiteCanCreateVendors with optimistic, success, and failure Onyx payloads', () => {
+            // Given a NetSuite policy ID
+            // When the admin enables Create NetSuite vendors
+            updateNetSuiteCanCreateVendors('policy2', true);
+
+            // Then API.write is called with UpdateNetSuiteCanCreateVendors and the expected optimistic/success/failure payloads
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            const [command, params, onyxData] = writeSpy.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.UPDATE_NETSUITE_CAN_CREATE_VENDORS);
+            expect(params).toEqual({policyID: 'policy2', enabled: true});
+
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}policy2`;
+            expect(onyxData?.optimisticData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            netsuite: {
+                                options: {
+                                    config: {
+                                        canCreateVendors: true,
+                                        pendingFields: {canCreateVendors: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                        errorFields: {canCreateVendors: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(onyxData?.successData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            netsuite: {
+                                options: {
+                                    config: {
+                                        pendingFields: {canCreateVendors: null},
+                                        errorFields: {canCreateVendors: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(onyxData?.failureData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            netsuite: {
+                                options: {
+                                    config: {
+                                        canCreateVendors: false,
+                                        pendingFields: {canCreateVendors: null},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(JSON.stringify(onyxData?.failureData)).toContain('"errorFields":{"canCreateVendors":{');
         });
     });
 
@@ -173,6 +359,73 @@ describe('Policy vendor creation', () => {
                     ]),
                 }),
             );
+        });
+
+        it('sets optimistic vendor origin to intacct for Sage Intacct policies', () => {
+            // Given a workspace connected to Sage Intacct with Credit Card Charge export
+            const basePolicy = createRandomPolicy(3);
+            const intacctPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy-intacct',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    intacct: createMock<Connections['intacct']>({
+                        config: {
+                            canCreateVendors: true,
+                            export: {
+                                nonReimbursable: CONST.SAGE_INTACCT_NON_REIMBURSABLE_EXPENSE_TYPE.CREDIT_CARD_CHARGE,
+                            },
+                        },
+                    }),
+                },
+            };
+
+            // When creating a new vendor on that workspace
+            createPolicyVendor({
+                policyID: 'policy-intacct',
+                vendorName: 'Test Courier',
+                failureMessage: 'Failed to create vendor',
+                policy: intacctPolicy,
+            });
+
+            // Then the optimistic vendor entry uses intacct as its origin
+            const onyxData = writeSpy.mock.calls.at(0)?.[2];
+            const vendorUpdate = onyxData?.optimisticData?.find((update) => update.key === `${ONYXKEYS.COLLECTION.POLICY_VENDORS}policy-intacct`);
+            const optimisticVendors = vendorUpdate?.value && typeof vendorUpdate.value === 'object' ? Object.values(vendorUpdate.value) : [];
+            expect(optimisticVendors).toContainEqual(
+                expect.objectContaining({
+                    name: 'Test Courier',
+                    origin: CONST.POLICY.CONNECTIONS.NAME.SAGE_INTACCT,
+                }),
+            );
+        });
+
+        it('replaces generic failureData messages with the API rejection message on CreatePolicyVendor failure', () => {
+            // Given a CreatePolicyVendor request with both a policyVendors failure row and a transaction Vendor error field
+            const transaction = createRandomTransaction(2);
+            createPolicyVendor({
+                policyID: 'policy-intacct',
+                vendorName: 'Acme Supply',
+                failureMessage: 'We could not create "Acme Supply" in Sage Intacct.',
+                transactionID: transaction.transactionID,
+                transaction,
+            });
+            const failureData = writeSpy.mock.calls.at(0)?.[2]?.failureData ?? [];
+            const serverRejection = 'We couldn\'t create "Acme Supply" in Sage Intacct: Turn on automatic vendor numbering in Sage Intacct to create vendors from Expensify.';
+
+            // When reconciling failureData with a server rejection message
+            const reconciledWithServerMessage = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.CREATE_POLICY_VENDOR, failureData, undefined, serverRejection);
+
+            // Then both the optimistic vendor row and the transaction Vendor error field show the server rejection message
+            const serialized = JSON.stringify(reconciledWithServerMessage);
+            expect(serialized).toContain(JSON.stringify(serverRejection));
+            expect(serialized).not.toContain(JSON.stringify('We could not create "Acme Supply" in Sage Intacct.'));
+
+            // When reconciling failureData with no server message
+            const reconciledWithoutServerMessage = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.CREATE_POLICY_VENDOR, failureData, undefined, '   ');
+
+            // Then the localized generic fallback message is preserved
+            expect(reconciledWithoutServerMessage).toEqual(failureData);
         });
     });
 });

@@ -6,7 +6,7 @@ import {useEffect, useRef} from 'react';
 
 function useDismissModalsOnSessionChange(dismissModals: () => void) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {
-        selector: (value) => (value ? {accountID: value.accountID, isAuthenticated: !!value.authToken} : undefined),
+        selector: (value) => (value ? {accountID: value.accountID, authTokenType: value.authTokenType, isAuthenticated: !!value.authToken} : undefined),
     });
     const previousSession = useRef<typeof session>(undefined);
 
@@ -18,7 +18,9 @@ function useDismissModalsOnSessionChange(dismissModals: () => void) {
             return;
         }
 
-        if (previous.accountID !== session?.accountID || (previous.isAuthenticated && !session?.isAuthenticated)) {
+        // Switching into a copilot account replaces the token first. The account ID stays the same until the new account has loaded.
+        const hasAccountChanged = previous.accountID !== session?.accountID || previous.authTokenType !== session?.authTokenType;
+        if (hasAccountChanged || (previous.isAuthenticated && !session?.isAuthenticated)) {
             dismissModals();
         }
     }, [session, dismissModals]);

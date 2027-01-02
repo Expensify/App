@@ -195,6 +195,11 @@ function getColumnHeaderLabel() {
     return TestHelper.translateLocal('workspace.taxes.taxReclaimableOn');
 }
 
+/** Matches a row's label, but not its checkbox's, which repeats the row's label after "Select". */
+function getRowLabelPattern(text: string) {
+    return new RegExp(`^(?!${TestHelper.translateLocal('common.select')}, ).*${text}`);
+}
+
 // The heading opens the column menu, which is named after the column.
 function getColumnHeadingLabel() {
     return TestHelper.translateLocal('search.columnMenu.openMenu', {columnName: getColumnHeaderLabel()});
@@ -211,7 +216,7 @@ function getRenderedAmounts() {
 }
 
 async function startEditingTax() {
-    const editButton = screen.getAllByLabelText(TestHelper.translateLocal('common.edit')).at(-1);
+    const editButton = screen.getAllByLabelText(new RegExp(`^${TestHelper.translateLocal('common.edit')}, ${getColumnHeaderLabel()}`)).at(-1);
     if (!editButton) {
         throw new Error('Expected the tax edit button');
     }
@@ -334,7 +339,7 @@ describe('PolicyDistanceRatesPage', () => {
         expect(screen.getByText('$5.00')).toBeTruthy();
 
         // And the row label reads the amount out, so screen reader users get the same information
-        expect(screen.getByLabelText(new RegExp(`${getColumnHeaderLabel()}: \\$5\\.00`))).toBeTruthy();
+        expect(screen.getByLabelText(getRowLabelPattern(`${getColumnHeaderLabel()}: \\$5\\.00`))).toBeTruthy();
     });
 
     it('leaves the cell blank when the percentage is missing or zero', async () => {
@@ -350,7 +355,7 @@ describe('PolicyDistanceRatesPage', () => {
         expect(getRenderedAmounts()).toEqual(['$5.00']);
 
         // And only that row's label mentions the tax reclaimable amount
-        expect(screen.getAllByLabelText(new RegExp(`${getColumnHeaderLabel()}:`))).toHaveLength(1);
+        expect(screen.getAllByLabelText(getRowLabelPattern(`${getColumnHeaderLabel()}:`))).toHaveLength(1);
     });
 
     it('shows the amount when the tax rate is missing or does not exist on the workspace', async () => {
@@ -527,7 +532,7 @@ describe('PolicyDistanceRatesPage', () => {
         expect(capturedData.at(0)?.canEditTaxReclaimable).toBe(true);
 
         // When the user enters selection mode
-        fireEvent.press(screen.getAllByLabelText(TestHelper.translateLocal('common.select'))[0]);
+        fireEvent.press(screen.getAllByLabelText(new RegExp(`^${TestHelper.translateLocal('common.select')}, `))[0]);
         await waitForBatchedUpdatesWithAct();
 
         // Then editing is unavailable so selecting a row cannot also change its tax amount

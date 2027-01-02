@@ -1,8 +1,8 @@
 import {write} from '@libs/API';
 import type {CopyPolicySettingsParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
-import buildCopyPolicySettingsSource from '@libs/buildCopyPolicySettingsSource';
-import buildDuplicateSettingSnapshot, {buildDuplicateSettingCollection} from '@libs/buildDuplicateSettingSnapshot';
+import buildCopyPolicySettingsSource, {buildCopyPolicySettingsCategories, buildCopyPolicySettingsTagLists} from '@libs/buildCopyPolicySettingsSource';
+import buildDuplicateSettingSnapshot from '@libs/buildDuplicateSettingSnapshot';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {buildCopiedExpenseDefaultRules} from '@libs/ExpenseDefaultRuleUtils';
 import {categoryHasAnyRequireFieldsRule, hasExplicitAmountLimit} from '@libs/PolicyRulesUtils';
@@ -514,13 +514,8 @@ function buildCopyPolicySettingsData(
 
     const sourceCategoriesKey = `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${sourcePolicy.id}` as const;
     const sourceTagsKey = `${ONYXKEYS.COLLECTION.POLICY_TAGS}${sourcePolicy.id}` as const;
-    const sourceCategories = buildDuplicateSettingCollection(allPolicyCategories?.[sourceCategoriesKey] ?? undefined);
-    const sourceTags = Object.fromEntries(
-        Object.entries(buildDuplicateSettingCollection(allPolicyTags?.[sourceTagsKey] ?? undefined)).map(([name, tagList]) => [
-            name,
-            {...tagList, tags: buildDuplicateSettingCollection(tagList.tags)},
-        ]),
-    );
+    const sourceCategories = buildCopyPolicySettingsCategories(allPolicyCategories?.[sourceCategoriesKey] ?? undefined);
+    const sourceTags = buildCopyPolicySettingsTagLists(allPolicyTags?.[sourceTagsKey] ?? undefined);
 
     for (const targetPolicy of targetPolicies) {
         const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${targetPolicy.id}` as const;

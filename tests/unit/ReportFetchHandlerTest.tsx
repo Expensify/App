@@ -5,6 +5,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {IsHiddenWideTabPreMountContext} from '@hooks/useIsHiddenWideTabPreMount';
 import {IsInPreloadedTabContext} from '@hooks/useIsInPreloadedTab';
 
+import useReportActionsNewActionLiveTail from '@pages/inbox/report/useReportActionsNewActionLiveTail';
 import ReportFetchHandler from '@pages/inbox/ReportFetchHandler';
 
 import type * as UserActionsReport from '@userActions/Report';
@@ -15,7 +16,7 @@ import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
 
-import React from 'react';
+import React, {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
 import createRandomReportAction from '../utils/collections/reportActions';
@@ -127,6 +128,37 @@ async function deliverFirstAnswer({hasThreadMessages}: {hasThreadMessages: boole
         },
     ]);
     await waitForBatchedUpdates();
+}
+
+const pressLatestMessagesPillRef: {current?: () => void} = {};
+
+/** The list's "Latest messages" pill, which leaves the linked message through the same screen as the fetch handler. */
+function LatestMessagesPill() {
+    const {jumpToNewestMessages} = useReportActionsNewActionLiveTail({
+        reportID: REPORT_ID,
+        reportScrollManager: {scrollToBottom: jest.fn(), scrollToIndex: jest.fn(), scrollToEnd: jest.fn(), scrollToOffset: jest.fn()},
+        resetScrollOffset: jest.fn(),
+        setIsFloatingMessageCounterVisible: jest.fn(),
+        unreadMarkerReportActionID: null,
+        hasNewerActions: true,
+        linkedReportActionID: typeof mockRoute.params.reportActionID === 'string' ? mockRoute.params.reportActionID : undefined,
+        hasNewestReportAction: false,
+        sortedVisibleReportActions: [],
+        jumpToNewestActions: jest.fn(),
+    });
+    useEffect(() => {
+        pressLatestMessagesPillRef.current = jumpToNewestMessages;
+    });
+    return null;
+}
+
+function ScreenTree() {
+    return (
+        <OnyxListItemProvider>
+            <ReportFetchHandler />
+            <LatestMessagesPill />
+        </OnyxListItemProvider>
+    );
 }
 
 /** Regression tests for the guards that suppress openReport for a client-generated report ID that doesn't exist on the server yet. */
@@ -952,5 +984,24 @@ describe('ReportFetchHandler', () => {
         await waitForBatchedUpdates();
 
         expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: PUBLIC_ROOM_ID}));
+    });
+
+    it('requests the newest page once when the "Latest messages" pill leaves a link', async () => {
+        // Given a screen opened at an old message
+        setRouteParams({reportID: REPORT_ID, reportActionID: 'old-message'});
+        mockSetParams.mockImplementation((params: Record<string, unknown>) => setRouteParams({...mockRoute.params, ...params}));
+        const {rerender} = render(<ScreenTree />);
+        await waitForBatchedUpdates();
+        mockOpenReport.mockClear();
+
+        // When the reader presses the pill and the screen leaves the link
+        act(() => pressLatestMessagesPillRef.current?.());
+        rerender(<ScreenTree />);
+        await waitForBatchedUpdates();
+
+        // Then the route change alone requests the newest page, because the pill only clears the link
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: REPORT_ID, reportActionID: ''}));
+        mockSetParams.mockReset();
     });
 });

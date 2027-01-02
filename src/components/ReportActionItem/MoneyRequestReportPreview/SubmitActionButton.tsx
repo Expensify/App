@@ -23,7 +23,8 @@ import {
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
-import {getSubmitBlockReason, getTransactionsByID, getTransactionViolations, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason, getTransactionsByID, getTransactionViolations} from '@libs/TransactionUtils';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -46,11 +47,11 @@ const ANCHOR_ALIGNMENT = {
 
 function SubmitActionButton() {
     const {iouReportID} = useReportPreviewData();
-    const {startSubmittingAnimation} = useReportPreviewActions();
+    const {startSubmittedAnimation} = useReportPreviewActions();
     return (
         <ReportSubmitToPopoverAnchor
             reportID={iouReportID}
-            onSubmitSuccess={startSubmittingAnimation}
+            onSubmitSuccess={startSubmittedAnimation}
             anchorAlignment={ANCHOR_ALIGNMENT}
         >
             <SubmitActionButtonContent />
@@ -71,7 +72,7 @@ function SubmitActionButtonContent() {
 
     const {iouReportID, transactions} = useReportPreviewData();
     const {isSubmittingAnimationRunning} = useReportPreviewAnimationState();
-    const {stopAnimation, startSubmittingAnimation} = useReportPreviewActions();
+    const {stopAnimation, startSubmittedAnimation} = useReportPreviewActions();
 
     const {
         iouReport,
@@ -152,7 +153,7 @@ function SubmitActionButtonContent() {
 
         const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
         if (submitBlockReason) {
-            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy);
+            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, transactions);
             return;
         }
 
@@ -177,7 +178,7 @@ function SubmitActionButtonContent() {
                 userBillingGracePeriodEnds,
                 amountOwed,
                 shouldResolveAcknowledgedViolations,
-                onSubmitted: startSubmittingAnimation,
+                onSubmitted: startSubmittedAnimation,
                 ownerBillingGracePeriodEnd,
                 delegateAccountID,
                 submitterLogin,

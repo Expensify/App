@@ -194,4 +194,191 @@ describe('reconcileFailureDataWithServerErrors', () => {
             },
         ]);
     });
+
+    it('shows the server reason on the edit report action when an edit is rejected', () => {
+        // Given an edit the server rejected with a reason on the transaction, while the client rolls back with a generic error on the MODIFIED_EXPENSE action.
+        const responseOnyxData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: transactionKey,
+                value: {
+                    errors: {[serverErrorKey]: 'This request cannot be edited'},
+                },
+            },
+        ];
+        const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: transactionKey,
+                value: {
+                    errorFields: {merchant: {[clientErrorKey]: 'Unexpected error editing this expense.'}},
+                },
+            },
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {
+                    [actionID]: {
+                        actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                        errors: {[clientErrorKey]: 'Unexpected error editing this expense.'},
+                    },
+                },
+            },
+        ];
+
+        // When reconciling the failureData of a merchant edit.
+        const result = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.UPDATE_MONEY_REQUEST_MERCHANT, failureData, responseOnyxData);
+
+        // Then the edit action shows the server reason and the transaction rollback is untouched.
+        expect(result).toEqual([
+            failureData.at(0),
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {
+                    [actionID]: {
+                        actionName: CONST.REPORT.ACTIONS.TYPE.MODIFIED_EXPENSE,
+                        errors: {[clientErrorKey]: 'This request cannot be edited'},
+                    },
+                },
+            },
+        ]);
+    });
+
+    it('keeps the generic edit error when the server sends no reason', () => {
+        // Given an edit rejection the server does not recognize, so its onyxData carries no transaction error.
+        const responseOnyxData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: transactionKey,
+                value: {pendingAction: null},
+            },
+        ];
+        const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {
+                    [actionID]: {
+                        errors: {[clientErrorKey]: 'Unexpected error editing this expense.'},
+                    },
+                },
+            },
+        ];
+
+        // When reconciling the failureData of an edit.
+        const result = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.UPDATE_MONEY_REQUEST, failureData, responseOnyxData);
+
+        // Then the generic error stays, because there is no server reason to show.
+        expect(result).toBe(failureData);
+    });
+
+    it('drops the generic split error when the server rejects SplitBill with a reason on the split action', () => {
+        // Given a split the server rejected with a reason on the split report action.
+        const responseOnyxData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {
+                    [actionID]: {
+                        errors: {[serverErrorKey]: 'Cannot split an expense with a closed account.'},
+                    },
+                },
+            },
+        ];
+        const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {
+                    [actionID]: {
+                        errors: {[clientErrorKey]: 'Unexpected error creating this expense.'},
+                    },
+                },
+            },
+        ];
+
+        // When reconciling the SplitBill failureData.
+        const result = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.SPLIT_BILL, failureData, responseOnyxData);
+
+        // Then the generic error is dropped so only the server reason from onyxData shows on the action.
+        expect(result).toEqual([]);
+    });
+
+    it('attaches the server reason to the StartSplitBill receipt error', () => {
+        // Given a scan split the server rejected with a reason on the split report action.
+        const receiptError = {
+            error: CONST.IOU.RECEIPT_ERROR,
+            source: 'file:///receipt.jpg',
+            filename: 'receipt.jpg',
+            action: CONST.IOU.ACTION_PARAMS.START_SPLIT_BILL,
+            retryParams: '{"transactionID":"101"}',
+        };
+        const responseOnyxData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {
+                    [actionID]: {
+                        errors: {[serverErrorKey]: 'Receipt is missing'},
+                    },
+                },
+            },
+        ];
+        const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {
+                    [actionID]: {
+                        errors: {[clientErrorKey]: receiptError},
+                    },
+                },
+            },
+        ];
+
+        // When reconciling the StartSplitBill failureData.
+        const result = reconcileFailureDataWithServerErrors(WRITE_COMMANDS.START_SPLIT_BILL, failureData, responseOnyxData);
+
+        // Then the receipt error keeps its retry fields and carries the server reason.
+        expect(result).toEqual([
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: reportActionsKey,
+                value: {
+                    [actionID]: {
+                        errors: {[clientErrorKey]: {...receiptError, message: 'Receipt is missing'}},
+                    },
+                },
+            },
+        ]);
+    });
+
+    it.each([WRITE_COMMANDS.REPLACE_RECEIPT, WRITE_COMMANDS.COMPLETE_SPLIT_BILL, WRITE_COMMANDS.MERGE_DUPLICATES])('keeps the generic error for %s', (command) => {
+        // Given a command whose server errors are internal or missing, even though a transaction error is in onyxData.
+        const responseOnyxData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: transactionKey,
+                value: {
+                    errors: {[serverErrorKey]: '401 Unauthorized'},
+                },
+            },
+        ];
+        const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [
+            {
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: transactionKey,
+                value: {
+                    errors: {[clientErrorKey]: 'Unexpected error.'},
+                },
+            },
+        ];
+
+        // When reconciling its failureData.
+        const result = reconcileFailureDataWithServerErrors(command, failureData, responseOnyxData);
+
+        // Then failureData is untouched, so the generic copy shows instead of internal text.
+        expect(result).toBe(failureData);
+    });
 });

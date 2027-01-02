@@ -25,7 +25,6 @@ const POLICY_ID = 'policy123';
 const DOMAIN_OR_WORKSPACE_ACCOUNT_ID = 11111111;
 const FEED_NAME = `${CONST.COMPANY_CARD.FEED_BANK_NAME.CHASE}#${DOMAIN_OR_WORKSPACE_ACCOUNT_ID}` as CompanyCardFeedWithDomainID;
 
-// eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Plaid institution IDs are dynamic runtime feed names that CompanyCardFeedWithNumber cannot represent.
 const PLAID_FEED = 'plaid.ins_123456' as CompanyCardFeedWithNumber;
 const PLAID_FEED_NAME = `${PLAID_FEED}${CONST.COMPANY_CARD.FEED_KEY_SEPARATOR}${DOMAIN_OR_WORKSPACE_ACCOUNT_ID}` as CompanyCardFeedWithDomainID;
 const COUNTRY_BY_IP = 'GB';

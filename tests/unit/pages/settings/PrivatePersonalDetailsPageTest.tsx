@@ -48,8 +48,11 @@ function getInputProps(inputID: string) {
 }
 
 describe('PrivatePersonalDetailsPage state validation', () => {
+    let ipCountryCode = 91;
+
     beforeEach(() => {
         jest.clearAllMocks();
+        ipCountryCode = 91;
         jest.mocked(useOnyx).mockImplementation((key) => {
             if (key === ONYXKEYS.IS_LOADING_APP) {
                 return [false, {status: 'loaded'}];
@@ -57,8 +60,52 @@ describe('PrivatePersonalDetailsPage state validation', () => {
             if (key === ONYXKEYS.FORMS.PERSONAL_DETAILS_FORM_DRAFT) {
                 return [{country: 'US', state: 'CA'}, {status: 'loaded'}];
             }
+            if (key === ONYXKEYS.COUNTRY_CODE) {
+                return [ipCountryCode, {status: 'loaded'}];
+            }
             return [undefined, {status: 'loaded'}];
         });
+    });
+
+    it.each([48, 380])('accepts the reported US number with IP calling code %s', (countryCode) => {
+        // Given a location whose calling code makes the reported US number fail validation
+        ipCountryCode = countryCode;
+        render(<PrivatePersonalDetailsPage />);
+        const validate = jest.mocked(FormProvider).mock.lastCall?.[0].validate;
+
+        // When a US address and the reported number are entered
+        const errors = validate?.({country: 'US', phoneNumber: '9833330123'}, jest.fn());
+
+        // Then the address country determines validation rather than location
+        expect(errors).not.toHaveProperty(INPUT_IDS.PHONE_NUMBER);
+    });
+
+    it.each([
+        ['US', '9833330123'],
+        ['GB', '020 7123 4567'],
+        ['US', '+442071234567'],
+    ])('accepts phone %s / %s independently of the IP country', (country, phoneNumber) => {
+        // Given a form opened from India, with a different selected address country
+        render(<PrivatePersonalDetailsPage />);
+        const validate = jest.mocked(FormProvider).mock.lastCall?.[0].validate;
+
+        // When the current form values are validated, before any country change handler runs
+        const errors = validate?.({country, phoneNumber}, jest.fn());
+
+        // Then a local number or an explicit international number is accepted
+        expect(errors).not.toHaveProperty(INPUT_IDS.PHONE_NUMBER);
+    });
+
+    it.each(['123', '9833330123abc', '983--333-0123'])('rejects invalid phone input "%s" with a US address', (phoneNumber) => {
+        // Given a US address on an Indian IP
+        render(<PrivatePersonalDetailsPage />);
+        const validate = jest.mocked(FormProvider).mock.lastCall?.[0].validate;
+
+        // When the number is incomplete or contains invalid characters or repeated separators
+        const errors = validate?.({country: 'US', phoneNumber}, jest.fn());
+
+        // Then parsing must not turn malformed input into an accepted number
+        expect(errors).toHaveProperty(INPUT_IDS.PHONE_NUMBER, 'common.error.phoneNumber');
     });
 
     it('clears a foreign state from the selector and draft when switching back to the US', () => {
