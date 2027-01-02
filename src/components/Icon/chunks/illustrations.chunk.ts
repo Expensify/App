@@ -80,7 +80,6 @@ import SortingMachine from '@assets/images/product-illustrations/illustration-so
 import CardReplacementSuccess from '@assets/images/product-illustrations/illustration__card-replacement-success.svg';
 import Copilots from '@assets/images/product-illustrations/illustration__copilots.svg';
 import AgentsIceCream from '@assets/images/product-illustrations/illustration_agents-ice-cream.svg';
-import IceCreamMenu from '@assets/images/product-illustrations/illustration_ice-cream-menu.svg';
 import MagnifyingGlassSpyNewspaper from '@assets/images/product-illustrations/magnifying-glass-spy-newspaper.svg';
 import ModalHoldOrReject from '@assets/images/product-illustrations/modal-hold-or-reject.svg';
 import MushroomTopHat from '@assets/images/product-illustrations/mushroom-top-hat.svg';
@@ -179,8 +178,6 @@ import Hourglass from '@assets/images/simple-illustrations/simple-illustration__
 import HouseMoney from '@assets/images/simple-illustrations/simple-illustration__house-money.svg';
 import House from '@assets/images/simple-illustrations/simple-illustration__house.svg';
 import HouseWithMap from '@assets/images/simple-illustrations/simple-illustration__housewithmap.svg';
-import IceCreamNumberOne from '@assets/images/simple-illustrations/simple-illustration__ice-cream-number-1.svg';
-import IceCreamNumberTwo from '@assets/images/simple-illustrations/simple-illustration__ice-cream-number-2.svg';
 import InvoiceBlue from '@assets/images/simple-illustrations/simple-illustration__invoice.svg';
 import LifeRing from '@assets/images/simple-illustrations/simple-illustration__lifering.svg';
 import Lightbulb from '@assets/images/simple-illustrations/simple-illustration__lightbulb.svg';
@@ -344,7 +341,6 @@ const Illustrations = {
     SmartScan,
     SortingMachine,
     AgentsIceCream,
-    IceCreamMenu,
     TeleScope,
     Telescope: TeleScope, // Alias for consistency
     ThreeLeggedLaptopWoman,
@@ -469,8 +465,6 @@ const Illustrations = {
     House,
     HouseWithMap,
     HouseMoney,
-    IceCreamNumberOne,
-    IceCreamNumberTwo,
     LifeRing,
     Lightbulb,
     LockClosed,

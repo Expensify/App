@@ -98,7 +98,6 @@ import type {
     DynamicFormSensitiveAnswers,
     DynamicFormTextField,
 } from './DynamicFormField';
-import type EarlyRenewalOfferEligibility from './EarlyRenewalOfferEligibility';
 import type EnableGlobalReimbursementsModal from './EnableGlobalReimbursementsModal';
 import type ExpenseRule from './ExpenseRule';
 import type ExpenseTableEdit from './ExpenseTableEdit';
@@ -336,7 +335,6 @@ export type {
     CurrencyList,
     CustomStatusDraft,
     DatabaseSizeMeasurement,
-    EarlyRenewalOfferEligibility,
     UnshareBankAccount,
     DismissedReferralBanners,
     Domain,
