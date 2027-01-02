@@ -7,6 +7,7 @@ import type AttachmentViewPdfProps from './types';
 function AttachmentViewPdf({
     file,
     encryptedSourceUrl,
+    previewSourceURL,
     isFocused,
     onPress,
     onScaleChanged,
@@ -22,6 +23,7 @@ function AttachmentViewPdf({
             onPress={onPress}
             isFocused={isFocused}
             sourceURL={encryptedSourceUrl}
+            previewSourceURL={previewSourceURL}
             fileName={file?.name}
             onScaleChanged={onScaleChanged}
             onToggleKeyboard={onToggleKeyboard}

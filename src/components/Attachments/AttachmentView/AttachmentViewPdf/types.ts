@@ -4,6 +4,10 @@ import type {AttachmentViewProps} from '..';
 
 type AttachmentViewPdfProps = Pick<AttachmentViewProps, 'file' | 'onPress' | 'isFocused' | 'onToggleKeyboard' | 'isUsedInAttachmentModal'> & {
     encryptedSourceUrl: string;
+
+    /** URL of the picture of page 1 that the chat shows */
+    previewSourceURL?: string;
+
     onLoadComplete: (path: string) => void;
 
     /** Triggered when the PDF's onScaleChanged event is triggered */

@@ -301,6 +301,7 @@ function AttachmentView({
                     file={file}
                     isFocused={isFocused}
                     encryptedSourceUrl={encryptedSourceUrl}
+                    previewSourceURL={typeof previewSource === 'string' ? previewSource : undefined}
                     onPress={onPress}
                     onToggleKeyboard={onToggleKeyboard}
                     onLoadComplete={onPDFLoadComplete}
