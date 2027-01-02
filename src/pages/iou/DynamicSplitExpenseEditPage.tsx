@@ -199,7 +199,7 @@ function DynamicSplitExpenseEditPage({route}: DynamicSplitExpenseEditPageProps) 
         allPolicies,
         parentReport,
     });
-    const frozenSplitsContext = {frozenSplitTransactionIDs, searchResultsData: currentSearchResults?.data};
+    const frozenSplitsContext = {frozenSplitTransactionIDs, allTransactions, searchResultsData: currentSearchResults?.data};
 
     // Card and per diem require exact sum: hide Remove when every other split is frozen.
     const requiresExactSum = isManagedCardTransaction(transaction) || isPerDiemRequest(transaction);
