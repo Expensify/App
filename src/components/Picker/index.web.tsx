@@ -4,19 +4,16 @@ import type {AdditionalPickerEvents, BasePickerProps, OnChange, OnMouseDown} fro
 
 import BasePicker from './BasePicker';
 
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function PickerImpl({ref, ...props}: BasePickerProps<unknown>) {
-    const additionalPickerEvents = (onMouseDown: OnMouseDown, onChange: OnChange<unknown>): AdditionalPickerEvents => ({
+function Picker<TPickerValue>({ref, ...props}: BasePickerProps<TPickerValue>) {
+    const additionalPickerEvents = (onMouseDown: OnMouseDown, onChange: OnChange<TPickerValue>): AdditionalPickerEvents => ({
         onMouseDown,
         onChange: (e) => {
             if (e.target.selectedIndex === undefined) {
                 return;
             }
             const index = e.target.selectedIndex;
-            const value = e.target.options[index].value;
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the DOM gives the option value as a string, and we pass it on unchanged. A placeholder can also send null or undefined, so the true callback type needs changes in the shared picker types and their callers
+            const value = e.target.options[index].value as TPickerValue;
             onChange(value, index);
         },
     });
@@ -34,10 +31,6 @@ function PickerImpl({ref, ...props}: BasePickerProps<unknown>) {
             additionalPickerEvents={additionalPickerEvents}
         />
     );
-}
-
-function Picker<TPickerValue>({ref, ...props}: BasePickerProps<TPickerValue>) {
-    return <PickerImpl {...({ref, ...props} as BasePickerProps<unknown>)} />;
 }
 
 export default Picker;
