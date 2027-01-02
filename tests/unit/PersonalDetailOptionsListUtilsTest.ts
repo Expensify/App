@@ -10,6 +10,7 @@ import {
     createOptionList,
     filterOption,
     filterPersonalDetailsByLogins,
+    getCommaSeparatedOptions,
     getFilteredRecentAttendees,
     getValidOptions,
     matchesSearchTerms,
@@ -1087,6 +1088,34 @@ describe('PersonalDetailOptionsListUtils', () => {
 
             expect(filterPersonalDetailsByLogins(personalDetails, new Set(['tonystark@expensify.com']))).toEqual({'2': personalDetails['2']});
             expect(filterPersonalDetailsByLogins(undefined, new Set(['tonystark@expensify.com']))).toEqual({});
+        });
+    });
+
+    describe('getCommaSeparatedOptions', () => {
+        const config = {countryCode: 1, formatPhoneNumber, loginList: undefined, shouldAcceptName: true};
+
+        it('should return one option per name, ignoring spaces, empty entries and repeated names', () => {
+            // Given a pasted list with extra spaces, empty entries and the same name written twice
+            const searchValue = ' Ann ,, bob, ANN,';
+
+            // When the list is split into options
+            const results = getCommaSeparatedOptions(OPTIONS.options, {...config, searchValue});
+
+            // Then each name is offered once and as it was first written, because every option becomes one attendee of the expense
+            expect(results.map((option) => option.text)).toEqual(['Ann', 'bob']);
+        });
+
+        it('should return the contact for a name that is exactly their display name or login', () => {
+            // Given a list with a contact's display name, the same contact's login and a name nobody has
+            const searchValue = 'mister fantastic, reedrichards@expensify.com, Zed';
+
+            // When the list is split into options
+            const results = getCommaSeparatedOptions(OPTIONS.options, {...config, searchValue});
+
+            // Then the contact is offered once with their real account, and the unknown name becomes a new option
+            expect(results.map((option) => option.text)).toEqual(['Mister Fantastic', 'Zed']);
+            expect(results.at(0)?.isOptimisticPersonalDetail).toBe(false);
+            expect(results.at(1)?.isOptimisticPersonalDetail).toBe(true);
         });
     });
 

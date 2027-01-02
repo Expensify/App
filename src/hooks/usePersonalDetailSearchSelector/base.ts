@@ -5,7 +5,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePersonalDetailOptions from '@hooks/usePersonalDetailOptions';
 
 import memoize, {equivalentArgsComparator} from '@libs/memoize';
-import {filterOption, getValidOptions} from '@libs/PersonalDetailOptionsListUtils';
+import {filterOption, getCommaSeparatedOptions, getValidOptions} from '@libs/PersonalDetailOptionsListUtils';
 import type {OptionData} from '@libs/PersonalDetailOptionsListUtils';
 import {registerSessionCleanupCallback} from '@libs/SessionCleanup';
 import {expensifyLoginsSelector} from '@libs/UserUtils';
@@ -99,6 +99,9 @@ type AvailableOptions = {
     recentOptions: OptionData[];
     personalDetails: OptionData[];
     userToInvite: OptionData | null;
+
+    /** One option per name of a comma-separated search like "Ann, Bob, Cy". Empty unless name-only options are allowed */
+    commaSeparatedOptions: OptionData[];
     extraOptions: OptionData[];
     currentUserOption: OptionData | null;
 };
@@ -122,6 +125,9 @@ type UseSearchSelectorReturn = {
 
     /** Function to toggle selection state of an option */
     toggleSelection: (option: OptionData) => void;
+
+    /** Selects several options in one update, skipping the ones that are already selected */
+    selectOptions: (options: OptionData[]) => void;
 
     /** Function to reset selection state of an option */
     resetSelection: () => void;
@@ -277,6 +283,23 @@ function usePersonalDetailSearchSelectorBase({
               shouldAcceptName: shouldAllowNameOnlyOptions,
           });
 
+    // A pasted list of names would otherwise become a single name-only option, so each name gets its own option.
+    // The selected options that aren't contacts are looked up too, so that their names aren't offered a second time.
+    const commaSeparatedOptions =
+        shouldAllowNameOnlyOptions && trimmedSearchTerm.includes(',')
+            ? buildSelectedOptions(
+                  getCommaSeparatedOptions([...extraOptions, ...transformedOptions], {
+                      searchValue: trimmedSearchTerm,
+                      countryCode,
+                      formatPhoneNumber,
+                      loginList,
+                      loginsToExclude: excludeLogins,
+                      shouldAcceptName: true,
+                  }),
+                  selectedAccountIDs,
+              )
+            : [];
+
     const currentUserSearchTerms = [translate('common.you'), translate('common.me')];
     const filteredCurrentUserOption = (() => {
         const newOption = filterOption(currentOption, debouncedSearchTerm, currentUserSearchTerms);
@@ -290,6 +313,15 @@ function usePersonalDetailSearchSelectorBase({
     })();
 
     const existingAccountIDs = new Set(optionsWithContacts?.map((option) => option.accountID.toString()));
+
+    // Toggling the options one by one would read the same selection each time and keep only the last one
+    const selectOptions = (options: OptionData[]) => {
+        const newOptions = options.filter((option) => !selectedAccountIDs.has(option.accountID.toString())).map((option) => ({...option, isSelected: true}));
+        const newSet = new Set([...selectedAccountIDs, ...newOptions.map((option) => option.accountID.toString())]);
+        setSelectedAccountIDs(newSet);
+        setExtraOptions([...extraOptions, ...newOptions.filter((option) => !existingAccountIDs.has(option.accountID.toString()))]);
+        onSelectionChange?.(Array.from(newSet), [...selectedOptions, ...newOptions]);
+    };
 
     /**
      * Toggle selection state of option based on selection mode
@@ -330,13 +362,7 @@ function usePersonalDetailSearchSelectorBase({
             const newSelectedOptions = selectedOptions.filter((selected) => selected.accountID !== option.accountID);
             onSelectionChange?.(Array.from(newSet), newSelectedOptions);
         } else {
-            const newSet = new Set(selectedAccountIDs).add(option.accountID.toString());
-            setSelectedAccountIDs(newSet);
-            const newSelectedOptions = [...selectedOptions, {...option, isSelected: true}];
-            onSelectionChange?.(Array.from(newSet), newSelectedOptions);
-            if (!existingAccountIDs.has(option.accountID.toString())) {
-                setExtraOptions((prev) => [...prev, {...option, isSelected: true}]);
-            }
+            selectOptions([option]);
         }
     };
 
@@ -364,10 +390,12 @@ function usePersonalDetailSearchSelectorBase({
         availableOptions: {
             ...optionsList,
             currentUserOption: filteredCurrentUserOption,
+            commaSeparatedOptions,
             extraOptions,
         },
         totalOptionsCount: optionsWithContacts?.length ?? 0,
         toggleSelection,
+        selectOptions,
         resetSelection,
         areOptionsInitialized,
         contactState: undefined,
