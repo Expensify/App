@@ -78,7 +78,7 @@ function usePerDiemSubmission({
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
-    const {isTrackIntentUser, isLookingAroundUser} = useSubmissionOnboardingIntent();
+    const {isTrackIntentUser, shouldOpenSelfDMExpenseInSpend} = useSubmissionOnboardingIntent();
     const delegateAccountID = useDelegateAccountID();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const reportTransactions = useReportTransactions(report?.reportID);
@@ -256,7 +256,7 @@ function usePerDiemSubmission({
                 hasMultipleTransactions: reportTransactions.length > 0,
                 shouldFlagNewTransactionForChatPreview: shouldHandleNavigation && targetReportID === chatReportID,
                 shouldNavigate: shouldHandleNavigation,
-                isLookingAroundUser,
+                shouldOpenSelfDMExpenseInSpend,
                 isSelfDMDestination,
             });
         }

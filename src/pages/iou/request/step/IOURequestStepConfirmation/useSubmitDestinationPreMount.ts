@@ -38,7 +38,7 @@ type UseSubmitDestinationPreMountParams = {
     isFromGlobalCreate: boolean;
     isCreatingTrackExpense: boolean;
     isSelfDMDestination: boolean;
-    isLookingAroundUser: boolean;
+    shouldOpenSelfDMExpenseInSpend: boolean;
     isMovingTransactionFromTrackExpense: boolean;
     formHasBeenSubmitted: RefObject<boolean>;
 };
@@ -59,7 +59,7 @@ function useSubmitDestinationPreMount({
     isFromGlobalCreate,
     isCreatingTrackExpense,
     isSelfDMDestination,
-    isLookingAroundUser,
+    shouldOpenSelfDMExpenseInSpend,
     isMovingTransactionFromTrackExpense,
     formHasBeenSubmitted,
 }: UseSubmitDestinationPreMountParams) {
@@ -68,9 +68,9 @@ function useSubmitDestinationPreMount({
     // excluded too. Pre-inserting the Search route would leave a stale entry in the navigation stack.
     const canPreInsertSearch = iouType !== CONST.IOU.TYPE.PAY && iouType !== CONST.IOU.TYPE.SPLIT && iouType !== CONST.IOU.TYPE.TRACK && !isSelfDMDestination;
 
-    // A create started inside a report stays there after submit, except a LOOKING_AROUND self-DM create, which goes to Search
-    const isLookingAroundSelfDMCreate = isFromGlobalCreate && isLookingAroundUser && isSelfDMDestination && iouType !== CONST.IOU.TYPE.PAY && iouType !== CONST.IOU.TYPE.SPLIT;
-    usePrefetchSubmitSearchDestination(iouType, isLookingAroundSelfDMCreate || (canPreInsertSearch && isFromGlobalCreate && !isReportTopmostSplitNavigator()));
+    // A create started inside a report stays there after submit, except a self-DM create that opens in Spend > Expenses
+    const isSelfDMCreateOpeningInSpend = isFromGlobalCreate && shouldOpenSelfDMExpenseInSpend && isSelfDMDestination && iouType !== CONST.IOU.TYPE.PAY && iouType !== CONST.IOU.TYPE.SPLIT;
+    usePrefetchSubmitSearchDestination(iouType, isSelfDMCreateOpeningInSpend || (canPreInsertSearch && isFromGlobalCreate && !isReportTopmostSplitNavigator()));
 
     const preMountedDraftReportIDRef = useRef<string | undefined>(undefined);
 
@@ -141,7 +141,7 @@ function useSubmitDestinationPreMount({
         isCreatingTrackExpense,
         isSelfDMDestination,
         isOptimisticNewChatDestination: !!optimisticP2PDestinationReportID,
-        isLookingAroundUser,
+        shouldOpenSelfDMExpenseInSpend,
         isMovingTransactionFromTrackExpense,
     });
 

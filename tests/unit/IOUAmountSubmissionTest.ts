@@ -226,6 +226,7 @@ describe('AmountSubmission', () => {
                 conciergeReportID: undefined,
                 conciergeChat: undefined,
                 isTrackIntentUser: false,
+                shouldOpenSelfDMExpenseInSpend: false,
                 rules: undefined,
                 ...overrides,
             };

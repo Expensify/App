@@ -7,7 +7,6 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useFilesValidation from '@hooks/useFilesValidation';
 import useLocalize from '@hooks/useLocalize';
 import useMoneyRequestPolicyTagsForReport from '@hooks/useMoneyRequestPolicyTagsForReport';
-import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useOptimisticDraftTransactions from '@hooks/useOptimisticDraftTransactions';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
@@ -20,11 +19,12 @@ import usePreMountDestination from '@hooks/usePreMountDestination';
 import useReportAttributes from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSelfDMReport from '@hooks/useSelfDMReport';
+import useShouldOpenSelfDMExpenseInSpend from '@hooks/useShouldOpenSelfDMExpenseInSpend';
 
 import {createTransaction, getMoneyRequestParticipantOptions} from '@libs/actions/IOU/MoneyRequest';
 import {resolveOptimisticSplitChatReportID, startSplitBill} from '@libs/actions/IOU/Split';
 import getCurrentPositionWithinCap from '@libs/getCurrentPosition/getCurrentPositionWithinCap';
-import {calculateDefaultReimbursable, getExistingTransactionID, isLookingAroundSearchRoutingActive, isSelfDMSoleDestination} from '@libs/IOUUtils';
+import {calculateDefaultReimbursable, getExistingTransactionID, isSelfDMSoleDestination} from '@libs/IOUUtils';
 import cleanupAfterSkipConfirmSubmit from '@libs/Navigation/helpers/cleanupAfterSkipConfirmSubmit';
 import {submitWithDismissFirst} from '@libs/Navigation/helpers/submitWithDismissFirst';
 import {rand64} from '@libs/NumberUtils';
@@ -103,8 +103,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         selector: validTransactionDraftIDsSelector,
     });
     const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
-    const {isOffline} = useNetwork();
-    const isLookingAroundUser = isLookingAroundSearchRoutingActive(introSelected?.choice === CONST.ONBOARDING_CHOICES.LOOKING_AROUND, isOffline);
+    const shouldOpenSelfDMExpenseInSpend = useShouldOpenSelfDMExpenseInSpend();
 
     const [transactions] = useOptimisticDraftTransactions(transaction);
     const {isMultiScanEnabled} = useMultiScanState();
@@ -136,8 +135,8 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
     });
     const participantsPolicyTags = useParticipantsPolicyTags(participants);
 
-    // Whether this expense's sole destination is the current user's self-DM. Forwarded to the cleanup helpers so the
-    // LOOKING_AROUND "route to Spend > Expenses" behaviour is scoped to the self-DM case (matches the confirmation step).
+    // Whether this expense's sole destination is the current user's self-DM. Forwarded to the cleanup helpers so
+    // only self-DM expenses open in Spend > Expenses (matches the confirmation step).
     // Unlike the quick-action amount/distance paths (which OR in isSelfDM(report) as a fallback), participants are already
     // populated at component level here via getMoneyRequestParticipantOptions, so isSelfDMSoleDestination alone is sufficient.
     const isSelfDMDestination = isSelfDMSoleDestination(participants, iouType, currentUserPersonalDetails.accountID);
@@ -150,7 +149,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
     useScanFileReadabilityCheck(transactions, draftTransactionIDs ?? [], disableMultiScan);
 
     const preInsertReportID = iouType === CONST.IOU.TYPE.TRACK ? (report?.reportID ?? selfDMReport?.reportID) : report?.reportID;
-    const skipConfirmationPreMountRoute = getSkipConfirmationPreMountDestinationRoute(true, preInsertReportID, isLookingAroundUser, isSelfDMDestination);
+    const skipConfirmationPreMountRoute = getSkipConfirmationPreMountDestinationRoute(true, preInsertReportID, shouldOpenSelfDMExpenseInSpend, isSelfDMDestination);
     usePreMountDestination(skipConfirmationPreMountRoute);
 
     const cancelShutterSpans = () => {
@@ -242,7 +241,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
                         backToReport,
                         optimisticChatReportID: splitChatReportID,
                         linkedTrackedExpenseReportAction,
-                        isLookingAroundUser,
+                        shouldOpenSelfDMExpenseInSpend,
                         isSelfDMDestination,
                     });
                 },
@@ -312,7 +311,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
         const scanDestinationReportID = iouType === CONST.IOU.TYPE.TRACK ? (report?.reportID ?? selfDMReport?.reportID) : report?.reportID;
         submitWithDismissFirst({
             isFromGlobalCreate,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             isSelfDMDestination,
             executeWrite: (overrides) => {
                 // Cleanup runs after each write (not once up front) so a stalled GPS lookup can't clear the draft before the expense exists.
@@ -326,7 +325,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
                         backToReport,
                         optimisticChatReportID: chatReportID,
                         linkedTrackedExpenseReportAction,
-                        isLookingAroundUser,
+                        shouldOpenSelfDMExpenseInSpend,
                         isSelfDMDestination,
                     });
 

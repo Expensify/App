@@ -3,7 +3,7 @@ import {getEmailDomain} from '@libs/LoginUtils';
 import {navigateAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import type {LinkToOptions} from '@libs/Navigation/helpers/linkTo/types';
 import Navigation from '@libs/Navigation/Navigation';
-import {getJoinWorkspaceMessage} from '@libs/OnboardingUtils';
+import {getJoinWorkspaceCompletion, hasJoinedOnboardingPolicy} from '@libs/OnboardingUtils';
 import {isCurrentUserValidated} from '@libs/UserUtils';
 
 import {completeOnboarding} from '@userActions/Report';
@@ -84,10 +84,18 @@ function useContinueJoinWorkspaceOnboarding({
         }
         isCompletingOnboarding.current = true;
 
+        const {engagementChoice, onboardingMessage} = getJoinWorkspaceCompletion({
+            joinWorkspaceMessages,
+            onboardingPolicyID,
+            onboardingPolicy,
+            workEmail,
+            isValidated,
+        });
+
         try {
             await completeOnboarding({
-                engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
-                onboardingMessage: getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated}),
+                engagementChoice,
+                onboardingMessage,
                 firstName: savedFirstName,
                 lastName,
                 adminsChatReportID: onboardingAdminsChatReportID,
@@ -109,7 +117,7 @@ function useContinueJoinWorkspaceOnboarding({
                 conciergeReportID,
                 reportNameValuePairs,
                 isAnonymousUser,
-                onboardingPolicy ? onboardingPolicyID : undefined,
+                hasJoinedOnboardingPolicy(onboardingPolicy) ? onboardingPolicyID : undefined,
                 mergedAccountConciergeReportID,
                 false,
             );

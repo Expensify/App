@@ -223,10 +223,10 @@ describe('submitWithDismissFirst', () => {
         });
     });
 
-    describe('Looking-Around self-DM branch', () => {
-        const LOOKING_AROUND_SELF_DM = {
+    describe('Self-DM expense that opens in Spend', () => {
+        const SELF_DM_OPENS_IN_SPEND = {
             isFromGlobalCreate: true,
-            isLookingAroundUser: true,
+            shouldOpenSelfDMExpenseInSpend: true,
             isSelfDMDestination: true,
         };
 
@@ -243,7 +243,7 @@ describe('submitWithDismissFirst', () => {
                 executeWrite,
                 destinationReportID: 'selfDM1',
                 telemetryContext: TELEMETRY_CONTEXT,
-                ...LOOKING_AROUND_SELF_DM,
+                ...SELF_DM_OPENS_IN_SPEND,
             });
 
             expect(executeWrite).toHaveBeenCalledWith({shouldHandleNavigation: true});
@@ -263,7 +263,7 @@ describe('submitWithDismissFirst', () => {
                 executeWrite,
                 destinationReportID: 'selfDM1',
                 telemetryContext: TELEMETRY_CONTEXT,
-                ...LOOKING_AROUND_SELF_DM,
+                ...SELF_DM_OPENS_IN_SPEND,
             });
 
             expect(mockDismissModal).toHaveBeenCalledTimes(1);
@@ -286,7 +286,7 @@ describe('submitWithDismissFirst', () => {
                 executeWrite: jest.fn(),
                 destinationReportID: 'selfDM1',
                 telemetryContext: TELEMETRY_CONTEXT,
-                ...LOOKING_AROUND_SELF_DM,
+                ...SELF_DM_OPENS_IN_SPEND,
             });
 
             expect(mockStartTracking).toHaveBeenCalledWith(TELEMETRY_CONTEXT, {skipSubmitExpenseSpan: true});
@@ -301,7 +301,7 @@ describe('submitWithDismissFirst', () => {
                 executeWrite,
                 destinationReportID: 'r1',
                 telemetryContext: TELEMETRY_CONTEXT,
-                ...LOOKING_AROUND_SELF_DM,
+                ...SELF_DM_OPENS_IN_SPEND,
                 isSelfDMDestination: false,
             });
 
@@ -316,22 +316,22 @@ describe('submitWithDismissFirst', () => {
                 executeWrite: jest.fn(),
                 destinationReportID: 'selfDM1',
                 telemetryContext: TELEMETRY_CONTEXT,
-                ...LOOKING_AROUND_SELF_DM,
+                ...SELF_DM_OPENS_IN_SPEND,
                 isFromGlobalCreate: false,
             });
 
             expect(mockRevealRouteBeforeDismissingModal).toHaveBeenCalled();
         });
 
-        it('does not divert for a non-Looking-Around user', () => {
+        it('does not divert when self-DM expenses open in the self-DM', () => {
             mockGetReportOrDraftReport.mockReturnValue({reportID: 'selfDM1'});
 
             submitWithDismissFirst({
                 executeWrite: jest.fn(),
                 destinationReportID: 'selfDM1',
                 telemetryContext: TELEMETRY_CONTEXT,
-                ...LOOKING_AROUND_SELF_DM,
-                isLookingAroundUser: false,
+                ...SELF_DM_OPENS_IN_SPEND,
+                shouldOpenSelfDMExpenseInSpend: false,
             });
 
             expect(mockRevealRouteBeforeDismissingModal).toHaveBeenCalled();
@@ -345,7 +345,7 @@ describe('submitWithDismissFirst', () => {
                 executeWrite,
                 destinationReportID: 'selfDM1',
                 telemetryContext: TELEMETRY_CONTEXT,
-                ...LOOKING_AROUND_SELF_DM,
+                ...SELF_DM_OPENS_IN_SPEND,
             });
 
             expect(mockDismissModal).toHaveBeenCalledTimes(1);

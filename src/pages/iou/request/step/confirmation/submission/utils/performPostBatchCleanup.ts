@@ -22,7 +22,7 @@ type PerformPostBatchCleanupParams = {
     action: DeepValueOf<typeof CONST.IOU.ACTION>;
     draftTransactionIDs: string[] | undefined;
     currentUserPersonalDetails: CurrentUserPersonalDetails;
-    isLookingAroundUser: boolean;
+    shouldOpenSelfDMExpenseInSpend: boolean;
     isSelfDMDestination: boolean;
     participant: Participant;
     shouldHandleNavigation: boolean;
@@ -41,7 +41,7 @@ function performPostBatchCleanup({
     action,
     draftTransactionIDs,
     currentUserPersonalDetails,
-    isLookingAroundUser,
+    shouldOpenSelfDMExpenseInSpend,
     isSelfDMDestination,
     participant,
     shouldHandleNavigation,
@@ -86,7 +86,7 @@ function performPostBatchCleanup({
         backToReport: navigateBackToReport,
         optimisticChatReportID: chatReportID,
         linkedTrackedExpenseReportAction: lastTransaction?.linkedTrackedExpenseReportAction,
-        isLookingAroundUser,
+        shouldOpenSelfDMExpenseInSpend,
         isSelfDMDestination,
     });
 }

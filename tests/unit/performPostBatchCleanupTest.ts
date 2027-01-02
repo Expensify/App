@@ -64,7 +64,7 @@ function buildParams(overrides: Partial<Params> = {}): Params {
         action: CONST.IOU.ACTION.CREATE,
         draftTransactionIDs: DRAFT_TRANSACTION_IDS,
         currentUserPersonalDetails: {accountID: CURRENT_USER_ACCOUNT_ID, login: 'me@test.com', email: 'me@test.com'},
-        isLookingAroundUser: false,
+        shouldOpenSelfDMExpenseInSpend: false,
         isSelfDMDestination: false,
         participant: PARTICIPANT,
         shouldHandleNavigation: true,
@@ -135,7 +135,7 @@ describe('performPostBatchCleanup', () => {
             backToReport: 'backToReport',
             optimisticChatReportID: RESOLVED_CHAT_REPORT_ID,
             linkedTrackedExpenseReportAction: undefined,
-            isLookingAroundUser: false,
+            shouldOpenSelfDMExpenseInSpend: false,
             isSelfDMDestination: false,
         });
         expect(mockCleanupAfterExpenseCreate).not.toHaveBeenCalled();

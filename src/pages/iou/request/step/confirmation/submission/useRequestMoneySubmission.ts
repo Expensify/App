@@ -119,7 +119,7 @@ function useRequestMoneySubmission({
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
-    const {isTrackIntentUser, isLookingAroundUser} = useSubmissionOnboardingIntent();
+    const {isTrackIntentUser, shouldOpenSelfDMExpenseInSpend} = useSubmissionOnboardingIntent();
     const delegateAccountID = useDelegateAccountID();
     const {transactionViolationsRef} = useSubmissionViolations();
     const {submitWithGpsPoint} = useGpsCapture();
@@ -348,7 +348,7 @@ function useRequestMoneySubmission({
             action,
             draftTransactionIDs,
             currentUserPersonalDetails,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             isSelfDMDestination,
             participant,
             shouldHandleNavigation,

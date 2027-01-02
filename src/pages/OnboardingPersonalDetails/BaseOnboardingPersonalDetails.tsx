@@ -24,7 +24,7 @@ import Log from '@libs/Log';
 import {getEmailDomain} from '@libs/LoginUtils';
 import {navigateAfterOnboardingWithMicrotaskQueue, navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnboarding';
 import Navigation from '@libs/Navigation/Navigation';
-import {EMPTY_ONBOARDING_MESSAGE, getJoinWorkspaceMessage, isAutoJoinSubmitPolicy, isTrackOnboardingChoice} from '@libs/OnboardingUtils';
+import {EMPTY_ONBOARDING_MESSAGE, getJoinWorkspaceCompletion, hasJoinedOnboardingPolicy, isAutoJoinSubmitPolicy, isTrackOnboardingChoice} from '@libs/OnboardingUtils';
 import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {hasURL} from '@libs/Url';
 import {expensifyLoginsSelector, isCurrentUserValidated} from '@libs/UserUtils';
@@ -103,17 +103,18 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
         setIsLoading(true);
         try {
             // The join response can drop the workspace from the joinable list before the name is submitted, so a joined Submit workspace also counts.
-            // Asking to join doesn't add the workspace to Onyx, so onboardingPolicy is only a Submit workspace once the user is a member.
             const isJoiningSubmitPolicy = onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && (isOnboardingPolicyAutoJoinSubmit || isSubmitPolicy(onboardingPolicy));
-            let onboardingMessage =
+            const completion =
                 onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE
-                    ? getJoinWorkspaceMessage({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated})
-                    : onboardingMessages[onboardingPurposeSelected];
+                    ? getJoinWorkspaceCompletion({joinWorkspaceMessages, onboardingPolicyID, onboardingPolicy, workEmail, isValidated})
+                    : {engagementChoice: onboardingPurposeSelected, onboardingMessage: onboardingMessages[onboardingPurposeSelected]};
+            const {engagementChoice} = completion;
+            let {onboardingMessage} = completion;
             if (isJoiningSubmitPolicy) {
                 onboardingMessage = EMPTY_ONBOARDING_MESSAGE;
             }
             await completeOnboardingReport({
-                engagementChoice: onboardingPurposeSelected,
+                engagementChoice,
                 onboardingMessage,
                 firstName,
                 lastName,
@@ -144,7 +145,7 @@ function BaseOnboardingPersonalDetails({currentUserPersonalDetails, shouldUseNat
                 conciergeChatReportID,
                 reportNameValuePairs,
                 isAnonymousUser,
-                onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && !onboardingPolicy ? undefined : onboardingPolicyID,
+                onboardingPurposeSelected === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE && !hasJoinedOnboardingPolicy(onboardingPolicy) ? undefined : onboardingPolicyID,
                 mergedAccountConciergeReportID,
                 false,
             );

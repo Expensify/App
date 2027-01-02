@@ -21,16 +21,16 @@ import ROUTES from '@src/ROUTES';
  * change beneath an open RHP, so it's invariant for the screen's lifetime, and the string result is value-compared by the
  * hook's [route] effect - so recomputing it is a no-op.
  *
- * A LOOKING_AROUND self-DM skip-confirmation create routes to Search, so don't pre-insert the self-DM behind the RHP -
+ * A self-DM expense that opens in Spend > Expenses routes to Search, so don't pre-insert the self-DM behind the RHP -
  * it would flash Personal Space before the replace to Search. Mirrors the guard in getSubmitExpensePreMountDestinationRoute.
  */
 function getSkipConfirmationPreMountDestinationRoute(
     shouldSkipConfirmation: boolean,
     reportID: string | undefined,
-    isLookingAroundUser = false,
+    shouldOpenSelfDMExpenseInSpend = false,
     isSelfDMDestination = false,
 ): Route | undefined {
-    if (!shouldSkipConfirmation || isSearchTopmostFullScreenRoute() || !reportID || (isLookingAroundUser && isSelfDMDestination)) {
+    if (!shouldSkipConfirmation || isSearchTopmostFullScreenRoute() || !reportID || (shouldOpenSelfDMExpenseInSpend && isSelfDMDestination)) {
         return undefined;
     }
 

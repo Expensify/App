@@ -117,7 +117,7 @@ function useTrackExpenseSubmission({
     const lastWorkspaceNumber = useLastWorkspaceNumber();
     const activePolicy = useActivePolicy();
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
-    const {introSelected, isLookingAroundUser} = useSubmissionOnboardingIntent();
+    const {introSelected, shouldOpenSelfDMExpenseInSpend} = useSubmissionOnboardingIntent();
     const delegateAccountID = useDelegateAccountID();
     const {submitWithGpsPoint} = useGpsCapture();
     const distanceDraftData = useDistanceDraftData({transaction, isGPSDistanceRequest, isManualDistanceRequest, isOdometerDistanceRequest});
@@ -301,7 +301,7 @@ function useTrackExpenseSubmission({
             action,
             draftTransactionIDs,
             currentUserPersonalDetails,
-            isLookingAroundUser,
+            shouldOpenSelfDMExpenseInSpend,
             isSelfDMDestination,
             participant,
             shouldHandleNavigation,

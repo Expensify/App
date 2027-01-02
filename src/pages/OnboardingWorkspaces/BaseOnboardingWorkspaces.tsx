@@ -39,10 +39,12 @@ import {createJoinWorkspaceOnboardingContent, setOnboardingAdminsChatReportID, s
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {OnboardingPurpose} from '@src/types/onyx';
 import type {JoinablePolicy} from '@src/types/onyx/JoinablePolicies';
 
 import {useFocusEffect, useNavigationState} from '@react-navigation/native';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
+import {createPoliciesByIDsSelector} from '@selectors/Policy';
 import React, {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
@@ -69,6 +71,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
     const joinablePoliciesErrors = getAccessiblePoliciesAction?.errors;
     const accessiblePoliciesActionRequestID = getAccessiblePoliciesAction?.requestID;
     const joinablePoliciesLength = Object.keys(joinablePolicies ?? {}).length;
+    const [currentPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: createPoliciesByIDsSelector(Object.values(joinablePolicies ?? {}).map(({policyID}) => policyID))});
 
     const [onboardingPersonalDetails] = useOnyx(ONYXKEYS.FORMS.ONBOARDING_PERSONAL_DETAILS_FORM);
     const [onboardingCompanySize] = useOnyx(ONYXKEYS.ONBOARDING_COMPANY_SIZE);
@@ -149,7 +152,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         returnToOriginReport();
     };
 
-    const finishOnboarding = (policy: JoinablePolicy) => {
+    const finishOnboarding = (policy: JoinablePolicy, isAskingToJoin: boolean) => {
         if (isFinishingOnboarding.current) {
             return;
         }
@@ -157,15 +160,21 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
 
         const shouldUseSubmitFlow = isAutoJoinSubmitPolicy(policy);
 
-        // Auto-joining finishes the join-workspace task immediately, so the welcome message drops its task list.
-        const joinWorkspaceOnboardingMessage = policy.automaticJoiningEnabled ? {...joinWorkspaceMessages.joinWorkspace, tasks: []} : joinWorkspaceMessages.joinWorkspace;
-        const completionIntent =
-            onboardingIntent === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE || onboardingIntent === CONST.ONBOARDING_CHOICES.EMPLOYER
-                ? onboardingIntent
-                : CONST.ONBOARDING_CHOICES.LOOKING_AROUND;
-        let onboardingMessage = isJoiningCompanyWorkspace ? joinWorkspaceOnboardingMessage : onboardingMessages[completionIntent];
+        let completionIntent: OnboardingPurpose = CONST.ONBOARDING_CHOICES.LOOKING_AROUND;
+        if (isAskingToJoin) {
+            completionIntent = CONST.ONBOARDING_CHOICES.SUBMIT;
+        } else if (onboardingIntent === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE || onboardingIntent === CONST.ONBOARDING_CHOICES.EMPLOYER) {
+            completionIntent = onboardingIntent;
+        }
+
+        let onboardingMessage = onboardingMessages[completionIntent];
         if (shouldUseSubmitFlow) {
             onboardingMessage = EMPTY_ONBOARDING_MESSAGE;
+        } else if (isAskingToJoin) {
+            onboardingMessage = joinWorkspaceMessages.requested;
+        } else if (completionIntent === CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE) {
+            // Auto-joining finishes the join-workspace task immediately, so the welcome message drops its task list.
+            onboardingMessage = {...joinWorkspaceMessages.joinWorkspace, tasks: []};
         }
 
         setOnboardingAdminsChatReportID();
@@ -191,6 +200,11 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
             delegateAccountID,
             shouldSkipConciergeOnboarding: completionIntent === CONST.ONBOARDING_CHOICES.EMPLOYER || shouldUseSubmitFlow,
         });
+
+        // A leftover policy ID would stop useAutoCreateSubmitWorkspace from creating a workspace.
+        if (isAskingToJoin) {
+            setOnboardingPolicyID();
+        }
 
         if (shouldUseSubmitFlow) {
             navigateToConciergeAfterSubmitOnboardingWithMicrotaskQueue(conciergeReportID);
@@ -221,7 +235,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                 currentUserAccountID,
             );
         } else {
-            askToJoinPolicy(policy.policyID);
+            askToJoinPolicy(policy.policyID, currentPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${policy.policyID}`], session?.email);
         }
 
         if (isConciergeTaskFlow) {
@@ -229,7 +243,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
             return;
         }
 
-        finishOnboarding(policy);
+        finishOnboarding(policy, !policy.automaticJoiningEnabled);
     };
 
     const allPolicyIDItems = Object.values(joinablePolicies ?? {})
@@ -240,8 +254,8 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                 count: policyInfo.employeeCount,
                 policyOwner: policyInfo.policyOwner,
             }),
-            // The user is not a member of these workspaces yet, so they are absent from Onyx and the avatar falls back
-            // to the default one seeded from `text` - the same icon this list used to build by hand.
+            // The user is not a member of these workspaces yet, so Onyx has no avatar for them, even after they ask to join.
+            // The avatar falls back to the default one seeded from `text`.
             policyID: policyInfo.policyID,
             keyForList: policyInfo.policyID,
             isDisabled: true,
@@ -373,15 +387,18 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
             return;
         }
 
-        finishOnboardingFromEffect({
-            policyID: defaultPolicy.id,
-            policyName: defaultPolicy.name,
-            policyOwner: defaultPolicy.owner,
-            employeeCount: 0,
-            hasPendingAccess: false,
-            automaticJoiningEnabled: false,
-            policyType: defaultPolicy.type,
-        });
+        finishOnboardingFromEffect(
+            {
+                policyID: defaultPolicy.id,
+                policyName: defaultPolicy.name,
+                policyOwner: defaultPolicy.owner,
+                employeeCount: 0,
+                hasPendingAccess: false,
+                automaticJoiningEnabled: false,
+                policyType: defaultPolicy.type,
+            },
+            false,
+        );
     }, [isJoiningCompanyWorkspace, joinablePoliciesLoading, joinablePoliciesLength, defaultPolicy?.id, defaultPolicy?.name, defaultPolicy?.owner, defaultPolicy?.type]);
 
     const skipJoiningWorkspaces = () => {

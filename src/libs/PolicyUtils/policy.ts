@@ -328,6 +328,10 @@ function getGroupPoliciesWhereReportCanBeCreated(policies: OnyxCollection<Policy
     );
 }
 
+function hasPendingJoinRequest(policies: OnyxCollection<Policy> | null): boolean {
+    return Object.values(policies ?? {}).some((policy) => !!policy?.isJoinRequestPending);
+}
+
 /**
  * Resolves the default workspace for report creation: the active policy when it's one of the eligible
  * workspaces, otherwise the only eligible workspace, else undefined.
@@ -471,6 +475,7 @@ export {
     hasAnyPaidPolicy,
     canCreateReportOnPolicy,
     getGroupPoliciesWhereReportCanBeCreated,
+    hasPendingJoinRequest,
     getDefaultChatEnabledPolicy,
     getDefaultChatEnabledPolicySelection,
     hasOtherControlWorkspaces,

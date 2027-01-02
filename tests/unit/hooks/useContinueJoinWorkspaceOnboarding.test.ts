@@ -31,6 +31,7 @@ const mockJoinWorkspaceMessages = createMock<ReturnType<typeof getOnboardingMess
     addWorkEmail: {message: 'Add work email', tasks: [{type: CONST.ONBOARDING_TASK_TYPE.ADD_WORK_EMAIL}]},
     validateEmail: {message: 'Validate email', tasks: [{type: CONST.ONBOARDING_TASK_TYPE.VALIDATE_EMAIL}]},
     joinWorkspace: {message: 'Join workspace', tasks: [{type: CONST.ONBOARDING_TASK_TYPE.JOIN_WORKSPACE}]},
+    requested: {message: 'Submit expenses', tasks: [{type: CONST.ONBOARDING_TASK_TYPE.SUBMIT_EXPENSE}]},
     empty: {message: 'No workspaces', tasks: []},
 });
 
@@ -150,7 +151,7 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
         {scenario: 'public email', email: 'test@gmail.com', isValidated: true, policyState: 'none', expectedMessage: 'addWorkEmail'},
         {scenario: 'unvalidated work email', email: WORK_EMAIL, isValidated: false, policyState: 'none', expectedMessage: 'validateEmail'},
         {scenario: 'validated work email with no workspace', email: WORK_EMAIL, isValidated: true, policyState: 'none', expectedMessage: 'empty'},
-        {scenario: 'pending workspace request', email: WORK_EMAIL, isValidated: true, policyState: 'pending', expectedMessage: 'joinWorkspace'},
+        {scenario: 'workspace request that failed', email: WORK_EMAIL, isValidated: true, policyState: 'failed', expectedMessage: 'joinWorkspace'},
         {scenario: 'joined workspace', email: WORK_EMAIL, isValidated: true, policyState: 'joined', expectedMessage: 'joinWorkspace'},
     ] as const)('selects the completion message and destination for $scenario', async ({email, isValidated, policyState, expectedMessage}) => {
         // Given the email and workspace state that determines which onboarding task remains outstanding.
@@ -171,6 +172,7 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
         // Then only an already-joined workspace drops the task and becomes the navigation destination.
         expect(mockCompleteOnboarding).toHaveBeenCalledWith(
             expect.objectContaining({
+                engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
                 onboardingMessage: policyState === 'joined' ? {...mockJoinWorkspaceMessages.joinWorkspace, tasks: []} : mockJoinWorkspaceMessages[expectedMessage],
             }),
         );
@@ -185,6 +187,28 @@ describe('useContinueJoinWorkspaceOnboarding', () => {
             false,
         );
         expect(mockJoinWorkspaceMessages.joinWorkspace.tasks).toHaveLength(1);
+    });
+
+    it('completes with the Submit intent while a join request is pending', async () => {
+        // Given a user who asked to join a workspace, which marks the request as pending in Onyx.
+        const params = createParams();
+        await Onyx.set(ONYXKEYS.ONBOARDING_POLICY_ID, POLICY_ID);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {isJoinRequestPending: true});
+        const {result} = renderHook(() => useContinueJoinWorkspaceOnboarding(params));
+        await waitForBatchedUpdatesWithAct();
+
+        // When onboarding completes with the saved name.
+        act(() => result.current());
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it records the Submit intent, and doesn't open the workspace because the user is not a member yet.
+        expect(mockCompleteOnboarding).toHaveBeenCalledWith(
+            expect.objectContaining({
+                engagementChoice: CONST.ONBOARDING_CHOICES.SUBMIT,
+                onboardingMessage: mockJoinWorkspaceMessages.requested,
+            }),
+        );
+        expect(mockNavigateAfterOnboarding).toHaveBeenCalledWith(false, false, params.conciergeReportID, params.reportNameValuePairs, false, undefined, undefined, false);
     });
 
     it('waits for completion and ignores repeated calls before and after success', async () => {
