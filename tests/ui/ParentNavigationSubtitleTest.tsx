@@ -497,6 +497,24 @@ describe('ParentNavigationSubtitle', () => {
             expect(screen.queryByTestId('parent-navigation-subtitle-link')).toBeNull();
         });
 
+        it('shows only the status of a new bill, which has no policy until the server responds', async () => {
+            // Given a bill that waits to be created.
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${billReportID}`, createMock<Report>({reportID: billReportID, type: CONST.REPORT.TYPE.BILL}));
+
+            // When the subtitle renders without a policy name.
+            render(
+                <ParentNavigationSubtitle
+                    parentNavigationSubtitleData={{}}
+                    reportID={billReportID}
+                    statusText="Outstanding"
+                />,
+            );
+            await waitForBatchedUpdates();
+
+            // Then the status shows, because it's known before the policy.
+            expect(screen.getByText('Outstanding')).toBeTruthy();
+        });
+
         it('keeps hiding the subtitle of a report that is not a bill when only the policy name is known', async () => {
             // Given a thread whose parent chat the user cannot access, so its subtitle has a policy name but no parent name.
             const threadReportID = 'thread-report';

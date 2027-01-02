@@ -4,6 +4,7 @@ import AvatarWithDisplayName from '@components/AvatarWithDisplayName';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import ParentNavigationSubtitle from '@components/ParentNavigationSubtitle';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -78,6 +79,25 @@ describe('AvatarWithDisplayName', () => {
         // Then no label announces a status that is not on screen
         expect(screen.queryByRole(CONST.ROLE.BUTTON, {name: 'Expense Report 2026-11-25, Paid'})).not.toBeOnTheScreen();
         expect(screen.getAllByRole(CONST.ROLE.BUTTON, {name: 'Expense Report 2026-11-25'}).length).toBeGreaterThan(0);
+    });
+
+    it('includes the status of a new bill, whose subtitle shows only the badge until the server sets the workspace', async () => {
+        // Given a bill that waits to be created, so its parent subtitle has no name
+        mockGetParentNavigationSubtitle.mockReturnValue({});
+
+        // When its header renders
+        renderHeader({
+            ...createRandomReport(1, undefined),
+            reportName: 'Office chairs',
+            type: CONST.REPORT.TYPE.BILL,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then both the badge and the label show the status, because it's known before the workspace
+        expect(screen.UNSAFE_getByType(ParentNavigationSubtitle).props).toMatchObject({statusText: 'Outstanding'});
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Office chairs, Outstanding'})).toBeOnTheScreen();
     });
 
     it('leaves the status out when the parent subtitle has no name to show, because the subtitle and its badge render nothing then', async () => {

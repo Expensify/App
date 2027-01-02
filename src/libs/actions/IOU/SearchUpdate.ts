@@ -161,9 +161,12 @@ function shouldOptimisticallyUpdateSearch(
  * strings are trivial to build and `buildSearchQueryJSON` is internally cached.
  */
 function getDefaultSearchQueriesByHash(): Record<string, string> {
-    const defaultQueryStrings = [buildCannedSearchQuery(), buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT})];
+    return getQueriesByHash([buildCannedSearchQuery(), buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT})]);
+}
+
+function getQueriesByHash(queryStrings: string[]): Record<string, string> {
     const queriesByHash: Record<string, string> = {};
-    for (const queryString of defaultQueryStrings) {
+    for (const queryString of queryStrings) {
         const queryJSON = buildSearchQueryJSON(queryString);
         if (!queryJSON) {
             continue;
@@ -171,6 +174,66 @@ function getDefaultSearchQueriesByHash(): Record<string, string> {
         queriesByHash[queryJSON.hash] = queryString;
     }
     return queriesByHash;
+}
+
+type CandidateSearchQuery = {
+    queryJSON: Readonly<SearchQueryJSON>;
+    snapshot: OnyxEntry<OnyxTypes.SearchResults>;
+};
+
+/** Returns the searches whose snapshots may need a new item: the active one, every loaded one and the given defaults. A search can be returned more than once. */
+function getCandidateSearchQueries(defaultQueriesByHash: Record<string, string>): CandidateSearchQuery[] {
+    const candidates: CandidateSearchQuery[] = [];
+    const remainingDefaultQueries = {...defaultQueriesByHash};
+    const allSnapshots = getAllSnapshots() ?? {};
+
+    // 1. Always cover the currently-active search query. Its snapshot may not exist yet
+    //    (e.g. user opened the filter for the first time while offline), but Onyx MERGE will create it.
+    const currentSearchQueryJSON = getCurrentSearchQueryJSON();
+    if (currentSearchQueryJSON) {
+        candidates.push({queryJSON: currentSearchQueryJSON, snapshot: allSnapshots[`${ONYXKEYS.COLLECTION.SNAPSHOT}${currentSearchQueryJSON.hash}`]});
+    }
+
+    // 2. Cover every other loaded snapshot. This catches cases like creating an expense from a chat while a `from:<me>`
+    //    filter or `groupBy:from` view is loaded but not the currently active search. Each snapshot records the
+    //    query it was searched with in `search.inputQuery` (see Search.ts), so an evicted snapshot drops out on its own.
+    //    The given defaults are also covered so the default Spend pages are patched even when they were never
+    //    visited. Recorded queries take precedence so a real visited entry is never shadowed by a default.
+    const snapshotPrefixLength = ONYXKEYS.COLLECTION.SNAPSHOT.length;
+    for (const [snapshotKey, snapshot] of Object.entries(allSnapshots)) {
+        const inputQuery = snapshot?.search?.inputQuery;
+        if (!inputQuery) {
+            continue;
+        }
+        delete remainingDefaultQueries[snapshotKey.slice(snapshotPrefixLength)];
+        const queryJSON = buildSearchQueryJSON(inputQuery);
+        if (!queryJSON) {
+            continue;
+        }
+        candidates.push({queryJSON, snapshot});
+    }
+    for (const [hashString, queryString] of Object.entries(remainingDefaultQueries)) {
+        if (!queryString) {
+            continue;
+        }
+        const queryJSON = buildSearchQueryJSON(queryString);
+        if (!queryJSON) {
+            continue;
+        }
+        candidates.push({queryJSON, snapshot: allSnapshots[`${ONYXKEYS.COLLECTION.SNAPSHOT}${hashString}`]});
+    }
+
+    return candidates;
+}
+
+/** Records the access to the written snapshots, so a snapshot the batch creates or restores after an eviction always has an access record. */
+function getSnapshotAccessUpdate(writtenHashes: Set<number>): OnyxUpdate<typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS> {
+    const lastAccessed = Date.now();
+    return {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: ONYXKEYS.SEARCH_SNAPSHOT_ACCESS,
+        value: Object.fromEntries([...writtenHashes].map((hash) => [hash, {lastAccessed}])),
+    };
 }
 
 function getSearchOnyxUpdate({
@@ -249,7 +312,6 @@ function getSearchOnyxUpdate({
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
     const writtenHashes = new Set<number>();
-    const allSnapshots = getAllSnapshots() ?? {};
 
     // A filtered view may first match a later expense. Track actual writes so it and each grouped
     // child get the policy without making Onyx merge large contact lists for every expense.
@@ -381,61 +443,77 @@ function getSearchOnyxUpdate({
         }
     };
 
-    // 1. Always cover the currently-active search query. Its snapshot may not exist yet
-    //    (e.g. user opened the filter for the first time while offline), but Onyx MERGE will create it.
-    const currentSearchQueryJSON = getCurrentSearchQueryJSON();
-    if (currentSearchQueryJSON) {
-        writeForQuery(currentSearchQueryJSON, allSnapshots[`${ONYXKEYS.COLLECTION.SNAPSHOT}${currentSearchQueryJSON.hash}`]);
-    }
-
-    // 2. Update every other loaded snapshot whose recorded query also matches this transaction.
-    //    This catches cases like creating an expense from a chat while a `from:<me>` filter or
-    //    `groupBy:from` view is loaded but not the currently active search. Each snapshot records the
-    //    query it was searched with in `search.inputQuery` (see Search.ts), so an evicted snapshot drops out on its own.
-    //    The deterministic default canned hashes (see getDefaultSearchQueriesByHash) are also patched so the
-    //    default Spend > Expenses / Reports pages are patched even when they were never visited. Recorded
-    //    queries take precedence so a real visited entry is never shadowed by the canned default.
-    const defaultQueriesByHash = getDefaultSearchQueriesByHash();
-    const snapshotPrefixLength = ONYXKEYS.COLLECTION.SNAPSHOT.length;
-    for (const [snapshotKey, snapshot] of Object.entries(allSnapshots)) {
-        const inputQuery = snapshot?.search?.inputQuery;
-        if (!inputQuery) {
-            continue;
-        }
-        delete defaultQueriesByHash[snapshotKey.slice(snapshotPrefixLength)];
-        const queryJSON = buildSearchQueryJSON(inputQuery);
-        if (!queryJSON) {
-            continue;
-        }
+    for (const {queryJSON, snapshot} of getCandidateSearchQueries(getDefaultSearchQueriesByHash())) {
         writeForQuery(queryJSON, snapshot);
-    }
-    for (const [hashString, queryString] of Object.entries(defaultQueriesByHash)) {
-        if (!queryString) {
-            continue;
-        }
-        const queryJSON = buildSearchQueryJSON(queryString);
-        if (!queryJSON) {
-            continue;
-        }
-        writeForQuery(queryJSON, allSnapshots[`${ONYXKEYS.COLLECTION.SNAPSHOT}${hashString}`]);
     }
 
     if (optimisticData.length === 0) {
         return;
     }
 
-    // Written with the snapshots so a snapshot this batch creates or restores after an eviction always has an access record
-    const lastAccessed = Date.now();
-    const accessUpdate: OnyxUpdate<typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS> = {
-        onyxMethod: Onyx.METHOD.MERGE,
-        key: ONYXKEYS.SEARCH_SNAPSHOT_ACCESS,
-        value: Object.fromEntries([...writtenHashes].map((hash) => [hash, {lastAccessed}])),
-    };
-
     return {
-        optimisticData: [...optimisticData, accessUpdate],
+        optimisticData: [...optimisticData, getSnapshotAccessUpdate(writtenHashes)],
         successData,
     };
+}
+
+type GetBillSearchOptimisticDataParams = {
+    bill: OnyxTypes.Report;
+
+    /** Details of the vendor and the receiver, which the bill's From and To columns show */
+    personalDetails: OnyxTypes.PersonalDetailsList;
+};
+
+/**
+ * Adds a new bill to the bill searches it matches. A bill has no transaction until the server responds, so getSearchOnyxUpdate can't add it.
+ * There is no successData, because Onyx copies the live bill's `pendingFields` to these snapshots, and no failureData, because a refused bill
+ * keeps its row, with its error, until the next search response replaces the list.
+ */
+function getBillSearchOptimisticData({
+    bill,
+    personalDetails,
+}: GetBillSearchOptimisticDataParams): Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>> {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    const writtenHashes = new Set<number>();
+
+    for (const {queryJSON, snapshot} of getCandidateSearchQueries(getQueriesByHash([buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL})]))) {
+        if (writtenHashes.has(queryJSON.hash)) {
+            continue;
+        }
+
+        // Only the status is checked here. A search with any other filter waits for the server, because the app doesn't know the bill's workspace or expense yet.
+        const matchesBill =
+            queryJSON.type === CONST.SEARCH.DATA_TYPES.BILL &&
+            queryJSON.flatFilters.every(({key}) => FOOTER_FILTER_KEYS.has(key) || key === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS) &&
+            isEligibleForStatus(queryJSON, bill);
+        if (!matchesBill) {
+            continue;
+        }
+        writtenHashes.add(queryJSON.hash);
+
+        const data: NullishDeep<SearchResultDataType> = {};
+        data[ONYXKEYS.PERSONAL_DETAILS_LIST] = personalDetails;
+        data[`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`] = bill;
+        optimisticData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}` as const,
+            value: {
+                search: {
+                    // The page only renders a snapshot that carries its own hash, which a never-visited one doesn't have yet.
+                    hash: queryJSON.hash,
+                    type: queryJSON.type,
+                    hasResults: true,
+                    isLoading: false,
+
+                    // With the new bill in it, a list that never loaded would count as loaded, and the user's other bills could stay missing.
+                    ...(!snapshot?.search && {state: CONST.SEARCH.SNAPSHOT_STATE.LOADING}),
+                },
+                data,
+            },
+        });
+    }
+
+    return [...optimisticData, getSnapshotAccessUpdate(writtenHashes)];
 }
 
 /**
@@ -478,4 +556,4 @@ function getGroupPendingDeleteOnyxUpdate(hash: number | undefined, groupKeys: Se
     };
 }
 
-export {getGroupPendingDeleteOnyxUpdate, getSearchOnyxUpdate, shouldOptimisticallyUpdateSearch};
+export {getBillSearchOptimisticData, getGroupPendingDeleteOnyxUpdate, getSearchOnyxUpdate, shouldOptimisticallyUpdateSearch};

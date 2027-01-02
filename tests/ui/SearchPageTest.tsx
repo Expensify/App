@@ -25,6 +25,7 @@ import {PreloadedTabContentReadyContext} from '@hooks/useMarkPreloadedTabContent
 import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
+import {getBillSearchOptimisticData} from '@libs/actions/IOU/SearchUpdate';
 import {clearPageRequestedSearch, consumePageRequestedSearch, markPageRequestedSearch, search} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
 import {trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
@@ -1061,6 +1062,85 @@ describe('SearchPageNarrow', () => {
         // Then the offline page shows, because the empty state would tell the user the search matched nothing
         expect(screen.getByText('This feature requires an active internet connection.')).toBeTruthy();
         expect(screen.queryByText('Nothing to show')).toBeNull();
+    });
+
+    describe('a Bills list that holds only a new bill', () => {
+        const BILL_QUERY = 'type:bill';
+        const billQueryJSON = SearchQueryUtils.buildSearchQueryJSON(BILL_QUERY);
+        const newBill = createMock<Report>({
+            reportID: '9001',
+            type: CONST.REPORT.TYPE.BILL,
+            stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+            statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+        });
+        const isListRequested = () => mockSearch.mock.calls.some(([params]) => params?.queryJSON?.hash === billQueryJSON?.hash && params?.offset === 0);
+
+        const openBillsList = async () => {
+            mockSearchQueryParam.mockReturnValue(BILL_QUERY);
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.NEW_DOT_BILL_PAY]);
+                await Onyx.update(getBillSearchOptimisticData({bill: newBill, personalDetails: {}}));
+            });
+            const renderedPage = renderPage(BILL_QUERY);
+            await act(async () => {
+                jest.runAllTimers();
+            });
+            return renderedPage;
+        };
+
+        it('shows the bill offline and requests the other bills once back online', async () => {
+            // Given a bill that was created offline before the list ever loaded
+            mockUseNetwork.mockReturnValue({isOffline: true});
+
+            // When the list is opened
+            const renderedPage = await openBillsList();
+
+            // Then it shows the bill, so the user knows that it was queued and doesn't submit it again
+            expect(renderedRowKeys()).toEqual([newBill.reportID]);
+            expect(isListRequested()).toBe(false);
+
+            // When the app comes back online
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            renderedPage.rerender(getSearchPage(BILL_QUERY));
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then the list is requested, because the user may have other bills
+            expect(isListRequested()).toBe(true);
+        });
+
+        it('requests the other bills when the app comes back online while the user is in another tab', async () => {
+            // Given a bill that was created offline before the list ever loaded, and a user who then left the list for another tab
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            const renderedPage = await openBillsList();
+            mockIsFocused.mockReturnValue(false);
+
+            // When the app comes back online there, and the user returns to the list
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            renderedPage.rerender(getSearchPage(BILL_QUERY));
+            await act(async () => {
+                jest.runAllTimers();
+            });
+            mockIsFocused.mockReturnValue(true);
+            renderedPage.rerender(getSearchPage(BILL_QUERY));
+            await act(async () => {
+                jest.runAllTimers();
+            });
+
+            // Then the list was requested, because it would show the new bill as the user's only one otherwise
+            expect(isListRequested()).toBe(true);
+        });
+
+        it('requests the other bills when it is opened online', async () => {
+            // Given a bill that was created before the list ever loaded
+
+            // When the list is opened
+            await openBillsList();
+
+            // Then the list is requested, although it already has a row to show, because the user may have other bills
+            expect(isListRequested()).toBe(true);
+        });
     });
 
     it('renders the empty state when a response without data reached the terminal loaded state', async () => {

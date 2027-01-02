@@ -271,6 +271,20 @@ describe('ReportListItemHeader', () => {
         expect(checkbox.props.accessibilityState).toEqual(expect.objectContaining({disabled: true}));
     });
 
+    it.each([true, false])('shows the error of a bill that the server refused to create (wide layout: %s)', async (isLargeScreenWidth) => {
+        // Given a refused bill, whose error is only on the live report and not on the Search snapshot row
+        jest.spyOn(ResponsiveLayoutModule, 'default').mockReturnValue(createMock<ReturnType<typeof ResponsiveLayoutModule.default>>({isLargeScreenWidth}));
+        const reportItem = createReportListItem(CONST.REPORT.TYPE.BILL, 'john', 'jane');
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${reportItem.reportID}`, {reportID: reportItem.reportID, errorFields: {createReport: {error: 'Not created'}}});
+
+        // When its row renders
+        renderReportListItemHeader(reportItem, mockSearchStateContext, true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the row tells the user that something is wrong, because it looks like any other bill otherwise
+        expect(screen.getByText('Report has errors.')).toBeOnTheScreen();
+    });
+
     describe('UserInfoCellsWithArrow', () => {
         describe('when report type is IOU', () => {
             it('should display only submitter without recipient on narrow layout', async () => {

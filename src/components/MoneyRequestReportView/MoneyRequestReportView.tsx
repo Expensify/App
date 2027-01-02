@@ -207,7 +207,8 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
         };
     }, [reportID]);
 
-    const shouldShowEmptyActionsSkeleton = reportActions.length === 0;
+    // A report that isn't created yet has no actions to load, so the skeleton would never go away
+    const shouldShowEmptyActionsSkeleton = reportActions.length === 0 && report?.pendingFields?.createReport !== CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
     const shouldShowAppLoadSkeleton = !!report && isAppLoadPending;
     const newTransactions = useReportNewTransactions({
         report,

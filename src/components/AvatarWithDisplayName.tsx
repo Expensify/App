@@ -278,9 +278,10 @@ function AvatarWithDisplayName({
     const displayNamesWithTooltips = getDisplayNamesWithTooltips(Object.values(ownerPersonalDetails), false, localeCompare, formatPhoneNumber, translate);
     const avatarBorderColor = avatarBorderColorProp ?? (isAnonymous ? theme.highlightBG : theme.componentBG);
     const statusText = shouldDisplayStatus ? getReportStatusTranslation({stateNum: report?.stateNum, statusNum: report?.statusNum, translate}) : undefined;
-    const hasParentNavigationSubtitle = Object.keys(parentNavigationSubtitleData).length > 0;
-    // ParentNavigationSubtitle renders nothing without a parent name unless the report is a bill showing its workspace name
-    const isParentNavigationSubtitleShown = !!parentNavigationSubtitleData.reportName || (isBillReport(report) && !!parentNavigationSubtitleData.workspaceName);
+    // A new bill has no workspace name to show yet, but it still has a status
+    const hasParentNavigationSubtitle = isBillReport(report) || Object.keys(parentNavigationSubtitleData).length > 0;
+    // ParentNavigationSubtitle renders nothing without a parent name unless the report is a bill
+    const isParentNavigationSubtitleShown = !!parentNavigationSubtitleData.reportName || isBillReport(report);
     // The badge is drawn inside the parent subtitle, so it only shows when both render
     const isStatusBadgeShown = !!report && !!title && isParentNavigationSubtitleShown;
     const statusTooltipText = shouldDisplayStatus ? getReportStatusTooltipTranslation({stateNum: report?.stateNum, statusNum: report?.statusNum, translate}) : undefined;
