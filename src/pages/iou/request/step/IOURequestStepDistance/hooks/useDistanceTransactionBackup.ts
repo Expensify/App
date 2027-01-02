@@ -13,7 +13,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 
 import {fullPolicySnapshotLastModifiedSelector} from '@selectors/Policy';
 import {getReportPolicyID} from '@selectors/Report';
-import {useEffect} from 'react';
+import {useEffect, useLayoutEffect, useRef} from 'react';
 
 type UseDistanceTransactionBackupParams = {
     /** The transaction the editor is operating on. */
@@ -55,6 +55,11 @@ function useDistanceTransactionBackup({
     hasCompletedGuidedSetupFlow,
     transactionWasSavedRef,
 }: UseDistanceTransactionBackupParams): void {
+    const transactionRef = useRef(transaction);
+    useLayoutEffect(() => {
+        transactionRef.current = transaction;
+    }, [transaction]);
+
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const [reportPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`, {selector: getReportPolicyID});
     const [fullPolicySnapshotLastModified] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_FULL_POLICY_SNAPSHOT}${getNonEmptyStringOnyxID(reportPolicyID)}`, {
@@ -68,8 +73,9 @@ function useDistanceTransactionBackup({
         if (isCreatingNewRequest || isEditingSplit) {
             return () => {};
         }
-        // On mount, create the backup transaction.
-        createBackupTransaction(transaction, isDraft);
+        // Recovery and cancellation must use move state from after mount without recreating the editor backup.
+        const getCurrentTransaction = () => transactionRef.current;
+        createBackupTransaction(transaction, isDraft, false, getCurrentTransaction);
 
         return () => {
             // If the user cancels out of the modal without saving changes, then the original transaction
@@ -79,7 +85,7 @@ function useDistanceTransactionBackup({
                 removeBackupTransaction(transaction?.transactionID);
                 return;
             }
-            restoreOriginalTransactionFromBackup(transaction?.transactionID, isDraft);
+            restoreOriginalTransactionFromBackup(transaction?.transactionID, isDraft, getCurrentTransaction);
 
             // If the user opens IOURequestStepDistance in offline mode and then goes online, re-open the report to fill in missing fields from the transaction backup
             if (!transaction?.reportID || hasRoute(transaction, true)) {

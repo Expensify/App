@@ -3,6 +3,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 import type AttachmentPickerProps from '@components/AttachmentPicker/types';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import MoneyRequestReceiptView from '@components/ReportActionItem/MoneyRequestReceiptView';
 
@@ -13,7 +14,10 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Report, Transaction} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
+import type {ViewStyle} from 'react-native';
+
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import {translateLocal} from '../../utils/TestHelper';
@@ -331,6 +335,81 @@ describe('MoneyRequestReceiptView', () => {
         await act(async () => {
             await Onyx.clear();
         });
+    });
+
+    it.each([
+        {isLoading: true, pendingField: 'reportID', expectedLayers: 0},
+        {isLoading: false, pendingField: 'receipt', expectedLayers: 1},
+        {isLoading: true, pendingField: 'receipt', expectedLayers: 1},
+    ] as const)('uses $expectedLayers local receipt opacity layers for $pendingField while loading=$isLoading', async ({isLoading, pendingField, expectedLayers}) => {
+        // Given an attached receipt with either an offline report move or a receipt edit
+        mockReceiptImage.shouldCompleteLoad = !isLoading;
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`, {
+                ...transactionWithMultiPagePDFReceipt,
+                pendingFields: {[pendingField]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+            });
+        });
+
+        // When its desktop pane renders before or after the receipt finishes loading
+        const view = render(
+            <Wrapper>
+                <MoneyRequestReceiptView
+                    report={testReport}
+                    isDisplayedInWideRHP
+                />
+            </Wrapper>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then moves leave the receipt unchanged and receipt edits dim it exactly once
+        const receiptFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).find((feedback) => feedback.props.shouldDisableOpacity !== undefined);
+        expect(receiptFeedback).toBeDefined();
+        // React Test Renderer leaves props untyped, including style on nodes already identified as native Views.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        const dimmedViews = receiptFeedback?.findAll((node) => node.type === View && StyleSheet.flatten<ViewStyle>(node.props.style)?.opacity === 0.5);
+        expect(dimmedViews).toHaveLength(expectedLayers);
+    });
+
+    it.each([false, true])('keeps loading retry feedback with pending ancestor=%s', async (hasParentPendingAction) => {
+        // Given an offline retry whose previous error is retained until success
+        mockReceiptImage.shouldCompleteLoad = false;
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`, {
+                ...transactionWithMultiPagePDFReceipt,
+                pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                errors: {edit: 'Edit failed'},
+            });
+        });
+
+        // When the retry's receipt is still loading
+        const view = render(
+            <Wrapper>
+                <OfflineWithFeedback pendingAction={hasParentPendingAction ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined}>
+                    <MoneyRequestReceiptView
+                        report={testReport}
+                        isDisplayedInWideRHP
+                        hasParentPendingAction={hasParentPendingAction}
+                    />
+                </OfflineWithFeedback>
+            </Wrapper>,
+        );
+        await waitForBatchedUpdatesWithAct();
+
+        // Then pending opacity remains exactly once, without hiding the original error feedback
+        const receiptFeedback = view.UNSAFE_getAllByType(OfflineWithFeedback).find((feedback) => feedback.props.shouldDisableOpacity !== undefined);
+        expect(receiptFeedback).toBeDefined();
+        // React Test Renderer leaves native View styles untyped.
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+        const dimmedViews = receiptFeedback?.findAll((node) => node.type === View && StyleSheet.flatten<ViewStyle>(node.props.style)?.opacity === 0.5);
+        expect(dimmedViews).toHaveLength(hasParentPendingAction ? 0 : 1);
+        expect(receiptFeedback?.props.errors).toEqual(expect.objectContaining({edit: 'Edit failed'}));
+        expect(screen.getAllByText('Edit failed').length).toBeGreaterThan(0);
+        if (hasParentPendingAction) {
+            expect(view.UNSAFE_getAllByType(OfflineWithFeedback).filter((feedback) => !!feedback.props.pendingAction)).toHaveLength(1);
+        }
     });
 
     describe('wide RHP setReceiptFile flow', () => {

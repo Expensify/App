@@ -1,7 +1,8 @@
-import {render, screen} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
 import type {ShowContextMenuActionsContextType, ShowContextMenuStateContextType} from '@components/ShowContextMenuContext';
 import {ShowContextMenuActionsContext, ShowContextMenuStateContext} from '@components/ShowContextMenuContext';
 
@@ -13,7 +14,10 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
+import type {ViewStyle} from 'react-native';
+
 import React from 'react';
+import {StyleSheet, View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import * as LHNTestUtils from '../utils/LHNTestUtils';
@@ -54,11 +58,11 @@ const contextMenuActions: ShowContextMenuActionsContextType = {
     onShowContextMenu: () => {},
 };
 
-const renderExpenseThreadTop = (shouldHideThreadDividerLine: boolean, hasActionsAfterCreated: boolean) =>
+const renderExpenseThreadTop = (shouldHideThreadDividerLine: boolean, hasActionsAfterCreated: boolean, action?: OnyxTypes.ReportAction) =>
     render(
         <OnyxListItemProvider>
             <LocaleContextProvider>
-                <ShowContextMenuStateContext.Provider value={contextMenuState}>
+                <ShowContextMenuStateContext.Provider value={{...contextMenuState, action}}>
                     <ShowContextMenuActionsContext.Provider value={contextMenuActions}>
                         <ReportActionItemContentCreated
                             parentReportAction={expenseAction}
@@ -76,6 +80,40 @@ const renderExpenseThreadTop = (shouldHideThreadDividerLine: boolean, hasActions
 describe('ReportActionItemContentCreated below an expense', () => {
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
+    });
+
+    afterEach(async () => {
+        await act(async () => Onyx.clear());
+    });
+
+    it('does not dim an existing expense when its thread is created during an offline move', async () => {
+        // Given a moved expense with a newly created transaction thread but no expense-wide pending action
+        const transaction = {
+            ...LHNTestUtils.getFakeTransaction('expenseReport1', 5000),
+            transactionID: 'transaction1',
+            pendingAction: null,
+            pendingFields: {reportID: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+        };
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}transaction1`, transaction);
+            await Onyx.merge(ONYXKEYS.NETWORK, {shouldForceOffline: true});
+        });
+
+        // When the thread's pending CREATED action renders the expense detail
+        const view = renderExpenseThreadTop(false, false, {...LHNTestUtils.getFakeReportAction(), pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the Report field can own move feedback without the entire detail being dimmed
+        expect(view.UNSAFE_getByType(MoneyRequestView).props.hasParentPendingAction).toBe(false);
+        let ancestor = screen.getByTestId('money-request-view').parent;
+        while (ancestor) {
+            if (ancestor.type === View) {
+                // React Test Renderer leaves native View styles untyped.
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-argument
+                expect(StyleSheet.flatten<ViewStyle>(ancestor.props.style)?.opacity).not.toBe(0.5);
+            }
+            ancestor = ancestor.parent;
+        }
     });
 
     it('separates the expense from its read comments with a rule and a heading', async () => {

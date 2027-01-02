@@ -1,5 +1,6 @@
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useReportPendingOpacity} from '@components/ReportPendingOpacityContext';
 import SearchRowSkeleton from '@components/Skeletons/SearchRowSkeleton';
 import Text from '@components/Text';
 
@@ -58,6 +59,7 @@ type MoneyRequestReportListFooterProps = {
  */
 function MoneyRequestReportListFooter({report, policy, transactions, hasPendingAction, showPendingExpensePlaceholder}: MoneyRequestReportListFooterProps) {
     const styles = useThemeStyles();
+    const hasReportPendingOpacity = useReportPendingOpacity();
     const {translate} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
     const {shouldUseNarrowLayout} = useResponsiveLayoutOnWideRHP();
@@ -200,7 +202,10 @@ function MoneyRequestReportListFooter({report, policy, transactions, hasPendingA
                         </View>
                     )}
 
-                    <OfflineWithFeedback pendingAction={report?.pendingFields?.total}>
+                    <OfflineWithFeedback
+                        pendingAction={report?.pendingFields?.total}
+                        shouldDisableOpacity={hasReportPendingOpacity}
+                    >
                         <MoneyRequestReportTotalSpend
                             isEmptyTransactions={false}
                             totalDisplaySpend={totalDisplaySpend}

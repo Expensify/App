@@ -1,4 +1,5 @@
 import MoneyRequestReceiptView from '@components/ReportActionItem/MoneyRequestReceiptView';
+import {useReportPendingOpacity} from '@components/ReportPendingOpacityContext';
 import ScrollView from '@components/ScrollView';
 import type {RHPWidth} from '@components/WideRHPContextProvider';
 import useRHPWidth from '@components/WideRHPContextProvider/useRHPWidth';
@@ -44,6 +45,7 @@ function WideRHPReceiptPanel() {
 
 function WideRHPReceiptPanelGate() {
     const styles = useThemeStyles();
+    const hasReportPendingOpacity = useReportPendingOpacity();
     const route = useRoute();
     const routeParams = route.params as {reportID?: string; reportActionID?: string} | undefined;
     const reportIDFromRoute = getNonEmptyStringOnyxID(routeParams?.reportID);
@@ -102,6 +104,7 @@ function WideRHPReceiptPanelGate() {
                     report={transactionThreadReport ?? report}
                     fillSpace
                     isDisplayedInWideRHP
+                    hasParentPendingAction={hasReportPendingOpacity}
                 />
             </ScrollView>
         </Animated.View>

@@ -64,6 +64,7 @@ import {
     isInvoiceReport,
     isTrackExpenseReportNew,
 } from '@libs/ReportUtils';
+import shouldApplyPendingOpacity from '@libs/shouldApplyPendingOpacity';
 import trackExpenseCreationError from '@libs/telemetry/trackExpenseCreationError';
 import {
     canOverlayReceiptPDF,
@@ -94,7 +95,7 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {ReceiptError, ReceiptSource, TransactionPendingFieldsKey} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
-import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import {isEmptyObject, isEmptyValueObject} from '@src/types/utils/EmptyObject';
 
 import type {ComponentRef} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -435,6 +436,8 @@ function MoneyRequestReceiptView({
         errors = isEmptyObject(errorsWithoutReportCreation) ? reportCreationError : errorsWithoutReportCreation;
     }
     const hasErrors = !isEmptyObject(errors);
+    // Read error values before callbacks capture them so the compiler can keep their scopes memoized.
+    const hasReceiptFeedbackErrors = !isEmptyValueObject(errors ?? {});
     const showReceiptErrorWithEmptyState = shouldShowReceiptEmptyState && !hasReceipt && hasErrors;
 
     // The moved expense's receipt scan message is informational: the expense moved fine, only its scan did not start.
@@ -670,6 +673,8 @@ function MoneyRequestReceiptView({
 
     const receiptPendingAction = isDistanceRequest ? getPendingFieldAction('waypoints') : getPendingFieldAction('receipt');
     const isReceiptOfflinePending = isOffline && !!receiptPendingAction;
+    const doesReceiptFeedbackApplyOpacity = !canExpandReceipt && shouldApplyPendingOpacity(isOffline, receiptPendingAction, hasReceiptFeedbackErrors);
+    const shouldApplyReceiptOpacity = isReceiptOfflinePending && !doesReceiptFeedbackApplyOpacity;
     const receiptAuditMessagesRow = (
         <View style={[styles.mt3, !hasErrors && isDisplayedInWideRHP && styles.mb3]}>
             <ReceiptAuditMessages notes={receiptImageViolations} />
@@ -802,7 +807,8 @@ function MoneyRequestReceiptView({
                             }}
                             onMouseLeave={hoverBind.onMouseLeave}
                         >
-                            <View style={[styles.flex1, isReceiptOfflinePending && styles.offlineFeedbackPending]}>
+                            {/* Defer to outer feedback only when its pending action and errors actually produce opacity. */}
+                            <View style={[styles.flex1, shouldApplyReceiptOpacity && styles.offlineFeedbackPending]}>
                                 <ReceiptHoverZoom
                                     isEnabled={canHoverZoomReceipt}
                                     hoverContainerRef={receiptContainerRef}

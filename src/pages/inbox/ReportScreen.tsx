@@ -1,5 +1,6 @@
 import CollapsibleHeaderOnKeyboard from '@components/CollapsibleHeaderOnKeyboard';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {ReportPendingOpacityProvider} from '@components/ReportPendingOpacityContext';
 import ScreenWrapper from '@components/ScreenWrapper';
 import WideRHPOverlayWrapper from '@components/WideRHPOverlayWrapper';
 
@@ -150,32 +151,37 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                                             contentContainerStyle={styles.flex1}
                                             errorRowStyles={[styles.ph5, styles.mv2]}
                                         >
-                                            <View style={[styles.flex1, styles.flexRow]}>
-                                                <ReportNonEssentialsDeferredMount reportID={reportIDFromRoute}>
-                                                    <WideRHPReceiptPanel />
-                                                </ReportNonEssentialsDeferredMount>
-                                                <AgentZeroStatusProvider reportID={reportIDFromRoute}>
-                                                    <View
-                                                        style={[
-                                                            styles.flex1,
-                                                            shouldCenterWelcomeWithComposer ? styles.justifyContentCenter : styles.justifyContentEnd,
-                                                            styles.overflowHidden,
-                                                        ]}
-                                                        testID="report-actions-view-wrapper"
-                                                    >
-                                                        <ReportActionsWithInboxTabDeferredMount
-                                                            reportID={reportIDFromRoute}
-                                                            shouldDefer={shouldDeferReportActions}
-                                                        />
-                                                        <ReportNonEssentialsDeferredMount
-                                                            reportID={reportIDFromRoute}
-                                                            placeholder={<ReportActionCompose.Placeholder />}
+                                            <ReportPendingOpacityProvider
+                                                pendingAction={reportPendingAction}
+                                                errors={reportErrors}
+                                            >
+                                                <View style={[styles.flex1, styles.flexRow]}>
+                                                    <ReportNonEssentialsDeferredMount reportID={reportIDFromRoute}>
+                                                        <WideRHPReceiptPanel />
+                                                    </ReportNonEssentialsDeferredMount>
+                                                    <AgentZeroStatusProvider reportID={reportIDFromRoute}>
+                                                        <View
+                                                            style={[
+                                                                styles.flex1,
+                                                                shouldCenterWelcomeWithComposer ? styles.justifyContentCenter : styles.justifyContentEnd,
+                                                                styles.overflowHidden,
+                                                            ]}
+                                                            testID="report-actions-view-wrapper"
                                                         >
-                                                            <ReportFooter />
-                                                        </ReportNonEssentialsDeferredMount>
-                                                    </View>
-                                                </AgentZeroStatusProvider>
-                                            </View>
+                                                            <ReportActionsWithInboxTabDeferredMount
+                                                                reportID={reportIDFromRoute}
+                                                                shouldDefer={shouldDeferReportActions}
+                                                            />
+                                                            <ReportNonEssentialsDeferredMount
+                                                                reportID={reportIDFromRoute}
+                                                                placeholder={<ReportActionCompose.Placeholder />}
+                                                            >
+                                                                <ReportFooter />
+                                                            </ReportNonEssentialsDeferredMount>
+                                                        </View>
+                                                    </AgentZeroStatusProvider>
+                                                </View>
+                                            </ReportPendingOpacityProvider>
                                         </OfflineWithFeedback>
                                         <PortalHost name="suggestions" />
                                     </ReportDragAndDropProvider>

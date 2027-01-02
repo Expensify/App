@@ -5,6 +5,7 @@ import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import MoneyRequestReceiptView from '@components/ReportActionItem/MoneyRequestReceiptView';
 import ReportActionsSkeletonCover, {ReportActionsAnimatedSkeletonCover} from '@components/ReportActionsSkeletonCover';
 import ReportHeaderSkeletonView from '@components/ReportHeaderSkeletonView';
+import {ReportPendingOpacityProvider, useReportPendingOpacity} from '@components/ReportPendingOpacityContext';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
 import {useIsAppLoadPending, useIsReportLoadPending} from '@hooks/useInFlightRequests';
@@ -117,6 +118,18 @@ function InitialLoadingSkeleton({styles, onLayout}: {styles: ThemeStyles; onLayo
             </View>
             <ReportActionsAnimatedSkeletonCover />
         </View>
+    );
+}
+
+function ReportReceiptView({report}: {report: OnyxEntry<OnyxTypes.Report>}) {
+    const hasReportPendingOpacity = useReportPendingOpacity();
+    return (
+        <MoneyRequestReceiptView
+            report={report}
+            fillSpace
+            isDisplayedInWideRHP
+            hasParentPendingAction={hasReportPendingOpacity}
+        />
     );
 }
 
@@ -267,46 +280,46 @@ function MoneyRequestReportView({report, reportIDFromRoute, reportLoadingState, 
                 contentContainerStyle={styles.flex1}
                 errorRowStyles={[styles.ph5, styles.mv2]}
             >
-                <View style={[styles.flex1, styles.flexRow]}>
-                    {shouldShowWideRHPReceipt && (
-                        <Animated.View style={styles.wideRHPMoneyRequestReceiptViewContainer}>
-                            <ScrollView contentContainerStyle={styles.wideRHPMoneyRequestReceiptViewScrollViewContainer}>
-                                <MoneyRequestReceiptView
-                                    report={transactionThreadReport}
-                                    fillSpace
-                                    isDisplayedInWideRHP
-                                    hasParentPendingAction={!!reportPendingAction}
-                                />
-                            </ScrollView>
-                        </Animated.View>
-                    )}
-                    {/* Concierge can be mentioned here, so both feed branches need the AgentZero
+                <ReportPendingOpacityProvider
+                    pendingAction={reportPendingAction}
+                    errors={reportErrors}
+                >
+                    <View style={[styles.flex1, styles.flexRow]}>
+                        {shouldShowWideRHPReceipt && (
+                            <Animated.View style={styles.wideRHPMoneyRequestReceiptViewContainer}>
+                                <ScrollView contentContainerStyle={styles.wideRHPMoneyRequestReceiptViewScrollViewContainer}>
+                                    <ReportReceiptView report={transactionThreadReport} />
+                                </ScrollView>
+                            </Animated.View>
+                        )}
+                        {/* Concierge can be mentioned here, so both feed branches need the AgentZero
                         status context that drives the thinking indicator. */}
-                    <AgentZeroStatusProvider reportID={report.reportID}>
-                        <View style={[styles.overflowHidden, styles.justifyContentEnd, styles.flex1]}>
-                            {shouldDisplayMoneyRequestActionsList ? (
-                                <MoneyRequestReportActionsList
-                                    onLayout={onLayout}
-                                    newTransactions={newTransactions}
-                                />
-                            ) : (
-                                <>
-                                    <ReportActionsList
-                                        reportID={report.reportID}
+                        <AgentZeroStatusProvider reportID={report.reportID}>
+                            <View style={[styles.overflowHidden, styles.justifyContentEnd, styles.flex1]}>
+                                {shouldDisplayMoneyRequestActionsList ? (
+                                    <MoneyRequestReportActionsList
                                         onLayout={onLayout}
+                                        newTransactions={newTransactions}
                                     />
-                                    <UserTypingEventListener report={report} />
-                                </>
-                            )}
-                            {shouldDisplayReportFooter ? (
-                                <>
-                                    <ReportFooter />
-                                    <PortalHost name="suggestions" />
-                                </>
-                            ) : null}
-                        </View>
-                    </AgentZeroStatusProvider>
-                </View>
+                                ) : (
+                                    <>
+                                        <ReportActionsList
+                                            reportID={report.reportID}
+                                            onLayout={onLayout}
+                                        />
+                                        <UserTypingEventListener report={report} />
+                                    </>
+                                )}
+                                {shouldDisplayReportFooter ? (
+                                    <>
+                                        <ReportFooter />
+                                        <PortalHost name="suggestions" />
+                                    </>
+                                ) : null}
+                            </View>
+                        </AgentZeroStatusProvider>
+                    </View>
+                </ReportPendingOpacityProvider>
             </OfflineWithFeedback>
         </View>
     );
