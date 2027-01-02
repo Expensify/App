@@ -1242,6 +1242,105 @@ describe('IOURequestStepConfirmationPageTest', () => {
             return /^Create .*expense/i;
         }
 
+        it.each([true, false])('sends an invoice to a contact without opening a DM or an uncreated report (existing DM: %s)', async (hasExistingDM) => {
+            // Given a contact selected from Inbox, with an optimistic invoice ID that does not exist yet
+            const invoiceChatReportID = hasExistingDM ? '123456789' : '123456790';
+            const transactionID = hasExistingDM ? 'tx-invoice-existing-dm' : 'tx-invoice-new-contact';
+            const dmReportID = '987654321';
+            let unmount: (() => void) | undefined;
+            jest.mocked(getIsNarrowLayout).mockReturnValue(true);
+            const isReportTopmostSplitNavigatorSpy = jest.spyOn(IsReportTopmostSplitNavigator, 'default').mockReturnValue(true);
+
+            try {
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
+                        id: POLICY_ID,
+                        name: 'Invoice workspace',
+                        type: CONST.POLICY.TYPE.TEAM,
+                        role: CONST.POLICY.ROLE.ADMIN,
+                        ownerAccountID: ACCOUNT_ID,
+                        owner: ACCOUNT_LOGIN,
+                        outputCurrency: 'USD',
+                        invoice: {companyName: 'Test Company', companyWebsite: 'https://example.com'},
+                    });
+                    if (hasExistingDM) {
+                        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${dmReportID}`, {
+                            reportID: dmReportID,
+                            type: CONST.REPORT.TYPE.CHAT,
+                            participants: {[ACCOUNT_ID]: {}, [PARTICIPANT_ACCOUNT_ID]: {}},
+                        });
+                    }
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+                        transactionID,
+                        reportID: invoiceChatReportID,
+                        amount: 1000,
+                        isAmountSet: true,
+                        currency: 'USD',
+                        merchant: 'Test invoice',
+                        created: '2025-01-15',
+                        isFromGlobalCreate: true,
+                        iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                        participants: [
+                            {accountID: PARTICIPANT_ACCOUNT_ID, login: 'recipient@user.com', selected: true},
+                            {policyID: POLICY_ID, isSender: true, selected: false},
+                        ],
+                    });
+                });
+
+                const rendered = render(
+                    <OnyxListItemProvider>
+                        <HTMLProviderWrapper>
+                            <CurrentUserPersonalDetailsProvider>
+                                <LocaleContextProvider>
+                                    <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                        route={{
+                                            key: 'Money_Request_Step_Confirmation',
+                                            name: 'Money_Request_Step_Confirmation',
+                                            params: {
+                                                action: CONST.IOU.ACTION.CREATE,
+                                                iouType: CONST.IOU.TYPE.INVOICE,
+                                                transactionID,
+                                                reportID: invoiceChatReportID,
+                                            },
+                                        }}
+                                        navigation={mockNavigation}
+                                    />
+                                </LocaleContextProvider>
+                            </CurrentUserPersonalDetailsProvider>
+                        </HTMLProviderWrapper>
+                    </OnyxListItemProvider>,
+                );
+                unmount = rendered.unmount;
+                await waitForBatchedUpdatesWithAct();
+                // Allow speculative mounting to run before checking that no uncreated report is opened.
+                await act(async () => {
+                    await new Promise((resolve) => {
+                        setTimeout(resolve, CONST.MAX_TRANSITION_DURATION_MS * 2);
+                    });
+                });
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${invoiceChatReportID}`)).toBeUndefined();
+                expect(Navigation.preInsertFullscreenUnderRHP).not.toHaveBeenCalled();
+
+                // When the user sends the invoice through the confirmation page
+                fireEvent.press(screen.getByRole('button', {name: /^Send invoice/i}));
+                await waitForBatchedUpdatesWithAct();
+
+                // Then submission creates the invoice chat before opening it, never the contact's ordinary DM
+                expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${invoiceChatReportID}`)).toEqual(
+                    expect.objectContaining({reportID: invoiceChatReportID, chatType: CONST.REPORT.CHAT_TYPE.INVOICE, policyID: POLICY_ID}),
+                );
+                expect(jest.mocked(Navigation.dismissModalWithReport).mock.calls.map(([report]) => report?.reportID)).toEqual([invoiceChatReportID]);
+                expect(Navigation.preInsertFullscreenUnderRHP).not.toHaveBeenCalled();
+                expect(Navigation.revealRouteBeforeDismissingModal).not.toHaveBeenCalled();
+                expect(jest.mocked(Navigation.navigate).mock.calls.map(([route]) => route)).not.toEqual(expect.arrayContaining([expect.stringContaining(dmReportID)]));
+            } finally {
+                unmount?.();
+                await waitForBatchedUpdatesWithAct();
+                isReportTopmostSplitNavigatorSpy.mockRestore();
+                jest.mocked(getIsNarrowLayout).mockReturnValue(false);
+            }
+        });
+
         it('uses the transaction optimistic report ID for a brand-new P2P pre-mount and pay destination', async () => {
             // Given a brand-new P2P recipient with no existing chat, so the screen must reuse the
             // transaction's optimistic report ID rather than one a builder would otherwise mint
