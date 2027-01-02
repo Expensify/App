@@ -1,7 +1,7 @@
 import getSearchTimeGroupingDateKey from '@libs/getSearchTimeGroupingDateKey';
 import Log from '@libs/Log';
 import {isSplitAction} from '@libs/ReportSecondaryActionUtils';
-import {canHoldUnholdReportAction, canRejectReportAction, getReimbursableTotal, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
+import {canHoldUnholdReportAction, canRejectReportAction, getReimbursableTotal, isInvoiceReport, isMoneyRequestReport, isOneTransactionReport} from '@libs/ReportUtils';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
 import {
     getGroupTotalsByBreakdown,
@@ -929,7 +929,8 @@ function deriveSelectedReports(transactionIDs: SelectedTransactions, data: Searc
     if (data.length && data.every(isTransactionReportGroupListItemType)) {
         const result: SelectedReports[] = [];
         for (const item of data) {
-            if (!isMoneyRequestReport(item)) {
+            // Bills search lists received invoices alongside bills, so invoice rows must count as selected reports too.
+            if (!isMoneyRequestReport(item) && !isInvoiceReport(item)) {
                 continue;
             }
             const selectableTransactions = item.transactions.filter((transaction) => !isTransactionPendingDelete(transaction));
