@@ -103,6 +103,7 @@ export default function DomainAdminsTable({domainAccountID, admins, requests}: D
                       rowType: CONST.DOMAIN.ADMINS.ROW_TYPE.GROUP_HEADER,
                       groupOrder: CONST.DOMAIN.ADMINS.GROUP_ORDER.REQUESTS,
                       label: translate('domain.admins.requests'),
+                      disabled: true,
                   },
                   ...requests,
                   {
@@ -110,6 +111,7 @@ export default function DomainAdminsTable({domainAccountID, admins, requests}: D
                       rowType: CONST.DOMAIN.ADMINS.ROW_TYPE.GROUP_HEADER,
                       groupOrder: CONST.DOMAIN.ADMINS.GROUP_ORDER.ADMINS,
                       label: translate('domain.admins.title'),
+                      disabled: true,
                   },
                   ...admins,
               ]

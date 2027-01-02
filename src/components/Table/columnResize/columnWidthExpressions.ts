@@ -26,6 +26,16 @@ const TABLE_ROW_DATA_SET = {tableRow: true};
 
 const TABLE_ROW_SELECTOR = '[data-table-row]';
 
+/** Marks each data row with its place in the table, so the keyboard navigation can find it. */
+const TABLE_ROW_INDEX_DATA_KEY = 'tableRowIndex';
+
+const TABLE_ROW_INDEX_DATA_ATTRIBUTE = 'data-table-row-index';
+
+/** Marks the data rows the keyboard navigation passes over. */
+const TABLE_ROW_INACTIVE_DATA_KEY = 'tableRowInactive';
+
+const TABLE_ROW_INACTIVE_DATA_ATTRIBUTE = 'data-table-row-inactive';
+
 /** Marks the scroller a table with a pinned filter bar scrolls its columns in. `web/index.html` matches it too. */
 const TABLE_COLUMN_SCROLLER_DATA_SET = {tableColumnScroller: true};
 
@@ -69,6 +79,10 @@ export {
     TABLE_COLUMN_SCROLLER_DATA_SET,
     TABLE_COLUMN_SCROLLER_SELECTOR,
     TABLE_ROW_DATA_SET,
+    TABLE_ROW_INACTIVE_DATA_ATTRIBUTE,
+    TABLE_ROW_INACTIVE_DATA_KEY,
+    TABLE_ROW_INDEX_DATA_ATTRIBUTE,
+    TABLE_ROW_INDEX_DATA_KEY,
     TABLE_ROW_SELECTOR,
     getColumnWidthValue,
     getColumnWidthVariableName,

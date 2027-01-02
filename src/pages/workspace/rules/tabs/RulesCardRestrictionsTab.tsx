@@ -73,7 +73,7 @@ function RulesCardRestrictionsTab({policyID, canWriteRules, selectedKeys, onSele
         ruleID: DEFAULT_SPEND_RULE_ID,
         isDefault: true,
         isBlock: true,
-        disabled: true,
+        isSelectionDisabled: true,
         actionLabel: blockLabel,
         cardSummary: translate('workspace.rules.spendRules.defaultRuleDescription'),
         ruleSummary: translate('workspace.rules.spendRules.defaultRuleSummary'),

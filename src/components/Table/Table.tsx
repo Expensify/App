@@ -30,6 +30,7 @@ import ColumnResizeContext from './columnResize/ColumnResizeContext';
 import getMeasureWidthRef from './columnResize/getMeasureWidthRef';
 import useColumnResize from './columnResize/useColumnResize';
 import useStoredColumnWidths from './columnResize/useStoredColumnWidths';
+import isRowSelectable from './isRowSelectable';
 import useFiltering from './middlewares/filtering';
 import useHighlighting from './middlewares/highlight';
 import useSearching from './middlewares/searching';
@@ -175,7 +176,7 @@ function TableContent<DataType extends TableData, ColumnKey extends string = str
     }
 
     const shouldUseNarrowTableLayout = shouldUseNarrowLayout || isMediumScreenWidth;
-    const originalSelectableCount = data.filter((item) => !item.disabled && !item.isSelectionDisabled).length;
+    const originalSelectableCount = data.filter(isRowSelectable).length;
 
     const {middleware: filterMiddleware, currentFilters, hasActiveFilters, methods: filterMethods} = useFiltering<DataType, FilterKey>({filters, isItemInFilter});
     const filteredData = filterMiddleware(data);

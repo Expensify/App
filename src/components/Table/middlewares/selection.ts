@@ -1,3 +1,4 @@
+import isRowSelectable from '@components/Table/isRowSelectable';
 import type {TableData, TableRow} from '@components/Table/types';
 
 import useAndroidBackButtonHandler from '@hooks/useAndroidBackButtonHandler';
@@ -41,11 +42,17 @@ type SelectionMethods = {
     /** Callback to either select or unselect all rows in the table */
     handleSelectAll: () => void;
 
+    /** Selects every selectable row in the current view. Unlike `handleSelectAll`, it never clears the rows already selected */
+    selectAllRows: () => void;
+
     /** Callback to select multiple rows in the table, while holding shift and clicking on a row */
     handleMultipleRowSelection: (keyForList: string) => void;
 
     /** Callback to select a single row in the table */
     handleSingleRowSelection: (keyForList: string) => void;
+
+    /** Makes a row the start of the next range, without changing the selection. A row that can't be selected is ignored */
+    setSelectionAnchor: (keyForList: string) => void;
 
     /** Clear all of the currently selected rows in the table */
     clearSelection: () => void;
@@ -96,7 +103,7 @@ function getSelectionState<DataType extends TableData>(data: DataType[], selecte
             } else {
                 indexByKey.set(item.keyForList, index);
             }
-            if (!item.disabled && !item.isSelectionDisabled) {
+            if (isRowSelectable(item)) {
                 selectableKeys.push(item.keyForList);
             }
             return {...item, selected: selectedKeySet.has(item.keyForList)};
@@ -154,7 +161,7 @@ export default function useSelection<DataType extends TableData>({
         getItemKey: (item) => item.keyForList,
         keyIndex: indexByKey,
         isItemSelected: (item) => selectedKeySet.has(item.keyForList),
-        isDisabledItem: (item) => !!item.disabled || !!item.isSelectionDisabled,
+        isDisabledItem: (item) => !isRowSelectable(item),
         onApplyRange: (batch) => onRowSelectionChange?.(applyShiftRangeBatchToKeySet(batch, selectedKeys, (item) => item.keyForList)),
     });
 
@@ -225,13 +232,22 @@ export default function useSelection<DataType extends TableData>({
         rangeApi.seedFullRange();
     };
 
+    const selectAllRows = () => {
+        const missingKeys = selectableKeys.filter((key) => !selectedKeySet.has(key));
+        // An unchanged selection in a new array would still render the whole table again.
+        if (missingKeys.length > 0) {
+            onRowSelectionChange?.([...selectedKeys, ...missingKeys]);
+        }
+        rangeApi.seedFullRange();
+    };
+
     /**
      * When a single row is selected in the table, update the selection state to toggle the selection either
      * on or off
      */
     const handleSingleRowSelection = (keyForList: string) => {
         const item = findRow(keyForList);
-        if (!item || item.disabled || item.isSelectionDisabled) {
+        if (!isRowSelectable(item)) {
             return;
         }
 
@@ -243,6 +259,13 @@ export default function useSelection<DataType extends TableData>({
         }
 
         onRowSelectionChange?.([...selectedKeys, keyForList]);
+    };
+
+    const setSelectionAnchor = (keyForList: string) => {
+        const item = findRow(keyForList);
+        if (item) {
+            rangeApi.notifyAnchor(item);
+        }
     };
 
     // The hook rejects disabled targets itself.
@@ -263,8 +286,10 @@ export default function useSelection<DataType extends TableData>({
         selectableCount: selectableKeys.length,
         methods: {
             handleSelectAll,
+            selectAllRows,
             handleMultipleRowSelection,
             handleSingleRowSelection,
+            setSelectionAnchor,
             clearSelection,
         },
     };
