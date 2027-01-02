@@ -1,296 +1,333 @@
-import {waitFor} from '@testing-library/react-native';
-
-import Log from '@libs/Log';
 import type * as SoundModule from '@libs/Sound';
 
-import {Howl, Howler} from 'howler';
+import type {AudioStatus} from 'expo-audio';
 
-const {default: playSound, clearSoundAssetsCache, SOUNDS} = jest.requireActual<typeof SoundModule>('@libs/Sound/index.web.ts');
+type StatusListener = (status: Partial<AudioStatus>) => void;
 
-type MockHowlInstance = {
+type MockPlayer = {
+    source: unknown;
+    playing: boolean;
+    muted: boolean;
+
+    /** Whether the player was muted and how the page was marked at the moment of every play */
+    playedWith: Array<{muted: boolean; sessionType?: string}>;
     play: jest.Mock;
-    unload: jest.Mock;
+    pause: jest.Mock;
+    seekTo: jest.Mock;
+    remove: jest.Mock;
+    emitStatus: StatusListener;
 };
 
-const mockHowlInstances: MockHowlInstance[] = [];
+const mockPlayers: MockPlayer[] = [];
+const mockCreateAudioPlayer = jest.fn<MockPlayer, [unknown, unknown]>((source) => {
+    const listeners: StatusListener[] = [];
+    const player: MockPlayer = {
+        source,
+        playing: false,
+        muted: false,
+        playedWith: [],
+        play: jest.fn(() => {
+            player.playedWith.push({muted: player.muted, sessionType: navigator.audioSession?.type});
+        }),
+        pause: jest.fn(),
+        seekTo: jest.fn(),
+        remove: jest.fn(),
+        emitStatus: (status: Partial<AudioStatus>) => {
+            const currentListeners = listeners.slice();
+            for (const listener of currentListeners) {
+                listener(status);
+            }
+        },
+    };
+    mockPlayers.push(player);
+    return Object.assign(player, {
+        addListener: (_event: string, listener: StatusListener) => {
+            listeners.push(listener);
+            return {remove: () => listeners.splice(listeners.indexOf(listener), 1)};
+        },
+    });
+});
+const mockClearPreloadedSource = jest.fn<void, [string]>();
+const mockGetPreloadedSources = jest.fn<string[], []>();
 const mockGetIsMuted = jest.fn(() => false);
+const mockInfo = jest.fn<void, unknown[]>();
+
+jest.mock('expo-audio', () => ({
+    createAudioPlayer: (source: unknown, options: unknown) => mockCreateAudioPlayer(source, options),
+    clearPreloadedSource: (source: string) => mockClearPreloadedSource(source),
+    getPreloadedSources: () => mockGetPreloadedSources(),
+}));
 jest.mock('@libs/Sound/BaseSound', () => ({
     SOUNDS: {DONE: 'done', SUCCESS: 'success', ATTENTION: 'attention', RECEIVE: 'receive'},
     getIsMuted: () => mockGetIsMuted(),
     withMinimalExecutionTime: (play: (sound: string) => void) => play,
 }));
-jest.mock('howler', () => ({
-    Howl: jest.fn().mockImplementation(() => {
-        const instance: MockHowlInstance = {play: jest.fn(), unload: jest.fn()};
-        mockHowlInstances.push(instance);
-        return instance;
-    }),
-    Howler: {usingWebAudio: true},
-}));
-jest.mock('@libs/Log', () => ({alert: jest.fn()}));
+jest.mock('@libs/Log', () => ({info: (...args: unknown[]) => mockInfo(...args)}));
 
-const mockHowl = jest.mocked(Howl);
-const mockAlert = jest.spyOn(Log, 'alert');
+const FINISHED: Partial<AudioStatus> = {playing: false, didJustFinish: true, error: null};
 
-function setupCacheAPI(matchImpl: jest.Mock, deleteImpl: jest.Mock = jest.fn().mockResolvedValue(true)) {
-    const cache = {match: matchImpl, add: jest.fn()};
-    const open = jest.fn().mockResolvedValue(cache);
-    const cacheAPI = {open, delete: deleteImpl};
-    Object.defineProperty(window, 'caches', {configurable: true, value: cacheAPI});
-    Object.defineProperty(globalThis, 'caches', {configurable: true, value: cacheAPI});
-    return {cache, open, deleteCache: deleteImpl};
+const SOUND_PATHS = ['/sounds/done.mp3', '/sounds/success.mp3', '/sounds/attention.mp3', '/sounds/receive.mp3'];
+
+function getPlayers(source: string) {
+    return mockPlayers.filter((player) => player.source === source);
 }
 
 describe('Sound', () => {
-    const createObjectURL = jest.fn(() => 'blob:sound');
-    const revokeObjectURL = jest.fn();
+    let playSound: typeof SoundModule.default;
+    let SOUNDS: typeof SoundModule.SOUNDS;
 
     beforeEach(() => {
-        Reflect.deleteProperty(window, 'caches');
-        Reflect.deleteProperty(globalThis, 'caches');
-        Object.defineProperty(URL, 'createObjectURL', {configurable: true, value: createObjectURL});
-        Object.defineProperty(URL, 'revokeObjectURL', {configurable: true, value: revokeObjectURL});
-        Howler.usingWebAudio = true;
-        clearSoundAssetsCache();
-        mockHowlInstances.length = 0;
         jest.clearAllMocks();
-        createObjectURL.mockImplementation(() => 'blob:sound');
+        mockPlayers.length = 0;
         mockGetIsMuted.mockReturnValue(false);
+        mockGetPreloadedSources.mockReturnValue(SOUND_PATHS);
+
+        // Every test starts from a new page load, because the module prepares its players when it loads
+        jest.isolateModules(() => {
+            ({default: playSound, SOUNDS} = jest.requireActual<typeof SoundModule>('@libs/Sound/index.web.ts'));
+        });
     });
 
-    it('plays through the network fallback and preserves load and play error messages', () => {
-        // Given no Cache API, so the sound has to load from the network
-        // When the sound plays and then fails to load and to play
-        playSound(SOUNDS.DONE);
-        const options = mockHowl.mock.calls.at(-1)?.[0];
-        expect(options?.src).toEqual(['/sounds/done.mp3']);
-        expect(options?.onloaderror).toBeDefined();
-        if (!options) {
-            throw new Error('Expected network Howl options');
+    it('loads a player for every sound when the page loads', () => {
+        // Given a page that has just loaded
+        // When no sound has played yet
+        // Then every sound already has a player, because Chromium can't load the first one after the user has left the tab.
+        // They all use downloadFirst, because the Content-Security-Policy blocks loading the files by their path.
+        expect(mockCreateAudioPlayer.mock.calls).toEqual([
+            ['/sounds/done.mp3', {downloadFirst: true}],
+            ['/sounds/success.mp3', {downloadFirst: true}],
+            ['/sounds/attention.mp3', {downloadFirst: true}],
+            ['/sounds/receive.mp3', {downloadFirst: true}],
+        ]);
+    });
+
+    it('uses the same player for every play of a sound', () => {
+        // Given a sound that has played to its end
+        playSound(SOUNDS.RECEIVE);
+        const [player] = getPlayers('/sounds/receive.mp3');
+        player?.emitStatus(FINISHED);
+
+        // When it plays again
+        playSound(SOUNDS.RECEIVE);
+
+        // Then the same player is used, because Safari on iPhones refuses to play a new one outside a tap
+        expect(getPlayers('/sounds/receive.mp3')).toHaveLength(1);
+        expect(player?.play).toHaveBeenCalledTimes(2);
+        expect(player?.remove).not.toHaveBeenCalled();
+    });
+
+    it('starts a sound again when it is still playing', () => {
+        // Given a sound that is playing
+        playSound(SOUNDS.SUCCESS);
+        const [player] = getPlayers('/sounds/success.mp3');
+        expect(player?.seekTo).not.toHaveBeenCalled();
+        if (player) {
+            player.playing = true;
         }
-        options.onloaderror?.(0, {message: 'load failed'});
-        options.onplayerror?.(0, new Error('play failed'));
 
-        // Then both error messages are logged, because the errors are no longer assumed to be Error objects
-        expect(mockAlert).toHaveBeenCalledWith('[sound] Load error:', {message: 'load failed'});
-        expect(mockAlert).toHaveBeenCalledWith('[sound] Play error:', {message: 'play failed'});
+        // When the same sound plays again
+        playSound(SOUNDS.SUCCESS);
+
+        // Then it starts from the beginning, because playing a player that is already playing does nothing
+        expect(player?.seekTo).toHaveBeenCalledWith(0);
+        expect(player?.play).toHaveBeenCalledTimes(2);
     });
 
-    it('does not start playback when muted', () => {
-        // Given the device is muted
+    it('does not play when sounds are muted', () => {
+        // Given the user muted sounds
         mockGetIsMuted.mockReturnValue(true);
 
-        // When a sound is played
+        // When a sound plays
         playSound(SOUNDS.SUCCESS);
 
-        // Then no sound is created, so nothing plays while muted
-        expect(mockHowl).not.toHaveBeenCalled();
+        // Then nothing is heard
+        expect(getPlayers('/sounds/success.mp3').map((player) => player.play.mock.calls.length)).toEqual([0]);
     });
 
-    it('uses a cached blob URL and handles cache deletion failures', async () => {
-        // Given the sound is already in the cache, and deleting the cache fails
-        const blob = new Blob(['sound']);
-        const match = jest.fn().mockResolvedValue({blob: () => Promise.resolve(blob)});
-        setupCacheAPI(match, jest.fn().mockResolvedValue(false));
+    it('stops a sound that starts after the user muted sounds', () => {
+        // Given a sound that was played while it was still downloading
+        playSound(SOUNDS.RECEIVE);
+        const [player] = getPlayers('/sounds/receive.mp3');
 
-        // When the sound plays
+        // When the user mutes sounds and the sound starts because its download has finished
+        mockGetIsMuted.mockReturnValue(true);
+        player?.emitStatus({playing: true, didJustFinish: false, error: null});
+
+        // Then it's stopped at the beginning, because the user must not hear it now and should hear all of it the next time
+        expect(player?.pause).toHaveBeenCalledTimes(1);
+        expect(player?.seekTo).toHaveBeenCalledWith(0);
+    });
+
+    it('downloads the sound again after a play fails', () => {
+        // Given a sound whose downloaded file is broken
         playSound(SOUNDS.ATTENTION);
+        const [player] = getPlayers('/sounds/attention.mp3');
 
-        // Then it plays from the cached file instead of loading it again
-        await waitFor(() => {
-            expect(match).toHaveBeenCalledWith('/sounds/attention.mp3');
-            expect(createObjectURL).toHaveBeenCalledWith(blob);
-            expect(mockHowl.mock.calls.at(-1)?.[0].src).toEqual(['blob:sound']);
-        });
+        // When the play fails
+        player?.emitStatus({playing: false, didJustFinish: false, error: 'Playback error (code 4)'});
 
-        // When the cache is cleared
-        clearSoundAssetsCache();
-
-        // Then the failed deletion is logged
-        await waitFor(() => {
-            expect(mockAlert).toHaveBeenCalledWith('[sound] Failed to clear sound assets cache.');
-        });
+        // Then the broken copy is dropped before the next player loads, because otherwise the sound would stay silent until the page is reloaded
+        expect(player?.remove).toHaveBeenCalledTimes(1);
+        expect(mockClearPreloadedSource).toHaveBeenCalledWith('/sounds/attention.mp3');
+        expect(mockClearPreloadedSource.mock.invocationCallOrder.at(0)).toBeLessThan(mockCreateAudioPlayer.mock.invocationCallOrder.at(-1) ?? 0);
+        expect(getPlayers('/sounds/attention.mp3')).toHaveLength(2);
+        expect(mockInfo).toHaveBeenCalledWith('[sound] Play error:', false, {message: 'Playback error (code 4)'});
     });
 
-    it('logs an absent message for a rejected cache deletion', async () => {
-        // Given deleting the cache fails with a plain string instead of an Error
-        const cacheAPI = {delete: jest.fn().mockRejectedValue('failure')};
-        Object.defineProperty(window, 'caches', {configurable: true, value: cacheAPI});
-        Object.defineProperty(globalThis, 'caches', {configurable: true, value: cacheAPI});
-
-        // When the cache is cleared
-        clearSoundAssetsCache();
-
-        // Then the error is logged without a message, because a string has no message to read
-        await waitFor(() => {
-            expect(mockAlert).toHaveBeenCalledWith('[sound] Error clearing sound assets cache:', {message: undefined});
-        });
-    });
-
-    it('reuses a single Howl instance per sound and revokes the blob URL once loaded in Web Audio mode', async () => {
-        // Given a cached sound asset and Web Audio mode enabled
-        const blob = new Blob(['sound']);
-        const match = jest.fn().mockResolvedValue({blob: () => Promise.resolve(blob)});
-        const {open} = setupCacheAPI(match);
-
-        // When the same sound is played multiple times
-        playSound(SOUNDS.RECEIVE);
-
-        await waitFor(() => {
-            expect(mockHowl).toHaveBeenCalledTimes(1);
-        });
-
-        const firstInstance = mockHowlInstances.at(0);
-        const options = mockHowl.mock.calls.at(0)?.[0];
-        options?.onload?.(0);
-
-        playSound(SOUNDS.RECEIVE);
-        playSound(SOUNDS.RECEIVE);
-
-        // Then only one Howl and one blob URL are created, the blob URL is revoked on load, and the cached Howl is reused
-        await waitFor(() => {
-            expect(firstInstance?.play).toHaveBeenCalledTimes(3);
-        });
-        expect(mockHowl).toHaveBeenCalledTimes(1);
-        expect(createObjectURL).toHaveBeenCalledTimes(1);
-        expect(open).toHaveBeenCalledTimes(1);
-        expect(revokeObjectURL).toHaveBeenCalledTimes(1);
-        expect(revokeObjectURL).toHaveBeenCalledWith('blob:sound');
-
-        // When the cache is cleared later, the Howl is unloaded and the already-revoked blob URL is not revoked again
-        clearSoundAssetsCache();
-        await waitFor(() => {
-            expect(firstInstance?.unload).toHaveBeenCalledTimes(1);
-        });
-        expect(revokeObjectURL).toHaveBeenCalledTimes(1);
-    });
-
-    it('keeps the blob URL alive in HTML5 Audio fallback mode until the cache is cleared', async () => {
-        // Given HTML5 Audio fallback mode without Web Audio
-        Howler.usingWebAudio = false;
-        const blob = new Blob(['sound']);
-        const match = jest.fn().mockResolvedValue({blob: () => Promise.resolve(blob)});
-        setupCacheAPI(match);
-
-        // When the sound loads and replays
-        playSound(SOUNDS.DONE);
-        await waitFor(() => {
-            expect(mockHowl).toHaveBeenCalledTimes(1);
-        });
-
-        const options = mockHowl.mock.calls[0]?.[0];
-        options?.onload?.(0);
-        playSound(SOUNDS.DONE);
-
-        // Then the same Howl replays and the blob URL stays alive for HTML5 Audio playback until clearSoundAssetsCache is called
-        await waitFor(() => {
-            expect(mockHowlInstances.at(0)?.play).toHaveBeenCalledTimes(2);
-        });
-        expect(revokeObjectURL).not.toHaveBeenCalled();
-
-        clearSoundAssetsCache();
-        expect(revokeObjectURL).toHaveBeenCalledTimes(1);
-        expect(revokeObjectURL).toHaveBeenCalledWith('blob:sound');
-    });
-
-    it('revokes the blob URL, unloads, evicts, and retries after onloaderror', async () => {
-        // Given a cached sound whose first load fails
-        const blob = new Blob(['sound']);
-        const match = jest.fn().mockResolvedValue({blob: () => Promise.resolve(blob)});
-        setupCacheAPI(match);
-        let urlCounter = 0;
-        createObjectURL.mockImplementation(() => `blob:sound-${++urlCounter}`);
-
-        // When the first play triggers onloaderror
-        playSound(SOUNDS.SUCCESS);
-        await waitFor(() => {
-            expect(mockHowl).toHaveBeenCalledTimes(1);
-        });
-
-        const firstInstance = mockHowlInstances.at(0);
-        mockHowl.mock.calls.at(0)?.[0].onloaderror?.(0, new Error('decode failed'));
-
-        // Then the failed Howl is unloaded and its blob URL is revoked
-        expect(revokeObjectURL).toHaveBeenCalledWith('blob:sound-1');
-        expect(firstInstance?.unload).toHaveBeenCalledTimes(1);
-
-        // When the same sound is played again
-        playSound(SOUNDS.SUCCESS);
-
-        // Then a fresh Howl is created and played
-        await waitFor(() => {
-            expect(mockHowl).toHaveBeenCalledTimes(2);
-            expect(mockHowl.mock.calls[1]?.[0].src).toEqual(['blob:sound-2']);
-            expect(mockHowlInstances.at(1)?.play).toHaveBeenCalledTimes(1);
-        });
-    });
-
-    it('deduplicates concurrent in-flight loads for the same sound', async () => {
-        // Given a Cache API lookup that stays pending across two back-to-back calls
-        const blob = new Blob(['sound']);
-        let resolveBlob: (value: Blob) => void = () => {};
-        const blobPromise = new Promise<Blob>((resolve) => {
-            resolveBlob = resolve;
-        });
-        const match = jest.fn().mockResolvedValue({blob: () => blobPromise});
-        const {open} = setupCacheAPI(match);
-
-        // When playSound is called twice before the cache lookup resolves
+    it('loads one new player when two plays of the same sound fail', () => {
+        // Given two plays of the same sound before the user has interacted with the page
         playSound(SOUNDS.DONE);
         playSound(SOUNDS.DONE);
-        resolveBlob(blob);
+        const [player] = getPlayers('/sounds/done.mp3');
 
-        // Then only one Howl and one blob URL are created, and both plays run on the shared instance
-        await waitFor(() => {
-            expect(mockHowl).toHaveBeenCalledTimes(1);
-            expect(mockHowlInstances.at(0)?.play).toHaveBeenCalledTimes(2);
-        });
-        expect(open).toHaveBeenCalledTimes(1);
-        expect(createObjectURL).toHaveBeenCalledTimes(1);
+        // When the browser refuses them
+        player?.emitStatus({playing: false, didJustFinish: false, error: 'NotAllowedError'});
+
+        // Then the player is replaced once, so players don't pile up in memory
+        expect(player?.remove).toHaveBeenCalledTimes(1);
+        expect(getPlayers('/sounds/done.mp3')).toHaveLength(2);
     });
 
-    it('unloads cached Howls and discards in-flight loads when clearSoundAssetsCache is called', async () => {
-        // Given a cached sound and an in-flight load for another sound
-        const blob = new Blob(['sound']);
-        let resolvePendingBlob: (value: Blob) => void = () => {};
-        const pendingBlobPromise = new Promise<Blob>((resolve) => {
-            resolvePendingBlob = resolve;
+    it('does not touch the players on a click in browsers other than Safari', () => {
+        // Given a browser without an audio session
+        // When the user clicks
+        document.body.click();
+
+        // Then no player is played, because these browsers let every sound play after the first click
+        expect(mockPlayers.every((player) => player.play.mock.calls.length === 0)).toBe(true);
+    });
+
+    describe('in Safari', () => {
+        const audioSession: NonNullable<Navigator['audioSession']> = {type: 'auto'};
+        const video = document.createElement('video');
+
+        beforeEach(() => {
+            audioSession.type = 'auto';
+            Object.defineProperty(navigator, 'audioSession', {configurable: true, value: audioSession});
+            document.body.appendChild(video);
         });
-        const match = jest.fn((src: string) => {
-            if (src.includes('receive')) {
-                return Promise.resolve({blob: () => pendingBlobPromise});
+
+        afterEach(() => {
+            Reflect.deleteProperty(navigator, 'audioSession');
+            video.remove();
+            jest.restoreAllMocks();
+        });
+
+        it('marks sounds as notifications until a video plays', () => {
+            // Given a page where no video is playing
+            // When a sound plays
+            playSound(SOUNDS.RECEIVE);
+
+            // Then it's marked as a notification before it starts, because otherwise it stops the user's music and is heard in silent mode
+            expect(getPlayers('/sounds/receive.mp3').at(0)?.playedWith).toEqual([{muted: false, sessionType: 'transient'}]);
+
+            // When the user starts a video
+            jest.spyOn(video, 'paused', 'get').mockReturnValue(false);
+            video.dispatchEvent(new Event('play'));
+
+            // Then the page goes back to the default type, because a video should be heard in silent mode
+            expect(audioSession.type).toBe('auto');
+        });
+
+        it('leaves the type alone while the user is listening to a video', () => {
+            // Given a video that is playing with sound
+            jest.spyOn(video, 'paused', 'get').mockReturnValue(false);
+
+            // When a sound plays
+            playSound(SOUNDS.RECEIVE);
+
+            // Then the type stays the same, because it applies to the whole page and would mute the video in silent mode
+            expect(audioSession.type).toBe('auto');
+            expect(getPlayers('/sounds/receive.mp3').at(0)?.play).toHaveBeenCalledTimes(1);
+        });
+
+        it('ignores a muted video until the user turns its sound on', () => {
+            // Given a video that is playing without sound, which is how videos start in the app
+            jest.spyOn(video, 'paused', 'get').mockReturnValue(false);
+            video.muted = true;
+            video.dispatchEvent(new Event('play'));
+
+            // When a sound plays
+            playSound(SOUNDS.RECEIVE);
+
+            // Then it's still marked as a notification, because there is no video sound to protect
+            expect(audioSession.type).toBe('transient');
+
+            // When the user turns the sound of the video on
+            video.muted = false;
+            video.dispatchEvent(new Event('volumechange'));
+
+            // Then the page goes back to the default type, because the video should be heard in silent mode
+            expect(audioSession.type).toBe('auto');
+        });
+
+        it('unlocks every player once during a click', () => {
+            // Given a page the user has not clicked yet
+            // When the user clicks twice
+            document.body.click();
+            document.body.click();
+
+            // Then every player was played once and stopped right away, because Safari on iPhones only plays the sound
+            // of a received message when its audio element was already played during a tap
+            expect(mockPlayers).toHaveLength(4);
+            for (const player of mockPlayers) {
+                expect(player.pause).toHaveBeenCalledTimes(1);
+
+                // It happens without sound, and on a page marked as a notification, because otherwise the click itself could stop the user's music
+                expect(player.playedWith).toEqual([{muted: true, sessionType: 'transient'}]);
+                expect(player.muted).toBe(false);
             }
-            return Promise.resolve({blob: () => Promise.resolve(blob)});
         });
-        setupCacheAPI(match);
 
-        playSound(SOUNDS.DONE);
-        await waitFor(() => {
-            expect(mockHowl).toHaveBeenCalledTimes(1);
+        it('does not unlock a player that is playing', () => {
+            // Given a sound that is playing when the user clicks for the first time
+            const [player] = getPlayers('/sounds/receive.mp3');
+            if (player) {
+                player.playing = true;
+            }
+
+            // When the user clicks
+            document.body.click();
+
+            // Then the sound goes on, because unlocking the player would cut it off
+            expect(player?.pause).not.toHaveBeenCalled();
+
+            // When the user clicks again after the sound has ended
+            if (player) {
+                player.playing = false;
+            }
+            document.body.click();
+
+            // Then the player is unlocked
+            expect(player?.playedWith).toEqual([{muted: true, sessionType: 'transient'}]);
         });
-        const doneInstance = mockHowlInstances.at(0);
 
-        playSound(SOUNDS.RECEIVE);
+        it('unlocks a player that was not downloaded at the first click', () => {
+            // Given a sound that is still downloading when the user clicks
+            mockGetPreloadedSources.mockReturnValue([]);
+            document.body.click();
+            const [player] = getPlayers('/sounds/receive.mp3');
+            expect(player?.play).not.toHaveBeenCalled();
 
-        // When clearSoundAssetsCache runs before the in-flight load resolves
-        clearSoundAssetsCache();
-        resolvePendingBlob(blob);
+            // When the user clicks again after the download has finished
+            mockGetPreloadedSources.mockReturnValue(SOUND_PATHS);
+            document.body.click();
 
-        // Then the cached Howl is unloaded and the stale in-flight load does not create a Howl or leak a blob URL
-        await waitFor(() => {
-            expect(doneInstance?.unload).toHaveBeenCalledTimes(1);
+            // Then the player is unlocked, because it only got its final audio element when the download finished
+            expect(player?.play).toHaveBeenCalledTimes(1);
         });
-        // Let the stale load finish before checking that it created nothing
-        await new Promise((resolve) => {
-            setTimeout(resolve, 0);
-        });
-        expect(mockHowl).toHaveBeenCalledTimes(1);
-        expect(createObjectURL).toHaveBeenCalledTimes(1);
 
-        // When the sound plays again after clearing, a fresh Howl is created
-        playSound(SOUNDS.DONE);
-        await waitFor(() => {
-            expect(mockHowl).toHaveBeenCalledTimes(2);
+        it('unlocks the new player after a play fails', () => {
+            // Given a sound that failed after the first click, so its player was replaced
+            document.body.click();
+            playSound(SOUNDS.RECEIVE);
+            getPlayers('/sounds/receive.mp3').at(0)?.emitStatus({playing: false, didJustFinish: false, error: 'NotAllowedError'});
+
+            // When the user clicks again
+            document.body.click();
+
+            // Then the new player is unlocked too, because otherwise received messages would stay silent
+            expect(getPlayers('/sounds/receive.mp3').at(1)?.play).toHaveBeenCalledTimes(1);
         });
     });
 });

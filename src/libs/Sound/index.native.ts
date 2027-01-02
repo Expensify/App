@@ -70,7 +70,5 @@ const playSound = async (soundFile: ValueOf<typeof SOUNDS>) => {
     }
 };
 
-function clearSoundAssetsCache() {}
-
-export {SOUNDS, clearSoundAssetsCache};
+export {SOUNDS};
 export default withMinimalExecutionTime(playSound, 300);

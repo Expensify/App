@@ -9,7 +9,6 @@ import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkS
 import {rand64} from '@libs/NumberUtils';
 import {isPublicRoom, isValidReport} from '@libs/ReportUtils';
 import {sanitizeUrlForLogging} from '@libs/sanitizeLogParams';
-import {clearSoundAssetsCache} from '@libs/Sound';
 import {cancelAllSpans, endSpan, getSpan, startSpan} from '@libs/telemetry/activeSpans';
 import flushTelemetry from '@libs/telemetry/flushTelemetry';
 import {logReceiptQueueSnapshot} from '@libs/telemetry/ReceiptObservability';
@@ -742,7 +741,7 @@ function clearOnyxAndResetApp(shouldNavigateToHomepage?: boolean) {
     // The helper seeds the loading state and LAST_FULL_RECONNECT_TIME so consumers cannot evaluate transient
     // post-clear state and subscribeToFullReconnect doesn't fire a duplicate ReconnectApp once the
     // openApp() below lands NVP_RECONNECT_APP_IF_FULL_RECONNECT_BEFORE.
-    const resetPromise = clearWorkboxRecoveryCaches().then(() =>
+    return clearWorkboxRecoveryCaches().then(() =>
         clearOnyxAndSeedFullReconnect(KEYS_TO_PRESERVE)
             .then(() => {
                 // Network key is preserved, so when exiting imported state, we should:
@@ -785,8 +784,6 @@ function clearOnyxAndResetApp(shouldNavigateToHomepage?: boolean) {
                 });
             }),
     );
-    clearSoundAssetsCache();
-    return resetPromise;
 }
 
 /**
