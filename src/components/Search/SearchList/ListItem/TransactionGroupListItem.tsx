@@ -513,6 +513,34 @@ function TransactionGroupListItemImpl({
         }
     }
 
+    // Created here rather than in the pressable's render function below, which runs on every click and hover and would redraw the rows each time.
+    const expandedRows = (
+        <TransactionGroupListExpandedItem
+            showTooltip={showTooltip}
+            canSelectMultiple={canSelectMultiple}
+            onSelectionButtonPress={handleSelectionButtonPress}
+            onSelectRow={onSelectRow}
+            columns={columns}
+            groupBy={groupBy}
+            accountID={currentUserDetails.accountID}
+            isOffline={isOffline}
+            violations={filteredViolations}
+            transactions={transactions}
+            transactionsVisibleLimit={transactionsVisibleLimit}
+            setTransactionsVisibleLimit={setTransactionsVisibleLimit}
+            isEmpty={isEmpty}
+            shouldDisplayEmptyView={shouldDisplayEmptyView}
+            isExpenseReportType={isExpenseReportType}
+            transactionsSnapshot={transactionsSnapshot}
+            transactionsQueryJSON={groupItem.transactionsQueryJSON}
+            searchTransactions={searchTransactions}
+            isInSingleTransactionReport={groupItem.transactions.length === 1}
+            onLongPress={onExpandedRowLongPress}
+            nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
+            onUndelete={onUndelete}
+        />
+    );
+
     return (
         <OfflineWithFeedback pendingAction={item.pendingAction}>
             <PressableWithFeedback
@@ -581,30 +609,7 @@ function TransactionGroupListItemImpl({
                             borderBottomStyle={isLargeScreenWidth ? styles.borderNone : StyleUtils.getSelectedBorderBottomStyle(isItemSelected)}
                             sentryLabel={CONST.SENTRY_LABEL.SEARCH.GROUP_EXPAND_TOGGLE}
                         >
-                            <TransactionGroupListExpandedItem
-                                showTooltip={showTooltip}
-                                canSelectMultiple={canSelectMultiple}
-                                onSelectionButtonPress={handleSelectionButtonPress}
-                                onSelectRow={onSelectRow}
-                                columns={columns}
-                                groupBy={groupBy}
-                                accountID={currentUserDetails.accountID}
-                                isOffline={isOffline}
-                                violations={filteredViolations}
-                                transactions={transactions}
-                                transactionsVisibleLimit={transactionsVisibleLimit}
-                                setTransactionsVisibleLimit={setTransactionsVisibleLimit}
-                                isEmpty={isEmpty}
-                                shouldDisplayEmptyView={shouldDisplayEmptyView}
-                                isExpenseReportType={isExpenseReportType}
-                                transactionsSnapshot={transactionsSnapshot}
-                                transactionsQueryJSON={groupItem.transactionsQueryJSON}
-                                searchTransactions={searchTransactions}
-                                isInSingleTransactionReport={groupItem.transactions.length === 1}
-                                onLongPress={onExpandedRowLongPress}
-                                nonPersonalAndWorkspaceCards={nonPersonalAndWorkspaceCards}
-                                onUndelete={onUndelete}
-                            />
+                            {expandedRows}
                         </AnimatedCollapsible>
                     </View>
                 )}
