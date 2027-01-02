@@ -1,5 +1,6 @@
 /* eslint-disable hosted/naming-convention */
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/PolicyDraft';
+import {canSendInvoice, shouldShowPolicy} from '@libs/PolicyUtils';
 import {getDefaultAvatarURL} from '@libs/UserAvatarUtils';
 
 import CONST from '@src/CONST';
@@ -15,6 +16,7 @@ import {
     homeAndOfficeCommuterExclusionPolicyNameSelector,
     isAdminForPolicyByIDSelector,
     lastWorkspaceNumberSelector,
+    policyMapper,
     policyNameSelector,
     workspaceListDataSelector,
 } from '@src/selectors/Policy';
@@ -174,6 +176,55 @@ describe('lastWorkspaceNumberSelector', () => {
             // Then the hardcoded group workspace names still find the source language name
             expect(lastWorkspaceNumber).toBe(6);
         });
+    });
+});
+
+describe('policyMapper', () => {
+    const login = 'admin@example.com';
+    const workspace = buildPolicy({
+        id: '1',
+        name: 'Design',
+        type: CONST.POLICY.TYPE.TEAM,
+        role: CONST.POLICY.ROLE.ADMIN,
+        owner: login,
+        outputCurrency: CONST.CURRENCY.USD,
+        areInvoicesEnabled: true,
+    });
+
+    it.each([
+        {state: 'active', archivedDate: undefined, isActive: true},
+        {state: 'archived', archivedDate: '2026-12-28 06:56:41', isActive: false},
+    ])('checks the + menu when the only workspace is $state', ({archivedDate, isActive}) => {
+        // Given an admin whose only workspace has invoices enabled
+        // When the + menu selects the workspace fields
+        const policy = policyMapper({...workspace, archivedDate});
+
+        // Then only an active workspace offers Send invoice and hides New workspace
+        expect(canSendInvoice({[`${ONYXKEYS.COLLECTION.POLICY}1`]: policy}, login)).toBe(isActive);
+        expect(shouldShowPolicy(policy, false, login)).toBe(isActive);
+    });
+
+    it('keeps New workspace available while a join request is pending', () => {
+        // Given a request to join a workspace where the user has no role yet
+        const pending = buildPolicy({id: '1', type: CONST.POLICY.TYPE.TEAM, isJoinRequestPending: true});
+
+        // When the + menu reads the pending workspace
+        const policy = policyMapper(pending);
+
+        // Then the request alone does not count as membership
+        expect(shouldShowPolicy(policy, false, login)).toBe(false);
+    });
+
+    it('counts a workspace pending deletion with errors only when offline', () => {
+        // Given a workspace with a deletion error
+        const deleting = buildPolicy({...workspace, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, errors: {error: 'Failed'}});
+
+        // When the + menu reads the workspace
+        const policy = policyMapper(deleting);
+
+        // Then the error does not override the menu's usual online and offline visibility
+        expect(shouldShowPolicy(policy, false, login)).toBe(false);
+        expect(shouldShowPolicy(policy, true, login)).toBe(true);
     });
 });
 

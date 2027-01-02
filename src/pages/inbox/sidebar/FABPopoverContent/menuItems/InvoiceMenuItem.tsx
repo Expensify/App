@@ -14,9 +14,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {policyMapper} from '@src/selectors/Policy';
 import {emailSelector} from '@src/selectors/Session';
 import {validTransactionDraftIDsSelector} from '@src/selectors/TransactionDraft';
-import type * as OnyxTypes from '@src/types/onyx';
-
-import type {OnyxCollection} from 'react-native-onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -32,7 +29,7 @@ function InvoiceMenuItem({reportID}: InvoiceMenuItemProps) {
     const icons = useMemoizedLazyExpensifyIcons(['InvoiceGeneric']);
     const [allPolicies] = useMappedPolicies(policyMapper);
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
-    const canSendInvoice = canSendInvoicePolicyUtils(allPolicies as OnyxCollection<OnyxTypes.Policy>, sessionEmail);
+    const canSendInvoice = canSendInvoicePolicyUtils(allPolicies, sessionEmail);
 
     const createInvoice = async (menuHidden?: Promise<void>) => {
         const [session, draftTransactions] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.COLLECTION.TRANSACTION_DRAFT]);

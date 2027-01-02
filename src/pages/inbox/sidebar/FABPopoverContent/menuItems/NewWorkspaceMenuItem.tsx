@@ -19,10 +19,8 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import {policyMapper} from '@src/selectors/Policy';
 import {emailSelector} from '@src/selectors/Session';
-import type * as OnyxTypes from '@src/types/onyx';
 
 import type {ImageContentFit} from 'expo-image';
-import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -37,8 +35,7 @@ function NewWorkspaceMenuItem() {
     const [sessionEmail] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
     const [allPolicies] = useMappedPolicies(policyMapper);
     const {isRestrictedPolicyCreation} = usePreferredPolicy();
-    const shouldShowNewWorkspaceButton =
-        !isRestrictedPolicyCreation && Object.values(allPolicies ?? {}).every((policy) => !shouldShowPolicy(policy as OnyxEntry<OnyxTypes.Policy>, !!isOffline, sessionEmail));
+    const shouldShowNewWorkspaceButton = !isRestrictedPolicyCreation && Object.values(allPolicies ?? {}).every((policy) => !shouldShowPolicy(policy, !!isOffline, sessionEmail));
 
     const isVisible = !isLoading && shouldShowNewWorkspaceButton;
 

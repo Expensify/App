@@ -453,7 +453,9 @@ const policyTimeTrackingSelector = (policy: OnyxEntry<Policy>) =>
 
 type PolicySelector = Pick<Policy, 'type' | 'role' | 'pendingAction' | 'avatarURL' | 'name' | 'id' | 'areInvoicesEnabled'>;
 
-const policyMapper = (policy: OnyxEntry<Policy>): PolicySelector | undefined => {
+// The + menu checks role without an employeeList fallback. Omit isJoinRequestPending and errors so
+// a pending join or a deletion error online doesn't hide New workspace.
+const policyMapper = (policy: OnyxEntry<Policy>): OnyxEntry<Policy> => {
     if (!policy) {
         return undefined;
     }
@@ -461,6 +463,9 @@ const policyMapper = (policy: OnyxEntry<Policy>): PolicySelector | undefined => 
         type: policy.type,
         role: policy.role,
         id: policy.id,
+        owner: policy.owner,
+        outputCurrency: policy.outputCurrency,
+        archivedDate: policy.archivedDate,
         pendingAction: policy.pendingAction,
         avatarURL: policy.avatarURL,
         name: policy.name,
