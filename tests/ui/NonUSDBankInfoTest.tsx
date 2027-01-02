@@ -29,6 +29,10 @@ jest.mock('@userActions/BankAccounts', () => ({
     createCorpayBankAccount: jest.fn(),
     getCorpayBankAccountFields: jest.fn(),
 }));
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@react-navigation/native'),
+    useIsFocused: () => true,
+}));
 jest.mock('@components/InteractiveStepWrapper', () => {
     const reactNative = jest.requireActual<typeof ReactNative>('react-native');
     return {

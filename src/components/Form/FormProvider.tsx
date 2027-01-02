@@ -32,7 +32,7 @@ import type {NativeScrollEvent, NativeSyntheticEvent, StyleProp, TextInputSubmit
 import type {ValueOf} from 'type-fest';
 
 import {deepEqual} from 'fast-equals';
-import React, {createRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
+import React, {createRef, useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState} from 'react';
 
 import type {RegisterInput} from './FormContext';
 import type {FormInputErrors, FormOnyxValues, FormProps, FormRef, FormWrapperRef, InputComponentBaseProps, InputRefs, ValueTypeKey} from './types';
@@ -79,6 +79,9 @@ type FormProviderProps<TFormID extends OnyxFormKey = OnyxFormKey> = FormProps<TF
 
     /** Should validate function be called when the value of the input is changed */
     shouldValidateOnChange?: boolean;
+
+    /** Revalidate touched inputs when this key changes by Object.is; undefined disables revalidation. */
+    validationKey?: unknown;
 
     /** Whether to remove invisible characters from strings before validation and submission */
     shouldTrimValues?: boolean;
@@ -155,6 +158,7 @@ function FormProvider({
     shouldValidateOnBlur = true,
     shouldSkipBlur,
     shouldValidateOnChange = true,
+    validationKey,
     children,
     enabledWhenOffline = false,
     onSubmit,
@@ -222,7 +226,7 @@ function FormProvider({
             if (shouldClearServerError && hasServerError) {
                 clearErrors(formID);
             }
-            if (hasServerErrorFields) {
+            if (shouldClearServerError && hasServerErrorFields) {
                 clearErrorFields(formID);
             }
 
@@ -289,6 +293,18 @@ function FormProvider({
         },
         [shouldTrimValues, formID, validate, translate, allowHTML, shouldPreserveCustomValidationErrors, shouldUseStrictHtmlTagValidation, hasServerError, hasServerErrorFields],
     );
+
+    const revalidateCurrentValues = useEffectEvent(() => {
+        onValidate(inputValues, false);
+    });
+
+    useEffect(() => {
+        if (validationKey === undefined) {
+            return;
+        }
+
+        revalidateCurrentValues();
+    }, [validationKey]);
 
     // When locales change from another session of the same account,
     // validate the form in order to update the error translations
