@@ -133,6 +133,7 @@ describe('actions/IOU/planExpenseByType', () => {
             isASAPSubmitBetaEnabled: false,
             currentUserAccountIDParam: OWNER_ACCOUNT_ID,
             currentUserEmailParam: OWNER_EMAIL,
+            currentUserPersonalDetails: {accountID: OWNER_ACCOUNT_ID, login: OWNER_EMAIL},
             transactionViolations: {},
             quickAction: undefined,
             policyRecentlyUsedCurrencies: [],
