@@ -320,6 +320,8 @@ type BuildPolicyDataOptions = {
     /** Whether the current user already owns a paid workspace. CreatePolicy leaves the #admins room unpinned when they do. */
     hasOwnedPaidPolicy: boolean | undefined;
     personalTrackGoal?: string;
+    /** Whether this workspace starts the user's free trial. Writes the trial dates optimistically, so Home can show Getting started before the server answers. */
+    shouldStartFreeTrial?: boolean;
 };
 
 // TODO: Remove this type once we complete refactoring the buildPolicyData function to use isSelfTourViewed. Refactor issue: https://github.com/Expensify/App/issues/66424
@@ -2976,6 +2978,8 @@ type BuildPolicyDataKeys =
     | typeof ONYXKEYS.NVP_ACTIVE_POLICY_ID
     | typeof ONYXKEYS.NVP_INTRO_SELECTED
     | typeof ONYXKEYS.NVP_ONBOARDING
+    | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL
+    | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL
     | typeof ONYXKEYS.COLLECTION.REPORT_DRAFT
     | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
     | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES_DRAFT
@@ -3149,6 +3153,7 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
         delegateAccountID,
         hasOwnedPaidPolicy,
         personalTrackGoal,
+        shouldStartFreeTrial = false,
     } = options;
 
     const {customUnits, customUnitID, customUnitRateID, outputCurrency} = buildOptimisticDistanceRateCustomUnits(currency);
@@ -3211,6 +3216,8 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
             | typeof ONYXKEYS.NVP_ACTIVE_POLICY_ID
             | typeof ONYXKEYS.NVP_INTRO_SELECTED
             | typeof ONYXKEYS.NVP_ONBOARDING
+            | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL
+            | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL
             | typeof ONYXKEYS.COLLECTION.REPORT_DRAFT
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES_DRAFT
@@ -3493,6 +3500,8 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
             | typeof ONYXKEYS.NVP_ACTIVE_POLICY_ID
             | typeof ONYXKEYS.NVP_INTRO_SELECTED
             | typeof ONYXKEYS.NVP_ONBOARDING
+            | typeof ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL
+            | typeof ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES
             | typeof ONYXKEYS.COLLECTION.POLICY_CATEGORIES_DRAFT
             | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS
@@ -3539,6 +3548,22 @@ function buildPolicyData(options: BuildPolicyDataOptions): OnyxData<BuildPolicyD
             key: ONYXKEYS.NVP_ACTIVE_POLICY_ID,
             value: activePolicy?.id ?? null,
         });
+    }
+
+    if (shouldStartFreeTrial) {
+        // Home counts elapsed days. Adding local calendar days could show 31 days when daylight saving time ends.
+        const trialDurationMs = 30 * CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND;
+        const now = Date.now();
+        const firstDayFreeTrial = DateUtils.formatDBTimeWithoutMilliseconds(now);
+        const lastDayFreeTrial = DateUtils.formatDBTimeWithoutMilliseconds(now + trialDurationMs);
+        optimisticData.push(
+            {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, value: firstDayFreeTrial},
+            {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, value: lastDayFreeTrial},
+        );
+        failureData.push(
+            {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, value: null},
+            {onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, value: null},
+        );
     }
 
     if (optimisticCategoriesData.optimisticData) {

@@ -7,6 +7,7 @@ import * as NetworkState from '@libs/NetworkState';
 import {isPolicyPayer, shouldShowUKFuelRateTaxError} from '@libs/PolicyUtils';
 // eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
 import * as ReportUtils from '@libs/ReportUtils';
+import {calculateRemainingFreeTrialDays} from '@libs/SubscriptionUtils';
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
@@ -36,6 +37,7 @@ import type Rule from '@src/types/onyx/Rule';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {differenceInSeconds} from 'date-fns/differenceInSeconds';
 import {Str} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
@@ -2809,6 +2811,72 @@ describe('actions/Policy', () => {
 
             expect(policy?.outputCurrency).toBe('GBP');
             expect(policy?.outputCurrency).not.toBe(CONST.CURRENCY.EUR);
+        });
+        describe('free trial dates', () => {
+            function createTrackWorkspace(shouldStartFreeTrial?: boolean) {
+                Policy.createWorkspace({
+                    conciergeChat: undefined,
+                    policyOwner: undefined,
+                    makeMeAdmin: true,
+                    policyName: WORKSPACE_NAME,
+                    policyID: Policy.generatePolicyID(),
+                    engagementChoice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE,
+                    introSelected: {choice: CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE},
+                    currentUserAccountIDParam: ESH_ACCOUNT_ID,
+                    currentUserEmailParam: ESH_EMAIL,
+                    currency: CONST.CURRENCY.USD,
+                    isSelfTourViewed: false,
+                    hasActiveAdminPolicies: false,
+                    hasOwnedPaidPolicy: false,
+                    activePolicy: undefined,
+                    delegateAccountID: undefined,
+                    shouldStartFreeTrial,
+                });
+            }
+
+            it('writes the trial dates before the server answers when the workspace starts the free trial', async () => {
+                // Given a new user without a free trial whose CreateWorkspace request has not been answered yet
+                mockFetch.pause();
+
+                // When the Track onboarding creates the workspace that starts the trial
+                createTrackWorkspace(true);
+                await waitForBatchedUpdates();
+
+                // Then the trial starts on the device, so Home can show Getting started without waiting for the server
+                const firstDayFreeTrial = await getOnyxValue(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
+                const lastDayFreeTrial = await getOnyxValue(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL);
+                expect(firstDayFreeTrial).toBeTruthy();
+                expect(lastDayFreeTrial).toBeTruthy();
+                // And the dates use the backend's UTC format and span the 30 days of the trial
+                expect(differenceInSeconds(new Date(`${lastDayFreeTrial}Z`), new Date(`${firstDayFreeTrial}Z`))).toBe(30 * CONST.DATE.SECONDS_PER_DAY);
+                expect(calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial)).toBe(30);
+            });
+
+            it('takes the trial dates back when CreateWorkspace fails', async () => {
+                // Given the server refuses the CreateWorkspace request
+                mockFetch.fail();
+
+                // When the Track onboarding creates the workspace that starts the trial
+                createTrackWorkspace(true);
+                await waitForBatchedUpdates();
+
+                // Then no trial is left on the device, since the server never started one
+                expect(await getOnyxValue(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL)).toBeUndefined();
+                expect(await getOnyxValue(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL)).toBeUndefined();
+            });
+
+            it('leaves the trial dates to the server when the workspace does not start the trial', async () => {
+                // Given a CreateWorkspace request that has not been answered yet
+                mockFetch.pause();
+
+                // When a workspace is created without the free trial option
+                createTrackWorkspace();
+                await waitForBatchedUpdates();
+
+                // Then no trial dates are written on the device
+                expect(await getOnyxValue(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL)).toBeUndefined();
+                expect(await getOnyxValue(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL)).toBeUndefined();
+            });
         });
     });
 

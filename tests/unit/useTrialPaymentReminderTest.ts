@@ -325,6 +325,35 @@ describe('useTrialPaymentReminder', () => {
         expect(result.current.isEligibleToShow).toBe(true);
     });
 
+    it.each(['accepted', 'refused'])('does not prompt for payment before an offline Track workspace is %s', async (outcome) => {
+        // Given the app has restarted with a workspace still queued and its optimistic trial older than the five-minute grace period
+        const policy = await setUpTrialUser(ACCOUNT_ID, 10 * MINUTE_MS, {hasCompletedGuidedSetupFlow: true});
+        const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+        await Onyx.merge(policyKey, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD});
+
+        // When the reminder mounts offline, the pending workspace cannot trigger a payment request
+        const {result} = renderHook(() => useTrialPaymentReminder());
+        await waitForBatchedUpdatesWithAct();
+        expect(result.current.isEligibleToShow).toBe(false);
+
+        // When the server answers, it either starts a fresh trial or rolls the workspace and dates back
+        await act(async () => {
+            if (outcome === 'accepted') {
+                await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, toTrialDate(new Date()));
+                await Onyx.merge(policyKey, {pendingAction: null});
+                return;
+            }
+            await Onyx.set(policyKey, null);
+            await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, null);
+            await Onyx.set(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, null);
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then a confirmed trial gets its own grace period and a failed creation has no reminder at all
+        expect(result.current.isEligibleToShow).toBe(false);
+        expect(result.current.currentVariation?.id).toBe(outcome === 'accepted' ? 'day1' : undefined);
+    });
+
     it('hides the reminder when the only owned paid workspace is being deleted', async () => {
         // Given an existing user who owns one paid workspace and sees the reminder
         const ownedPolicy = await setUpTrialUser(ACCOUNT_ID, 2 * DAY_MS + MINUTE_MS, {hasCompletedGuidedSetupFlow: true});

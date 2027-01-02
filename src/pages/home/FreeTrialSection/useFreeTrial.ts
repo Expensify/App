@@ -55,6 +55,8 @@ function useFreeTrial(): FreeTrialState {
             return;
         }
 
+        // eslint-disable-next-line react-hooks/set-state-in-effect -- the clean-up clears the discount when the trial start changes, so fill it now instead of at the first tick a second later
+        setDiscountInfo(getEarlyDiscountInfo(firstDayFreeTrial));
         const intervalID = setInterval(() => {
             setDiscountInfo(getEarlyDiscountInfo(firstDayFreeTrial));
         }, CONST.MILLISECONDS_PER_SECOND);
