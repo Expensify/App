@@ -7420,6 +7420,10 @@ const translations = {
             displayedAsTagDescription: "Department will be selectable for each individual expense on an employee's report.",
             displayedAsReportFieldDescription: "Department selection will apply to all expenses on an employee's report.",
             toggleImportTitle: (mappingTitle: string) => `Choose how to handle Sage Intacct <strong>${mappingTitle}</strong> in Expensify.`,
+            tasksDescription: 'Your Sage Intacct projects and tasks will import into Expensify as one combined tag list, instead of a list of projects.',
+            tasksRequireProjects: 'To import tasks, first import projects as tags.',
+            costTypesDescription: 'Your Sage Intacct projects, tasks, and cost types will import into Expensify as one combined tag list, instead of a list of projects and tasks.',
+            costTypesRequireTasks: 'To import cost types, first import tasks.',
             expenseTypes: 'Expense types',
             expenseTypesDescription: 'Your Sage Intacct expense types will import into Expensify as categories.',
             accountTypesDescription: 'Your Sage Intacct chart of accounts will import into Expensify as categories.',
@@ -7450,6 +7454,10 @@ const translations = {
                         return 'customers';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
                         return 'projects (jobs)';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
+                        return 'tasks';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:
+                        return 'cost types';
                     default:
                         return 'mappings';
                 }

@@ -7196,6 +7196,11 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
             displayedAsTagDescription: 'Le service pourra être sélectionné pour chaque dépense individuelle sur la note de frais d’un employé.',
             displayedAsReportFieldDescription: 'La sélection de département sera appliquée à toutes les dépenses sur la note de frais d’un employé.',
             toggleImportTitle: (mappingTitle: string) => `Choisissez comment gérer Sage Intacct <strong>${mappingTitle}</strong> dans Expensify.`,
+            tasksDescription: "Vos projets et tâches Sage Intacct seront importés dans Expensify sous la forme d'une seule liste de tags combinés, au lieu d'une liste de projets.",
+            tasksRequireProjects: 'Pour importer des tâches, importez d’abord les projets comme tags.',
+            costTypesDescription:
+                'Vos projets, tâches et types de coûts Sage Intacct seront importés dans Expensify sous forme d’une seule liste de tags combinés, au lieu d’une liste de projets et de tâches.',
+            costTypesRequireTasks: 'Pour importer des types de coûts, importez d’abord les tâches.',
             expenseTypes: 'Types de dépenses',
             expenseTypesDescription: 'Vos types de dépenses Sage Intacct seront importés dans Expensify en tant que catégories.',
             accountTypesDescription: 'Votre plan comptable Sage Intacct sera importé dans Expensify en tant que catégories.',
@@ -7221,13 +7226,17 @@ _Pour des instructions plus détaillées, [visitez notre site d’aide](${CONST.
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CLASSES:
                         return 'classes';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.LOCATIONS:
-                        return 'emplacements';
+                        return 'lieux';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CUSTOMERS:
                         return 'clients';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
                         return 'projets (missions)';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
+                        return 'tâches';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:
+                        return 'types de coûts';
                     default:
-                        return 'mappages';
+                        return 'correspondances';
                 }
             },
         },

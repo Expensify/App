@@ -7134,6 +7134,11 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
             displayedAsTagDescription: 'Afdeling kan worden geselecteerd voor elke afzonderlijke uitgave op het rapport van de werknemer.',
             displayedAsReportFieldDescription: 'Afdelingsselectie is van toepassing op alle uitgaven in het rapport van een medewerker.',
             toggleImportTitle: (mappingTitle: string) => `Kies hoe je Sage Intacct-<strong>${mappingTitle}</strong> in Expensify wilt verwerken.`,
+            tasksDescription: 'Je Sage Intacct-projecten en -taken worden in Expensify geïmporteerd als één gecombineerde taglijst, in plaats van als een lijst met projecten.',
+            tasksRequireProjects: 'Om taken te importeren, importeer je eerst projecten als labels.',
+            costTypesDescription:
+                'Je Sage Intacct-projecten, -taken en -kostentypes worden in Expensify geïmporteerd als één gecombineerde taglijst, in plaats van als een lijst met projecten en taken.',
+            costTypesRequireTasks: 'Om kostentypen te importeren, importeer eerst taken.',
             expenseTypes: 'Onkostypen',
             expenseTypesDescription: 'Je uitgavensoorten uit Sage Intacct worden in Expensify geïmporteerd als categorieën.',
             accountTypesDescription: 'Uw Sage Intacct-rekeningschema wordt in Expensify geïmporteerd als categorieën.',
@@ -7163,7 +7168,11 @@ _Voor meer gedetailleerde instructies, [bezoek onze help-site](${CONST.NETSUITE_
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CUSTOMERS:
                         return 'klanten';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
-                        return 'projecten (jobs)';
+                        return 'projecten (opdrachten)';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
+                        return 'taken';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:
+                        return 'kostensoorten';
                     default:
                         return 'koppelingen';
                 }

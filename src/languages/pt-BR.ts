@@ -7136,6 +7136,11 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
             displayedAsTagDescription: 'O departamento poderá ser selecionado para cada despesa individual no relatório de um funcionário.',
             displayedAsReportFieldDescription: 'A seleção de departamento será aplicada a todas as despesas no relatório de um funcionário.',
             toggleImportTitle: (mappingTitle: string) => `Escolha como lidar com Sage Intacct <strong>${mappingTitle}</strong> no Expensify.`,
+            tasksDescription: 'Seus projetos e tarefas do Sage Intacct serão importados para o Expensify como uma única lista combinada de tags, em vez de uma lista de projetos.',
+            tasksRequireProjects: 'Para importar tarefas, primeiro importe projetos como tags.',
+            costTypesDescription:
+                'Seus projetos, tarefas e tipos de custo do Sage Intacct serão importados para o Expensify como uma lista única de tags combinadas, em vez de uma lista separada de projetos e tarefas.',
+            costTypesRequireTasks: 'Para importar tipos de custo, primeiro importe as tarefas.',
             expenseTypes: 'Tipos de despesa',
             expenseTypesDescription: 'Seus tipos de despesa do Sage Intacct serão importados para o Expensify como categorias.',
             accountTypesDescription: 'Seu plano de contas do Sage Intacct será importado para o Expensify como categorias.',
@@ -7166,6 +7171,10 @@ _Para instruções mais detalhadas, [visite nossa central de ajuda](${CONST.NETS
                         return 'clientes';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
                         return 'projetos (trabalhos)';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
+                        return 'tarefas';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:
+                        return 'tipos de custo';
                     default:
                         return 'mapeamentos';
                 }

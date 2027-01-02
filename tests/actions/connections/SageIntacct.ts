@@ -1,4 +1,9 @@
-import {updateSageIntacctCanCreateVendors, updateSageIntacctFxExpenseAccount, updateSageIntacctTravelBillingPayableAccount} from '@libs/actions/connections/SageIntacct';
+import {
+    updateSageIntacctCanCreateVendors,
+    updateSageIntacctFxExpenseAccount,
+    updateSageIntacctMappingValue,
+    updateSageIntacctTravelBillingPayableAccount,
+} from '@libs/actions/connections/SageIntacct';
 import * as API from '@libs/API';
 import type {WriteCommand} from '@libs/API/types';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -6,7 +11,7 @@ import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {SageIntacctConnectionsConfig} from '@src/types/onyx/Policy';
+import type {SageIntacctConnectionsConfig, SageIntacctMappingType} from '@src/types/onyx/Policy';
 import type {AnyOnyxData} from '@src/types/onyx/Request';
 
 import type {NullishDeep, OnyxUpdate} from 'react-native-onyx';
@@ -172,6 +177,81 @@ describe('actions/connections/SageIntacct', () => {
             updateSageIntacctFxExpenseAccount(MOCK_POLICY_ID, 'account-123', 'account-123');
 
             expect(writeSpy).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('updateSageIntacctMappingValue', () => {
+        const {MAPPINGS} = CONST.SAGE_INTACCT_CONFIG;
+        const {TAG, NONE, REPORT_FIELD} = CONST.SAGE_INTACCT_MAPPING_VALUE;
+        const {UPDATE} = CONST.RED_BRICK_ROAD_PENDING_ACTION;
+        const baseMappings: SageIntacctMappingType = {syncItems: false, departments: NONE, classes: NONE, locations: NONE, customers: NONE, projects: TAG, dimensions: []};
+
+        it.each([
+            [MAPPINGS.TASKS, WRITE_COMMANDS.UPDATE_SAGE_INTACCT_TASKS_MAPPING],
+            [MAPPINGS.COST_TYPES, WRITE_COMMANDS.UPDATE_SAGE_INTACCT_COST_TYPES_MAPPING],
+        ])('turns on %s with its own command', (mappingName, expectedCommand) => {
+            // Given a workspace where the mapping was never set
+            // When an admin turns it on
+            updateSageIntacctMappingValue(MOCK_POLICY_ID, mappingName, TAG, baseMappings);
+
+            // Then only that mapping changes, because turning a mapping on never affects the others
+            const {command, onyxData} = getFirstWriteCall();
+            expect(command).toBe(expectedCommand);
+            expect(writeSpy.mock.calls.at(0)?.[1]).toEqual({policyID: MOCK_POLICY_ID, mapping: TAG});
+            const optimisticConfig = getRequiredSageIntacctConfig(onyxData?.optimisticData?.at(0));
+            expect(optimisticConfig.mappings).toEqual({[mappingName]: TAG});
+            expect(optimisticConfig.pendingFields).toEqual({[mappingName]: UPDATE});
+
+            // And a failure removes the value again, since there was none before
+            expect(getRequiredSageIntacctConfig(onyxData?.failureData?.at(0)).mappings).toEqual({[mappingName]: null});
+        });
+
+        it.each([NONE, REPORT_FIELD])('turns off tasks and cost types when projects change to %s', (mappingValue) => {
+            // Given projects, tasks and cost types imported in one tag list
+            const mappings = {...baseMappings, tasks: TAG, costTypes: TAG};
+
+            // When projects stop being imported as tags
+            updateSageIntacctMappingValue(MOCK_POLICY_ID, MAPPINGS.PROJECTS, mappingValue, mappings);
+
+            // Then tasks and cost types turn off right away, because the server turns them off in the same update
+            const {onyxData} = getFirstWriteCall();
+            const optimisticConfig = getRequiredSageIntacctConfig(onyxData?.optimisticData?.at(0));
+            expect(optimisticConfig.mappings).toEqual({projects: mappingValue, tasks: NONE, costTypes: NONE});
+            expect(optimisticConfig.pendingFields).toEqual({projects: UPDATE, tasks: UPDATE, costTypes: UPDATE});
+
+            // And their old errors clear, because they were about values that no longer apply
+            expect(optimisticConfig.errorFields).toEqual({projects: null, tasks: null, costTypes: null});
+            expect(getRequiredSageIntacctConfig(onyxData?.successData?.at(0)).pendingFields).toEqual({projects: null, tasks: null, costTypes: null});
+
+            // And a failure restores all three, with the error only on the setting the admin changed
+            const failureConfig = getRequiredSageIntacctConfig(onyxData?.failureData?.at(0));
+            expect(failureConfig.mappings).toEqual({projects: TAG, tasks: TAG, costTypes: TAG});
+            expect(failureConfig.pendingFields).toEqual({projects: null, tasks: null, costTypes: null});
+            expect(failureConfig.errorFields).toEqual({projects: MOCK_ONYX_ERROR});
+        });
+
+        it('turns off cost types but not projects when tasks are turned off', () => {
+            // Given projects, tasks and cost types imported in one tag list
+            const mappings = {...baseMappings, tasks: TAG, costTypes: TAG};
+
+            // When an admin turns off tasks
+            updateSageIntacctMappingValue(MOCK_POLICY_ID, MAPPINGS.TASKS, NONE, mappings);
+
+            // Then cost types turn off too, because each one belongs to a task, and projects stay on
+            const {onyxData} = getFirstWriteCall();
+            expect(getRequiredSageIntacctConfig(onyxData?.optimisticData?.at(0)).mappings).toEqual({tasks: NONE, costTypes: NONE});
+        });
+
+        it('leaves tasks and cost types alone when they are not imported', () => {
+            // Given a company that never turned on tasks or cost types
+            // When projects stop being imported as tags
+            updateSageIntacctMappingValue(MOCK_POLICY_ID, MAPPINGS.PROJECTS, NONE, baseMappings);
+
+            // Then only projects change, so companies without these dimensions don't get settings for them
+            const {onyxData} = getFirstWriteCall();
+            const optimisticConfig = getRequiredSageIntacctConfig(onyxData?.optimisticData?.at(0));
+            expect(optimisticConfig.mappings).toEqual({projects: NONE});
+            expect(optimisticConfig.pendingFields).toEqual({projects: UPDATE});
         });
     });
 

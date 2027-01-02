@@ -7268,6 +7268,11 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
             displayedAsTagDescription: 'Το τμήμα θα είναι επιλέξιμο για κάθε μεμονωμένη δαπάνη στην αναφορά κάθε υπαλλήλου.',
             displayedAsReportFieldDescription: 'Η επιλογή τμήματος θα εφαρμοστεί σε όλα τα έξοδα στην αναφορά ενός υπαλλήλου.',
             toggleImportTitle: (mappingTitle: string) => `Επιλέξτε πώς θέλετε να χειριστείτε το Sage Intacct <strong>${mappingTitle}</strong> στο Expensify.`,
+            tasksDescription: 'Τα έργα και οι εργασίες σας στο Sage Intacct θα εισαχθούν στο Expensify ως μία ενιαία λίστα ετικετών, αντί για λίστα έργων.',
+            tasksRequireProjects: 'Για να εισαγάγετε εργασίες, εισαγάγετε πρώτα τα έργα ως ετικέτες.',
+            costTypesDescription:
+                'Τα έργα, οι εργασίες και οι τύποι κόστους του Sage Intacct θα εισαχθούν στο Expensify ως μία ενιαία λίστα ετικετών, αντί για ξεχωριστή λίστα έργων και εργασιών.',
+            costTypesRequireTasks: 'Για να εισαγάγετε τύπους κόστους, εισαγάγετε πρώτα εργασίες.',
             expenseTypes: 'Τύποι εξόδων',
             expenseTypesDescription: 'Οι τύποι εξόδων Sage Intacct θα εισαχθούν στο Expensify ως κατηγορίες.',
             accountTypesDescription: 'Το διάγραμμα λογαριασμών Sage Intacct θα εισαχθεί στο Expensify ως κατηγορίες.',
@@ -7297,9 +7302,13 @@ _Για πιο αναλυτικές οδηγίες, [επισκεφθείτε τ
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CUSTOMERS:
                         return 'πελάτες';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
-                        return 'έργα (εργασίες)';
+                        return 'έργα (δουλειές)';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
+                        return 'εργασίες';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:
+                        return 'τύποι κόστους';
                     default:
-                        return 'αντιστοιχίσεις';
+                        return 'χαρτογραφήσεις';
                 }
             },
         },

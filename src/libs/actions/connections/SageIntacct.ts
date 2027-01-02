@@ -3,6 +3,7 @@ import type {ConnectPolicyToSageIntacctParams} from '@libs/API/parameters';
 import type UpdateSageIntacctAccountingMethodParams from '@libs/API/parameters/UpdateSageIntacctAccountingMethodParams';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import * as ErrorUtils from '@libs/ErrorUtils';
+import {getImportedDependentSageIntacctMappings} from '@libs/PolicyUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -36,12 +37,18 @@ function connectToSageIntacct(policyID: string, credentials: SageIntacctCredenti
     API.write(WRITE_COMMANDS.CONNECT_POLICY_TO_SAGE_INTACCT, parameters, {});
 }
 
+/**
+ * @param dependentMappings - the mappings that this update also turns off, all imported as tags until now
+ */
 function prepareOnyxDataForMappingUpdate(
     policyID: string,
     mappingName: keyof SageIntacctMappingType,
     mappingValue: boolean | SageIntacctMappingValue,
     oldMappingValue?: boolean | SageIntacctMappingValue,
+    dependentMappings: SageIntacctMappingName[] = [],
 ) {
+    const setDependentMappings = <TValue>(value: TValue) => Object.fromEntries(dependentMappings.map((dependentMapping) => [dependentMapping, value]));
+
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -52,12 +59,15 @@ function prepareOnyxDataForMappingUpdate(
                         config: {
                             mappings: {
                                 [mappingName]: mappingValue,
+                                ...setDependentMappings(CONST.SAGE_INTACCT_MAPPING_VALUE.NONE),
                             },
                             pendingFields: {
                                 [mappingName]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                                ...setDependentMappings(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE),
                             },
                             errorFields: {
                                 [mappingName]: null,
+                                ...setDependentMappings(null),
                             },
                         },
                     },
@@ -76,9 +86,11 @@ function prepareOnyxDataForMappingUpdate(
                         config: {
                             mappings: {
                                 [mappingName]: oldMappingValue ?? null,
+                                ...setDependentMappings(CONST.SAGE_INTACCT_MAPPING_VALUE.TAG),
                             },
                             pendingFields: {
                                 [mappingName]: null,
+                                ...setDependentMappings(null),
                             },
                             errorFields: {
                                 [mappingName]: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
@@ -100,6 +112,7 @@ function prepareOnyxDataForMappingUpdate(
                         config: {
                             pendingFields: {
                                 [mappingName]: null,
+                                ...setDependentMappings(null),
                             },
                             errorFields: {
                                 [mappingName]: undefined,
@@ -137,12 +150,19 @@ function getCommandForMapping(mappingName: ValueOf<typeof CONST.SAGE_INTACCT_CON
             return WRITE_COMMANDS.UPDATE_SAGE_INTACCT_CUSTOMERS_MAPPING;
         case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
             return WRITE_COMMANDS.UPDATE_SAGE_INTACCT_PROJECTS_MAPPING;
+        case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
+            return WRITE_COMMANDS.UPDATE_SAGE_INTACCT_TASKS_MAPPING;
+        case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:
+            return WRITE_COMMANDS.UPDATE_SAGE_INTACCT_COST_TYPES_MAPPING;
         default:
             return undefined;
     }
 }
 
-function updateSageIntacctMappingValue(policyID: string | undefined, mappingName: SageIntacctMappingName, mappingValue: SageIntacctMappingValue, oldMappingValue?: SageIntacctMappingValue) {
+/**
+ * @param mappings - the current mappings, to restore them if the update fails and to turn off the ones that depend on this one
+ */
+function updateSageIntacctMappingValue(policyID: string | undefined, mappingName: SageIntacctMappingName, mappingValue: SageIntacctMappingValue, mappings?: SageIntacctMappingType) {
     if (!policyID) {
         return;
     }
@@ -151,7 +171,8 @@ function updateSageIntacctMappingValue(policyID: string | undefined, mappingName
         return;
     }
 
-    const onyxData = prepareOnyxDataForMappingUpdate(policyID, mappingName, mappingValue, oldMappingValue);
+    const dependentMappings = mappingValue === CONST.SAGE_INTACCT_MAPPING_VALUE.TAG ? [] : getImportedDependentSageIntacctMappings(mappingName, mappings);
+    const onyxData = prepareOnyxDataForMappingUpdate(policyID, mappingName, mappingValue, mappings?.[mappingName], dependentMappings);
     API.write(
         command,
         {
@@ -164,13 +185,13 @@ function updateSageIntacctMappingValue(policyID: string | undefined, mappingName
 
 function changeMappingsValueFromDefaultToTag(policyID: string, mappings?: SageIntacctMappingType) {
     if (mappings?.departments === CONST.SAGE_INTACCT_MAPPING_VALUE.DEFAULT) {
-        updateSageIntacctMappingValue(policyID, CONST.SAGE_INTACCT_CONFIG.MAPPINGS.DEPARTMENTS, CONST.SAGE_INTACCT_MAPPING_VALUE.TAG, CONST.SAGE_INTACCT_MAPPING_VALUE.DEFAULT);
+        updateSageIntacctMappingValue(policyID, CONST.SAGE_INTACCT_CONFIG.MAPPINGS.DEPARTMENTS, CONST.SAGE_INTACCT_MAPPING_VALUE.TAG, mappings);
     }
     if (mappings?.classes === CONST.SAGE_INTACCT_MAPPING_VALUE.DEFAULT) {
-        updateSageIntacctMappingValue(policyID, CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CLASSES, CONST.SAGE_INTACCT_MAPPING_VALUE.TAG, CONST.SAGE_INTACCT_MAPPING_VALUE.DEFAULT);
+        updateSageIntacctMappingValue(policyID, CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CLASSES, CONST.SAGE_INTACCT_MAPPING_VALUE.TAG, mappings);
     }
     if (mappings?.locations === CONST.SAGE_INTACCT_MAPPING_VALUE.DEFAULT) {
-        updateSageIntacctMappingValue(policyID, CONST.SAGE_INTACCT_CONFIG.MAPPINGS.LOCATIONS, CONST.SAGE_INTACCT_MAPPING_VALUE.TAG, CONST.SAGE_INTACCT_MAPPING_VALUE.DEFAULT);
+        updateSageIntacctMappingValue(policyID, CONST.SAGE_INTACCT_CONFIG.MAPPINGS.LOCATIONS, CONST.SAGE_INTACCT_MAPPING_VALUE.TAG, mappings);
     }
 }
 

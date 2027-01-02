@@ -7227,6 +7227,11 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             displayedAsTagDescription: 'Dział będzie można wybrać osobno dla każdego wydatku w raporcie pracownika.',
             displayedAsReportFieldDescription: 'Wybór działu zostanie zastosowany do wszystkich wydatków w raporcie pracownika.',
             toggleImportTitle: (mappingTitle: string) => `Wybierz, jak obsługiwać Sage Intacct <strong>${mappingTitle}</strong> w Expensify.`,
+            tasksDescription: 'Twoje projekty i zadania Sage Intacct zostaną zaimportowane do Expensify jako jedna połączona lista tagów, zamiast listy projektów.',
+            tasksRequireProjects: 'Aby zaimportować zadania, najpierw zaimportuj projekty jako tagi.',
+            costTypesDescription:
+                'Twoje projekty, zadania i typy kosztów z Sage Intacct zostaną zaimportowane do Expensify jako jedna połączona lista tagów, zamiast listy projektów i zadań.',
+            costTypesRequireTasks: 'Aby zaimportować typy kosztów, najpierw zaimportuj zadania.',
             expenseTypes: 'Typy wydatków',
             expenseTypesDescription: 'Typy wydatków z Sage Intacct zostaną zaimportowane do Expensify jako kategorie.',
             accountTypesDescription: 'Twój plan kont Sage Intacct zostanie zaimportowany do Expensify jako kategorie.',
@@ -7257,6 +7262,10 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
                         return 'klienci';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
                         return 'projekty (zlecenia)';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
+                        return 'zadania';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:
+                        return 'typy kosztów';
                     default:
                         return 'mapowania';
                 }

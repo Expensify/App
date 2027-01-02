@@ -9,7 +9,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import {clearSageIntacctErrorField, updateSageIntacctBillable} from '@libs/actions/connections/SageIntacct';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
-import {areSettingsInErrorFields, getCurrentSageIntacctEntityName, settingsPendingAction} from '@libs/PolicyUtils';
+import {areSettingsInErrorFields, getCurrentSageIntacctEntityName, isSageIntacctMappingAvailable, settingsPendingAction} from '@libs/PolicyUtils';
 
 import withPolicy from '@pages/workspace/withPolicy';
 import type {WithPolicyProps} from '@pages/workspace/withPolicy';
@@ -52,6 +52,8 @@ const MAPPING_ROW_SENTRY_LABELS = {
     [CONST.SAGE_INTACCT_CONFIG.MAPPINGS.LOCATIONS]: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.IMPORT_MAPPING_ROW.LOCATIONS,
     [CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CUSTOMERS]: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.IMPORT_MAPPING_ROW.CUSTOMERS,
     [CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS]: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.IMPORT_MAPPING_ROW.PROJECTS,
+    [CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS]: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.IMPORT_MAPPING_ROW.TASKS,
+    [CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES]: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.SAGE_INTACCT.IMPORT_MAPPING_ROW.COST_TYPES,
 };
 
 function SageIntacctImportPage({policy}: WithPolicyProps) {
@@ -62,10 +64,11 @@ function SageIntacctImportPage({policy}: WithPolicyProps) {
     const sageIntacctConfig = policy?.connections?.intacct?.config;
     const sageIntacctData = policy?.connections?.intacct?.data;
 
-    const mappingItems = Object.values(CONST.SAGE_INTACCT_CONFIG.MAPPINGS).map((mapping) => {
+    const availableMappings = Object.values(CONST.SAGE_INTACCT_CONFIG.MAPPINGS).filter((mapping) => isSageIntacctMappingAvailable(policy, mapping));
+    const mappingItems = availableMappings.map((mapping) => {
         const menuItemTitleKey = getDisplayTypeTranslationKey(sageIntacctConfig?.mappings?.[mapping]);
         return {
-            description: Str.recapitalize(translate('workspace.intacct.mappingTitle', mapping)),
+            description: Str.UCFirst(translate('workspace.intacct.mappingTitle', mapping)),
             sentryLabel: MAPPING_ROW_SENTRY_LABELS[mapping],
             action: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_SAGE_INTACCT_TOGGLE_MAPPINGS.getRoute(policyID, mapping)),
             title: menuItemTitleKey ? translate(menuItemTitleKey) : undefined,

@@ -7061,6 +7061,11 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             displayedAsTagDescription: '部署は、従業員のレポート上の各経費ごとに選択できるようになります。',
             displayedAsReportFieldDescription: '部門の選択は、従業員のレポート内のすべての経費に適用されます。',
             toggleImportTitle: (mappingTitle: string) => `Expensify で Sage Intacct の <strong>${mappingTitle}</strong> をどのように処理するか選択してください。`,
+            tasksDescription: 'Sage Intacct のプロジェクトとタスクは、プロジェクトの一覧ではなく、1 つに統合されたタグ一覧として Expensify にインポートされます。',
+            tasksRequireProjects: 'タスクをインポートするには、まずプロジェクトをタグとしてインポートしてください。',
+            costTypesDescription:
+                'Sage Intacct のプロジェクト、タスク、コストタイプは、プロジェクトとタスクのリストとしてではなく、1 つにまとめられたタグリストとして Expensify にインポートされます。',
+            costTypesRequireTasks: 'コストタイプをインポートするには、最初にタスクをインポートしてください。',
             expenseTypes: '経費の種類',
             expenseTypesDescription: 'Sage Intacct の経費タイプは、Expensify にはカテゴリとしてインポートされます。',
             accountTypesDescription: 'Sage Intacctの勘定科目表は、Expensifyにカテゴリとしてインポートされます。',
@@ -7082,15 +7087,19 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             mappingTitle: (mappingName: SageIntacctMappingName) => {
                 switch (mappingName) {
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.DEPARTMENTS:
-                        return '部門';
+                        return '部署';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CLASSES:
                         return 'クラス';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.LOCATIONS:
-                        return '所在地';
+                        return '場所';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.CUSTOMERS:
                         return '顧客';
                     case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.PROJECTS:
                         return 'プロジェクト（ジョブ）';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.TASKS:
+                        return 'タスク';
+                    case CONST.SAGE_INTACCT_CONFIG.MAPPINGS.COST_TYPES:
+                        return 'コスト種別';
                     default:
                         return 'マッピング';
                 }
