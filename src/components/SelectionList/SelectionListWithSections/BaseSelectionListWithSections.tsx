@@ -58,11 +58,7 @@ function keyExtractor(item: FlattenedItem<ListItem> | undefined, index: number):
  */
 const FLASH_LIST_OVERRIDE_PROPS = {initialDrawBatchSize: 8};
 
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function BaseSelectionListWithSectionsImpl({
+function BaseSelectionListWithSections<TItem extends ListItem>({
     sections,
     ref,
     ListItem,
@@ -110,7 +106,7 @@ function BaseSelectionListWithSectionsImpl({
     shouldFooterBeInsideList = false,
     setShouldDisableHoverStyle = () => {},
     shouldUseOptionRole = true,
-}: SelectionListWithSectionsProps<ListItem>) {
+}: SelectionListWithSectionsProps<TItem>) {
     const interactionRefs = useContext(SelectionListViewportContext);
     const styles = useThemeStyles();
     const isScreenFocused = useIsFocused();
@@ -126,7 +122,7 @@ function BaseSelectionListWithSectionsImpl({
     // FlashList treats any defined initialScrollIndex as a scroll target and recomputes every layout on each
     // progressive pass. `initialFocusedIndex` is -1 when nothing is focused, which is not a scroll target.
     const targetScrollIndex = initialScrollIndex ?? (initialFocusedIndex < 0 ? undefined : initialFocusedIndex);
-    const listRef = useRef<FlashListRef<FlattenedItem<ListItem>> | null>(null);
+    const listRef = useRef<FlashListRef<FlattenedItem<TItem>> | null>(null);
     const {scrollToIndex, debouncedScrollToIndex} = useSelectionListScroll(listRef, flattenedData);
     const {containerRef, trackScrollOffset, scrollInputIntoView, scrollToReveal} = useScrollToFocusedInput(listRef);
 
@@ -192,18 +188,18 @@ function BaseSelectionListWithSectionsImpl({
         focusTextInput();
     }
 
-    const getFocusedItem = (): ListItem | undefined => {
+    const getFocusedItem = (): TItem | undefined => {
         if (focusedIndex < 0 || focusedIndex >= flattenedData.length) {
             return;
         }
         const item = flattenedData.at(focusedIndex);
-        if (!item || shouldTreatItemAsDisabled(item)) {
+        if (item?.type !== CONST.SECTION_LIST_ITEM_TYPE.ROW || shouldTreatItemAsDisabled(item)) {
             return;
         }
-        return item as ListItem;
+        return item;
     };
 
-    const selectRow = (item: ListItem, indexToFocus?: number) => {
+    const selectRow = (item: TItem, indexToFocus?: number) => {
         if (!isScreenFocused) {
             return;
         }
@@ -348,7 +344,7 @@ function BaseSelectionListWithSectionsImpl({
         );
     };
 
-    const renderItem = ({item, index}: ListRenderItemInfo<FlattenedItem<ListItem>>) => {
+    const renderItem = ({item, index}: ListRenderItemInfo<FlattenedItem<TItem>>) => {
         if (!item) {
             return null;
         }
@@ -371,7 +367,7 @@ function BaseSelectionListWithSectionsImpl({
                 const isDisabled = !!item.isDisabled && !item.isSelected;
 
                 return (
-                    <ListItemRenderer
+                    <ListItemRenderer<TItem>
                         ListItem={ListItem}
                         selectRow={selectRow}
                         showTooltip={shouldShowTooltips}
@@ -403,7 +399,7 @@ function BaseSelectionListWithSectionsImpl({
 
     // Footer renders nothing when there is no footer content and no confirm button
     const footer = (
-        <Footer<ListItem>
+        <Footer<TItem>
             footerContent={footerContent}
             confirmButtonOptions={confirmButtonOptions}
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
@@ -473,8 +469,5 @@ function BaseSelectionListWithSectionsImpl({
     // Rows may render a legacy list of their own; it must not register as this viewport.
     return interactionRefs ? <SelectionListViewportContext.Provider value={null}>{content}</SelectionListViewportContext.Provider> : content;
 }
-
-// Expose the caller's row type while keeping the implementation non-generic for React Compiler.
-const BaseSelectionListWithSections = BaseSelectionListWithSectionsImpl as <TItem extends ListItem>(props: SelectionListWithSectionsProps<TItem>) => React.JSX.Element;
 
 export default BaseSelectionListWithSections;
