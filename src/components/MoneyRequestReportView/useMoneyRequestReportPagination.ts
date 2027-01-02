@@ -9,7 +9,7 @@ import {getOlderActions} from '@userActions/Report';
 
 import type * as OnyxTypes from '@src/types/onyx';
 
-import {useEffect, useRef} from 'react';
+import {useEffect, useEffectEvent, useRef} from 'react';
 
 // The server page size for report actions is ~50. Gaps from IOU prioritization only happen
 // when the initial load is truncated, so skip backfill for smaller reports.
@@ -145,7 +145,15 @@ function useMoneyRequestReportPagination({
         reportID,
     ]);
 
+    // FlashList calls onStartReached only once while the list stays at its start. A call that comes before the first OpenReport
+    // answer says older actions exist, for example for a report shown from the search results, is repeated once the answer does.
+    const isStartReachedBeforeLoadRef = useRef(false);
+
     const onStartReached = () => {
+        if (!hasFinishedInitialLoad && !hasOlderActions) {
+            isStartReachedBeforeLoadRef.current = true;
+            return;
+        }
         if (!isSearchTopmostFullScreenRoute()) {
             loadOlderChats(false);
             return;
@@ -154,6 +162,15 @@ function useMoneyRequestReportPagination({
             callback: () => loadOlderChats(false),
         });
     };
+
+    const repeatStartReached = useEffectEvent(() => onStartReached());
+    useEffect(() => {
+        if (!hasFinishedInitialLoad || !hasOlderActions || !isStartReachedBeforeLoadRef.current) {
+            return;
+        }
+        isStartReachedBeforeLoadRef.current = false;
+        repeatStartReached();
+    }, [hasFinishedInitialLoad, hasOlderActions]);
 
     const onEndReached = () => {
         loadNewerChats(false);

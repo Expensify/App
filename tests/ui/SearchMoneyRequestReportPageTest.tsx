@@ -18,12 +18,14 @@ import useSubmitToDestinationVisible from '@hooks/useSubmitToDestinationVisible'
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 import useTransactionThreadReportID from '@hooks/useTransactionThreadReportID';
 
+import type * as SearchActions from '@libs/actions/Search';
 import Log from '@libs/Log';
 
 import useClearReportActionDraftsOnReportChange from '@pages/inbox/report/useClearReportActionDraftsOnReportChange';
 import SearchMoneyRequestReportPage from '@pages/Search/SearchMoneyRequestReportPage';
 
-import {createTransactionThreadReport} from '@userActions/Report';
+import {createTransactionThreadReport, openReport} from '@userActions/Report';
+import {setReportDataFromSearchResults} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -79,6 +81,10 @@ jest.mock('@userActions/Report', () => ({
     clearDeleteTransactionNavigateBackUrl: jest.fn(),
     clearDeleteTransactionNavigateBackUrlAfterTransitions: jest.fn(),
 }));
+jest.mock('@userActions/Search', () => ({
+    ...jest.requireActual<typeof SearchActions>('@libs/actions/Search'),
+    setReportDataFromSearchResults: jest.fn(),
+}));
 
 // All child components are mocked to null: none of them need to actually render for these tests,
 // which only assert on the self-heal effect's calls to createTransactionThreadReport.
@@ -109,6 +115,8 @@ const mockUseTransactionsAndViolationsForReport = useTransactionsAndViolationsFo
 const mockUseTransactionThreadReportID = useTransactionThreadReportID as jest.MockedFunction<typeof useTransactionThreadReportID>;
 const mockUseSearchResultsContext = useSearchResultsContext as jest.MockedFunction<typeof useSearchResultsContext>;
 const mockCreateTransactionThreadReport = createTransactionThreadReport as jest.MockedFunction<typeof createTransactionThreadReport>;
+const mockOpenReport = openReport as jest.MockedFunction<typeof openReport>;
+const mockSetReportDataFromSearchResults = setReportDataFromSearchResults as jest.MockedFunction<typeof setReportDataFromSearchResults>;
 
 const mockReport: OnyxTypes.Report = {
     reportID: REPORT_ID,
@@ -175,6 +183,8 @@ type RenderOptions = {
     report?: OnyxTypes.Report | undefined;
     routeReportID?: string;
     parentReportLoadingState?: OnyxTypes.ReportLoadingState;
+    reportLoadingState?: OnyxTypes.ReportLoadingState;
+    isRequestOngoing?: boolean;
 };
 
 /** Seeds the real REPORT_ACTIONS collection so getReportAction()/getIOUActionForTransactionID() (both real,
@@ -194,8 +204,18 @@ const pageProps = {
     },
 } as unknown as React.ComponentProps<typeof SearchMoneyRequestReportPage>;
 
-function renderPage(options: RenderOptions) {
-    const {allReportTransactions = {}, reportActions = [], transactionThreadReportID = undefined, snapshotData, routeReportID, parentReportLoadingState} = options;
+/** Points the mocked hooks at the given data and returns the page props for that route. */
+function mockPageData(options: RenderOptions) {
+    const {
+        allReportTransactions = {},
+        reportActions = [],
+        transactionThreadReportID = undefined,
+        snapshotData,
+        routeReportID,
+        parentReportLoadingState,
+        reportLoadingState = mockReportLoadingState,
+        isRequestOngoing = false,
+    } = options;
     // `'report' in options` distinguishes "not passed" (default to mockReport) from an explicit
     // `{report: undefined}` (the report-not-loaded-yet case) — a destructuring default would swallow the latter.
     const report = 'report' in options ? options.report : mockReport;
@@ -214,7 +234,10 @@ function renderPage(options: RenderOptions) {
             return [parentReportLoadingState, {status: 'loaded'}];
         }
         if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`) {
-            return [mockReportLoadingState, {status: 'loaded'}];
+            return [reportLoadingState, {status: 'loaded'}];
+        }
+        if (key === ONYXKEYS.PERSISTED_ONGOING_REQUESTS) {
+            return [isRequestOngoing, {status: 'loaded'}];
         }
         if (key === `${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`) {
             return [report, {status: 'loaded'}];
@@ -228,8 +251,11 @@ function renderPage(options: RenderOptions) {
         return [undefined, {status: 'loaded'}];
     });
 
-    const props = routeReportID ? ({route: {...pageProps.route, params: {reportID: routeReportID, backTo: undefined}}} as unknown as typeof pageProps) : pageProps;
-    return render(<SearchMoneyRequestReportPage {...props} />);
+    return routeReportID ? ({route: {...pageProps.route, params: {reportID: routeReportID, backTo: undefined}}} as unknown as typeof pageProps) : pageProps;
+}
+
+function renderPage(options: RenderOptions) {
+    return render(<SearchMoneyRequestReportPage {...mockPageData(options)} />);
 }
 
 function setUpDefaultMocks() {
@@ -541,6 +567,135 @@ describe('SearchMoneyRequestReportPage not-found telemetry', () => {
 
         // Then nothing is logged, so the Sentry count only holds screens the user actually saw
         expect(getReceiptNotFoundLogCalls(logSpy)).toHaveLength(0);
+        logSpy.mockRestore();
+    });
+});
+
+describe('SearchMoneyRequestReportPage data from the search results', () => {
+    const loadingReportLoadingState: OnyxTypes.ReportLoadingState = {...mockReportLoadingState, isLoadingInitialReportActions: true, hasOnceLoadedReportActions: false};
+    const transactions = ['txnA', 'txnB', 'txnC'].map((transactionID) => buildTransaction(transactionID, REPORT_ID));
+    const snapshotData = {
+        [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: {...mockReport, transactionCount: 3},
+        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]: {iouA: buildIOUAction('iouA', 'txnA')},
+        ...Object.fromEntries(transactions.map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction])),
+        [`${ONYXKEYS.COLLECTION.TRANSACTION}txnOther`]: buildTransaction('txnOther', OTHER_REPORT_ID),
+    };
+    const reportTransactionKeys = transactions.map((transaction) => `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`);
+    let requestAnimationFrameSpy: jest.SpyInstance<number, [FrameRequestCallback]>;
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+
+        setUpDefaultMocks();
+        // Runs the frames the page waits for at once, so the tests see the copy without waiting for real frames
+        requestAnimationFrameSpy = jest.spyOn(global, 'requestAnimationFrame').mockImplementation((callback) => {
+            callback(0);
+            return 0;
+        });
+    });
+
+    afterEach(async () => {
+        requestAnimationFrameSpy.mockRestore();
+        await waitForBatchedUpdatesWithAct();
+        await Onyx.clear();
+    });
+
+    it('waits for the OpenReport request to leave before it copies the report from the search results', async () => {
+        // Given a report that is not on the device yet, and whose OpenReport request has not left yet
+        const {rerender} = renderPage({report: undefined, reportLoadingState: loadingReportLoadingState, snapshotData});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then OpenReport is called first, and nothing is copied yet, because drawing the expenses would hold the request back
+        expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: REPORT_ID}));
+        expect(mockSetReportDataFromSearchResults).not.toHaveBeenCalled();
+
+        // When the request is on its way
+        rerender(<SearchMoneyRequestReportPage {...mockPageData({report: undefined, reportLoadingState: loadingReportLoadingState, snapshotData, isRequestOngoing: true})} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is copied with the expenses of this report only
+        expect(mockSetReportDataFromSearchResults).toHaveBeenCalledTimes(1);
+        expect(mockSetReportDataFromSearchResults).toHaveBeenCalledWith(REPORT_ID, snapshotData, reportTransactionKeys);
+    });
+
+    it('copies the report at once when offline, since no request leaves then', async () => {
+        // Given an offline user opening a report that is not on the device
+        mockUseNetwork.mockReturnValue({isOffline: true});
+
+        // When the page renders
+        renderPage({report: undefined, reportLoadingState: loadingReportLoadingState, snapshotData});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is shown from the search results instead of staying empty
+        expect(mockSetReportDataFromSearchResults).toHaveBeenCalledWith(REPORT_ID, snapshotData, reportTransactionKeys);
+    });
+
+    it('does not copy anything when the report is already on the device', async () => {
+        // Given a report that is already on the device, while its OpenReport request is on its way
+        renderPage({reportLoadingState: loadingReportLoadingState, snapshotData, isRequestOngoing: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the data on the device is kept as it is
+        expect(mockSetReportDataFromSearchResults).not.toHaveBeenCalled();
+    });
+
+    it('does not copy anything after OpenReport has answered', async () => {
+        // Given a report whose OpenReport has already answered, while another request is on its way
+        renderPage({report: undefined, snapshotData, isRequestOngoing: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the answer is not overwritten with the older search results
+        expect(mockSetReportDataFromSearchResults).not.toHaveBeenCalled();
+    });
+
+    it('does not copy anything when expenses of the report are already on the device', async () => {
+        // Given an expense of the report that is on the device, for example an edit that waits to be sent
+        const transaction = buildTransaction('txnA', REPORT_ID, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE});
+
+        // When the page renders while the request is on its way
+        renderPage({report: undefined, reportLoadingState: loadingReportLoadingState, allReportTransactions: {txnA: transaction}, snapshotData, isRequestOngoing: true});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the expenses on the device are not replaced by the search results
+        expect(mockSetReportDataFromSearchResults).not.toHaveBeenCalled();
+    });
+
+    it('shows the not-found page when OpenReport refuses a report that was copied from the search results', async () => {
+        // Given a report copied from the search results, which OpenReport then refuses
+        const logSpy = jest.spyOn(Log, 'info');
+
+        // When the page renders with the refused report and its copied expenses
+        renderPage({
+            report: {...mockReport, errorFields: {notFound: {[Date.now()]: 'notFound'}}},
+            allReportTransactions: Object.fromEntries(transactions.map((transaction) => [transaction.transactionID, transaction])),
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page turns into the not-found page, as it does for a report that was never copied
+        const notFoundLogCalls = logSpy.mock.calls.filter(([message]) => message === '[SearchMoneyRequestReportPage] Displaying NotFound Page');
+        expect(notFoundLogCalls.length).toBeGreaterThan(0);
+        logSpy.mockRestore();
+    });
+
+    it('does not show the not-found page for an old error while OpenReport is still loading', async () => {
+        // Given a report that was once refused and is on the device with that error, opened again while its OpenReport is loading
+        const logSpy = jest.spyOn(Log, 'info');
+
+        // When the page renders before the answer
+        renderPage({
+            report: {...mockReport, errorFields: {notFound: {[Date.now()]: 'notFound'}}},
+            reportLoadingState: loadingReportLoadingState,
+            allReportTransactions: Object.fromEntries(transactions.map((transaction) => [transaction.transactionID, transaction])),
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the old error does not show, since the user may have access again and the answer decides
+        const notFoundLogCalls = logSpy.mock.calls.filter(([message]) => message === '[SearchMoneyRequestReportPage] Displaying NotFound Page');
+        expect(notFoundLogCalls).toHaveLength(0);
         logSpy.mockRestore();
     });
 });
