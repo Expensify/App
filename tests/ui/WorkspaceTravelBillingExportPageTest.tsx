@@ -114,6 +114,21 @@ describe('WorkspaceTravelBillingExportPage', () => {
         expect(screen.queryByText(REFUSED_MESSAGE)).not.toBeOnTheScreen();
     });
 
+    it('clears the reason when the user picks other dates', async () => {
+        // Given an export that was refused
+        mockFetch.mockAPICommand(READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV, () => REFUSED_RESPONSE);
+        await renderPage();
+        await pressExport('exportToCSV');
+        expect(await screen.findByText(REFUSED_MESSAGE)).toBeOnTheScreen();
+
+        // When the user picks another period
+        fireEvent.press(screen.getByText(translateLocal('search.filters.date.presets.last-month')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the reason is gone, because it was about the dates that were exported
+        expect(screen.queryByText(REFUSED_MESSAGE)).not.toBeOnTheScreen();
+    });
+
     it('downloads nothing when a PDF export is refused after an earlier one of the same dates worked', async () => {
         // Given the file name of an earlier export of this month, which is the page's default selection
         const {start, end} = getDateRangeForPreset(CONST.SEARCH.DATE_PRESETS.THIS_MONTH);
@@ -131,6 +146,29 @@ describe('WorkspaceTravelBillingExportPage', () => {
         });
 
         // Then they see the reason, and the earlier file isn't downloaded in place of the refused one
+        expect(await screen.findByText(REFUSED_MESSAGE)).toBeOnTheScreen();
+        expect(downloadTravelBillingStatementPDF).not.toHaveBeenCalled();
+    });
+
+    it('downloads nothing when the user picks dates they exported before while a refused PDF export is running', async () => {
+        // Given the file name of an earlier export of last month
+        const {start, end} = getDateRangeForPreset(CONST.SEARCH.DATE_PRESETS.LAST_MONTH);
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.TRAVEL_BILLING_STATEMENT, {[getTravelBillingStatementCacheKey(POLICY_ID, start, end)]: 'last-month.pdf'});
+        });
+        mockFetch.mockAPICommand(READ_COMMANDS.GET_TRAVEL_BILLING_STATEMENT_PDF, () => REFUSED_RESPONSE);
+        await renderPage();
+
+        // When the user exports this month, picks last month before the server answers, and is refused
+        mockFetch.pause();
+        await pressExport('exportToPDF');
+        fireEvent.press(screen.getByText(translateLocal('search.filters.date.presets.last-month')));
+        await waitForBatchedUpdatesWithAct();
+        await act(async () => {
+            await mockFetch.resume();
+        });
+
+        // Then they see the reason, and last month's file isn't downloaded in place of the refused one
         expect(await screen.findByText(REFUSED_MESSAGE)).toBeOnTheScreen();
         expect(downloadTravelBillingStatementPDF).not.toHaveBeenCalled();
     });

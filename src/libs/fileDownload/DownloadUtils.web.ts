@@ -17,7 +17,7 @@ import {appendTimeToFileName, getFileName} from './FileUtils';
 /**
  * The function downloads an attachment on web platforms.
  */
-const fetchFileDownload: FileDownload = (
+const fetchFileDownload: FileDownload = async (
     translate,
     url,
     fileName,
@@ -43,7 +43,7 @@ const fetchFileDownload: FileDownload = (
         // Different origin URLs might pose a CORS issue during direct downloads.
         // Opening in a new tab avoids this limitation, letting the browser handle the download.
         openExternalLink(url);
-        return Promise.resolve();
+        return;
     }
 
     const authorizationHeader = getAPIAuthorizationHeader(url, getAuthToken());
@@ -54,29 +54,27 @@ const fetchFileDownload: FileDownload = (
         headers: authorizationHeader,
     };
 
-    return fetch(url, fetchOptions)
-        .then(async (response) => {
-            await throwIfDownloadFailed(response, fileName);
-            return response.blob();
-        })
-        .then((blob) => {
-            // Create blob link to download
-            const href = URL.createObjectURL(new Blob([blob]));
-            const resolvedFileName = fileName ?? getFileName(url);
-            const completeFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
-            createDownloadLink(href, completeFileName);
-        })
-        .catch((error: unknown) => {
-            if (onDownloadFailed) {
-                onDownloadFailed(getDownloadAPIError(error));
-            } else if (authorizationHeader) {
-                // A new tab can't send the header, so it would fail the same way
-                alert(translate('fileDownload.generalError.title'), translate('fileDownload.generalError.message'));
-            } else {
-                // file could not be downloaded, open sourceURL in new tab
-                openExternalLink(url);
-            }
-        });
+    try {
+        const response = await fetch(url, fetchOptions);
+        await throwIfDownloadFailed(response, fileName);
+        const blob = await response.blob();
+
+        // Create blob link to download
+        const href = URL.createObjectURL(new Blob([blob]));
+        const resolvedFileName = fileName ?? getFileName(url);
+        const completeFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
+        createDownloadLink(href, completeFileName);
+    } catch (error) {
+        if (onDownloadFailed) {
+            onDownloadFailed(getDownloadAPIError(error));
+        } else if (authorizationHeader) {
+            // A new tab can't send the header, so it would fail the same way
+            alert(translate('fileDownload.generalError.title'), translate('fileDownload.generalError.message'));
+        } else {
+            // file could not be downloaded, open sourceURL in new tab
+            openExternalLink(url);
+        }
+    }
 };
 
 export default fetchFileDownload;

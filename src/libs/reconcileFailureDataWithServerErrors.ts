@@ -58,6 +58,11 @@ function reconcileErrorsField(record: Record<string, unknown>, serverError: stri
     return rest;
 }
 
+/** Keeps the error keys, so the server's message takes the place of the generic one instead of showing next to it. */
+function replaceErrorMessages(errors: Record<string, unknown>, serverMessage: string): Record<string, string> {
+    return Object.fromEntries(Object.keys(errors).map((errorKey) => [errorKey, serverMessage]));
+}
+
 function replaceVendorCreationErrorsWithServerMessage<TKey extends OnyxKey>(failureData: Array<OnyxUpdate<TKey>>, serverMessage: string): Array<OnyxUpdate<TKey>> {
     return failureData.map((update) => {
         const value: unknown = update.value;
@@ -71,7 +76,7 @@ function replaceVendorCreationErrorsWithServerMessage<TKey extends OnyxKey>(fail
                     if (!isRecord(vendor) || !isRecord(vendor.errors)) {
                         return [vendorID, vendor];
                     }
-                    return [vendorID, {...vendor, errors: Object.fromEntries(Object.keys(vendor.errors).map((errorKey) => [errorKey, serverMessage]))}];
+                    return [vendorID, {...vendor, errors: replaceErrorMessages(vendor.errors, serverMessage)}];
                 }),
             );
             // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Only the error messages on failed vendor rows change, so the policyVendors update shape stays intact.
@@ -79,7 +84,7 @@ function replaceVendorCreationErrorsWithServerMessage<TKey extends OnyxKey>(fail
         }
 
         if (update.key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION) && isRecord(value.errorFields) && isRecord(value.errorFields.vendor)) {
-            const nextVendorErrors = Object.fromEntries(Object.keys(value.errorFields.vendor).map((errorKey) => [errorKey, serverMessage]));
+            const nextVendorErrors = replaceErrorMessages(value.errorFields.vendor, serverMessage);
             const nextValue = {
                 ...value,
                 errorFields: {
@@ -101,9 +106,8 @@ function replaceTravelBillingStatementErrorsWithServerMessage<TKey extends OnyxK
         if (update.key !== ONYXKEYS.TRAVEL_BILLING_STATEMENT || !isRecord(value) || !isRecord(value.errors)) {
             return update;
         }
-        const errors = Object.fromEntries(Object.keys(value.errors).map((errorKey) => [errorKey, serverMessage]));
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Only the error messages change, so the travelBillingStatement update shape stays intact.
-        return {...update, value: {...value, errors}} as OnyxUpdate<TKey>;
+        return {...update, value: {...value, errors: replaceErrorMessages(value.errors, serverMessage)}} as OnyxUpdate<TKey>;
     });
 }
 
@@ -129,7 +133,7 @@ function replaceEditActionErrorsWithServerError<TKey extends OnyxKey>(failureDat
                 if (!isRecord(action) || !isRecord(action.errors)) {
                     return [actionID, action];
                 }
-                return [actionID, {...action, errors: Object.fromEntries(Object.keys(action.errors).map((errorKey) => [errorKey, serverError]))}];
+                return [actionID, {...action, errors: replaceErrorMessages(action.errors, serverError)}];
             }),
         );
         // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Only the errors of matching actions change, so the reportActions update shape stays intact.

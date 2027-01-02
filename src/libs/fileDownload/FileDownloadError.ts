@@ -30,7 +30,7 @@ async function readAPIError(response: Response): Promise<FileDownloadAPIError | 
 }
 
 /**
- * Throws when the response is an error instead of the file
+ * The API refuses a download with an HTTP 200 and a JSON body, so the HTTP status alone doesn't tell whether the response is the file.
  */
 async function throwIfDownloadFailed(response: Response, fileName?: string): Promise<void> {
     if (isErrorResponseForFileDownload(response.headers.get('content-type'), fileName)) {

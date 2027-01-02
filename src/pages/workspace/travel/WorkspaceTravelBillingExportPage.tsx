@@ -51,6 +51,9 @@ function WorkspaceTravelBillingExportPage({route}: WorkspaceTravelBillingExportP
 
     const dateFilterBaseRef = useRef<DateFilterBaseHandle>(null);
 
+    // The user can pick other dates while the PDF is generating, and the download has to match the dates they exported
+    const exportedDateRangeRef = useRef<{startDate: string; endDate: string} | null>(null);
+
     const presets: SearchDatePreset[] = [CONST.SEARCH.DATE_PRESETS.THIS_MONTH, CONST.SEARCH.DATE_PRESETS.LAST_MONTH];
 
     function getDefaultDateValues() {
@@ -169,6 +172,7 @@ function WorkspaceTravelBillingExportPage({route}: WorkspaceTravelBillingExportP
 
         const {startDate, endDate} = getDateRange();
 
+        exportedDateRangeRef.current = {startDate, endDate};
         setIsDownloading(true);
         getTravelBillingStatementPDF(policyID, startDate, endDate);
     };
@@ -179,7 +183,7 @@ function WorkspaceTravelBillingExportPage({route}: WorkspaceTravelBillingExportP
         }
 
         // Generation just completed — download the file
-        const {startDate, endDate} = getDateRange();
+        const {startDate, endDate} = exportedDateRangeRef.current ?? getDateRange();
         const fileName = travelBillingStatement?.[getTravelBillingStatementCacheKey(policyID, startDate, endDate)];
         if (typeof fileName === 'string') {
             downloadTravelBillingStatementPDF(translate, baseURL, fileName, startDate, endDate, currentUserPersonalDetails?.login ?? '', session?.encryptedAuthToken ?? '').finally(() =>
@@ -188,7 +192,6 @@ function WorkspaceTravelBillingExportPage({route}: WorkspaceTravelBillingExportP
         } else {
             // Intentional: this setState resets the loading indicator when generation completes but no file is available.
             // It runs in a cleanup path of the effect, not as a cascading re-render trigger.
-            // eslint-disable-next-line react-hooks/set-state-in-effect
             setIsDownloading(false);
         }
     }, [prevIsGenerating, isGenerating, travelBillingStatement, policyID, getDateRange, translate, baseURL, currentUserPersonalDetails?.login, session?.encryptedAuthToken]);

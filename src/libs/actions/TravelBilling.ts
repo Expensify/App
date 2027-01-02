@@ -646,9 +646,6 @@ function getTravelBillingStatementPDF(policyID: string, startDate: string, endDa
     );
 }
 
-/**
- * Clears the error from the last Travel Billing Statement export.
- */
 function clearTravelBillingStatementErrors() {
     Onyx.merge(ONYXKEYS.TRAVEL_BILLING_STATEMENT, {errors: null});
 }
@@ -670,13 +667,15 @@ function exportTravelBillingStatementCSV(policyID: string, startDate: string, en
     const filename = `Travel_Statement_${startDate}_${endDate}.csv`;
 
     const onDownloadFailed = (apiError?: FileDownloadAPIError) => {
+        const serverMessage = ErrorUtils.getUserFacingServerMessage(apiError);
+
         // The backend returns this error when the selected date range has no spend, and an empty CSV file says so.
-        if (Number(apiError?.jsonCode) === CONST.JSON_CODE.NOT_FOUND) {
+        // Other 404s, like a missing bank account, have no message for the user.
+        if (serverMessage && Number(apiError?.jsonCode) === CONST.JSON_CODE.NOT_FOUND) {
             localFileDownload(filename, translate('common.noResultsFound'), translate, undefined, true);
             return;
         }
 
-        const serverMessage = ErrorUtils.getUserFacingServerMessage(apiError);
         Onyx.merge(ONYXKEYS.TRAVEL_BILLING_STATEMENT, {
             errors: serverMessage ? ErrorUtils.getMicroSecondOnyxErrorWithMessage(serverMessage) : ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
         });

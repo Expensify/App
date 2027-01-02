@@ -658,7 +658,11 @@ describe('TravelBilling statement exports', () => {
 
     it('downloads an empty CSV without an error when the period has no spend', async () => {
         // Given a period without spend, which the server answers with a 404
-        mockFetch.mockAPICommand(READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV, () => ({jsonCode: 404, message: 'No results found to be exported.', UUID: 'no-results'}));
+        mockFetch.mockAPICommand(READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV, () => ({
+            jsonCode: CONST.JSON_CODE.NOT_FOUND,
+            message: 'No results found to be exported.',
+            UUID: 'no-results',
+        }));
 
         // When the user exports it as CSV
         await exportCSV();
@@ -667,6 +671,21 @@ describe('TravelBilling statement exports', () => {
         expect(localFileDownload).toHaveBeenCalledTimes(1);
         expect(jest.mocked(localFileDownload).mock.calls.at(0)?.[1]).toBe(translateLocal('common.noResultsFound'));
         expect(await getErrorMessage()).toBe('');
+    });
+
+    it('saves the generic error instead of an empty CSV when a 404 is not about missing spend', async () => {
+        // Given a statement without a bank account, which Auth answers with a 404 that has no UUID
+        mockFetch.mockAPICommand(READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV, () => ({
+            jsonCode: CONST.JSON_CODE.NOT_FOUND,
+            message: 'Auth GetTravelBillingPayments returned an error',
+        }));
+
+        // When the user exports it as CSV
+        await exportCSV();
+
+        // Then they see an error, because an empty file would look like there was no spend
+        expect(await getErrorMessage()).toBe(translateLocal('common.genericErrorMessage'));
+        expect(localFileDownload).not.toHaveBeenCalled();
     });
 
     it.each([
