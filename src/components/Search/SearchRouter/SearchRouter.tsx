@@ -291,6 +291,7 @@ function SearchRouter({onRouterClose, shouldHideInputCaret, isSearchRouterDispla
             }
 
             const option = createOptionFromReport({
+                translate,
                 dateFnsLocale,
                 convertToDisplayString,
                 convertToDisplayStringWithoutCurrency,

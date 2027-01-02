@@ -12,7 +12,7 @@ import getCollator from '@libs/CollatorUtils';
 import filterArrayByMatch from '@libs/filterArrayByMatch';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {formatPhoneNumber as formatPhoneNumberPhoneUtils} from '@libs/LocalePhoneNumber';
-import {translate as translateWithLocale, translateLocal} from '@libs/Localize';
+import {translate as translateWithLocale} from '@libs/Localize';
 import {appendCountryCode, getPhoneNumberWithoutSpecialChars} from '@libs/LoginUtils';
 import MaxHeap from '@libs/MaxHeap';
 import MinHeap from '@libs/MinHeap';
@@ -211,7 +211,7 @@ type GetAlternateTextConfig = {
     policy?: OnyxEntry<Policy>;
     invoiceReceiverPolicy?: OnyxEntry<Policy>;
     visibleReportActionsData?: VisibleReportActions;
-    translate?: LocalizedTranslate;
+    translate: LocalizedTranslate;
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     policyTags?: OnyxEntry<PolicyTagLists>;
     conciergeReportID: string | undefined;
@@ -275,7 +275,6 @@ function getAlternateText(
     const isAnnounceRoom = reportUtilsIsAnnounceRoom(report);
     const isGroupChat = reportUtilsIsGroupChat(report);
     const isExpenseThread = isMoneyRequest(report);
-    const translateFn = translate ?? translateLocal;
 
     const forcePolicyName = forcePolicyNamePreview && ((option.isPolicyExpenseChat ?? false) || isAdminRoom || isAnnounceRoom);
     if (showChatPreviewLine && !forcePolicyName) {
@@ -315,7 +314,7 @@ function getAlternateText(
                 currentUserAccountID,
                 currentUserLogin: currentUserLogin ?? '',
                 isTrackIntentUser,
-                translate: translateFn,
+                translate,
                 localeCompare: localeCompare ?? fallbackLocaleCompare,
                 formatPhoneNumber: formatPhoneNumber ?? formatPhoneNumberPhoneUtils,
                 dateFnsLocale,
@@ -333,11 +332,11 @@ function getAlternateText(
     }
 
     if (isExpenseThread || option.isMoneyRequestReport) {
-        return translateFn('iou.expense');
+        return translate('iou.expense');
     }
 
     if (option.isThread) {
-        return translateFn('threads.thread');
+        return translate('threads.thread');
     }
 
     if (option.isChatRoom && !isAdminRoom && !isAnnounceRoom) {
@@ -349,11 +348,11 @@ function getAlternateText(
     }
 
     if (option.isTaskReport) {
-        return translateFn('task.task');
+        return translate('task.task');
     }
 
     if (isGroupChat) {
-        return translateFn('common.group');
+        return translate('common.group');
     }
 
     return formatPhoneNumberPhoneUtils(option.participantsList && option.participantsList.length > 0 ? (option.participantsList.at(0)?.login ?? '') : '');
@@ -386,7 +385,7 @@ type CreateOptionParams = {
     reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
     policyTags?: OnyxEntry<PolicyTagLists>;
     visibleReportActionsData?: VisibleReportActions;
-    translate?: LocalizedTranslate;
+    translate: LocalizedTranslate;
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
     // Only the chat preview line reads this, so builders that never render that line pass undefined.
     convertToDisplayStringWithoutCurrency: CurrencyListActionsContextType['convertToDisplayStringWithoutCurrency'] | undefined;
@@ -455,7 +454,6 @@ function createOption({
     personalDetailsByLogin,
 }: CreateOptionParams): SearchOptionData {
     const {showChatPreviewLine = false, forcePolicyNamePreview = false, showPersonalDetails = false, selected, isSelected, isDisabled} = config ?? {};
-    const translateFn = translate ?? translateLocal;
 
     // Initialize only the properties that are actually used in SearchOption context
     const result: SearchOptionData = {
@@ -512,8 +510,8 @@ function createOption({
     result.participantsList = personalDetailList;
 
     // Resolve display-name translations once per option, then pass the strings to getDisplayNameForParticipant.
-    const hiddenText = translateFn('common.hidden');
-    const youText = translateFn('common.you').toLowerCase();
+    const hiddenText = translate('common.hidden');
+    const youText = translate('common.you').toLowerCase();
 
     if (report) {
         result.private_isArchived = privateIsArchived;
@@ -526,7 +524,7 @@ function createOption({
 
         hasMultipleParticipants = personalDetailList.length > 1 || result.isChatRoom || result.isPolicyExpenseChat || reportUtilsIsGroupChat(report);
         const approverLookup = personalDetailsByLogin ? {personalDetailsByLogin, rules} : undefined;
-        subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translateFn, approverLookup, result.private_isArchived);
+        subtitle = getChatRoomSubtitle(report, policy, conciergeReportID, translate, approverLookup, result.private_isArchived);
 
         result.alternateText =
             showPersonalDetails && personalDetail?.login
@@ -541,7 +539,7 @@ function createOption({
                           personalDetails,
                           policy,
                           visibleReportActionsData,
-                          translate: translateFn,
+                          translate,
                           convertToDisplayString,
                           convertToDisplayStringWithoutCurrency,
                           reportAttributesDerived,
@@ -572,10 +570,10 @@ function createOption({
                 : '');
 
         reportName = showPersonalDetails
-            ? getPersonalDetailOptionText({accountID: accountIDs.at(0), hasReport: true, personalDetails, login: personalDetail?.login, translate: translateFn})
+            ? getPersonalDetailOptionText({accountID: accountIDs.at(0), hasReport: true, personalDetails, login: personalDetail?.login, translate})
             : computedReportName;
     } else {
-        reportName = getPersonalDetailOptionText({accountID: accountIDs.at(0), hasReport: false, personalDetails, login: personalDetail?.login, translate: translateFn});
+        reportName = getPersonalDetailOptionText({accountID: accountIDs.at(0), hasReport: false, personalDetails, login: personalDetail?.login, translate});
         result.keyForList = String(accountIDs.at(0));
 
         result.alternateText = formatPhoneNumberPhoneUtils(personalDetails?.[accountIDs[0]]?.login ?? '');
@@ -586,7 +584,7 @@ function createOption({
     result.icons = getIcons({
         report,
         formatPhoneNumber: formatPhoneNumberPhoneUtils,
-        translate: translateFn,
+        translate,
         personalDetails,
         defaultIcon: personalDetail?.avatar,
         defaultName: personalDetail?.login,
@@ -651,6 +649,7 @@ function getReportOption({
     const reportPolicyTags = policyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(report?.policyID)}`];
 
     const option = createOption({
+        translate,
         dateFnsLocale,
         convertToDisplayString,
         // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, these options are static (`showChatPreviewLine: false`), so the chat preview that reads it is never built.
@@ -740,6 +739,7 @@ function getReportDisplayOption({
     const visibleParticipantAccountIDs = getParticipantsAccountIDsForDisplay(report, undefined, true);
 
     const option = createOption({
+        translate,
         dateFnsLocale,
         convertToDisplayString,
         // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, these options are static (`showChatPreviewLine: false`), so the chat preview that reads it is never built.
@@ -822,6 +822,7 @@ function getPolicyExpenseReportOption(
         .map(([accountID]) => Number(accountID));
 
     const option = createOption({
+        translate,
         dateFnsLocale,
         convertToDisplayString,
         // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, a policy expense chat option never builds the chat preview line that reads it.
@@ -1000,6 +1001,7 @@ function processReport(
     dateFnsLocale: DateFnsLocale | undefined,
     {
         reportAttributesDerived,
+        translate,
         policyTags,
         visibleReportActionsData = {},
         isTrackIntentUser,
@@ -1014,6 +1016,7 @@ function processReport(
         personalDetailsByLogin,
     }: {
         currentUserAccountID: number;
+        translate: LocalizedTranslate;
         pendingDeleteMemberAccountIDs?: string[];
         convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
         reportAttributesDerived?: ReportAttributesDerivedValue['reports'];
@@ -1055,6 +1058,7 @@ function processReport(
         reportOption: {
             item: report,
             ...createOption({
+                translate,
                 dateFnsLocale,
                 convertToDisplayString,
                 // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, the base option list is built without the chat preview line. prepareReportOptionsForDisplay rebuilds the alternate text with the caller's implementation.
@@ -1439,6 +1443,7 @@ function createFilteredOptionList(
             options.dateFnsLocale,
             {
                 convertToDisplayString: options.convertToDisplayString,
+                translate: translateInActiveLocale,
                 reportAttributesDerived,
                 policyTags: reportPolicyTags,
                 visibleReportActionsData,
@@ -1526,6 +1531,7 @@ function createFilteredOptionList(
 }
 
 type CreateOptionFromReportParams = {
+    translate: LocalizedTranslate;
     dateFnsLocale: DateFnsLocale | undefined;
     report: Report;
     personalDetails: OnyxEntry<PersonalDetailsList>;
@@ -1552,6 +1558,7 @@ type CreateOptionFromReportParams = {
 };
 
 function createOptionFromReport({
+    translate,
     dateFnsLocale,
     report,
     personalDetails,
@@ -1581,6 +1588,7 @@ function createOptionFromReport({
     return {
         item: report,
         ...createOption({
+            translate,
             dateFnsLocale,
             convertToDisplayString,
             convertToDisplayStringWithoutCurrency,
@@ -1919,6 +1927,7 @@ function canCreateOptimisticPersonalDetailOption({
  * - The searchValue isn't the current personal detail login
  */
 function getUserToInviteOption({
+    translate,
     dateFnsLocale,
     convertToDisplayString,
     searchValue,
@@ -1968,6 +1977,7 @@ function getUserToInviteOption({
         },
     };
     const userToInvite = createOption({
+        translate,
         dateFnsLocale,
         convertToDisplayString,
         // Passing convertToDisplayStringWithoutCurrency as undefined is intentional, the invite option has no report, so there is no chat preview to build.
@@ -2827,7 +2837,7 @@ function getValidOptions(
                 currentUserAccountID,
             },
             rules,
-            formatPhoneNumber,
+            {formatPhoneNumber, translate},
         );
     }
 
@@ -3299,7 +3309,7 @@ function filterUserToInvite(
     countryCode: number,
     config: FilterUserToInviteConfig,
     rules: OnyxCollection<Rule>,
-    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
+    {formatPhoneNumber, translate}: Pick<LocaleContextProps, 'formatPhoneNumber' | 'translate'>,
 ): SearchOptionData | null {
     const {canInviteUser = true, excludeLogins = {}, currentUserAccountID} = config;
     if (!canInviteUser) {
@@ -3322,6 +3332,7 @@ function filterUserToInvite(
         ...excludeLogins,
     };
     return getUserToInviteOption({
+        translate,
         searchValue,
         personalDetails,
         loginsToExclude,
@@ -3379,7 +3390,7 @@ function filterOptions<T extends SearchOptionData>(
             currentUserAccountID,
         },
         rules,
-        formatPhoneNumber,
+        {formatPhoneNumber, translate},
     );
     const workspaceChats = filterWorkspaceChats(options.workspaceChats ?? [], searchTerms);
 

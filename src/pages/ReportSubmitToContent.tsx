@@ -212,6 +212,7 @@ function ReportSubmitToContent({
         nonWorkspaceInviteRow = null;
     } else {
         const inviteOption = getUserToInviteOption({
+            translate,
             dateFnsLocale,
             convertToDisplayString,
             searchValue: trimmedSearchTerm,

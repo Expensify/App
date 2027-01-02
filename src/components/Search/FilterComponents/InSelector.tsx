@@ -105,6 +105,7 @@ function InSelector({value = [], selectionListTextInputStyle, selectionListStyle
         const report = {
             ...getSelectedOptionData(
                 createOptionFromReport({
+                    translate,
                     dateFnsLocale,
                     convertToDisplayString,
                     convertToDisplayStringWithoutCurrency,
