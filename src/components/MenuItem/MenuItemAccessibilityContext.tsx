@@ -9,8 +9,9 @@ import {createContext, useContext, useEffect, useId, useState} from 'react';
 /**
  * Label slots a `MenuItem` row can contribute, in the order they are announced. Keyed by line rather
  * than by role, so the announced order matches the visual one on both field and navigation rows.
+ * `trailing` is text shown at the row's end, such as a badge, read after both lines.
  */
-const MENU_ITEM_LABEL_SLOTS = ['top', 'bottom'] as const;
+const MENU_ITEM_LABEL_SLOTS = ['top', 'bottom', 'trailing'] as const;
 
 type MenuItemLabelSlot = TupleToUnion<typeof MENU_ITEM_LABEL_SLOTS>;
 
@@ -60,7 +61,7 @@ function useRegistration<TKey>(registry: MenuItemAccessibilityRegistry<TKey> | u
     }, [key, text, register, unregister]);
 }
 
-/** Contributes text to the label `MenuItem.Root` derives, announced in slot order (`top`, then `bottom`) */
+/** Contributes text to the label `MenuItem.Root` derives, announced in slot order (`top`, `bottom`, then `trailing`) */
 function useMenuItemAccessibilityLabel(slot: MenuItemLabelSlot, text: string | undefined) {
     useRegistration(useContext(MenuItemAccessibilityContext)?.label, slot, text);
 }

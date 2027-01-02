@@ -50,7 +50,7 @@ import useSettingsNavigationMenuData from './useSettingsNavigationMenuData';
 function useInitialSettingsPageMenuData(): {accountMenuItemsData: MenuSection; generalMenuItemsData: MenuSection} {
     const {convertToDisplayString} = useCurrencyListActions();
     const openClassic = useOpenClassic();
-    const icons = useMemoizedLazyExpensifyIcons(['NewWindow', 'ExpensifyLogoNew', 'TreasureChest', 'Exit']);
+    const icons = useMemoizedLazyExpensifyIcons(['ExpensifyLogoNew', 'TreasureChest', 'Exit']);
     const {accountMenuItemsData: navigationAccountMenuItemsData, generalMenuItemsData: navigationGeneralMenuItemsData} = useSettingsNavigationMenuData();
     const [userWallet] = useOnyx(ONYXKEYS.USER_WALLET);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
@@ -250,8 +250,6 @@ function useInitialSettingsPageMenuData(): {accountMenuItemsData: MenuSection; g
     const whatIsNewMenuItem: MenuData = {
         translationKey: 'initialSettingsPage.whatIsNew',
         icon: icons.TreasureChest,
-        iconRight: icons.NewWindow,
-        shouldShowRightIcon: true,
         sentryLabel: CONST.SENTRY_LABEL.SETTINGS_GENERAL.WHATS_NEW,
         link: CONST.WHATS_NEW_URL,
         action: () => {

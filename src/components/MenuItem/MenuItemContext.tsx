@@ -55,6 +55,9 @@ const MenuItemInteractionContext = createContext<MenuItemInteraction | undefined
 // Unlike the other contexts this one is optional: a row outside a group paints its own background
 const MenuItemGroupContext = createContext<MenuItemGroup | undefined>(undefined);
 
+// Whether the row sits on a card. The card is the color of a row hovered off a card, so a row on it hovers a shade darker
+const MenuItemCardContext = createContext(false);
+
 function warnMissingProvider() {
     if (!__DEV__) {
         return;
@@ -80,4 +83,4 @@ function useMenuItemInteraction(): MenuItemInteraction {
     return state;
 }
 
-export {MenuItemConfigContext, MenuItemGroupContext, MenuItemInteractionContext, useMenuItemConfig, useMenuItemInteraction};
+export {MenuItemCardContext, MenuItemConfigContext, MenuItemGroupContext, MenuItemInteractionContext, useMenuItemConfig, useMenuItemInteraction};

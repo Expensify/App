@@ -96,7 +96,11 @@ function FlatNavItem({
     const styles = useThemeStyles();
     const theme = useTheme();
 
-    const getRowBackgroundStyle = (isHovered: boolean) => {
+    // Matches the sidebar menu rows: hover is lighter than selected, and a press is darker than both
+    const getRowBackgroundStyle = (isHovered: boolean, isPressed: boolean) => {
+        if (isPressed) {
+            return styles.activeComponentBG;
+        }
         if (isSelected) {
             return styles.hoveredComponentBG;
         }
@@ -122,10 +126,10 @@ function FlatNavItem({
             sentryLabel={sentryLabel}
             onHoverIn={onHoverIn}
             onHoverOut={onHoverOut}
-            style={({hovered}) => [styles.flatNavigationBarItem, isTall && styles.flatNavigationBarAccountItem, getRowBackgroundStyle(hovered)]}
+            style={({hovered, pressed}) => [styles.flatNavigationBarItem, isTall && styles.flatNavigationBarAccountItem, getRowBackgroundStyle(hovered, pressed)]}
         >
-            {({hovered}) => {
-                const rowBackgroundColor = getRowBackgroundStyle(hovered)?.backgroundColor;
+            {({hovered, pressed}) => {
+                const rowBackgroundColor = getRowBackgroundStyle(hovered, pressed)?.backgroundColor;
                 return (
                     <>
                         {!!icon && (

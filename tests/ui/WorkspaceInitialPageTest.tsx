@@ -1,7 +1,7 @@
 import {render, screen} from '@testing-library/react-native';
 
-import HighlightableMenuItem from '@components/HighlightableMenuItem';
 import NavigationSectionHeader from '@components/Navigation/NavigationSectionHeader';
+import SidebarRowTitle from '@components/Navigation/SidebarRow/SidebarRowTitle';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import {openPolicyInitialPage} from '@libs/actions/Policy/Policy';
@@ -81,7 +81,28 @@ jest.mock('@components/BlockingViews/FullPageNotFoundView', () => (props: {child
 jest.mock('@components/Avatar/UserAvatar', () => jest.fn(() => null));
 jest.mock('@components/Avatar/WorkspaceAvatar', () => jest.fn(() => null));
 jest.mock('@components/Navigation/AccountAvatarButton', () => jest.fn(() => null));
-jest.mock('@components/HighlightableMenuItem', () => jest.fn());
+// The rows are laid out by the MenuItem parts, which only need to pass their children through for the test to read each row's title
+jest.mock('@components/MenuItem', () => {
+    const passThrough = ({children}: {children?: React.ReactNode}) => children;
+    return {
+        __esModule: true,
+        default: {Root: passThrough, Row: passThrough, Leading: passThrough, Content: passThrough, Trailing: passThrough, Icon: () => null, BrickRoadIndicator: () => null},
+    };
+});
+jest.mock('@components/Navigation/SidebarRow/SidebarRowTitle', () => jest.fn(() => null));
+jest.mock('@components/Navigation/SidebarRow/SidebarRowBadge', () => jest.fn(() => null));
+jest.mock(
+    '@components/Tooltip/EducationalTooltip',
+    () =>
+        ({children}: {children: React.ReactNode}) =>
+            children,
+);
+jest.mock(
+    '@pages/workspace/WorkspaceMenuItemHighlight',
+    () =>
+        ({children}: {children: React.ReactNode}) =>
+            children,
+);
 jest.mock('@components/Text', () => jest.fn(() => null));
 jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps', () => () => ({}));
 jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScrollProps', () => () => ({}));
@@ -106,10 +127,10 @@ jest.mock(
 
 /** Reads the menu's section titles and rows in the order they render. It looks for the menu's own components so the page header's text doesn't count as a row. */
 function getRenderedMenuEntries() {
-    const menuNodes = screen.UNSAFE_root.findAll((node) => node.type === NavigationSectionHeader.Title || node.type === HighlightableMenuItem);
+    const menuNodes = screen.UNSAFE_root.findAll((node) => node.type === NavigationSectionHeader.Title || node.type === SidebarRowTitle);
     return menuNodes.map((node) => {
         const isSectionTitle = node.type === NavigationSectionHeader.Title;
-        const text: unknown = isSectionTitle ? node.props.children : node.props.title;
+        const text: unknown = node.props.children;
         return {text: typeof text === 'string' ? text : undefined, isSectionTitle};
     });
 }
@@ -117,7 +138,6 @@ function getRenderedMenuEntries() {
 describe('WorkspaceInitialPage', () => {
     beforeEach(() => {
         jest.clearAllMocks();
-        jest.mocked(HighlightableMenuItem).mockReset();
         mockActiveRoute = undefined;
         mockIsWorkspacesTabFocused = true;
     });
