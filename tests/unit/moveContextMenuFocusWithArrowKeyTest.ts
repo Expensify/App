@@ -1,7 +1,11 @@
+import type * as HadTabNavigationModule from '@libs/hadTabNavigation';
 import getHadTabNavigation, {resetForTests, setupHadTabNavigation} from '@libs/hadTabNavigation';
-import moveMiniToolbarFocusWithArrowKey, {getAdjacentHorizontalIndex, moveFullContextMenuFocusWithArrowKey, TOOLBAR_BUTTON_SELECTOR} from '@libs/moveContextMenuFocusWithArrowKey';
+import moveMiniToolbarFocusWithArrowKey, {getAdjacentHorizontalIndex, moveFullContextMenuFocusWithArrowKey, TOOLBAR_BUTTON_SELECTOR} from '@libs/moveContextMenuFocusWithArrowKey/index.web';
 
 import CONST from '@src/CONST';
+
+// Jest resolves bare imports to the native versions, which ignore DOM elements and events.
+jest.mock('@libs/hadTabNavigation', () => jest.requireActual<typeof HadTabNavigationModule>('@libs/hadTabNavigation/index.web'));
 
 jest.mock('@libs/DomUtils', () => ({
     __esModule: true,

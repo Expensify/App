@@ -6,10 +6,7 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 
 // jest-expo resolves bare specifiers to index.native.ts, where the wide RHP has no width, so the web module is loaded explicitly.
-jest.mock('@libs/Navigation/helpers/calculateReceiptPaneRHPWidth', () =>
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    jest.requireActual('@libs/Navigation/helpers/calculateReceiptPaneRHPWidth/index.ts'),
-);
+jest.mock('@libs/Navigation/helpers/calculateWideRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/calculateWideRHPWidth/index.web.ts'));
 
 /** What the window leaves for the card once the floating card's gutter, its borders, the Side Panel and the content reserve are taken. */
 function getWidthLeftForCard(windowWidth: number, sidePanelWidth: number) {

@@ -2,7 +2,14 @@ import {render} from '@testing-library/react-native';
 
 import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperStatusContext';
 
+import type * as FormElementUtilsModule from '@libs/FormElementUtils';
+import type * as HadTabNavigationModule from '@libs/hadTabNavigation';
+
 import React, {useMemo} from 'react';
+
+// Jest resolves bare imports to the native versions, which ignore DOM elements and events.
+jest.mock('@libs/FormElementUtils', () => jest.requireActual<typeof FormElementUtilsModule>('@libs/FormElementUtils/index.web'));
+jest.mock('@libs/hadTabNavigation', () => jest.requireActual<typeof HadTabNavigationModule>('@libs/hadTabNavigation/index.web'));
 
 let mockHasHoverSupport = true;
 jest.mock('@libs/DeviceCapabilities/hasHoverSupport', () => ({
@@ -44,7 +51,7 @@ const {teardownHadTabNavigation, setupHadTabNavigation, resetForTests: resetHadT
     teardownHadTabNavigation: () => void;
     setupHadTabNavigation: () => void;
     resetForTests: () => void;
-}>('../../src/libs/hadTabNavigation.ts');
+}>('../../src/libs/hadTabNavigation/index.web.ts');
 
 setupHadTabNavigation();
 

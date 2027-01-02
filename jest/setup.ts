@@ -314,6 +314,9 @@ jest.mock('@libs/prepareRequestPayload/index.native.ts', () => ({
     }),
 }));
 
+// Jest runs in jsdom, so tests have real DOM elements, which the native version never recognizes
+jest.mock('@libs/isHTMLElement', () => jest.requireActual<Record<string, unknown>>('@libs/isHTMLElement/index.web'));
+
 // This keeps the error "@rnmapbox/maps native code not available." from causing the tests to fail
 jest.mock('@components/ConfirmedRoute.tsx');
 

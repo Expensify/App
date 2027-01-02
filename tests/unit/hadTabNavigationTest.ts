@@ -1,4 +1,8 @@
-import getHadTabNavigation, {resetForTests, setupHadTabNavigation, teardownHadTabNavigation} from '@libs/hadTabNavigation';
+import type * as FormElementUtilsModule from '@libs/FormElementUtils';
+import getHadTabNavigation, {resetForTests, setupHadTabNavigation, teardownHadTabNavigation} from '@libs/hadTabNavigation/index.web';
+
+// Jest resolves bare imports to the native versions, which ignore DOM elements and events.
+jest.mock('@libs/FormElementUtils', () => jest.requireActual<typeof FormElementUtilsModule>('@libs/FormElementUtils/index.web'));
 
 function createInput(type: string) {
     const input = document.createElement('input');

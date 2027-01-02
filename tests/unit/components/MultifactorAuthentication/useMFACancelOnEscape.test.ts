@@ -1,6 +1,6 @@
 import {renderHook} from '@testing-library/react-native';
 
-import useMFACancelOnEscape from '@components/MultifactorAuthentication/useMFACancelOnEscape';
+import useMFACancelOnEscape from '@components/MultifactorAuthentication/useMFACancelOnEscape/index.web';
 
 const mockRequestCancel = jest.fn();
 

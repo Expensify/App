@@ -6,10 +6,15 @@
 
 import {act, renderHook} from '@testing-library/react-native';
 
+import type * as FormElementUtilsModule from '@libs/FormElementUtils';
+import type * as HadTabNavigationModule from '@libs/hadTabNavigation';
 import * as SuppressFocusRingModule from '@libs/suppressFocusRing';
 
 import type {RefObject} from 'react';
 
+// Jest resolves bare imports to the native versions, which ignore DOM elements and events.
+jest.mock('@libs/FormElementUtils', () => jest.requireActual<typeof FormElementUtilsModule>('@libs/FormElementUtils/index.web'));
+jest.mock('@libs/hadTabNavigation', () => jest.requireActual<typeof HadTabNavigationModule>('@libs/hadTabNavigation/index.web'));
 jest.mock('@libs/suppressFocusRing', () => jest.requireActual<typeof SuppressFocusRingModule>('../../src/libs/suppressFocusRing/index.web.ts'));
 
 // Jest resolves index.native.ts by default, and that one is a no-op.
@@ -24,7 +29,7 @@ const {setActivePopoverLauncher, markActivePopoverLauncherDeactivated, resetLaun
 const {setupHadTabNavigation, resetForTests: resetHadTabNavigation} = require<{
     setupHadTabNavigation: () => void;
     resetForTests: () => void;
-}>('../../src/libs/hadTabNavigation.ts');
+}>('../../src/libs/hadTabNavigation/index.web.ts');
 
 function createButton(label: string) {
     const button = document.createElement('button');

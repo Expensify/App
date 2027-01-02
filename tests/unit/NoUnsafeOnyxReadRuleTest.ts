@@ -694,7 +694,7 @@ describe('no-unsafe-onyx-read allowed paths', () => {
             {code: `${ONYX_IMPORT} export async function submit() { return Onyx.get(ONYXKEYS.SESSION); }`, filename: inRepo('src/libs/ReportUtils.ts'), errors: OUTSIDE_ALLOWED_PATH_ERRORS},
             {
                 code: `${ONYX_IMPORT} export async function submit() { return Onyx.get(ONYXKEYS.SESSION); }`,
-                filename: inRepo('src/setup/addUtilsToWindow.ts'),
+                filename: inRepo('src/setup/addUtilsToWindow/index.web.ts'),
                 errors: OUTSIDE_ALLOWED_PATH_ERRORS,
             },
             {code: `${ONYX_IMPORT} export async function submit() { return Onyx.get(ONYXKEYS.SESSION); }`, filename: inRepo('src/CONST/index.ts'), errors: OUTSIDE_ALLOWED_PATH_ERRORS},
@@ -1054,7 +1054,7 @@ describe('no-unsafe-onyx-read value uses of the Onyx object', () => {
         valid: [
             // Given the Onyx object exposed on window
             // When the rule checks the assignment
-            // Then it is the dev console exposure in src/setup/addUtilsToWindow.ts, so nothing is reported
+            // Then it is the dev console exposure in src/setup/addUtilsToWindow/index.web.ts, so nothing is reported
             `${ONYX_IMPORT} window.Onyx = Onyx;`,
             // Given the Onyx object exposed on globalThis
             // When the rule checks the assignment
@@ -1266,7 +1266,7 @@ describe('no-unsafe-onyx-read value uses of the Onyx object', () => {
 
     tsRuleTester.run(ruleModule.name, ruleModule, {
         valid: [
-            // Given the dev console exposure with a widening cast, as in src/setup/addUtilsToWindow.ts
+            // Given the dev console exposure with a widening cast, as in src/setup/addUtilsToWindow/index.web.ts
             // When the rule unwraps the cast
             // Then the assignment target is window, so nothing is reported
             `${ONYX_IMPORT} window.Onyx = Onyx as typeof Onyx & {log: () => void};`,

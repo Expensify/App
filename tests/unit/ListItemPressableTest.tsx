@@ -6,10 +6,14 @@ import {ListItemOptionRoleContext, useListItemHovered} from '@components/Selecti
 import useHover from '@hooks/useHover';
 import useSyncFocus from '@hooks/useSyncFocus';
 
+import type * as FormElementUtilsModule from '@libs/FormElementUtils';
+
 import CONST from '@src/CONST';
 
 import {View} from 'react-native';
 
+// Jest resolves bare imports to the native versions, which ignore DOM elements and events.
+jest.mock('@libs/FormElementUtils', () => jest.requireActual<typeof FormElementUtilsModule>('@libs/FormElementUtils/index.web'));
 jest.mock('@hooks/useHover', () => jest.fn());
 jest.mock('@hooks/useSyncFocus', () => jest.fn());
 

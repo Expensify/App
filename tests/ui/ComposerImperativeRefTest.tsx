@@ -17,6 +17,8 @@ import {composerFocusKeepFocusOn} from '@libs/actions/InputFocus/index.web';
 import {getBrowser, isMobileChrome} from '@libs/Browser';
 import type * as ComponentUtilsModule from '@libs/ComponentUtils/index';
 import type * as ComponentUtilsNativeModule from '@libs/ComponentUtils/index.native';
+import type * as FormElementUtilsModule from '@libs/FormElementUtils';
+import type * as IsEnterWhileCompositionModule from '@libs/KeyboardShortcut/isEnterWhileComposition';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import preventFirstResponder from '@libs/preventTextInputFocusOnFirstResponderOnce/index.ios';
 import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManager';
@@ -142,6 +144,8 @@ jest.mock('@react-navigation/native', () => ({
 }));
 jest.mock('@libs/Browser', () => ({isMobileSafari: () => false, isSafari: () => false, isMobileChrome: jest.fn(() => false), getBrowser: jest.fn(() => 'chrome')}));
 jest.mock('@libs/ComponentUtils', () => jest.requireActual<typeof ComponentUtilsModule>('@libs/ComponentUtils/index.ts'));
+jest.mock('@libs/FormElementUtils', () => jest.requireActual<typeof FormElementUtilsModule>('@libs/FormElementUtils/index.web'));
+jest.mock('@libs/KeyboardShortcut/isEnterWhileComposition', () => jest.requireActual<typeof IsEnterWhileCompositionModule>('@libs/KeyboardShortcut/isEnterWhileComposition/index.web'));
 jest.mock('@libs/Navigation/TransitionTracker', () => ({runAfterTransitions: jest.fn(() => ({cancel: jest.fn<void, []>()}))}));
 jest.mock('@libs/canFocusInputOnScreenFocus', () => () => false);
 jest.mock('@libs/willBlurTextInputOnTapOutside', () => () => false);

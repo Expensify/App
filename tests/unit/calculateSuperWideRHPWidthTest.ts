@@ -2,19 +2,11 @@ import calculateMaxSidePanelRHPShrink from '@libs/Navigation/helpers/calculateMa
 import calculateSuperWideRHPWidth from '@libs/Navigation/helpers/calculateSuperWideRHPWidth';
 import calculateWideRHPWidth from '@libs/Navigation/helpers/calculateWideRHPWidth';
 
-// jest-expo resolves bare specifiers to index.native.ts (defaultPlatform 'ios'), so the web index.ts is loaded explicitly, same pattern as dismissOnboardingModalBeforeExitTest.
-// requireActual hands back an untyped module, which is what each no-unsafe-return below is silencing.
-jest.mock('@libs/Navigation/helpers/calculateSuperWideRHPWidth', () =>
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    jest.requireActual('@libs/Navigation/helpers/calculateSuperWideRHPWidth/index.ts'),
-);
-jest.mock('@libs/Navigation/helpers/calculateReceiptPaneRHPWidth', () =>
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    jest.requireActual('@libs/Navigation/helpers/calculateReceiptPaneRHPWidth/index.ts'),
-);
+// jest-expo resolves bare specifiers to index.native.ts, where the wide RHP has no width, so the web modules are loaded explicitly.
+jest.mock('@libs/Navigation/helpers/calculateSuperWideRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/calculateSuperWideRHPWidth/index.web.ts'));
+jest.mock('@libs/Navigation/helpers/calculateWideRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/calculateWideRHPWidth/index.web.ts'));
 jest.mock('@libs/Navigation/helpers/calculateMaxSidePanelRHPShrink', () =>
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    jest.requireActual('@libs/Navigation/helpers/calculateMaxSidePanelRHPShrink/index.web.ts'),
+    jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/calculateMaxSidePanelRHPShrink/index.web.ts'),
 );
 
 // Widths are pinned to concrete pixels so a change to any of the underlying variables forces a visible update here.

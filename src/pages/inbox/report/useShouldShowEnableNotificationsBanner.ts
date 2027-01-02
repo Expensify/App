@@ -1,5 +1,6 @@
 import useOnyxState from '@hooks/useOnyxState';
 
+import addWindowFocusListener from '@libs/addWindowFocusListener';
 import NotificationPermission from '@libs/Notification/notificationPermission';
 import type {NotificationPermissionStatus} from '@libs/Notification/notificationPermission/types';
 import {isAddCommentAction} from '@libs/ReportActionsUtils';
@@ -49,15 +50,10 @@ function useShouldShowEnableNotificationsBanner(report: OnyxEntry<Report>, curre
         };
         checkStatus();
         // Permission can change in the browser's site settings while the tab stays open, so re-probe on focus.
-        const canListen = typeof window !== 'undefined' && typeof window.addEventListener === 'function';
-        if (canListen) {
-            window.addEventListener('focus', checkStatus);
-        }
+        const removeWindowFocusListener = addWindowFocusListener(checkStatus);
         return () => {
             isMounted = false;
-            if (canListen) {
-                window.removeEventListener('focus', checkStatus);
-            }
+            removeWindowFocusListener();
         };
     }, [isEligibleForBanner]);
 

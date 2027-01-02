@@ -1,6 +1,6 @@
 import {renderHook} from '@testing-library/react-native';
 
-import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
+import useCopySelectionEvent from '@hooks/useCopySelectionEvent/index.web';
 
 import type * as Browser from '@libs/Browser';
 import type * as ClipboardTextWebModule from '@libs/Clipboard/getClipboardText/index';

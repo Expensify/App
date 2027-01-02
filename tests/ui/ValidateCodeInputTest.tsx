@@ -2,6 +2,7 @@ import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
 import ValidateCodeInput from '@components/ValidateCodeInput';
 
+import type * as HadTabNavigationModule from '@libs/hadTabNavigation';
 import getHadTabNavigation, {resetForTests, setupHadTabNavigation, teardownHadTabNavigation} from '@libs/hadTabNavigation';
 
 import CONST from '@src/CONST';
@@ -13,6 +14,9 @@ import type {TextInputProps} from 'react-native';
 import React, {useState} from 'react';
 
 const INPUT_TEST_ID = 'validateCodeInput';
+
+// Jest resolves bare imports to the native versions, which ignore DOM elements and events.
+jest.mock('@libs/hadTabNavigation', () => jest.requireActual<typeof HadTabNavigationModule>('@libs/hadTabNavigation/index.web'));
 
 let mockIsInputFocused = false;
 

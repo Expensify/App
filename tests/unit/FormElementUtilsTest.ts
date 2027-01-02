@@ -1,4 +1,4 @@
-import {isTextEntryElement, isTextFieldElement} from '@libs/FormElementUtils';
+import {isTextEntryElement, isTextFieldElement} from '@libs/FormElementUtils/index.web';
 
 function createInput(type: string) {
     const input = document.createElement('input');

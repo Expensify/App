@@ -372,7 +372,7 @@ describe('no-unsafe-onyx-read bypasses', () => {
     it('grandfathers nothing', () => {
         // Given suppressed read bans in the dev-console file and elsewhere
         const bans = [
-            {file: 'src/setup/addUtilsToWindow.ts', line: 1},
+            {file: 'src/setup/addUtilsToWindow/index.web.ts', line: 1},
             {file: 'src/libs/Foo.ts', line: 3},
         ];
 
@@ -614,7 +614,7 @@ describe('no-unsafe-onyx-read member uses', () => {
 
         // When the read ban scans it
         // Then nothing is reported, because the rule allows that one value use, so the directive hides no read
-        expect(collectDisableDirectivesFromSource(source, 'src/setup/addUtilsToWindow.ts', ONYX_READ_BAN)).toEqual([]);
+        expect(collectDisableDirectivesFromSource(source, 'src/setup/addUtilsToWindow/index.web.ts', ONYX_READ_BAN)).toEqual([]);
     });
 
     it('ignores a blanket disable over the dev console exposure on a cast window', () => {
@@ -623,7 +623,7 @@ describe('no-unsafe-onyx-read member uses', () => {
 
         // When the read ban scans it
         // Then nothing is reported, because the cast is unwrapped to window, which the rule allows as the dev console exposure
-        expect(collectDisableDirectivesFromSource(source, 'src/setup/addUtilsToWindow.ts', ONYX_READ_BAN)).toEqual([]);
+        expect(collectDisableDirectivesFromSource(source, 'src/setup/addUtilsToWindow/index.web.ts', ONYX_READ_BAN)).toEqual([]);
     });
 
     it('ignores a blanket disable over the dev console exposure through a bracket key', () => {
@@ -632,7 +632,7 @@ describe('no-unsafe-onyx-read member uses', () => {
 
         // When the read ban scans it
         // Then nothing is reported, because the bracket key resolves to the same Onyx property the rule allows
-        expect(collectDisableDirectivesFromSource(source, 'src/setup/addUtilsToWindow.ts', ONYX_READ_BAN)).toEqual([]);
+        expect(collectDisableDirectivesFromSource(source, 'src/setup/addUtilsToWindow/index.web.ts', ONYX_READ_BAN)).toEqual([]);
     });
 
     it('flags a blanket disable over the Onyx object assigned to another property of window', () => {

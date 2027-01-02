@@ -9,6 +9,7 @@ import useOnyx from '@hooks/useOnyx';
 import useScrollOnKeyboardReopen from '@hooks/useScrollOnKeyboardReopen';
 
 import {updateAgentPrompt} from '@libs/actions/Agent';
+import type * as FormElementUtilsModule from '@libs/FormElementUtils';
 import type {EventHandler} from '@libs/KeyboardShortcut';
 import type * as BindHandlerToKeydownEventWebModule from '@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
@@ -50,6 +51,9 @@ const mockResetScrollOnKeyboardReopen = jest.fn();
 jest.mock('@hooks/useScrollOnKeyboardReopen', () => jest.fn(() => mockResetScrollOnKeyboardReopen));
 
 jest.mock('@hooks/useKeyboardShortcut', () => jest.fn());
+
+// The web shortcut binder checks for text fields, which the native version never finds.
+jest.mock('@libs/FormElementUtils', () => jest.requireActual<typeof FormElementUtilsModule>('@libs/FormElementUtils/index.web'));
 
 // Jest resolves the native shortcut binder, which never prevents a default, so the web one is loaded by its file name.
 const {default: bindHandlerToKeydownEvent} = jest.requireActual<typeof BindHandlerToKeydownEventWebModule>('@libs/KeyboardShortcut/bindHandlerToKeydownEvent/index.web.ts');

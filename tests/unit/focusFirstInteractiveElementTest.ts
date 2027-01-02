@@ -4,6 +4,13 @@
  * React hooks, TransitionTracker, or requestAnimationFrame mocks.
  */
 
+import type * as FormElementUtilsModule from '@libs/FormElementUtils';
+import type * as HadTabNavigationModule from '@libs/hadTabNavigation';
+
+// Jest resolves bare imports to the native versions, which ignore DOM elements and events.
+jest.mock('@libs/FormElementUtils', () => jest.requireActual<typeof FormElementUtilsModule>('@libs/FormElementUtils/index.web'));
+jest.mock('@libs/hadTabNavigation', () => jest.requireActual<typeof HadTabNavigationModule>('@libs/hadTabNavigation/index.web'));
+
 // Import the web implementation directly (Jest resolves index.native.ts by default).
 
 const {focusFirstInteractiveElement} = require<{
@@ -17,7 +24,7 @@ const {resetCycle: resetArbiter, tryClaim: arbiterClaim, Priorities: arbiterPrio
 const {teardownHadTabNavigation, setupHadTabNavigation} = require<{
     teardownHadTabNavigation: () => void;
     setupHadTabNavigation: () => void;
-}>('../../src/libs/hadTabNavigation.ts');
+}>('../../src/libs/hadTabNavigation/index.web.ts');
 
 setupHadTabNavigation();
 

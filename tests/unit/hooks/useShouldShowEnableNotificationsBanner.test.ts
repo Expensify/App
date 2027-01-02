@@ -1,5 +1,6 @@
-import {renderHook, waitFor} from '@testing-library/react-native';
+import {act, renderHook, waitFor} from '@testing-library/react-native';
 
+import type * as AddWindowFocusListenerWebModule from '@libs/addWindowFocusListener/index.web';
 import type {NotificationPermissionStatus} from '@libs/Notification/notificationPermission/types';
 
 import useShouldShowEnableNotificationsBanner from '@pages/inbox/report/useShouldShowEnableNotificationsBanner';
@@ -42,6 +43,9 @@ jest.mock('@libs/Notification/notificationPermission', () => ({
         request: () => Promise.resolve(mockCurrentPermission),
     },
 }));
+
+// The banner only shows on web, and Jest resolves the bare path to the .native file.
+jest.mock('@libs/addWindowFocusListener', () => jest.requireActual<typeof AddWindowFocusListenerWebModule>('@libs/addWindowFocusListener/index.web'));
 
 describe('useShouldShowEnableNotificationsBanner', () => {
     beforeAll(() => {
@@ -115,6 +119,23 @@ describe('useShouldShowEnableNotificationsBanner', () => {
 
         // Then the banner must occupy space before the list positions itself at the latest message.
         expect(result.current).toBe(true);
+    });
+
+    it('hides the banner when the window gets focus after notifications were allowed elsewhere', async () => {
+        // Given the banner is visible because permission is undecided.
+        const {result} = renderHook(() => useShouldShowEnableNotificationsBanner(conciergeReport, CURRENT_USER_ACCOUNT_ID));
+        await act(waitForBatchedUpdates);
+        expect(result.current).toBe(true);
+
+        // When the user allows notifications in the browser's site settings and returns to the tab.
+        mockCurrentPermission = 'granted';
+        await act(async () => {
+            window.dispatchEvent(new Event('focus'));
+            await waitForBatchedUpdates();
+        });
+
+        // Then the banner goes away, because the permission has to be read again without a remount.
+        expect(result.current).toBe(false);
     });
 
     it.each<{name: string; actions: ReportAction[]}>([

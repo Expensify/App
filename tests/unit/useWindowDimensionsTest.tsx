@@ -6,6 +6,8 @@ import type {FullScreenActionsContextType, FullScreenStateContextType, Responsiv
 
 import type * as WindowDimensionsModule from '@hooks/useWindowDimensions/index';
 
+import type * as FormElementUtilsModule from '@libs/FormElementUtils';
+
 import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
@@ -23,6 +25,8 @@ const originalMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia')
 const initialHeight = window.visualViewport?.height ?? window.innerHeight;
 let mockViewport: DisplayMetrics = {width: 390, height: initialHeight, scale: 1, fontScale: 1};
 let mockIsWebKit = true;
+// Jest resolves bare imports to the native versions, which ignore DOM elements and events.
+jest.mock('@libs/FormElementUtils', () => jest.requireActual<typeof FormElementUtilsModule>('@libs/FormElementUtils/index.web'));
 jest.mock('@libs/Browser', () => ({isMobile: () => true, isMobileWebKit: () => mockIsWebKit}));
 
 const ReactNativeRuntime = jest.requireMock<typeof ReactNative>('react-native');

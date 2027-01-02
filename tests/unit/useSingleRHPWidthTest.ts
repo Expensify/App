@@ -14,10 +14,7 @@ import Onyx from 'react-native-onyx';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 // jest-expo resolves bare specifiers to index.native.ts, where the wide RHP has no width, so the web module is loaded explicitly.
-jest.mock('@libs/Navigation/helpers/calculateReceiptPaneRHPWidth', () =>
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-return
-    jest.requireActual('@libs/Navigation/helpers/calculateReceiptPaneRHPWidth/index.ts'),
-);
+jest.mock('@libs/Navigation/helpers/calculateWideRHPWidth', () => jest.requireActual<Record<string, unknown>>('@libs/Navigation/helpers/calculateWideRHPWidth/index.web.ts'));
 
 const WIDE_WINDOW_WIDTH = 1920;
 const NARROW_WINDOW_WIDTH = 1100;

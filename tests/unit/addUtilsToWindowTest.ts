@@ -7,7 +7,7 @@ import type * as SessionActions from '@userActions/Session';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import addUtilsToWindow from '@src/setup/addUtilsToWindow';
+import addUtilsToWindow from '@src/setup/addUtilsToWindow/index.web';
 import type {Policy, Report, ReportAction, Session, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry, OnyxKey} from 'react-native-onyx';

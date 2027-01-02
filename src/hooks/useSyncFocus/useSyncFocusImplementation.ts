@@ -3,19 +3,16 @@ import ScreenWrapperStatusContext from '@components/ScreenWrapper/ScreenWrapperS
 import blurActiveElement from '@libs/Accessibility/blurActiveElement';
 import DomUtils from '@libs/DomUtils';
 
-import type {ComponentRef} from 'react';
-import type {View} from 'react-native';
-
 import {useContext, useLayoutEffect} from 'react';
 
 import type UseSyncFocus from './types';
-import type {FocusableRef} from './types';
+import type {FocusableElement, FocusableRef} from './types';
 
 // This mutable ref holds the currently focused item's ref.
 // It enables external actions like calling .focus() from outside this hook,
 // as demonstrated in this PR: https://github.com/Expensify/App/pull/59206
 // eslint-disable-next-line import/no-mutable-exports
-let focusedItemRef: ComponentRef<typeof View> | HTMLElement | null;
+let focusedItemRef: FocusableElement | null;
 
 // The opted-in elements whose item is focused. A list can briefly render one item in two cells, so it can't rely on a
 // single element.
@@ -30,8 +27,11 @@ function isSyncFocusInProgress(): boolean {
     return isSyncingFocus;
 }
 
+/** React Native types `focus()` without arguments, but the DOM element behind a ref takes options on web. */
+type FocusTarget = {focus: (options?: {preventScroll?: boolean}) => void};
+
 // Keep try/finally outside the hook so React Compiler can still compile it.
-function focusWithSyncGuard(element: ComponentRef<typeof View> | HTMLElement | null): void {
+function focusWithSyncGuard(element: FocusTarget | null): void {
     const wasSyncingFocus = isSyncingFocus;
     isSyncingFocus = true;
     try {

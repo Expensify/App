@@ -7,6 +7,7 @@ import useSwitchToClassic from '@hooks/useSwitchToClassic';
 
 import {isSharedProductHost, writeExperienceCookie} from '@libs/ExperienceCookie';
 import Growl from '@libs/Growl';
+import type * as RemoveServiceWorkerForClassicModule from '@libs/removeServiceWorkerForClassic/index.web';
 
 import Navigation from '@navigation/Navigation';
 
@@ -26,6 +27,8 @@ import getOnyxValue from '../../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/ExperienceCookie', () => ({writeExperienceCookie: jest.fn(() => true), clearExperienceCookie: jest.fn(() => true), isSharedProductHost: jest.fn(() => false)}));
+// The service worker test covers web, and Jest resolves the bare path to the native no-op
+jest.mock('@libs/removeServiceWorkerForClassic', () => jest.requireActual<typeof RemoveServiceWorkerForClassicModule>('@libs/removeServiceWorkerForClassic/index.web'));
 jest.mock('@userActions/Link', () => ({openOldDotLink: jest.fn()}));
 jest.mock('@userActions/ExitSurvey', () => ({...jest.requireActual<Record<string, unknown>>('@userActions/ExitSurvey'), switchToOldDot: jest.fn()}));
 jest.mock('@navigation/Navigation', () => ({__esModule: true, default: {dismissModal: jest.fn()}}));
