@@ -9866,6 +9866,35 @@ describe('PolicyUtils', () => {
                 expect(findVendorByID(syncedPolicy, 'zb-1')).toBeUndefined();
             });
 
+            it('finds an Odoo vendor when another integration matches the vendors', () => {
+                // Given a workspace that matches vendors on QBO and still holds the Odoo vendors of older expenses
+                const qboPolicy = buildQBOPolicy(CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD, [{id: 'v-1', name: 'Acme', currency: CONST.CURRENCY.USD}]);
+                const policy = createMock<Policy>({
+                    ...qboPolicy,
+                    connections: {
+                        ...qboPolicy.connections,
+                        [CONST.POLICY.CONNECTIONS.NAME.ODOO]: {
+                            config: {},
+                            data: {
+                                vendors: [
+                                    {id: 'odoo-1', name: 'John Doe', displayName: 'Acme, John Doe', email: 'john@acme.com', type: 'contact'},
+                                    {id: 'odoo-2', name: 'Fallback Name', displayName: '', type: 'contact'},
+                                ],
+                            },
+                        },
+                    },
+                });
+
+                // When vendors of both connections are looked up
+                // Then the QBO vendor comes from the active list, and the Odoo vendors are found with their display name, or their name when they have none
+                expect(getActiveVendorMatchingIntegration(policy)).toBe(CONST.POLICY.CONNECTIONS.NAME.QBO);
+                expect(findVendorByID(policy, 'v-1')?.name).toBe('Acme');
+                expect(findVendorByID(policy, 'odoo-1')).toEqual({id: 'odoo-1', name: 'Acme, John Doe', currency: '', email: 'john@acme.com'});
+                expect(findVendorByID(policy, 'odoo-2')).toEqual({id: 'odoo-2', name: 'Fallback Name', currency: '', email: ''});
+                expect(findVendorByID(policy, 'odooMissing')).toBeUndefined();
+                expect(getMatchingVendorByID(policy, 'odoo-1')).toBeUndefined();
+            });
+
             it('resolves a Xero supplier (normalized) from connections.xero.data.contacts (R4)', () => {
                 const policy = buildXeroPolicy({xc1: {id: 'xc1', name: 'Acme Xero', email: 'acme@example.com'}});
                 expect(findVendorByID(policy, 'xc1')).toEqual({id: 'xc1', name: 'Acme Xero', currency: '', email: 'acme@example.com'});
