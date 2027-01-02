@@ -51,7 +51,7 @@ jest.mock('@components/OfflineWithFeedback', () => {
         default: MockOfflineWithFeedback,
     };
 });
-jest.mock('@components/MenuItemSectionRoot', () => {
+jest.mock('@components/MenuItem/presets/MenuItemSectionRoot', () => {
     function MockMenuItemSectionRoot({children}: {children: ReactNode}) {
         return children;
     }
