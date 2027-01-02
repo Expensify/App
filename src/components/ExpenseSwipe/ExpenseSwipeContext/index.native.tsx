@@ -1,10 +1,10 @@
+import type {ExpenseSwipeControls} from '@components/ExpenseSwipe/types';
+
 // Connects the expense arrows in a report's header with the swipe over the content below it. The arrows know which expenses
 // are next to the open one and how to open them, and they are not an ancestor of the content.
 import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
 import React, {createContext, useContext, useState} from 'react';
-
-import type {ExpenseSwipeControls} from './types';
 
 const ExpenseSwipeControlsContext = createContext<ExpenseSwipeControls | null>(null);
 const ExpenseSwipeControlsRefContext = createContext<(controls: ExpenseSwipeControls | null) => void>(() => {});
