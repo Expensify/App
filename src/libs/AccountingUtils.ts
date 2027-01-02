@@ -95,7 +95,6 @@ function getExportedToDisplayName(value: string): string {
 const ACCOUNTING_CONNECTION_BETAS = {
     [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: CONST.BETAS.BUSINESS_CENTRAL,
     [CONST.POLICY.CONNECTIONS.NAME.ODOO]: CONST.BETAS.ODOO,
-    [CONST.POLICY.CONNECTIONS.NAME.COUNT]: CONST.BETAS.COUNT,
 } as const satisfies Partial<Record<ConnectionName, Beta>>;
 
 function isOnboardingAccountingConnector(name: string): name is OnboardingAccountingConnector {

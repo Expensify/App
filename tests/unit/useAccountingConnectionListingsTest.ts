@@ -256,9 +256,9 @@ describe('useAccountingConnectionListings', () => {
         expect(acumatica?.onConnect).toBeUndefined();
     });
 
-    it('should start the COUNT sign-in flow from its card for a workspace in the COUNT beta', () => {
-        // Given a workspace enrolled in the COUNT beta
-        mockEnabledBetas = [CONST.BETAS.COUNT];
+    it('should offer COUNT without any beta and start its sign-in flow from its card', () => {
+        // Given a workspace with no accounting connection and no betas, since COUNT no longer needs one
+        mockEnabledBetas = [];
 
         // When the admin presses Connect on the COUNT card
         findListing(CONST.POLICY.CONNECTIONS.NAME.COUNT)?.onConnect?.();
