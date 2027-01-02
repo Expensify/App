@@ -11,7 +11,7 @@ title: Justify ESLint rule disables
 
 For **temporary** suppressions (e.g. the fix requires a large refactor that is out of scope), prefer widening the seatbelt baseline with `SEATBELT_INCREASE` instead — that keeps the violation visible so it can still be fixed later. See [`LINTING.md`](../../../../contributingGuides/LINTING.md) for full guidance on choosing between the two approaches.
 
-When `eslint-disable` is used, a justification comment is required so that reviewers and future maintainers understand why the rule was deliberately suppressed.
+When `eslint-disable` is used, a justification after `--` is required so that reviewers and future maintainers understand why the rule was deliberately suppressed.
 
 ### Incorrect
 
@@ -25,8 +25,7 @@ useEffect(() => {
 ### Correct
 
 ```tsx
-// eslint-disable-next-line react-hooks/exhaustive-deps
-// Dependencies are intentionally omitted - this effect should only run on mount
+// eslint-disable-next-line react-hooks/exhaustive-deps -- this effect should only run on mount
 useEffect(() => {
   initializeComponent();
 }, []);
@@ -39,7 +38,7 @@ useEffect(() => {
 Flag ONLY when ALL of these are true:
 
 - An ESLint rule is disabled (via `eslint-disable`, `eslint-disable-next-line`, etc.)
-- The disable statement lacks an accompanying comment explaining the reason
+- The disable statement has no reason after `--`, or the text there does not explain why the rule cannot apply
 
 **Also consider flagging if:**
 
@@ -47,7 +46,7 @@ Flag ONLY when ALL of these are true:
 
 **DO NOT flag if:**
 
-- The disablement is justified with a clear comment explaining why the rule is disabled
+- The reason after `--` clearly explains why the rule is disabled
 
 **Search Patterns** (hints for reviewers):
 - `eslint-disable`

@@ -895,7 +895,7 @@ const name = user?.name ?? "default name";
 
 ### When `||` is the right operator
 
-`??` only falls back on `null` and `undefined`. Use `||` when an empty string, `0` or `false` must fall back too, and leave a comment saying why.
+`??` only falls back on `null` and `undefined`. Use `||` when an empty string, `0` or `false` must fall back too, and cover that case with a test.
 
 This comes up often because many API fields represent "unset" as an empty string rather than `null`:
 
@@ -1316,7 +1316,7 @@ In most cases, a custom hook is a better pattern to use than an HOC or Render Pr
 
 ### Should I wrap all my inline functions with `useCallback()` or move them out of the component if they have no dependencies?
 
-The answer depends on whether you need a stable reference for the function. If there are no dependencies, you could move the function out of the component. If there are dependencies, you could use `useCallback()` to ensure the reference updates only when the dependencies change. However, it's important to note that using `useCallback()` may have a performance penalty, although the trade-off is still debated. You might choose to do nothing at all if there is no obvious performance downside to declaring a function inline. It's recommended to follow the guidance in the [React documentation](https://react.dev/reference/react/useCallback#should-you-add-usecallback-everywhere) and add the optimization only if necessary. If it's not obvious why such an optimization (i.e. `useCallback()` or `useMemo()`) would be used, leave a code comment explaining the reasoning to aid reviewers and future contributors.
+The answer depends on whether you need a stable reference for the function. If there are no dependencies, you could move the function out of the component. If there are dependencies, you could use `useCallback()` to ensure the reference updates only when the dependencies change. However, it's important to note that using `useCallback()` may have a performance penalty, although the trade-off is still debated. You might choose to do nothing at all if there is no obvious performance downside to declaring a function inline. It's recommended to follow the guidance in the [React documentation](https://react.dev/reference/react/useCallback#should-you-add-usecallback-everywhere) and add the optimization only if necessary. If it's not obvious why such an optimization (i.e. `useCallback()` or `useMemo()`) is needed, add a test or a measurement in the PR that shows the problem it prevents.
 
 ### Why does `useState()` sometimes get initialized with a function?
 
@@ -1332,7 +1332,7 @@ No! It is easy to confuse `useCallback()` with a memoization helper like `_.memo
 
 ### What is the `exhaustive-deps` lint rule? Can I ignore it?
 
-A `useEffect()` that does not include referenced props or state in its dependency array is [usually a mistake](https://legacy.reactjs.org/docs/hooks-faq.html#is-it-safe-to-omit-functions-from-the-list-of-dependencies) as often we want effects to re-run when those dependencies change. However, there are some cases where we might actually only want to re-run the effect when only some of those dependencies change. We determined the best practice here should be to allow disabling the “next line” with a comment `//eslint-disable-next-line react-hooks/exhaustive-deps` and an additional comment explanation so the next developer can understand why the rule was not used.
+A `useEffect()` that does not include referenced props or state in its dependency array is [usually a mistake](https://legacy.reactjs.org/docs/hooks-faq.html#is-it-safe-to-omit-functions-from-the-list-of-dependencies) as often we want effects to re-run when those dependencies change. However, there are some cases where we might actually only want to re-run the effect when only some of those dependencies change. We determined the best practice here should be to allow disabling the “next line” with `// eslint-disable-next-line react-hooks/exhaustive-deps -- <reason>` so the next developer can understand why the rule was not used.
 
 ### Should I declare my components with arrow functions (`const`) or the `function` keyword?
 

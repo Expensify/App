@@ -11,12 +11,12 @@ This philosophy guides how we identify, prioritize, and remove technical debt so
 ## Rules
 
 ### Technical debt MUST be reported as a GitHub issue, not a TODO comment
-Do not leave `TODO` comments in the code as a way to track debt. Instead, open a GH issue describing the problem and its impact, and reference it from a code comment if useful context is needed at the call site.
+Do not leave `TODO` comments in the code as a way to track debt. Instead, open a GH issue describing the problem, its impact and where it is in the code.
 
 ### Example
 ❌ BAD: `// TODO: refactor this once we have time`
 
-✅ GOOD: A GH issue describing the work that needs to be done, linked from a short comment if needed
+✅ GOOD: A GH issue describing the work that needs to be done, with a permalink to the code
 
 ### Technical debt introduced to unblock a deploy or fire MUST be fixed promptly
 If a shortcut is taken under time pressure (e.g., a deploy blocker fix), the follow-up GH issue MUST be filed immediately, assigned, and labeled Daily and Fire-Cleanup so it's addressed with urgency.
