@@ -128,7 +128,7 @@ function ReportFetchHandler() {
     const hasCreatedLegacyThreadRef = useRef(false);
     const didSubscribeToReportLeavingEvents = useRef(false);
     const joinedSecureLinkReportIDRef = useRef<string | undefined>(undefined);
-    // The last fetch around a linked message, with the pages stored when it was sent. Its answer changes the stored pages, so comparing them tells if it has arrived.
+    // The last fetch around a linked message, with the pages stored when it was sent. Its answer counts as arrived once those pages change.
     const linkedFetchRef = useRef<{reportID: string | undefined; pages: OnyxEntry<Pages>} | undefined>(undefined);
     const newestPageLoadedReportIDRef = useRef<string | undefined>(undefined);
     const hiddenPreMountFetchedRouteRef = useRef<Pick<ReportScreenRoute, 'key' | 'params'> | undefined>(undefined);
@@ -175,7 +175,7 @@ function ReportFetchHandler() {
     const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
     const prevTransactionThreadReportID = usePrevious(transactionThreadReportID);
-    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportLoadingState, visibleTransactions?.length ?? 0, reportActions);
+    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportIDFromRoute, reportLoadingState, visibleTransactions?.length ?? 0, reportActions, transactionThreadReportID);
 
     const isTransactionThreadView = isReportTransactionThread(report);
 
@@ -378,7 +378,7 @@ function ReportFetchHandler() {
         if (!transactionThreadReportID || !route?.params?.reportActionID || !isOneTransactionThread(childReport, report, linkedAction, undefined, reportActions)) {
             return;
         }
-        // Clearing the link changes the route, and the effect below then fetches the newest page. Skip that fetch if the answer for the link already included it.
+        // Clearing the link re-runs the route fetch, which loads the newest page. Skip it if the answer for the link already included that page.
         const hasLinkedFetchAnswer = linkedFetchRef.current?.reportID === reportIDFromRoute && linkedFetchRef.current?.pages !== reportActionPages;
         newestPageLoadedReportIDRef.current = hasLinkedFetchAnswer && !hasNewerActions ? reportIDFromRoute : undefined;
         navigation.setParams({reportActionID: ''});

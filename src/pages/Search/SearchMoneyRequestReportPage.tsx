@@ -209,8 +209,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
     // Tracks initial mount to ensure openReport is called once for multi-transaction reports
     const isInitialMountRef = useRef(true);
     const prevReportIDFromRoute = usePrevious(reportIDFromRoute);
-    const prevOneTransactionID = usePrevious(oneTransactionID);
-    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportLoadingState, visibleTransactions.length, reportActions);
+    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportIDFromRoute, reportLoadingState, visibleTransactions.length, reportActions, transactionThreadReportID);
 
     useEffect(() => {
         // Reset flag when reportID changes (screen stays mounted but navigates to different report)
@@ -240,8 +239,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
         }
 
         // The expense and its thread come with the answer to the first fetch, so there is nothing left to fetch.
-        const wasExpenseReplaced = !!prevOneTransactionID && prevOneTransactionID !== oneTransactionID;
-        if (!isInitialMountRef.current && didFirstLoadAddExpenses && !wasExpenseReplaced) {
+        if (!isInitialMountRef.current && didFirstLoadAddExpenses) {
             return;
         }
 

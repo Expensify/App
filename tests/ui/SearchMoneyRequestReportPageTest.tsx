@@ -177,6 +177,7 @@ type RenderOptions = {
     routeReportID?: string;
     parentReportLoadingState?: OnyxTypes.ReportLoadingState;
     reportLoadingState?: OnyxTypes.ReportLoadingState;
+    hasThreadMessages?: boolean;
 };
 
 /** Seeds the real REPORT_ACTIONS collection so getReportAction()/getIOUActionForTransactionID() (both real,
@@ -204,6 +205,7 @@ function mockPageData(options: RenderOptions) {
         snapshotData,
         parentReportLoadingState,
         reportLoadingState = mockReportLoadingState,
+        hasThreadMessages = true,
     } = options;
     // `'report' in options` distinguishes "not passed" (default to mockReport) from an explicit
     // `{report: undefined}` (the report-not-loaded-yet case) — a destructuring default would swallow the latter.
@@ -221,6 +223,9 @@ function mockPageData(options: RenderOptions) {
     mockUseOnyx.mockImplementation((key: string) => {
         if (parentReportLoadingState && key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${report?.parentReportID}`) {
             return [parentReportLoadingState, {status: 'loaded'}];
+        }
+        if (key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReportID}`) {
+            return [hasThreadMessages, {status: 'loaded'}];
         }
         if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`) {
             return [reportLoadingState, {status: 'loaded'}];
@@ -478,6 +483,55 @@ describe('SearchMoneyRequestReportPage report fetching', () => {
 
         // Then the report is fetched again, because the pending answer may be for the report without this expense and its comments
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the report again when the first answer leaves out the messages of its only expense', async () => {
+        // Given an expense report with nothing cached, so the page can't see that an expense was removed elsewhere while it loads
+        const {rerender} = renderPage({reportLoadingState: firstLoadPending});
+        await waitForBatchedUpdatesWithAct();
+        mockOpenReport.mockClear();
+
+        // When the answer was sent for two expenses, and only the other one is left once it is stored
+        mockPageData({...oneExpense, hasThreadMessages: false});
+        rerender(<SearchMoneyRequestReportPage {...pageProps} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is fetched again, because the messages of the remaining expense are still missing
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the report again when an expense is deleted before the first load brings the thread of the one that is left', async () => {
+        // Given two cached expenses without cached messages, and the user deletes the second one, so the first expense of the list stays the same
+        const pendingDelete = {...deletedTransaction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
+        const {rerender} = renderPage({allReportTransactions: {txn2: remainingTransaction, txn1: deletedTransaction}, reportLoadingState: firstLoadPending});
+        await waitForBatchedUpdatesWithAct();
+        mockPageData({allReportTransactions: {txn2: remainingTransaction, txn1: pendingDelete}, reportLoadingState: firstLoadPending});
+        rerender(<SearchMoneyRequestReportPage {...pageProps} />);
+        await waitForBatchedUpdatesWithAct();
+        mockOpenReport.mockClear();
+
+        // When the answer brings the thread of the other one
+        mockPageData({...oneExpense, allReportTransactions: {txn2: remainingTransaction, txn1: pendingDelete}});
+        rerender(<SearchMoneyRequestReportPage {...pageProps} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the report is fetched again, because that answer was for two expenses and nothing else would load the newest messages of the one that is left
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the next report opened in the same panel before the first load finishes', async () => {
+        // Given a report whose first load is still on its way
+        const {rerender} = renderPage({reportLoadingState: firstLoadPending});
+        await waitForBatchedUpdatesWithAct();
+        mockOpenReport.mockClear();
+
+        // When the user moves on to another report with the arrows, which reuse the open panel
+        const otherProps = {route: {...pageProps.route, params: {reportID: OTHER_REPORT_ID, backTo: undefined}}} as unknown as typeof pageProps;
+        rerender(<SearchMoneyRequestReportPage {...otherProps} />);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then that report is fetched, because the pending answer is for the previous one
+        expect(mockOpenReport.mock.calls.filter(([params]) => params.reportID === OTHER_REPORT_ID)).toHaveLength(1);
     });
 
     it.each([
