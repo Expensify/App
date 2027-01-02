@@ -175,7 +175,7 @@ function canPay(
     const isReimbursed = isSettled(report);
 
     const isExported = report.isExportedToIntegration ?? false;
-    const hasExportError = hasExportErrorUtil(undefined, report);
+    const hasExportError = hasExportErrorUtil(report);
     const didExportFail = !isExported && hasExportError;
 
     if (
@@ -236,7 +236,7 @@ function canExport(report: Report, currentUserLogin: string, policy?: Policy, tr
         return false;
     }
 
-    const hasExportError = hasExportErrorUtil(undefined, report);
+    const hasExportError = hasExportErrorUtil(report);
     if (syncEnabled && !hasExportError) {
         return false;
     }

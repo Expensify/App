@@ -126,6 +126,22 @@ describe('createMoveExpenseReportNVPSelector', () => {
             [outstandingReportNVPKey]: {private_isArchived: archivedAt},
         });
     });
+
+    it('selects the exportFailedTime of the current report only', () => {
+        // Given a current report and an outstanding report whose exports failed
+        const currentReportNVPKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${currentReport.reportID}`;
+        const outstandingReportNVPKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${outstandingReport.reportID}`;
+        const reportNameValuePairs = {
+            [currentReportNVPKey]: {exportFailedTime: '1708946640843000'},
+            [outstandingReportNVPKey]: {exportFailedTime: '1708946640843000'},
+        };
+
+        // When we select the name-value pairs
+        // Then only the current report keeps its exportFailedTime, because only its actions depend on whether its export failed
+        expect(createMoveExpenseReportNVPSelector(outstandingReportsByPolicyID, currentReport.reportID)(reportNameValuePairs)).toEqual({
+            [currentReportNVPKey]: {exportFailedTime: '1708946640843000'},
+        });
+    });
 });
 
 describe('getStableReportSelector', () => {

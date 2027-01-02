@@ -16,6 +16,7 @@ import useTimeSensitiveAddDepositAccount from './hooks/useTimeSensitiveAddDeposi
 import useTimeSensitiveAddPaymentCard from './hooks/useTimeSensitiveAddPaymentCard';
 import useTimeSensitiveBilling from './hooks/useTimeSensitiveBilling';
 import useTimeSensitiveCards from './hooks/useTimeSensitiveCards';
+import useTimeSensitiveFailedExports from './hooks/useTimeSensitiveFailedExports';
 import useTimeSensitiveHomeAddress from './hooks/useTimeSensitiveHomeAddress';
 import useTimeSensitiveLockedBankAccount from './hooks/useTimeSensitiveLockedBankAccount';
 import useTimeSensitiveNetSuiteMigration from './hooks/useTimeSensitiveNetSuiteMigration';
@@ -39,6 +40,7 @@ import FixPersonalCardConnection from './items/FixPersonalCardConnection';
 import FixPolicyConnection from './items/FixPolicyConnection';
 import PayOverdueInvoice from './items/PayOverdueInvoice';
 import RenewSubscription from './items/RenewSubscription';
+import RetryFailedExports from './items/RetryFailedExports';
 import ReviewCardFraud from './items/ReviewCardFraud';
 import UnlockBankAccount from './items/UnlockBankAccount';
 import UpgradeNetSuiteConnection from './items/UpgradeNetSuiteConnection';
@@ -92,6 +94,7 @@ function useTimeSensitiveItems(): React.ReactNode[] {
     const {pendingSignerInfo} = useTimeSensitiveSignerInfo();
     const {wiseMoreInfoNeededBankAccounts} = useTimeSensitiveWiseMoreInfoNeeded();
     const {netSuiteMigrationPolicies} = useTimeSensitiveNetSuiteMigration();
+    const failedExportsToRetry = useTimeSensitiveFailedExports();
 
     // Get card feed errors for company card connections (Release 4)
     const cardFeedErrors = useCardFeedErrors();
@@ -122,15 +125,16 @@ function useTimeSensitiveItems(): React.ReactNode[] {
     // 8. Locked bank accounts (workspace VBAs and personal)
     // 9. Broken policy connections (accounting + HR)
     // 10. NetSuite connections requiring OAuth 2.0 migration
-    // 11. Add home address (commuter exclusions, homeAndOffice method)
-    // 12. Add payment card (trial ended, no payment card)
-    // 13. Add bank account for a queued reimbursement, or a deposit account for a workspace collecting details
-    // 14. Enter signer info for global bank accounts
-    // 15. Send Wise the info it asked for to enable global reimbursements
-    // 16. Expensify card shipping
-    // 17. Expensify card activation
-    // 18. Virtual Expensify card needs personal details
-    // 19. Digital wallet addition needs confirming
+    // 11. Export failed reports again after the accounting connection works
+    // 12. Add home address (commuter exclusions, homeAndOffice method)
+    // 13. Add payment card (trial ended, no payment card)
+    // 14. Add bank account for a queued reimbursement, or a deposit account for a workspace collecting details
+    // 15. Enter signer info for global bank accounts
+    // 16. Send Wise the info it asked for to enable global reimbursements
+    // 17. Expensify card shipping
+    // 18. Expensify card activation
+    // 19. Virtual Expensify card needs personal details
+    // 20. Digital wallet addition needs confirming
     const items: React.ReactNode[] = [];
 
     // Priority 1: Failed billing for existing customers
@@ -234,22 +238,33 @@ function useTimeSensitiveItems(): React.ReactNode[] {
             />,
         );
     }
-    // Priority 11: Add home address (commuter exclusions, homeAndOffice method)
+    // Priority 11: Failed exports to offer again after the accounting connection works
+    for (const failedExports of failedExportsToRetry) {
+        items.push(
+            <RetryFailedExports
+                key={`retry-failed-exports-${failedExports.policyID}`}
+                policyID={failedExports.policyID}
+                policyName={failedExports.policyName}
+                integrationName={failedExports.integrationName}
+            />,
+        );
+    }
+    // Priority 12: Add home address (commuter exclusions, homeAndOffice method)
     if (shouldShowAddHomeAddress) {
         items.push(<AddHomeAddress key="add-home-address" />);
     }
-    // Priority 12: Add payment card (trial ended, no payment card)
+    // Priority 13: Add payment card (trial ended, no payment card)
     if (shouldShowAddPaymentCard) {
         items.push(<AddPaymentCard key="add-payment-card" />);
     }
-    // Priority 13: Add bank account for a queued reimbursement
+    // Priority 14: Add bank account for a queued reimbursement
     if (shouldShowAddBankAccount) {
         items.push(<AddBankAccount key="add-bank-account" />);
     } else if (shouldShowAddDepositAccount) {
-        // Priority 13: Add a deposit account so a workspace with reimbursements enabled can pay the user.
+        // Priority 14: Add a deposit account so a workspace with reimbursements enabled can pay the user.
         items.push(<AddDepositAccount key="add-deposit-account" />);
     }
-    // Priority 14: Enter signer info for global bank accounts
+    // Priority 15: Enter signer info for global bank accounts
     for (const item of pendingSignerInfo) {
         items.push(
             <EnterSignerInfo
@@ -260,7 +275,7 @@ function useTimeSensitiveItems(): React.ReactNode[] {
             />,
         );
     }
-    // Priority 15: Send Wise the info it asked for to enable global reimbursements
+    // Priority 16: Send Wise the info it asked for to enable global reimbursements
     for (const bankAccount of wiseMoreInfoNeededBankAccounts) {
         items.push(
             <VerifyWiseBankAccount
@@ -270,7 +285,7 @@ function useTimeSensitiveItems(): React.ReactNode[] {
             />,
         );
     }
-    // Priority 16: Expensify card shipping
+    // Priority 17: Expensify card shipping
     if (shouldShowAddShippingAddress) {
         for (const card of cardsNeedingShippingAddress) {
             items.push(
@@ -281,7 +296,7 @@ function useTimeSensitiveItems(): React.ReactNode[] {
             );
         }
     }
-    // Priority 17: Expensify card activation
+    // Priority 18: Expensify card activation
     if (shouldShowActivateCard) {
         for (const card of cardsNeedingActivation) {
             items.push(
@@ -292,7 +307,7 @@ function useTimeSensitiveItems(): React.ReactNode[] {
             );
         }
     }
-    // Priority 18: Virtual Expensify card needs personal details before reveal
+    // Priority 19: Virtual Expensify card needs personal details before reveal
     if (shouldShowAddVirtualCardPersonalDetails) {
         for (const card of virtualCardsNeedingPersonalDetails) {
             items.push(
@@ -303,7 +318,7 @@ function useTimeSensitiveItems(): React.ReactNode[] {
             );
         }
     }
-    // Priority 19: Confirm a digital wallet addition
+    // Priority 20: Confirm a digital wallet addition
     if (shouldShowConfirmDigitalWalletAddition) {
         for (const card of cardsPendingDigitalWalletApproval) {
             items.push(

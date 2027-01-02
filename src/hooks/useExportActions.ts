@@ -21,6 +21,7 @@ import type * as OnyxTypes from '@src/types/onyx';
 import type {OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
+import {exportFailedTimeSelector} from '@selectors/ReportNameValuePairs';
 import Onyx from 'react-native-onyx';
 
 import useAlertModals from './useAlertModals';
@@ -55,6 +56,7 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
     const styles = useThemeStyles();
 
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(reportID)}`);
+    const [exportFailedTime] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(moneyRequestReport?.reportID)}`, {selector: exportFailedTimeSelector});
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [integrationsExportTemplates] = useOnyx(ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES);
     const [csvExportLayouts] = useOnyx(ONYXKEYS.NVP_CSV_EXPORT_LAYOUTS);
@@ -259,7 +261,7 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
 
     // The accounting export actions (export to integration / mark as exported) the user is allowed to perform on the report
     const secondaryExportActions: string[] = moneyRequestReport
-        ? getReportAccountingExportActions(accountID, currentUserLogin ?? '', moneyRequestReport, bankAccountList, policy ?? undefined, reportActions)
+        ? getReportAccountingExportActions(accountID, currentUserLogin ?? '', moneyRequestReport, bankAccountList, policy ?? undefined, reportActions, exportFailedTime)
         : [];
 
     // Assemble the export submenu from its pre-sorted groups (accounting actions, custom templates, default templates), with a divider between each non-empty group

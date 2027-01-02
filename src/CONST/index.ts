@@ -2367,6 +2367,7 @@ const CONST = {
             PENDING_RTER: 'pendingRTER',
             PENDING_TRANSACTIONS: 'pendingTransactions',
             SCANNING_RECEIPT: 'scanningReceipt',
+            FAILED_EXPORT_TO_RETRY: 'failedExportToRetry',
         },
         REPORT_PREVIEW_ACTIONS: {
             VIEW: 'view',
@@ -11065,6 +11066,7 @@ const CONST = {
         HAS_EMPLOYEE_LIST_ERROR: 'hasEmployeeListError',
         HAS_REIMBURSEMENT_EXPORT_ERROR: 'hasReimbursementExportError',
         HAS_SYNC_ERRORS: 'hasSyncError',
+        HAS_FAILED_EXPORTS_TO_RETRY: 'hasFailedExportsToRetry',
         HAS_SUBSCRIPTION_ERRORS: 'hasSubscriptionError',
         HAS_REIMBURSEMENT_ACCOUNT_ERRORS: 'hasReimbursementAccountErrors',
         HAS_LOGIN_LIST_ERROR: 'hasLoginListError',
