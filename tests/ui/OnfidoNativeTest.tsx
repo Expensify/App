@@ -1,6 +1,9 @@
-import {act, render} from '@testing-library/react-native';
+import {act, render, renderHook} from '@testing-library/react-native';
 
+import {LocaleContext} from '@components/LocaleContextProvider';
 import Onfido from '@components/Onfido/index.native';
+
+import useLocalize from '@hooks/useLocalize';
 
 import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
@@ -80,6 +83,27 @@ describe('Onfido (native)', () => {
         // Then the SDK is started once with the token, since starting it again would open a second flow
         expect(instance.start).toHaveBeenCalledTimes(1);
         expect(instance.start).toHaveBeenCalledWith(expect.objectContaining({sdkToken: 'sdk-token'}));
+    });
+
+    it('starts the SDK in the language the user picked in Expensify', () => {
+        // Given a user who picked Spanish in Expensify, whose device may be set to another language
+        const defaultLocaleContext = renderHook(() => useLocalize()).result.current;
+        render(
+            <LocaleContext.Provider value={{...defaultLocaleContext, preferredLocale: CONST.LOCALES.ES}}>
+                <Onfido
+                    sdkToken="sdk-token"
+                    onSuccess={jest.fn()}
+                    onUserExit={jest.fn()}
+                    onError={jest.fn()}
+                />
+            </LocaleContext.Provider>,
+        );
+
+        // When the SDK starts
+        const instance = EntrustIdv.instances.at(-1);
+
+        // Then it gets Spanish, so the flow doesn't follow the device language like the native SDK did before
+        expect(instance?.start).toHaveBeenCalledWith(expect.objectContaining({configuration: expect.objectContaining({localisation: {language: 'es'}})}));
     });
 
     it('handles only the first completion when the SDK fires it twice', () => {
