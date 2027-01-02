@@ -270,6 +270,9 @@ function useReconcileSelectionWithData({
             const groupClaimChangesByRowKey = new Map<string, GroupClaimChange>();
             // Groups whose header selection ended in this refresh. A shared row can still name one of them while it is off that group's page, so the claim is ended on every row.
             const endedGroupKeys = new Set<string>();
+            // Rows listed by one group but stored under another, such as an expense that a second checked group holds. The group they are stored under covers them too,
+            // as long as it comes later in the list, since a group is stamped once, when the loop reaches it.
+            const rowKeysListedByOtherGroups = new Map<string, string[]>();
             // The expenses unchecked out of groups checked while collapsed, rebuilt from the rows that loaded, since the groups' refreshed figures take in any edit to them
             const uncheckedRowKeys = new Set(Object.keys(getUncheckedRowsOfGroupEntries(selectedTransactions)));
             const refreshedUncheckedRows = new Map<string, SelectedTransactionInfo>();
@@ -529,15 +532,29 @@ function useReconcileSelectionWithData({
                 // after a new child lands in it (the create path bumps `count` without touching the selection).
                 if (reportKey) {
                     // Each report owns its expenses, so checking it only needs its own rows. Other groups can
-                    // share expenses or keep selected rows off the current page.
-                    const selectionForCoverage: SelectedTransactions = isExpenseReportType ? {} : newTransactionList;
+                    // share expenses or keep selected rows off the current page, so theirs also take in what is stored under
+                    // the group. Reading the whole selection instead would cost every group a pass over all the others' rows.
+                    const selectionForCoverage: SelectedTransactions = {};
+                    const storedKeys = isExpenseReportType ? [] : [reportKey, ...(selectedRowKeysByGroupKey.get(reportKey) ?? []), ...(rowKeysListedByOtherGroups.get(reportKey) ?? [])];
+                    for (const key of storedKeys) {
+                        const selectedEntry = newTransactionList[key];
+                        if (selectedEntry) {
+                            selectionForCoverage[key] = selectedEntry;
+                        }
+                    }
                     for (const transactionItem of transactionGroup.transactions) {
                         const listKey = transactionItem.keyForList ?? transactionItem.transactionID;
                         const selectedEntry = newTransactionList[listKey];
                         if (!selectedEntry) {
                             continue;
                         }
-                        selectionForCoverage[listKey] = {...selectedEntry, groupKey: selectedEntry.groupKey ?? reportKey};
+                        const entryGroupKey = selectedEntry.groupKey ?? reportKey;
+                        selectionForCoverage[listKey] = {...selectedEntry, groupKey: entryGroupKey};
+                        if (!isExpenseReportType && entryGroupKey !== reportKey) {
+                            const rowKeys = rowKeysListedByOtherGroups.get(entryGroupKey) ?? [];
+                            rowKeys.push(listKey);
+                            rowKeysListedByOtherGroups.set(entryGroupKey, rowKeys);
+                        }
                     }
 
                     const stampedSelection = stampGroupCoverageFlags({

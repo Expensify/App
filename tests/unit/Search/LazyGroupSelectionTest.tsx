@@ -2546,6 +2546,124 @@ describe('Lazily loaded group selection', () => {
         expect(result.current.areAllMatchingItemsSelected).toBe(true);
     });
 
+    describe('refreshing a selection that spans many reports', () => {
+        const buildReports = (from: number, to: number) =>
+            Array.from({length: to - from + 1}, (_, index) => makeExpenseReport(`report-${from + index}`, [`report-${from + index}-transaction-1`, `report-${from + index}-transaction-2`]));
+
+        /** The fields a refresh writes on the rows of a report whose every expense is selected. */
+        const getWholeReportCoverage = (reports: TransactionReportGroupListItemType[]) =>
+            Object.fromEntries(
+                reports.flatMap((report) =>
+                    report.transactions.map((transaction) => [
+                        transaction.keyForList,
+                        {isSelected: true, groupKey: report.keyForList, isEntireGroupSelected: true, coveredGroupCount: report.transactions.length},
+                    ]),
+                ),
+            );
+
+        const getCoverage = (result: ReturnType<typeof renderReportSelection>['result']) =>
+            Object.fromEntries(
+                Object.entries(result.current.selectedTransactions).map(([key, {isSelected, groupKey, isEntireGroupSelected, coveredGroupCount}]) => [
+                    key,
+                    {isSelected, groupKey, isEntireGroupSelected, coveredGroupCount},
+                ]),
+            );
+
+        async function refreshReports(rerender: ReturnType<typeof renderReportSelection>['rerender'], reports: TransactionReportGroupListItemType[]) {
+            reportFilteredData = reports;
+            rerender({});
+            await act(async () => waitForBatchedUpdatesWithAct());
+        }
+
+        it('keeps every other report wholly selected after one is unchecked and another gains an expense', async () => {
+            // Given four reports selected with the header checkbox, then the second one unchecked
+            const [first, second, third, fourth] = buildReports(1, 4);
+            reportFilteredData = [first, second, third, fourth];
+            const {result, rerender} = renderReportSelection();
+            await act(async () => {
+                result.current.toggleAll();
+                await waitForBatchedUpdatesWithAct();
+            });
+            await act(async () => {
+                result.current.toggle(second, second.transactions);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When a refresh adds an expense to the third report
+            const grownThird = makeExpenseReport('report-3', ['report-3-transaction-1', 'report-3-transaction-2', 'report-3-transaction-3']);
+            await refreshReports(rerender, [first, second, grownThird, fourth]);
+
+            // Then the unchecked report stays out and each other report is covered at its own size, since each one's coverage comes from its own rows
+            expect(getCoverage(result)).toEqual(getWholeReportCoverage([first, grownThird, fourth]));
+        });
+
+        it('wholly selects the reports a new page brings while all matching items are selected', async () => {
+            // Given all matching items selected with two reports loaded, then one report unchecked
+            const [first, second, third, fourth] = buildReports(1, 4);
+            reportFilteredData = [first, second];
+            const {result, rerender} = renderReportSelection();
+            await act(async () => {
+                result.current.selectAllMatchingItems(true);
+                await waitForBatchedUpdatesWithAct();
+            });
+            await act(async () => {
+                result.current.toggle(first, first.transactions);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When the next page loads
+            await refreshReports(rerender, [first, second, third, fourth]);
+
+            // Then its reports are wholly selected as well, since the selection stands for every match except the unchecked report
+            expect(getCoverage(result)).toEqual(getWholeReportCoverage([second, third, fourth]));
+        });
+
+        it('stops counting an expense toward the report it left when its new report comes first in the list', async () => {
+            // Given the first report checked with both of its expenses
+            const {result, rerender} = renderReportSelection();
+            await act(async () => {
+                result.current.toggle(firstReport);
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // When one of them moves to a report listed above the one it came from
+            await refreshReports(rerender, [makeExpenseReport('report-2', ['report-2-transaction-1', 'report-1-transaction-1']), makeExpenseReport('report-1', ['report-1-transaction-2'])]);
+
+            // Then only the expense still in the first report carries that report's coverage, since a report is covered by the rows it lists
+            const coverage = getCoverage(result);
+            expect(coverage['report-1-transaction-2']).toEqual({isSelected: true, groupKey: 'report-1', isEntireGroupSelected: true, coveredGroupCount: 1});
+            expect(coverage['report-1-transaction-1']).toEqual(expect.objectContaining({isSelected: true, isEntireGroupSelected: undefined, coveredGroupCount: undefined}));
+        });
+    });
+
+    it('reads only the rows of a category group when refreshing its coverage', async () => {
+        // Given two expanded category groups of two expenses each, all selected
+        pagingGroup = buildCategoryGroup(GROUP_KEY, loadedChildren);
+        neighborGroup = buildCategoryGroup(EARLIER_GROUP_KEY, earlierChildren);
+        const {result, rerender} = renderSelection(PagingWrapper);
+        await act(async () => {
+            result.current.toggleAll();
+            await waitForBatchedUpdatesWithAct();
+        });
+        expect(Object.keys(result.current.selectedTransactions)).toHaveLength(4);
+        const stampSpy = jest.spyOn(selectionBuilders, 'stampGroupCoverageFlags');
+
+        try {
+            // When the list refreshes
+            pagingGroup = buildCategoryGroup(GROUP_KEY, [...loadedChildren]);
+            rerender({});
+            await act(async () => waitForBatchedUpdatesWithAct());
+
+            // Then each group is handed its own two rows and not all four, or the work would grow with the number of groups times the whole selection
+            expect(stampSpy.mock.calls.map(([{groupKey, selectedTransactions}]) => [groupKey, Object.keys(selectedTransactions).sort()])).toEqual([
+                [EARLIER_GROUP_KEY, ['3', '4']],
+                [GROUP_KEY, ['1', '2']],
+            ]);
+        } finally {
+            stampSpy.mockRestore();
+        }
+    });
+
     describe('selections that rows alone cannot express', () => {
         async function pressHeader(result: ReturnType<typeof renderSelection>['result'], rows: TransactionListItemType[]) {
             await act(async () => {
