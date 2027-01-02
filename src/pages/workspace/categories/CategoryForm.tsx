@@ -2,6 +2,7 @@ import AutoGrowHeightInputContainer from '@components/AutoGrowHeightInputContain
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import TextInput from '@components/TextInput';
 
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
@@ -10,6 +11,7 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getCategoryNameError, getCategoryNameErrorMessage, getDecodedCategoryName} from '@libs/CategoryUtils';
 import {addErrorMessage} from '@libs/ErrorUtils';
+import mergeRefs from '@libs/mergeRefs';
 import StringUtils from '@libs/StringUtils';
 
 import CONST from '@src/CONST';
@@ -17,6 +19,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/WorkspaceCategoryForm';
 import type {PolicyCategories} from '@src/types/onyx';
 
+import type {RefObject} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React from 'react';
@@ -30,9 +33,18 @@ type CategoryFormProps = {
 
     /** Whether to add bottom safe area padding to the form. Should be false when the parent wrapper already handles it. */
     addBottomSafeAreaPadding?: boolean;
+
+    /** Receives the name as the user types it, for a page that asks before discarding it */
+    onNameChange?: (name: string) => void;
+
+    /** Pass false while a prompt covers the form, so iOS can't refocus the input and raise the keyboard over it */
+    isNameEditable?: boolean;
+
+    /** Lets a page focus the name again after a prompt that covered the form closes */
+    nameInputRef?: RefObject<AnimatedTextInputRef | null>;
 };
 
-function CategoryForm({onSubmit, policyCategories, categoryName, validateEdit, addBottomSafeAreaPadding = true}: CategoryFormProps) {
+function CategoryForm({onSubmit, policyCategories, categoryName, validateEdit, addBottomSafeAreaPadding = true, onNameChange, isNameEditable = true, nameInputRef}: CategoryFormProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput(true);
@@ -77,12 +89,14 @@ function CategoryForm({onSubmit, policyCategories, categoryName, validateEdit, a
             <AutoGrowHeightInputContainer shouldKeepMinimumHeight>
                 {(maxAutoGrowHeight) => (
                     <InputWrapper
-                        ref={inputCallbackRef}
+                        ref={mergeRefs(inputCallbackRef, nameInputRef)}
                         InputComponent={TextInput}
                         defaultValue={decodedCategoryName}
                         label={translate('common.name')}
                         accessibilityLabel={translate('common.name')}
                         inputID={INPUT_IDS.CATEGORY_NAME}
+                        onChangeText={onNameChange}
+                        editable={isNameEditable}
                         role={CONST.ROLE.PRESENTATION}
                         maxAutoGrowHeight={maxAutoGrowHeight}
                         autoGrowSingleLine

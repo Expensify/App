@@ -1,8 +1,10 @@
 import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
@@ -11,9 +13,11 @@ import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceS
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {createPolicyCategory} from '@libs/actions/Policy/Category';
+import focusComposerWithDelay from '@libs/focusComposerWithDelay';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import {hasTags} from '@libs/PolicyUtils';
+import shouldForceKeyboardIfAlreadyFocused from '@libs/shouldForceKeyboardIfAlreadyFocused';
 import StringUtils from '@libs/StringUtils';
 
 import type {SettingsNavigatorParamList} from '@navigation/types';
@@ -25,7 +29,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
-import React from 'react';
+import React, {useRef, useState} from 'react';
 
 import CategoryForm from './CategoryForm';
 
@@ -59,6 +63,17 @@ function DynamicCreateCategoryPage({route}: DynamicCreateCategoryPageProps) {
 
     const policyHasTags = hasTags(policyTags);
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
+    const nameInputRef = useRef<AnimatedTextInputRef | null>(null);
+    const [categoryName, setCategoryName] = useState('');
+    const [isDiscardModalVisible, setIsDiscardModalVisible] = useState(false);
+    const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
+        getHasUnsavedChanges: () => !!categoryName.trim(),
+        onCancel: () => {
+            focusComposerWithDelay(() => nameInputRef.current)(true, undefined, shouldForceKeyboardIfAlreadyFocused());
+        },
+        onVisibilityChange: setIsDiscardModalVisible,
+        shouldCloseRHPOnDiscard: true,
+    });
 
     const createCategory = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FORM>) => {
         createPolicyCategory({
@@ -78,6 +93,7 @@ function DynamicCreateCategoryPage({route}: DynamicCreateCategoryPageProps) {
             policyHasTags,
             reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion(),
         });
+        suppressDiscardPrompt();
         Navigation.goBack(isQuickSettingsFlow ? backPath : undefined);
     };
 
@@ -99,6 +115,9 @@ function DynamicCreateCategoryPage({route}: DynamicCreateCategoryPageProps) {
                 />
                 <CategoryForm
                     onSubmit={createCategory}
+                    onNameChange={setCategoryName}
+                    isNameEditable={!isDiscardModalVisible}
+                    nameInputRef={nameInputRef}
                     policyCategories={policyCategories}
                 />
             </ScreenWrapper>
