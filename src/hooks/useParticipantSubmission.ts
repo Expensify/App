@@ -17,6 +17,7 @@ import {
     setMoneyRequestParticipants,
     setMoneyRequestParticipantsFromReport,
     setMoneyRequestTag,
+    setMoneyRequestVendor,
 } from '@userActions/IOU/MoneyRequest';
 import {setSplitShares} from '@userActions/IOU/Split';
 import {createDraftWorkspace, generateDefaultWorkspaceName} from '@userActions/Policy/Policy';
@@ -213,6 +214,7 @@ function useParticipantSubmission({
             const shouldSetParticipantAutoAssignment = iouType === CONST.IOU.TYPE.CREATE;
             setMoneyRequestParticipantsFromReport(transaction.transactionID, dmReport, userDetails.accountID, shouldSetParticipantAutoAssignment ? isActiveRequest : false);
             setTransactionReport(transaction.transactionID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
+            setMoneyRequestVendor(transaction.transactionID, '', '');
         }
         const iouConfirmationPageRoute = ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, CONST.IOU.TYPE.TRACK, initialTransactionID, dmReportID);
         KeyboardUtils.dismissKeyboardAndExecute(() => {
@@ -267,6 +269,10 @@ function useParticipantSubmission({
         // This handles the case where initialTransaction hasn't loaded yet but we still need to set participants
         if (drafts.length > 0) {
             for (const transaction of drafts) {
+                // Vendors belong to a specific workspace, so clear the draft vendor when switching to a different workspace.
+                if (transaction.participants?.at(0)?.policyID !== selectedPolicyID) {
+                    setMoneyRequestVendor(transaction.transactionID, '', '');
+                }
                 setMoneyRequestParticipants(transaction.transactionID, val);
             }
         } else {
@@ -375,6 +381,7 @@ function useParticipantSubmission({
 
         const isPolicyExpenseChat = effectiveParticipants?.some((participant) => participant.isPolicyExpenseChat);
         if (iouType === CONST.IOU.TYPE.SPLIT && !isPolicyExpenseChat && splitTransaction?.amount && splitTransaction?.currency) {
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Participant.accountID is optional, and filtering missing IDs requires changing split share key handling together
             const participantAccountIDs = effectiveParticipants?.map((participant) => participant.accountID) as number[];
             setSplitShares(splitTransaction, splitTransaction.amount, splitTransaction.currency, participantAccountIDs, userDetails.accountID, getCurrencyDecimals);
         }

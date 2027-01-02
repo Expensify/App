@@ -380,15 +380,7 @@ import createMock from '../utils/createMock';
 import getOnyxValue from '../utils/getOnyxValue';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
 import {fakePersonalDetails} from '../utils/LHNTestUtils';
-import {
-    convertToDisplayString,
-    convertToDisplayStringWithoutCurrency,
-    formatPhoneNumber,
-    getCurrencyDecimalsLocal,
-    getCurrencySymbolLocal,
-    localeCompare,
-    translateLocal,
-} from '../utils/TestHelper';
+import {convertToDisplayString, convertToDisplayStringWithoutCurrency, formatPhoneNumber, getCurrencyDecimalsLocal, localeCompare, translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 type ClosedReportActionMessage = ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.CLOSED>['message'];
@@ -484,7 +476,6 @@ const computeReportName = (
         translate: translateLocal,
         convertToDisplayString,
         convertToDisplayStringWithoutCurrency,
-        getCurrencySymbol: getCurrencySymbolLocal,
         conciergeReportID,
         reportTransactions: buildTransactionsByReportID(transactions),
         isTrackIntentUser: false,
@@ -17880,6 +17871,27 @@ describe('ReportUtils', () => {
                 expect(result?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.ADD);
             });
 
+            it('should not return the ADD badge when submit has cleared the chat outstanding flag', async () => {
+                // Given the chat flag is already false and only this empty report remains
+                const workspaceChat = await setUpEmptyReport(CONST.POLICY.ROLE.USER, {
+                    workspaceChatOverrides: {hasOutstandingChildRequest: false, iouReportID: undefined},
+                });
+
+                // When attention is derived for that chat
+                const result = getReasonAndReportActionThatRequiresAttention({
+                    optionOrReport: workspaceChat,
+                    currentUserLogin: currentUserEmail,
+                    currentUserAccountID,
+                    transactionViolations: undefined,
+                    reportMetadata: undefined,
+                    isReportArchived: false,
+                });
+
+                // Then neither a green dot nor Add shows, because Add only labels a green dot that already exists and never creates one
+                expect(requiresAttentionFromCurrentUser(workspaceChat, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(false);
+                expect(result?.actionBadge).not.toBe(CONST.REPORT.ACTION_BADGE.ADD);
+            });
+
             it('should not return the ADD badge when the current user is approve-only', async () => {
                 // Given the same empty report, but the current user is an approve-only member who can't add expenses
                 const workspaceChat = await setUpEmptyReport(CONST.POLICY.ROLE.APPROVE_ONLY);
@@ -24101,7 +24113,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBeDefined();
@@ -24123,7 +24134,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBeDefined();
@@ -24141,7 +24151,6 @@ describe('ReportUtils', () => {
                 reportAction,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('parentReportAction.reversedTransaction'));
@@ -24158,7 +24167,6 @@ describe('ReportUtils', () => {
                 reportAction,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('parentReportAction.deletedExpense'));
@@ -24179,7 +24187,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBeDefined();
@@ -24193,7 +24200,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.expense'));
@@ -24209,7 +24215,6 @@ describe('ReportUtils', () => {
                 reportAction,
                 linkedTransaction: undefined,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.createExpense'));
@@ -24228,7 +24233,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.receiptScanning', {count: 1}));
@@ -24247,7 +24251,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toBe(translateLocal('iou.receiptMissingDetails'));
@@ -24270,70 +24273,10 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toContain('Coffee Shop');
             expect(result).toContain('$25.00');
-        });
-
-        test('uses full route values for personal distance expenses with invalid commuter metadata', async () => {
-            const policyID = 'distance-policy';
-            const policyWithDistanceRate: Policy = {
-                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
-                id: policyID,
-                customUnits: {
-                    distance: {
-                        name: CONST.CUSTOM_UNITS.NAME_DISTANCE,
-                        customUnitID: 'distance',
-                        rates: {
-                            rate1: {
-                                customUnitRateID: 'rate1',
-                                currency: CONST.CURRENCY.USD,
-                                rate: 76,
-                            },
-                        },
-                        attributes: {
-                            unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                        },
-                    },
-                },
-            };
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policyWithDistanceRate);
-            await waitForBatchedUpdates();
-
-            const transaction: Transaction = {
-                ...createRandomTransaction(1),
-                reportID: mockReportID,
-                iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE_MAP,
-                amount: 415,
-                modifiedAmount: 415,
-                merchant: '5.46 mi @ $0.76 / mi',
-                modifiedMerchant: '5.46 mi @ $0.76 / mi',
-                currency: CONST.CURRENCY.USD,
-                comment: {
-                    customUnit: {
-                        customUnitRateID: 'rate1',
-                        quantity: 6.46,
-                        reimbursableDistance: 5.46,
-                        commuterExclusion: 1,
-                        distanceUnit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES,
-                    },
-                },
-            };
-
-            const result = getTransactionReportName({
-                translate: translateLocal,
-                convertToDisplayString,
-                reportAction: undefined,
-                linkedTransaction: transaction,
-                report: {...mockTransactionReport, type: CONST.REPORT.TYPE.CHAT},
-                getCurrencySymbol: getCurrencySymbolLocal,
-            });
-
-            expect(result).toContain('$4.91');
-            expect(result).toContain('6.46 mi');
-            expect(result).not.toContain('5.46 mi');
         });
 
         test('keeps commuter values for policy distance expenses', () => {
@@ -24363,7 +24306,6 @@ describe('ReportUtils', () => {
                 reportAction: undefined,
                 linkedTransaction: transaction,
                 report: mockTransactionReport,
-                getCurrencySymbol: getCurrencySymbolLocal,
             });
 
             expect(result).toContain('$4.15');
@@ -25816,6 +25758,44 @@ describe('ReportUtils', () => {
             const result = getViolatingReportIDForRBRInLHN(chatReport, transactionViolationsCollection, policyData);
             expect(result).toBe(expenseReportID);
 
+            await Onyx.clear();
+        });
+
+        it('does not sort the reports of the workspace to answer whether the chat has a violating report', async () => {
+            // Given my workspace chat, in a workspace with two expense reports
+            await Onyx.clear();
+            const policyID = 'policy-rbr-no-sort';
+            const olderCreated = '2026-01-01 10:00:00.000';
+            const newerCreated = '2026-01-02 10:00:00.000';
+            const chatReport: Report = {...createPolicyExpenseChat(810), ownerAccountID: currentUserAccountID, policyID};
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserEmail});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}811`, {...createExpenseReport(811), ownerAccountID: currentUserAccountID, policyID, created: olderCreated});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}812`, {...createExpenseReport(812), ownerAccountID: currentUserAccountID, policyID, created: newerCreated});
+            await waitForBatchedUpdates();
+            const localeCompareSpy = jest.spyOn(String.prototype, 'localeCompare');
+
+            try {
+                // When the report attributes of the chat are computed, which happens for each workspace chat in the LHN
+                const result = generateReportAttributes({
+                    report: chatReport,
+                    chatReport: undefined,
+                    transactionViolations: {},
+                    isReportArchived: false,
+                    allTransactions: {},
+                    policies: {},
+                    currentUserLogin: currentUserEmail,
+                    currentUserAccountID,
+                    isOffline: false,
+                });
+
+                // Then no report is compared by its creation date, because the order only matters when a caller needs the oldest one
+                expect(result.hasViolationsToDisplayInLHN).toBe(false);
+                expect(localeCompareSpy).not.toHaveBeenCalledWith(olderCreated);
+                expect(localeCompareSpy).not.toHaveBeenCalledWith(newerCreated);
+            } finally {
+                localeCompareSpy.mockRestore();
+            }
             await Onyx.clear();
         });
 

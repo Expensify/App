@@ -9,7 +9,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
-import {setCustomUnitID, setCustomUnitRateID, setDraftHasUserEdits} from '@libs/actions/IOU/MoneyRequest';
+import {setCustomUnitID, setCustomUnitRateID, setDraftHasUserEdits, setMoneyRequestVendor} from '@libs/actions/IOU/MoneyRequest';
 import {clearSubrates} from '@libs/actions/IOU/PerDiem';
 import {changeTransactionsReport, setTransactionReport} from '@libs/actions/Transaction';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -141,16 +141,21 @@ function useReportSelectionActions({
         const newPerDiemCustomUnit = getPerDiemCustomUnit(newPolicy);
         const newCustomUnitID = newPerDiemCustomUnit?.customUnitID;
 
-        const draftWrites = transactions.map((transactionItem) =>
-            setTransactionReport(
+        const draftWrites = transactions.map((transactionItem) => {
+            const itemPolicyID = transactionItem.participants?.at(0)?.policyID ?? currentPolicyID;
+            // Vendors belong to a specific workspace, so clear the draft vendor when moving to a different workspace.
+            if (itemPolicyID !== newPolicyID) {
+                setMoneyRequestVendor(transactionItem.transactionID, '', '');
+            }
+            return setTransactionReport(
                 transactionItem.transactionID,
                 {
                     reportID: item.value,
                     participants,
                 },
                 true,
-            ),
-        );
+            );
+        });
         setDraftHasUserEdits(transaction.transactionID);
 
         // Clear subrates, and update customUnitID if policy changed for per diem transactions
@@ -192,16 +197,20 @@ function useReportSelectionActions({
                 // A batch of receipts is saved through one path with one recipient, taken from the receipt on screen. So
                 // when every draft was moved off the workspace together, every draft goes back together.
                 const transactionsToMove = shouldMoveAllDrafts && !isEditing ? transactions : [transaction];
-                const draftWrites = transactionsToMove.map((transactionToMove) =>
-                    setTransactionReport(
+                const draftWrites = transactionsToMove.map((transactionToMove) => {
+                    // Vendors belong to a specific workspace, so clear the draft vendor on creation when moving to a different workspace.
+                    if (!isEditing && transactionToMove.participants?.at(0)?.policyID !== report?.policyID) {
+                        setMoneyRequestVendor(transactionToMove.transactionID, '', '');
+                    }
+                    return setTransactionReport(
                         transactionToMove.transactionID,
                         {
                             reportID: item.value,
                             participants,
                         },
                         !isEditing,
-                    ),
-                );
+                    );
+                });
 
                 if (isEditing) {
                     const policyTagList = item?.policyID ? allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${item.policyID}`] : {};

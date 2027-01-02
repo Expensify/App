@@ -1176,6 +1176,9 @@ type NetSuiteConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether to automatically create employees and vendors upon export in NetSuite if they don't exist */
         autoCreateEntities: boolean;
 
+        /** Whether workspace admins can create new NetSuite vendors from Expensify */
+        canCreateVendors?: boolean;
+
         /** The account to run auto export */
         exporter?: string;
 
@@ -1448,6 +1451,9 @@ type SageIntacctConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Whether employees should be imported from Sage Intacct */
         importEmployees: boolean;
+
+        /** Whether workspace admins can create Sage Intacct vendors from Expensify */
+        canCreateVendors?: boolean;
 
         approvalMode: ValueOf<typeof CONST.SAGE_INTACCT.APPROVAL_MODE.APPROVAL_MANUAL> | null;
 
@@ -3090,6 +3096,9 @@ type ZohoBooksExport = {
 
     /** Accounting method used during export. */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
+
+    /** Whether reimbursable exports auto-create missing employee vendors. */
+    autoCreateVendor: boolean;
 };
 
 /** Offline feedback key for card program account */
@@ -5008,6 +5017,9 @@ type PolicyConnectionSyncProgress = {
     result?: MergeSyncResult;
 };
 
+/** Lets connection helpers accept the partial workspace rows returned by the exported-to selector. */
+type PolicyConnectionsFields = Pick<Policy, 'connections'>;
+
 /** Workspace types a user can create directly (Team/Corporate/Submit), e.g. when creating a draft workspace on the fly. */
 type CreatableWorkspaceType = typeof CONST.POLICY.TYPE.TEAM | typeof CONST.POLICY.TYPE.CORPORATE | typeof CONST.POLICY.TYPE.SUBMIT;
 
@@ -5015,6 +5027,7 @@ export default Policy;
 
 export type {
     CreatableWorkspaceType,
+    PolicyConnectionsFields,
     AutoReportingOffset,
     PolicyReportField,
     PolicyReportFieldType,

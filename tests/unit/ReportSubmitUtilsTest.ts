@@ -205,6 +205,50 @@ describe('canSubmitReport reportOwnerLogin', () => {
     });
 });
 
+describe('canSubmitReport cheap checks', () => {
+    const openReport: Report = {
+        ...createExpenseReport(5),
+        ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+    };
+    const approvedReport: Report = {...openReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+    const strangerReport: Report = {...openReport, ownerAccountID: OTHER_USER_ACCOUNT_ID, managerID: OTHER_USER_ACCOUNT_ID};
+    const transaction: Transaction = {
+        transactionID: '5',
+        reportID: openReport.reportID,
+        amount: 1000,
+        currency: CONST.CURRENCY.USD,
+        created: '2024-01-01 12:00:00.000',
+        merchant: 'Test merchant',
+        status: CONST.TRANSACTION.STATUS.POSTED,
+        reimbursable: true,
+    };
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it.each([
+        ['the report is already approved', approvedReport, false, [transaction]],
+        ['the current user has no part in the report', strangerReport, false, [transaction]],
+        ['the report is archived', openReport, true, [transaction]],
+        ['the report has no expenses', openReport, false, []],
+    ])('does not scan the expenses when %s', (_reason, report, isArchived, reportTransactions) => {
+        // Given a report that cannot be submitted for a reason that is cheap to check
+        const allHavePendingRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'allHavePendingRTERViolation');
+        const hasAnyTransactionWithoutRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'hasAnyTransactionWithoutRTERViolation');
+
+        // When we check whether it can be submitted
+        const result = canSubmitReport(report, undefined, basePolicy, reportTransactions, {}, isArchived, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
+
+        // Then it returns false without reading the expenses and their violations, since they cannot change the answer
+        expect(result).toBe(false);
+        expect(allHavePendingRTERViolationSpy).not.toHaveBeenCalled();
+        expect(hasAnyTransactionWithoutRTERViolationSpy).not.toHaveBeenCalled();
+    });
+});
+
 describe('canSubmitReport approve-only role', () => {
     const openExpenseReport: Report = {
         ...createExpenseReport(4),

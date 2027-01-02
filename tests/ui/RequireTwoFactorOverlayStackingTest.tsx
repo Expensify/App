@@ -10,6 +10,7 @@ import TestToolsModalNavigator from '@libs/Navigation/AppNavigator/Navigators/Te
 import RequireTwoFactorAuthenticationOverlay from '@pages/RequireTwoFactorAuthenticationOverlay';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {StyleProp, ViewStyle} from 'react-native';
 
@@ -67,9 +68,14 @@ jest.mock('@hooks/useBottomSafeSafeAreaPaddingStyle', () => ({
     },
 }));
 
+const mockSubscribedOnyxKeys: string[] = [];
+
 jest.mock('@hooks/useOnyx', () => ({
     __esModule: true,
-    default: () => [undefined, {status: 'loaded'}],
+    default: (key: string) => {
+        mockSubscribedOnyxKeys.push(key);
+        return [undefined, {status: 'loaded'}];
+    },
 }));
 
 jest.mock('@hooks/useSignOut', () => ({
@@ -353,6 +359,32 @@ describe('RequireTwoFactorAuthenticationOverlay stacking', () => {
         // Then there is no second banner, because the two would stack.
         expect(screen.queryByText('You appear to be offline.')).toBeNull();
         expect(screen.queryByTestId('RequireTwoFactorAuthenticationOverlay')).toBeNull();
+    });
+
+    it('does not read workspaces while the overlay is not showing', () => {
+        // Given required 2FA is not showing, which is the case for nearly every user.
+        mockVisibility = {
+            isRequire2FAOverlayVisible: false,
+            isTestToolsRouteFocused: false,
+        };
+        mockSubscribedOnyxKeys.length = 0;
+
+        // When the always mounted overlay renders.
+        render(<RequireTwoFactorAuthenticationOverlay />);
+
+        // Then it subscribes to no data, so a change to any workspace costs nothing.
+        expect(mockSubscribedOnyxKeys).toHaveLength(0);
+    });
+
+    it('reads workspaces while the overlay is showing', () => {
+        // Given required 2FA is showing.
+        mockSubscribedOnyxKeys.length = 0;
+
+        // When the overlay renders.
+        render(<RequireTwoFactorAuthenticationOverlay />);
+
+        // Then it reads the workspaces to say whether Xero is the reason.
+        expect(mockSubscribedOnyxKeys).toContain(ONYXKEYS.COLLECTION.POLICY);
     });
 
     it('hides the banner while online', () => {

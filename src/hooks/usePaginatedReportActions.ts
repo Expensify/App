@@ -19,9 +19,6 @@ type UsePaginatedReportActionsOptions = {
     /** Whether to link to the oldest unread report action, if no other report action id is provided. */
     shouldLinkToOldestUnreadReportAction?: boolean;
 
-    /** When true, pagination anchors to the newest window only (ignores route and unread-derived anchors). */
-    treatAsNoPaginationAnchor?: boolean;
-
     /**
      * When true, the unread anchor snapshots the first *defined* lastReadTime (via `useInitial`) instead of the
      * first-render ref value. This is needed for the Concierge cold-open flow (https://github.com/Expensify/App/issues/93196),
@@ -35,7 +32,7 @@ type UsePaginatedReportActionsOptions = {
  * Get the longest continuous chunk of reportActions including the linked reportAction. If not linking to a specific action, returns the continuous chunk of newest reportActions.
  */
 function usePaginatedReportActions(reportID: string | undefined, reportActionID?: string, options?: UsePaginatedReportActionsOptions) {
-    const {shouldLinkToOldestUnreadReportAction = false, treatAsNoPaginationAnchor = false, shouldSnapshotInitialLastReadTime = false} = options ?? {};
+    const {shouldLinkToOldestUnreadReportAction = false, shouldSnapshotInitialLastReadTime = false} = options ?? {};
 
     const nonEmptyStringReportID = getNonEmptyStringOnyxID(reportID);
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${nonEmptyStringReportID}`);
@@ -59,14 +56,10 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
     const firstDefinedLastReadTime = useInitial(report?.lastReadTime);
 
     // A linked comment of the one-expense report's transaction thread isn't one of this report's actions, so it can't anchor its pages
-    const {linkedAction: oneTransactionThreadLinkedAction, transactionThreadReportID} = useOneTransactionThreadLinkedAction(reportID, treatAsNoPaginationAnchor ? undefined : reportActionID);
+    const {linkedAction: oneTransactionThreadLinkedAction, transactionThreadReportID} = useOneTransactionThreadLinkedAction(reportID, reportActionID);
     const isLinkedActionInOneTransactionThread = !!oneTransactionThreadLinkedAction;
 
     const getPaginationAnchorID = () => {
-        if (treatAsNoPaginationAnchor) {
-            return undefined;
-        }
-
         if (reportActionID) {
             return isLinkedActionInOneTransactionThread ? undefined : reportActionID;
         }
@@ -100,11 +93,9 @@ function usePaginatedReportActions(reportID: string | undefined, reportActionID?
 
     const {data: reportActions, hasNextPage, hasPreviousPage, resourceItem} = chain;
 
-    // When `treatAsNoPaginationAnchor` is set, we intentionally ignore `reportActionID` for pagination
-    // (same as `id` above), so we must not surface a "linked" action from that id either.
-    const linkedAction = !treatAsNoPaginationAnchor && reportActionID && !isLinkedActionInOneTransactionThread ? resourceItem?.item : undefined;
+    const linkedAction = reportActionID && !isLinkedActionInOneTransactionThread ? resourceItem?.item : undefined;
 
-    const oldestUnreadReportAction = !treatAsNoPaginationAnchor && shouldLinkToOldestUnreadReportAction && resourceItem && !reportActionID ? resourceItem.item : undefined;
+    const oldestUnreadReportAction = shouldLinkToOldestUnreadReportAction && resourceItem && !reportActionID ? resourceItem.item : undefined;
 
     return {
         reportActions,

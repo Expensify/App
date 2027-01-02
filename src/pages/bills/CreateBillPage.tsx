@@ -35,6 +35,8 @@ import {convertToBackendAmount} from '@libs/CurrencyUtils';
 import getHadTabNavigation from '@libs/hadTabNavigation';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import {getSearchKeyForDataType} from '@libs/SearchKeyUtils';
+import {buildCannedSearchQuery, getCurrentSearchQueryJSON} from '@libs/SearchQueryUtils';
 import suppressFocusRing from '@libs/suppressFocusRing';
 import {getMerchantError, getMerchantErrorMessage, isValidDate, isValidEmailWithTLD} from '@libs/ValidationUtils';
 
@@ -45,6 +47,7 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/CreateBillForm';
 
 import type {ComponentRef} from 'react';
@@ -69,6 +72,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const styles = useThemeStyles();
     const {inputCallbackRef} = useAutoFocusInput();
     const attachPDFButtonRef = useRef<ComponentRef<typeof View>>(null);
+    const isDismissingPDFErrorRef = useRef(false);
     const theme = useTheme();
     const icons = useMemoizedLazyExpensifyIcons(['Close', 'ReceiptPlus']);
     const [email] = useOnyx(ONYXKEYS.SESSION, {selector: emailSelector});
@@ -78,6 +82,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
     const receiverDescription = receiverEmail !== receiverTitle ? receiverEmail : undefined;
     const [currency, setCurrency] = useState<string>(CONST.CURRENCY.USD);
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);
+    const [isDiscardModalVisible, setIsDiscardModalVisible] = useState(false);
     const [defaultDate] = useState(() => format(new Date(), CONST.DATE.FNS_FORMAT_STRING));
     const [amount, setAmount] = useState('');
     const [vendorEmail, setVendorEmail] = useState('');
@@ -89,6 +94,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
         pendingPDFValidation,
         isAttachmentBusy,
         canSubmitAttachment,
+        getIsPickingAttachment,
         openPDFPicker,
         removeAttachment,
         dismissAttachmentError,
@@ -101,6 +107,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
 
     const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
         getHasUnsavedChanges: () => hasUnsavedChanges,
+        onVisibilityChange: setIsDiscardModalVisible,
         shouldCloseRHPOnDiscard: true,
     });
 
@@ -151,9 +158,15 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
             file: attachment,
         });
 
-        // Opening the bill report would switch to Inbox, so a bill created from Spend only closes the form and keeps the user on Spend.
+        // Opening the bill report would switch to Inbox, so a bill created from Spend keeps the user on Spend.
         if (isSearchTopmostFullScreenRoute()) {
-            Navigation.dismissModal();
+            if (getCurrentSearchQueryJSON()?.type === CONST.SEARCH.DATA_TYPES.BILL) {
+                Navigation.dismissModal();
+                return;
+            }
+            const query = buildCannedSearchQuery({type: CONST.SEARCH.DATA_TYPES.BILL});
+            const searchKey = getSearchKeyForDataType(CONST.SEARCH.DATA_TYPES.BILL);
+            Navigation.revealRouteBeforeDismissingModal(ROUTES.SEARCH_ROOT.getRoute({query, searchKey}));
             return;
         }
         Navigation.dismissModalWithReport({reportID});
@@ -167,7 +180,10 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
         if (!getHadTabNavigation()) {
             suppressFocusRing(attachPDFButtonRef.current);
         }
+        // Moving focus off an empty input during error dismissal must not mark that field as touched.
+        isDismissingPDFErrorRef.current = true;
         Accessibility.moveAccessibilityFocus(attachPDFButtonRef.current);
+        isDismissingPDFErrorRef.current = false;
     };
 
     return (
@@ -183,6 +199,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                 onSubmit={submit}
                 submitButtonText={translate('billPay.createBill')}
                 isSubmitDisabled={isAttachmentBusy}
+                shouldSkipBlur={() => getIsPickingAttachment() || isDismissingPDFErrorRef.current}
                 enabledWhenOffline
                 shouldUseStrictHtmlTagValidation
             >
@@ -220,6 +237,8 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                     currencyButtonAccessibilityLabel={`${translate('common.currency')}, ${currency}`}
                                     isCurrencyPickerVisible={isCurrencyPickerVisible}
                                     onCurrencyButtonPress={() => setIsCurrencyPickerVisible(true)}
+                                    // Lock the text inputs while the discard prompt is open so iOS cannot refocus them after a canceled back swipe.
+                                    readOnly={isDiscardModalVisible}
                                     ref={inputCallbackRef}
                                 />
                             </View>
@@ -236,6 +255,8 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                             role={CONST.ROLE.BUTTON}
                                             style={styles.moneyRequestAddReceiptButton}
                                             hoverStyle={styles.buttonHoveredBG}
+                                            // Keeps the active input focused on web so clicking Attach PDF does not blur it before the picker opens.
+                                            onMouseDown={(event) => event.preventDefault()}
                                             onPress={() => openPDFPicker(openPicker)}
                                             sentryLabel={CONST.SENTRY_LABEL.CREATE_BILL.ATTACH_PDF_BUTTON}
                                         >
@@ -268,6 +289,8 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                                     {/* Offset the padding so the 28x28 button keeps the field message spacing without overlapping Attach PDF. */}
                                     <PressableWithFeedback
                                         onPress={dismissPDFError}
+                                        // Keeps the active input focused on web so clicking Dismiss does not blur it before focus moves.
+                                        onMouseDown={(event) => event.preventDefault()}
                                         style={[styles.p1, styles.mtn1, styles.mbn1, styles.mrn1, styles.ml1]}
                                         role={CONST.ROLE.BUTTON}
                                         accessibilityLabel={translate('common.dismiss')}
@@ -292,6 +315,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         role={CONST.ROLE.PRESENTATION}
                         inputMode={CONST.INPUT_MODE.EMAIL}
                         autoCapitalize="none"
+                        editable={!isDiscardModalVisible}
                     />
                     <InputWrapper
                         InputComponent={TextInput}
@@ -301,6 +325,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
                         label={translate('common.merchant')}
                         accessibilityLabel={translate('common.merchant')}
                         role={CONST.ROLE.PRESENTATION}
+                        editable={!isDiscardModalVisible}
                     />
                     <InputWrapper
                         InputComponent={DatePicker}
