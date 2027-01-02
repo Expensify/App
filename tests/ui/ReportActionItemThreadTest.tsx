@@ -118,6 +118,28 @@ describe('ReportActionItemThread', () => {
         expect(mockCapturedAccountIDs).toEqual([AGENT_ACCOUNT_ID]);
     });
 
+    it.each([
+        [0, 0, 'Thinking...'],
+        [1, 0, 'Thinking...'],
+        [1, 1, '1 Reply'],
+    ] as const)('should label a processing report preview with action count %i and commenter count %i as "%s"', async (actionCount, commenterCount, expectedLabel) => {
+        // Given a report preview where a visible action may have no commenter
+        const reportAction = {
+            ...buildReportAction(commenterCount ? String(FIRST_COMMENTER_ACCOUNT_ID) : ''),
+            actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
+            childVisibleActionCount: actionCount,
+            childCommenterCount: commenterCount,
+        };
+
+        // When an agent starts reviewing the report
+        renderThread(reportAction, [AGENT_ACCOUNT_ID]);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the visible and accessible labels count only saved replies
+        expect(screen.getByText(expectedLabel)).toBeOnTheScreen();
+        expect(screen.getByRole(CONST.ROLE.BUTTON, {name: expectedLabel})).toBeOnTheScreen();
+    });
+
     it('should keep showing the existing participants while an agent is processing', async () => {
         // Given a thread that already has replies, where an agent is still working on its reply
         // When the thread row renders

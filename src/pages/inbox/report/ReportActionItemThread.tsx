@@ -12,7 +12,8 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {navigateToAndOpenChildReport, navigateToSupportTicket} from '@libs/actions/Report';
 import {getParticipantsPersonalDetails} from '@libs/PersonalDetailsUtils';
-import {isCreatedSupportTicketReportAction} from '@libs/ReportActionsUtils';
+import {isCreatedSupportTicketReportAction, isReportPreviewAction} from '@libs/ReportActionsUtils';
+import {hasThreadReplies} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -63,7 +64,8 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
 
     const isAgentProcessingInThread = !!processingAgentIDs?.length;
 
-    // While an agent is still replying, the server can report zero replies, so count the in-progress reply
+    // An agent can approve or forward a report without ever posting a reply.
+    const processingLabel = isAgentProcessingInThread && isReportPreviewAction(reportAction) && !hasThreadReplies(reportAction) ? translate('common.agentThinking') : undefined;
     const numberOfReplies = isAgentProcessingInThread ? Math.max(reportAction.childVisibleActionCount ?? 0, 1) : (reportAction.childVisibleActionCount ?? 0);
     // A thread with no replies yet has an empty `childOldestFourAccountIDs`, which must give an empty list so the processing agents are shown
     const childAccountIDs = (reportAction.childOldestFourAccountIDs ?? '')
@@ -105,7 +107,7 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
                         );
                     }}
                     role={CONST.ROLE.BUTTON}
-                    accessibilityLabel={`${numberOfReplies} ${replyText}`}
+                    accessibilityLabel={processingLabel ?? `${numberOfReplies} ${replyText}`}
                     onSecondaryInteraction={onSecondaryInteraction}
                     sentryLabel={CONST.SENTRY_LABEL.REPORT.REPORT_ACTION_ITEM_THREAD}
                 >
@@ -125,7 +127,7 @@ function ReportActionItemThread({report, reportAction, isHovered, onSecondaryInt
                                 style={[styles.link, styles.ml2, styles.h4, styles.noWrap, styles.userSelectNone]}
                                 dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
                             >
-                                {`${numberOfRepliesText} ${replyText}`}
+                                {processingLabel ?? `${numberOfRepliesText} ${replyText}`}
                             </Text>
                             <Text
                                 numberOfLines={1}
