@@ -20,6 +20,7 @@ import type {BulkPaySelectionData, PaymentData, SearchColumnType, SearchQueryJSO
 
 import {getAccountingIntegrationDisplayName, getExportLabelForConnection, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {payBill} from '@libs/actions/BillPay';
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {exportReceiptsToZip, exportReportsToPDF} from '@libs/actions/Export';
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
@@ -49,6 +50,7 @@ import {
     isCurrencySupportWalletBulkPay,
     isStandardIOUPaymentType,
     queueBulkApproveReports,
+    queueBulkApproveSelectedReports,
     queueBulkDeleteExpenses,
     queueBulkDeleteReports,
     queueBulkMarkAsExported,
@@ -177,6 +179,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable react-hooks/refs -- Refs in this hook are used inside callbacks that capture stable references; the lint rule flags false positives for these patterns */
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
@@ -185,6 +188,7 @@ import Onyx from 'react-native-onyx';
 
 import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
+import useActionLoadingReportIDs from './useActionLoadingReportIDs';
 import useAllReportsTransactionsAndViolations from './useAllReportsTransactionsAndViolations';
 import useAllTransactions from './useAllTransactions';
 import useBulkPayOptions from './useBulkPayOptions';
@@ -482,6 +486,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {accountID, email, login: currentUserLogin, localCurrencyCode} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const {activePolicyID, activePolicy, defaultWorkspaceName} = usePaymentContext();
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
@@ -606,6 +611,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const selectedReportIDs = Object.values(selectedReports)
         .map((report) => report.reportID)
         .filter((reportID) => reportID !== undefined);
+
+    const actionLoadingReportIDs = useActionLoadingReportIDs();
+    const isActionRunningOnSelection =
+        !isOffline &&
+        [...selectedReportIDs, ...selectedTransactionReportIDs].some((reportID) => actionLoadingReportIDs.has(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`));
 
     // Reports with no expenses have nothing to export, so every export flow blocks them instead of producing an empty file.
     const emptyReports = useMemo(
@@ -1249,6 +1259,15 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     return;
                 }
 
+                // The backend's bulk approve doesn't cover bills, so a selection with one is approved report by report.
+                const hasSelectedBill = uniqueReportIDs.some((reportID) => isBillReport(getReportFromSearchSnapshot(reportID, searchData, allReports)));
+                if (!hasSelectedBill && canQueueBulkAction(uniqueReportIDs.length, isActingAsDelegate)) {
+                    queueBulkApproveSelectedReports(uniqueReportIDs);
+                    playSound(SOUNDS.SUCCESS);
+                    clearSelectedTransactions();
+                    return;
+                }
+
                 const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
                 let approvedReportCount = 0;
@@ -1335,6 +1354,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         personalDetails,
         getPersonalDetailsByLogin,
         delegateAccountID,
+        isActingAsDelegate,
         getCurrencyDecimals,
         rules,
         allReportsTransactionsAndViolations,
@@ -3316,6 +3336,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             return buildResult(deletedTransactionOptions);
         }
 
+        // Another action on these reports has to wait for the one that is still running.
+        if (isActionRunningOnSelection) {
+            return buildResult([exportButtonOption]);
+        }
+
         // Edit multiple, Merge and Download receipts act only on loaded expenses, so they would leave out a group entry's unloaded ones, though not a cash back row's, since it holds none.
         const hasGroupEntrySelected = selectedTransactionsKeys.some((key) => {
             if (!isGroupEntry(key)) {
@@ -3822,6 +3847,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         showReportPDFDownloadModal,
         getPersonalDetailsByLogin,
         canMoveSelectedTransactions,
+        isActionRunningOnSelection,
     ]);
 
     // When the dropdown surfaces the export options directly there is no "Export" row above them, so on its own the
