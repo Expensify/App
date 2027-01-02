@@ -1,5 +1,6 @@
 import {waitFor} from '@testing-library/react-native';
 
+import * as ActiveClientManager from '@libs/ActiveClientManager';
 import * as API from '@libs/API';
 import {AUTHENTICATION_COMMAND, READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
@@ -55,6 +56,7 @@ describe('actions/App', () => {
     beforeEach(() => {
         mockFetch = TestHelper.createGlobalFetchMock();
         global.fetch = mockFetch;
+        SequentialQueue.resetQueue();
         return Onyx.clear().then(waitForBatchedUpdates);
     });
 
@@ -118,12 +120,68 @@ describe('actions/App', () => {
         expect(mockFetch).not.toHaveBeenCalled();
     });
 
+    test('a later response is stored while an earlier one is still being stored', async () => {
+        // Given a response whose save doesn't finish
+        let finishFirstSave = () => {};
+        const firstSave = new Promise<void>((resolve) => {
+            finishFirstSave = resolve;
+        });
+        jest.spyOn(Onyx, 'update').mockImplementation(async (updates) => {
+            if (updates.some((update) => update.key === ONYXKEYS.NVP_TRY_FOCUS_MODE)) {
+                await firstSave;
+            }
+            return originalOnyxUpdate(updates);
+        });
+        mockFetch.mockAPICommand(WRITE_COMMANDS.HANDLE_RESTRICTED_EVENT, () => ({onyxData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.NVP_TRY_FOCUS_MODE, value: true}]}));
+        App.handleRestrictedEvent('test');
+        await waitForBatchedUpdates();
+
+        // When another request is answered
+        mockFetch.mockAPICommand(WRITE_COMMANDS.HANDLE_RESTRICTED_EVENT, () => ({
+            onyxData: [{onyxMethod: Onyx.METHOD.SET, key: ONYXKEYS.PREFERRED_THEME, value: CONST.THEME.DARK}],
+        }));
+        App.handleRestrictedEvent('test');
+        await waitForBatchedUpdates();
+
+        // Then its data is stored, because one stuck save must not hold back every later response
+        expect(await getOnyxValue(ONYXKEYS.PREFERRED_THEME)).toBe(CONST.THEME.DARK);
+        finishFirstSave();
+        await waitForBatchedUpdates();
+    });
+
+    test('reconnectApp sends its request when the session loads after the call', async () => {
+        await jest.isolateModulesAsync(async () => {
+            // Given a signed-in user with a loaded app, and App.ts not used yet. Native loads a file on its first use, so a reconnect can be that use.
+            const {default: IsolatedOnyx} = jest.requireActual<{default: typeof Onyx}>('react-native-onyx');
+            IsolatedOnyx.init({keys: ONYXKEYS});
+            await IsolatedOnyx.multiSet({[ONYXKEYS.SESSION]: {accountID: 1}, [ONYXKEYS.HAS_LOADED_APP]: true});
+            const isolatedAPI = jest.requireActual<typeof API>('@libs/API');
+            const reconnectWrite = jest.spyOn(isolatedAPI, 'writeWithNoDuplicatesReconnectConflictAction').mockResolvedValue(undefined);
+
+            // When the app reconnects before the session subscription of App.ts has its value
+            jest.requireActual<typeof App>('../../src/libs/actions/App').reconnectApp(10);
+            await waitForBatchedUpdates();
+
+            // Then the first session value doesn't count as an account switch, so the reconnect is sent
+            expect(reconnectWrite).toHaveBeenCalledTimes(1);
+        });
+    });
+
     describe.each([
         ['reconnectApp', App.reconnectApp],
         ['reconnectAppWithSideEffects', App.reconnectAppWithSideEffects],
-    ] as const)('%s during OpenApp storage', (_, reconnect) => {
+    ] as const)('%s during OpenApp storage', (name, reconnect) => {
         function getAppRequests() {
             return mockFetch.mock.calls.map(([input]) => (typeof input === 'string' ? input.match(/api\/(OpenApp|ReconnectApp)\?/)?.[1] : undefined)).filter(Boolean);
+        }
+
+        function getReconnectUpdateIDFrom() {
+            const reconnectCall = mockFetch.mock.calls.find(([input]) => typeof input === 'string' && input.includes('/ReconnectApp?'));
+            const body = reconnectCall?.[1]?.body;
+            if (!(body instanceof FormData)) {
+                throw new Error('Expected ReconnectApp form data');
+            }
+            return body.get('updateIDFrom');
         }
 
         function delayStorage(key: typeof ONYXKEYS.NVP_TRY_NEW_DOT | typeof ONYXKEYS.NVP_TRY_FOCUS_MODE | typeof ONYXKEYS.HAS_LOADED_APP) {
@@ -192,13 +250,7 @@ describe('actions/App', () => {
 
             // Then reconnect uses the applied ID, not the ID captured before OpenApp finished
             expect(getAppRequests()).toEqual(['OpenApp', 'ReconnectApp']);
-            const reconnectCall = mockFetch.mock.calls.find(([input]) => typeof input === 'string' && input.includes('/ReconnectApp?'));
-            const body = reconnectCall?.[1]?.body;
-            expect(body).toBeInstanceOf(FormData);
-            if (!(body instanceof FormData)) {
-                throw new Error('Expected ReconnectApp form data');
-            }
-            expect(body.get('updateIDFrom')).toBe('100');
+            expect(getReconnectUpdateIDFrom()).toBe('100');
             expect(await getOnyxValue(ONYXKEYS.HAS_LOADED_APP)).toBe(true);
         });
 
@@ -241,13 +293,13 @@ describe('actions/App', () => {
             expect(getAppRequests()).toEqual(['OpenApp', shouldFail ? 'OpenApp' : 'ReconnectApp']);
         });
 
-        test.each([false, true])('also waits for an OpenApp answered during the wait (storage fails: %s)', async (shouldFail) => {
-            // Given reconnect is waiting for the first answered OpenApp to be stored
+        test('reconnects after the first OpenApp is stored, even if another one is still being stored', async () => {
+            // Given a reconnect that waits for the first answered OpenApp
             const firstStorage = delayStorage(ONYXKEYS.NVP_TRY_NEW_DOT);
             await startOpenApp();
             await reconnect(10);
 
-            // When a second OpenApp answers during that wait and its storage is also delayed
+            // When a second OpenApp answers during that wait, and only the first one is stored
             const secondStorage = delayStorage(ONYXKEYS.NVP_TRY_FOCUS_MODE);
             mockFetch.mockAPICommand(WRITE_COMMANDS.OPEN_APP, () => ({
                 lastUpdateID: 200,
@@ -258,16 +310,70 @@ describe('actions/App', () => {
             await waitForBatchedUpdates();
             firstStorage.release();
             await waitForBatchedUpdates();
-            expect(getAppRequests()).toEqual(['OpenApp', 'OpenApp']);
-            if (shouldFail) {
-                secondStorage.fail(new Error('Storage failed'));
-            } else {
-                secondStorage.release();
-            }
+
+            // Then the reconnect starts from the first one, so it also brings what the second one would if it's never stored
+            expect(getAppRequests()).toEqual(['OpenApp', 'OpenApp', 'ReconnectApp']);
+            expect(getReconnectUpdateIDFrom()).toBe('100');
+            secondStorage.release();
+            await waitForBatchedUpdates();
+        });
+
+        test('still reconnects a loaded app when the OpenApp save never finishes', async () => {
+            // Given an OpenApp whose save is stuck, in an app that a later response already marked as loaded
+            const storage = delayStorage(ONYXKEYS.NVP_TRY_NEW_DOT);
+            await startOpenApp();
+            App.handleRestrictedEvent('test');
+            await waitForBatchedUpdates();
+            expect(await getOnyxValue(ONYXKEYS.HAS_LOADED_APP)).toBe(true);
+
+            // When the app reconnects
+            await reconnect(10);
             await waitForBatchedUpdates();
 
-            // Then reconnect waits for both storage results before selecting the incremental or full-load path
-            expect(getAppRequests()).toEqual(['OpenApp', 'OpenApp', shouldFail ? 'OpenApp' : 'ReconnectApp']);
+            // Then the request is sent, because waiting for the stuck save would keep a loaded app from ever syncing again
+            expect(getAppRequests()).toEqual(['OpenApp', 'ReconnectApp']);
+            storage.release();
+            await waitForBatchedUpdates();
+        });
+
+        if (name === 'reconnectApp') {
+            test.each(['a new server cutoff', 'a response after a gap in the updates'])('keeps a full reconnect full when it is caused by %s', async (cause) => {
+                // Given an answered OpenApp whose data is still being stored
+                const storage = delayStorage(ONYXKEYS.NVP_TRY_NEW_DOT);
+                await startOpenApp();
+
+                // When something needs all the data again before it is stored
+                if (cause === 'a new server cutoff') {
+                    App.triggerFullReconnect('2027-01-02 10:00:00.000');
+                } else {
+                    mockFetch.mockAPICommand(WRITE_COMMANDS.HANDLE_RESTRICTED_EVENT, () => ({lastUpdateID: 150, onyxData: []}));
+                    App.handleRestrictedEvent('test');
+                }
+                await waitForBatchedUpdates();
+                storage.release();
+                await waitForBatchedUpdates();
+
+                // Then the reconnect has no start ID, because an incremental one would skip the updates the client never received
+                expect(getAppRequests().filter((command) => command === 'ReconnectApp')).toHaveLength(1);
+                expect(getReconnectUpdateIDFrom()).toBeNull();
+            });
+        }
+
+        test('marks the app as loaded when another tab takes the lead while OpenApp is being stored', async () => {
+            // Given an answered OpenApp whose data is still being stored, and a reconnect that waits for it
+            const isClientTheLeader = jest.spyOn(ActiveClientManager, 'isClientTheLeader').mockReturnValue(true);
+            const storage = delayStorage(ONYXKEYS.NVP_TRY_NEW_DOT);
+            await startOpenApp();
+            await reconnect(10);
+
+            // When the user switches to another tab, which takes the lead, before the data is stored
+            isClientTheLeader.mockReturnValue(false);
+            storage.release();
+            await waitForBatchedUpdates();
+
+            // Then this tab still finishes its own OpenApp, because no other tab knows that it has to
+            expect(await getOnyxValue(ONYXKEYS.HAS_LOADED_APP)).toBe(true);
+            expect(getAppRequests()).not.toEqual(['OpenApp', 'OpenApp']);
         });
 
         test.each([ONYXKEYS.NVP_TRY_NEW_DOT, ONYXKEYS.HAS_LOADED_APP] as const)('retries OpenApp when storing %s fails', async (delayedKey) => {
