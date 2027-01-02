@@ -12,12 +12,15 @@ import type * as UserActionsReport from '@userActions/Report';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
 
 import React, {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomReportAction from '../utils/collections/reportActions';
+import createRandomTransaction from '../utils/collections/transaction';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 const REPORT_ID = '1';
@@ -88,6 +91,43 @@ function renderHandler(isInPreloadedTab = false, isHiddenPreMount = false) {
             isHiddenPreMount={isHiddenPreMount}
         />,
     );
+}
+
+/** The action that links an expense to its existing thread. */
+function buildExpenseAction(transactionID: string, pendingAction?: OnyxCommon.PendingAction, reportID = REPORT_ID) {
+    return {
+        ...createRandomReportAction(1),
+        reportActionID: `iou${transactionID}`,
+        actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+        childReportID: `thread${transactionID}`,
+        pendingAction,
+        originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID, IOUReportID: reportID, amount: 100, currency: CONST.CURRENCY.USD},
+    };
+}
+
+/** Writes one expense of the report, together with the action that links it to its existing thread and the first message of that thread. */
+async function addExpenseWithThread(transactionID = '5', pendingAction?: OnyxCommon.PendingAction, reportID = REPORT_ID) {
+    const reportActionID = `iou${transactionID}`;
+    await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}thread${transactionID}`, {created: {...createRandomReportAction(2), reportActionID: 'created'}});
+    await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {...createRandomTransaction(1), transactionID, reportID});
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {[reportActionID]: buildExpenseAction(transactionID, pendingAction, reportID)});
+}
+
+/** Stores the first answer the way the queue does: the expense, its thread and the end of the load in one update. */
+async function deliverFirstAnswer({hasThreadMessages}: {hasThreadMessages: boolean}) {
+    await Onyx.update([
+        {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.TRANSACTION}5`, value: {...createRandomTransaction(1), transactionID: '5', reportID: REPORT_ID}},
+        {onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, value: {iou5: buildExpenseAction('5')}},
+        ...(hasThreadMessages
+            ? [{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}thread5` as const, value: {created5: {...createRandomReportAction(2), reportActionID: 'created5'}}}]
+            : []),
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`,
+            value: {hasOnceLoadedReportActions: true, isLoadingInitialReportActions: false},
+        },
+    ]);
+    await waitForBatchedUpdates();
 }
 
 const pressLatestMessagesPillRef: {current?: () => void} = {};
@@ -566,6 +606,290 @@ describe('ReportFetchHandler', () => {
 
         // Then nothing re-fetches, because a stamp that was never there is not a stamp that was wiped
         expect(mockOpenReport).not.toHaveBeenCalled();
+    });
+
+    it('does NOT fetch the report again when the first answer brings the thread of its only expense', async () => {
+        // Given an expense report whose messages are not cached, so the screen can't know the expense thread yet
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await waitForBatchedUpdates();
+        renderHandler();
+        await waitForBatchedUpdates();
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+
+        // When the answer arrives with the expense and the messages of its thread
+        await deliverFirstAnswer({hasThreadMessages: true});
+
+        // Then nothing is requested again, because a second answer would only repeat the first one and hold up the write queue
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the report again when the first answer leaves out the messages of its only expense', async () => {
+        // Given an expense report with nothing cached, so the screen can't see that an expense was removed elsewhere while it loads
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await waitForBatchedUpdates();
+        renderHandler();
+        await waitForBatchedUpdates();
+        mockOpenReport.mockClear();
+
+        // When the answer was sent for two expenses, and only the other one is left once it is stored
+        await deliverFirstAnswer({hasThreadMessages: false});
+
+        // Then the report is fetched again, because the messages of the remaining expense are still missing
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the report again when the user adds an existing expense before the first load finishes', async () => {
+        // Given an open empty report whose first load is still on its way
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await waitForBatchedUpdates();
+        renderHandler();
+        await waitForBatchedUpdates();
+        mockOpenReport.mockClear();
+
+        // When the user adds an expense that already has a thread, and the server hasn't confirmed it yet
+        await addExpenseWithThread('5', CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+        await waitForBatchedUpdates();
+
+        // Then the report is fetched again, because the pending answer may be for the report without this expense and its comments
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the report again when an expense thread appears after the first load', async () => {
+        // Given an open expense report that loaded once without any expense, and is loading again
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`, {hasOnceLoadedReportActions: true, isLoadingInitialReportActions: true});
+        await waitForBatchedUpdates();
+        renderHandler();
+        await waitForBatchedUpdates();
+        mockOpenReport.mockClear();
+
+        // When its first expense is added
+        await addExpenseWithThread();
+        await waitForBatchedUpdates();
+
+        // Then the report is fetched again, because the earlier answer could not include this expense
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the report again when one of two expenses is deleted before the first load finishes', async () => {
+        // Given a cached report with two expenses, whose first load is still on its way
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await addExpenseWithThread('5');
+        await addExpenseWithThread('6');
+        await waitForBatchedUpdates();
+        renderHandler();
+        await waitForBatchedUpdates();
+        mockOpenReport.mockClear();
+
+        // When the user deletes one of them
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}5`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+        await waitForBatchedUpdates();
+
+        // Then the report is fetched again, because the pending answer is for two expenses and may not include the thread of the one that is left
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('fetches the report again when an expense is deleted before the first load brings the thread of the one that is left', async () => {
+        // Given a report with two cached expenses but no cached messages, whose first load is still on its way
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}5`, {...createRandomTransaction(1), transactionID: '5', reportID: REPORT_ID});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}6`, {...createRandomTransaction(1), transactionID: '6', reportID: REPORT_ID});
+        await waitForBatchedUpdates();
+        renderHandler();
+        await waitForBatchedUpdates();
+        mockOpenReport.mockClear();
+
+        // When the user deletes one of them, and the answer then brings the thread of the other one
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}5`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+        await waitForBatchedUpdates();
+        await addExpenseWithThread('6');
+        await waitForBatchedUpdates();
+
+        // Then the report is fetched again, because that answer was for two expenses and may not include the messages of the one that is left
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('does NOT fetch the next report again because an expense of the previous one was deleted', async () => {
+        // Given two cached expenses in a report that is still loading, one of which the user deletes
+        const OTHER_REPORT_ID = '3';
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${OTHER_REPORT_ID}`, {reportID: OTHER_REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await addExpenseWithThread('5');
+        await addExpenseWithThread('6');
+        await waitForBatchedUpdates();
+        const {rerender} = renderHandler();
+        await waitForBatchedUpdates();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}5`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+        await waitForBatchedUpdates();
+
+        // When the same screen opens another report, and its first answer brings its only expense
+        setRouteParams({reportID: OTHER_REPORT_ID});
+        rerender(<HandlerTree isInPreloadedTab={false} />);
+        await waitForBatchedUpdates();
+        mockOpenReport.mockClear();
+        await addExpenseWithThread('7', undefined, OTHER_REPORT_ID);
+        await waitForBatchedUpdates();
+
+        // Then nothing is requested again, because the deletion says nothing about what this report's answer included
+        expect(mockOpenReport).not.toHaveBeenCalled();
+    });
+
+    it('fetches the report again when an expense thread appears after the first load failed', async () => {
+        // Given an open expense report whose first load failed, which ends the loading without marking the report as loaded
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+        await waitForBatchedUpdates();
+        renderHandler();
+        await waitForBatchedUpdates();
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`, {isLoadingInitialReportActions: false});
+        await waitForBatchedUpdates();
+        mockOpenReport.mockClear();
+
+        // When an expense shows up
+        await addExpenseWithThread();
+        await waitForBatchedUpdates();
+
+        // Then the report is fetched again, because no answer has arrived for it yet
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('does NOT fetch the report again when the first answer brings the linked message', async () => {
+        // Given a link to a message that is not cached
+        setRouteParams({reportID: REPORT_ID, reportActionID: 'linked'});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.CHAT});
+        await waitForBatchedUpdates();
+        renderHandler();
+        await waitForBatchedUpdates();
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+
+        // When the answer arrives with the linked message and the start of the chat
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            created: {...createRandomReportAction(1), reportActionID: 'created', actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, created: '2026-01-01 10:00:00.000'},
+            linked: {...createRandomReportAction(2), reportActionID: 'linked', actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, created: '2026-01-01 10:01:00.000'},
+        });
+        await waitForBatchedUpdates();
+
+        // Then nothing is requested again, because the page around the message is already here
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    describe('when the link points to the expense of a report with one expense', () => {
+        const THREAD_ID = 'thread5';
+        const EXPENSE_ACTION_ID = 'iou5';
+        const NEWEST_PAGE = [CONST.PAGINATION_START_ID, EXPENSE_ACTION_ID, CONST.PAGINATION_END_ID];
+
+        /** Opens the link and delivers the expense, which makes the handler ask to clear the link. Without answeredPage, the expense arrives before any page. */
+        async function openExpenseLink({answeredPage, isInPreloadedTab = false}: {answeredPage?: string[]; isInPreloadedTab?: boolean}) {
+            setRouteParams({reportID: REPORT_ID, reportActionID: EXPENSE_ACTION_ID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {reportID: REPORT_ID, type: CONST.REPORT.TYPE.EXPENSE});
+            await waitForBatchedUpdates();
+            const {rerender} = renderHandler(isInPreloadedTab);
+            await waitForBatchedUpdates();
+
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${THREAD_ID}`, {
+                reportID: THREAD_ID,
+                type: CONST.REPORT.TYPE.CHAT,
+                parentReportID: REPORT_ID,
+                parentReportActionID: EXPENSE_ACTION_ID,
+            });
+            if (answeredPage) {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`, [answeredPage]);
+            }
+            await addExpenseWithThread();
+            await waitForBatchedUpdates();
+            expect(mockSetParams).toHaveBeenCalledWith({reportActionID: ''});
+            return rerender;
+        }
+
+        it('does NOT fetch the report again if the answer included the newest page', async () => {
+            // Given a link whose answer reaches the newest message of the report
+            const rerender = await openExpenseLink({answeredPage: NEWEST_PAGE});
+            expect(mockOpenReport).toHaveBeenCalledTimes(1);
+
+            // When the link is cleared from the route
+            setRouteParams({reportID: REPORT_ID, reportActionID: ''});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then nothing is requested again, because the newest page is already here
+            expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        });
+
+        it('fetches the report when the user comes back to it after the skipped fetch', async () => {
+            // Given a link whose answer included the newest page, so the fetch after clearing the link was skipped
+            const rerender = await openExpenseLink({answeredPage: NEWEST_PAGE});
+            setRouteParams({reportID: REPORT_ID, reportActionID: ''});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // When the user opens another report on the same screen and comes back
+            setRouteParams({reportID: '3'});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+            mockOpenReport.mockClear();
+            setRouteParams({reportID: REPORT_ID});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then the report is fetched, because the skip is only for the visit that came from the link
+            expect(mockOpenReport.mock.calls.filter(([params]) => params.reportID === REPORT_ID)).toHaveLength(1);
+        });
+
+        it('fetches the newest page if the answer did not include it', async () => {
+            // Given a link whose answer stops before the newest message of the report
+            const rerender = await openExpenseLink({answeredPage: [EXPENSE_ACTION_ID, CONST.PAGINATION_END_ID]});
+
+            // When the link is cleared from the route
+            setRouteParams({reportID: REPORT_ID, reportActionID: ''});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then the report is fetched again without the link, because the newest messages are still missing
+            expect(mockOpenReport).toHaveBeenCalledTimes(2);
+            expect(mockOpenReport.mock.calls.at(-1)?.at(0)?.reportActionID).toBe('');
+        });
+
+        it('fetches the newest page if the expense arrived before the answer', async () => {
+            // Given stored pages that once reached the newest message, and an expense that arrives while the link is still being fetched
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${REPORT_ID}`, [NEWEST_PAGE]);
+            const rerender = await openExpenseLink({});
+
+            // When the link is cleared from the route
+            setRouteParams({reportID: REPORT_ID, reportActionID: ''});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then the newest page is fetched, because the stored pages may be old and the answer is not known yet
+            expect(mockOpenReport).toHaveBeenCalledTimes(2);
+        });
+
+        it('fetches the report if the link was never fetched', async () => {
+            // Given a link in a preloaded tab, where fetches are held, and an expense that arrives with a page from another request
+            const rerender = await openExpenseLink({answeredPage: NEWEST_PAGE, isInPreloadedTab: true});
+            expect(mockOpenReport).not.toHaveBeenCalled();
+
+            // When the link is cleared from the route and the user opens the tab
+            setRouteParams({reportID: REPORT_ID, reportActionID: ''});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then the report is fetched, because nothing has requested it for this visit
+            expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        });
+
+        it('fetches another report opened before the link is cleared', async () => {
+            // Given a link whose answer included the newest page, so the next fetch of this report can be skipped
+            const OTHER_REPORT_ID = '3';
+            const rerender = await openExpenseLink({answeredPage: NEWEST_PAGE});
+            mockOpenReport.mockClear();
+
+            // When the user opens another report before the cleared link reaches the screen
+            setRouteParams({reportID: OTHER_REPORT_ID});
+            rerender(<HandlerTree isInPreloadedTab={false} />);
+            await waitForBatchedUpdates();
+
+            // Then the other report is fetched, because the skip only applies to the report that was loaded through the link
+            expect(mockOpenReport.mock.calls.filter(([params]) => params.reportID === OTHER_REPORT_ID)).toHaveLength(1);
+        });
     });
 
     it('does NOT treat switching from a loaded report to an unloaded one as a wiped stamp', async () => {

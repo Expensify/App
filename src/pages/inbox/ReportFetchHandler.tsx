@@ -1,6 +1,7 @@
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDidFirstLoadAddExpenses from '@hooks/useDidFirstLoadAddExpenses';
 import useIsAnonymousUser from '@hooks/useIsAnonymousUser';
 import useIsHiddenWideTabPreMount from '@hooks/useIsHiddenWideTabPreMount';
 import useIsInPreloadedTab from '@hooks/useIsInPreloadedTab';
@@ -24,7 +25,7 @@ import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import type {CancelHandle} from '@libs/Navigation/TransitionTracker';
 import {isSupportedInviteOnboardingChoice, isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
-import {getFilteredReportActionsForReportView, getIOUActionForReportID, getOneTransactionThreadReportID, isCreatedAction} from '@libs/ReportActionsUtils';
+import {getFilteredReportActionsForReportView, getIOUActionForReportID, getOneTransactionThreadReportID} from '@libs/ReportActionsUtils';
 import {isThread} from '@libs/ReportTypeAndStatus';
 import {
     getOneOnOneChatParticipants,
@@ -61,7 +62,9 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {Transaction} from '@src/types/onyx';
+import type {Pages, Transaction} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused, useNavigation, useRoute} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
@@ -125,6 +128,9 @@ function ReportFetchHandler() {
     const hasCreatedLegacyThreadRef = useRef(false);
     const didSubscribeToReportLeavingEvents = useRef(false);
     const joinedSecureLinkReportIDRef = useRef<string | undefined>(undefined);
+    // The last fetch around a linked message, with the pages stored when it was sent. Its answer counts as arrived once those pages change.
+    const linkedFetchRef = useRef<{reportID: string | undefined; pages: OnyxEntry<Pages>} | undefined>(undefined);
+    const newestPageLoadedReportIDRef = useRef<string | undefined>(undefined);
     const hiddenPreMountFetchedRouteRef = useRef<Pick<ReportScreenRoute, 'key' | 'params'> | undefined>(undefined);
 
     const [reportOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportIDFromRoute}`);
@@ -132,6 +138,7 @@ function ReportFetchHandler() {
         selector: fullPolicySnapshotLastModifiedSelector,
     });
     const [hasReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportIDFromRoute}`, {selector: Boolean});
+    const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportIDFromRoute}`);
     const [reportDraftOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_DRAFT}${reportIDFromRoute}`);
     const [isPreMountedDraft] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PRE_MOUNTED_DRAFT}${reportIDFromRoute}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportOnyx?.chatReportID}`);
@@ -153,7 +160,7 @@ function ReportFetchHandler() {
     const reportID = reportOnyx?.reportID;
     const report = reportOnyx;
 
-    const {reportActions: unfilteredReportActions, linkedAction} = usePaginatedReportActions(reportID, reportActionIDFromRoute);
+    const {reportActions: unfilteredReportActions, linkedAction, hasNewerActions} = usePaginatedReportActions(reportID, reportActionIDFromRoute);
     const reportActions = getFilteredReportActionsForReportView(unfilteredReportActions);
     const prevReportActions = usePrevious(reportActions);
 
@@ -168,16 +175,12 @@ function ReportFetchHandler() {
     const transactionThreadReportID = getOneTransactionThreadReportID(report, chatReport, reportActions ?? [], isOffline, reportTransactionIDs);
     const [transactionThreadReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${transactionThreadReportID}`);
     const prevTransactionThreadReportID = usePrevious(transactionThreadReportID);
+    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportIDFromRoute, reportLoadingState, visibleTransactions?.length ?? 0, reportActions, transactionThreadReportID);
 
     const isTransactionThreadView = isReportTransactionThread(report);
 
     // Track whether the current route is an own workspace chat. See issue #84248.
     const isCurrentRouteOwnWorkspaceChatRef = useIsOwnWorkspaceChatRef(report, reportIDFromRoute);
-
-    const indexOfLinkedMessage = reportActionIDFromRoute ? reportActions.findIndex((obj) => String(obj.reportActionID) === String(reportActionIDFromRoute)) : -1;
-    const doesCreatedActionExists = !!reportActions?.findLast((action) => isCreatedAction(action));
-    const isLinkedMessageAvailable = indexOfLinkedMessage > -1;
-    const isLinkedMessagePageReady = isLinkedMessageAvailable && (reportActions.length - indexOfLinkedMessage >= CONST.REPORT.MIN_INITIAL_REPORT_ACTION_COUNT || doesCreatedActionExists);
 
     const isInviteOnboardingComplete = introSelected?.isInviteOnboardingComplete ?? false;
     const isOnboardingCompleted = onboarding?.hasCompletedGuidedSetupFlow ?? false;
@@ -249,12 +252,14 @@ function ReportFetchHandler() {
         // For a cached 1:1 DM, pass the other participant so the server can resolve a stale/optimistic
         // reportID to the real chat (via preexistingReportID) instead of failing with "Report not found".
         const dmParticipants = getOneOnOneChatParticipants(report, personalDetails, currentUserAccountID);
+        // A comment of another report can't be the cursor of this report's pages
+        const linkedReportActionID = transactionThreadReportIDFromRoute ? undefined : reportActionIDFromRoute;
+        linkedFetchRef.current = linkedReportActionID ? {reportID: reportIDFromRoute, pages: reportActionPages} : undefined;
         openReport({
             reportID: reportIDFromRoute,
             introSelected,
             conciergeChat,
-            // A comment of another report can't be the cursor of this report's pages
-            reportActionID: transactionThreadReportIDFromRoute ? undefined : reportActionIDFromRoute,
+            reportActionID: linkedReportActionID,
             participants: dmParticipants,
             personalDetails,
             hasReportActions,
@@ -373,8 +378,23 @@ function ReportFetchHandler() {
         if (!transactionThreadReportID || !route?.params?.reportActionID || !isOneTransactionThread(childReport, report, linkedAction, undefined, reportActions)) {
             return;
         }
+        // Clearing the link re-runs the route fetch, which loads the newest page. Skip it if the answer for the link already included that page.
+        const hasLinkedFetchAnswer = linkedFetchRef.current?.reportID === reportIDFromRoute && linkedFetchRef.current?.pages !== reportActionPages;
+        newestPageLoadedReportIDRef.current = hasLinkedFetchAnswer && !hasNewerActions ? reportIDFromRoute : undefined;
         navigation.setParams({reportActionID: ''});
-    }, [transactionThreadReportID, route?.params?.reportActionID, linkedAction, reportID, navigation, report, childReport, reportActions]);
+    }, [
+        transactionThreadReportID,
+        route?.params?.reportActionID,
+        linkedAction,
+        reportID,
+        navigation,
+        report,
+        childReport,
+        reportActions,
+        reportActionPages,
+        hasNewerActions,
+        reportIDFromRoute,
+    ]);
 
     // When an approver opens a Submit-via-PDF secure access link (/r/:reportID?secureKey=...), validate it once they're
     // signed in. On success the backend shares the report and sets them as manager; on failure the ReportNotFoundGuard
@@ -483,12 +503,15 @@ function ReportFetchHandler() {
         const prevTransactionThreadReportIDWasValid = !!prevTransactionThreadReportID && prevTransactionThreadReportID !== CONST.FAKE_REPORT_ID;
         const transactionThreadReportIDUpdatedFromValidToFake = transactionThreadReportID === CONST.FAKE_REPORT_ID && !!prevTransactionThreadReportID;
 
-        if (prevTransactionThreadReportIDWasValid || !transactionThreadReportID || transactionThreadReportIDUpdatedFromValidToFake) {
+        // An existing thread comes with the answer to the first fetch, so there is nothing left to fetch.
+        const didThreadComeWithFirstLoad = didFirstLoadAddExpenses && !prevTransactionThreadReportID && transactionThreadReportID !== CONST.FAKE_REPORT_ID;
+
+        if (prevTransactionThreadReportIDWasValid || !transactionThreadReportID || transactionThreadReportIDUpdatedFromValidToFake || didThreadComeWithFirstLoad) {
             return;
         }
 
         fetchReport();
-    }, [prevTransactionThreadReportID, transactionThreadReportID, isInPreloadedTab]);
+    }, [prevTransactionThreadReportID, transactionThreadReportID, didFirstLoadAddExpenses, isInPreloadedTab]);
 
     useEffect(() => {
         if (!reportID || !isFocused || isInSidePanel || isHiddenPreMount) {
@@ -606,8 +629,13 @@ function ReportFetchHandler() {
         if (isInPreloadedTab || shouldSkipRevealRouteFetch()) {
             return;
         }
+        const didLinkLoadNewestPage = !!reportIDFromRoute && !reportActionIDFromRoute && newestPageLoadedReportIDRef.current === reportIDFromRoute;
+        newestPageLoadedReportIDRef.current = undefined;
+        if (didLinkLoadNewestPage) {
+            return;
+        }
         fetchReport();
-    }, [route, isLinkedMessagePageReady, reportActionIDFromRoute, shouldDeferGuidedSetupOpenReport, onboardingSignal, isInPreloadedTab]);
+    }, [route, reportIDFromRoute, reportActionIDFromRoute, shouldDeferGuidedSetupOpenReport, onboardingSignal, isInPreloadedTab]);
 
     useEffect(() => {
         // This function is only triggered when a user is invited to a room after opening the link.

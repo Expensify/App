@@ -9,6 +9,7 @@ import WideRHPOverlayWrapper from '@components/WideRHPOverlayWrapper';
 
 import useClearDeleteTransactionNavigateBackUrlOnUnmount from '@hooks/useClearDeleteTransactionNavigateBackUrlOnUnmount';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDidFirstLoadAddExpenses from '@hooks/useDidFirstLoadAddExpenses';
 import useDismissOnMoneyRequestReportRemoval from '@hooks/useDismissOnMoneyRequestReportRemoval';
 import useDocumentTitle from '@hooks/useDocumentTitle';
 import useHomeTodoReportTransition from '@hooks/useHomeTodoReportTransition';
@@ -208,6 +209,7 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
     // Tracks initial mount to ensure openReport is called once for multi-transaction reports
     const isInitialMountRef = useRef(true);
     const prevReportIDFromRoute = usePrevious(reportIDFromRoute);
+    const didFirstLoadAddExpenses = useDidFirstLoadAddExpenses(reportIDFromRoute, reportLoadingState, visibleTransactions.length, reportActions, transactionThreadReportID);
 
     useEffect(() => {
         // Reset flag when reportID changes (screen stays mounted but navigates to different report)
@@ -234,6 +236,11 @@ function SearchMoneyRequestReportPage({route}: SearchMoneyRequestPageProps) {
                 hasCompletedGuidedSetupFlow: guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow,
                 fullPolicySnapshotLastModified,
             });
+            return;
+        }
+
+        // The expense and its thread come with the answer to the first fetch, so there is nothing left to fetch.
+        if (!isInitialMountRef.current && didFirstLoadAddExpenses) {
             return;
         }
 
