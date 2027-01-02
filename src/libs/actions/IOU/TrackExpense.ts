@@ -1838,6 +1838,9 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         rules,
         personalDetailsByLogins,
         isVendorMatchingBetaEnabled,
+        parentChatReportActions,
+        participantChatReportActions,
+        participantChatReportID,
         currentUserPersonalDetails,
     } = requestMoneyInformation;
     const {payeeAccountID} = participantParams;
@@ -1971,9 +1974,9 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         getCurrencyDecimals,
         rules,
         personalDetailsByLogins,
-        // Refactor this call site to pass real report actions instead of undefined in https://github.com/Expensify/App/issues/66522
-        parentChatReportActions: undefined,
-        participantChatReportActions: undefined,
+        parentChatReportActions,
+        participantChatReportActions,
+        participantChatReportID,
         shouldDeferAutoSubmit,
         currentUserPersonalDetails,
     });
