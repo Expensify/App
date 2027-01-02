@@ -28,6 +28,7 @@ function SidePanelReport({navigation, reportID, reportActionID}: SidePanelReport
             <NavigationRouteContext.Provider value={route}>
                 <ReportScreen
                     route={route}
+                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- SidePanelReport mounts ReportScreen from navigator ExtraContent, whose builder navigation prop differs from ReportsSplitNavigator's screen navigation type
                     navigation={navigation as unknown as PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>}
                 />
             </NavigationRouteContext.Provider>

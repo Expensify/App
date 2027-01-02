@@ -2,6 +2,7 @@ import BlockingView from '@components/BlockingViews/BlockingView';
 import type {SelectorType} from '@components/SelectionScreen';
 import SelectionScreen from '@components/SelectionScreen';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -65,11 +66,6 @@ function DynamicNetSuiteExportExpensesGuestEntitySelectPage({policy}: WithPolicy
     };
 
     const updateGuestEntity = ({value}: SelectorType) => {
-        const isAlreadySelected = value === selectedID || (!value && !selectedID);
-        if (isAlreadySelected) {
-            goBack();
-            return;
-        }
         if (policyID) {
             if (isVendor) {
                 updateNetSuiteGuestExportPoolVendor(policyID, value, selectedID);
@@ -91,15 +87,18 @@ function DynamicNetSuiteExportExpensesGuestEntitySelectPage({policy}: WithPolicy
         />
     );
 
+    const draft = useAccountingSelectionDraft(filteredData, updateGuestEntity, options);
+
     return (
         <SelectionScreen
             policyID={policyID}
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="DynamicNetSuiteExportExpensesGuestEntitySelectPage"
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
-            onSelectRow={updateGuestEntity}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={initiallyFocusedOptionKey}
             onBackButtonPress={goBack}
             title="workspace.netsuite.exportGuestReportsTo"

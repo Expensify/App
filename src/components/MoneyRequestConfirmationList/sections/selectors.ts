@@ -298,7 +298,7 @@ type DistanceMapSlice = Pick<Transaction, 'pendingFields' | 'errors' | 'errorFie
         | undefined;
 };
 
-const distanceMapSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<Transaction> => {
+const distanceMapSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<DistanceMapSlice> => {
     if (!t) {
         return undefined;
     }
@@ -315,21 +315,21 @@ const distanceMapSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<Transact
               }
             : undefined,
     };
-    return slice as Transaction;
+    return slice;
 };
 
 // --- PerDiemSection ---
 
 type PerDiemSlice = {comment: {customUnit: NonNullable<Transaction['comment']>['customUnit']} | undefined};
 
-const perDiemSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<Transaction> => {
+const perDiemSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<PerDiemSlice> => {
     if (!t) {
         return undefined;
     }
     const slice: PerDiemSlice = {
         comment: t.comment ? {customUnit: t.comment.customUnit} : undefined,
     };
-    return slice as Transaction;
+    return slice;
 };
 
 // --- ReceiptSection ---
@@ -349,6 +349,7 @@ const receiptSliceSelector = (t: OnyxEntry<Transaction>): OnyxEntry<Transaction>
         errors: t.errors,
         errorFields: t.errorFields,
     };
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- ReceiptSection passes this slice to getThumbnailAndImageURIs, which returns transaction in ThumbnailAndImageURI for shared callers
     return slice as Transaction;
 };
 
@@ -381,6 +382,10 @@ function shouldReportFieldBeEditable(outstandingReports: Array<OnyxEntry<OnyxTyp
     return isUnreportedOrNew ? outstandingReports.length >= 1 : outstandingReports.some((report) => report?.reportID !== currentReportID);
 }
 
+// --- VendorField ---
+
+const vendorSliceSelector = (t: OnyxEntry<Transaction>) => t?.comment?.vendor;
+
 export {
     amountSliceSelector,
     attendeeSliceSelector,
@@ -393,6 +398,7 @@ export {
     distanceMapSliceSelector,
     invoiceSenderSliceSelector,
     merchantStateSelector,
+    vendorSliceSelector,
     perDiemSliceSelector,
     receiptSliceSelector,
     reportFieldTransactionStateSelector,
