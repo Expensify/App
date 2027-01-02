@@ -1718,7 +1718,12 @@ describe('ReportActionsUtils', () => {
     });
 
     describe('getExportIntegrationActionFragments', () => {
-        function buildExportedToIntegrationAction(label: string, nonReimbursableUrls: string[], reimbursableUrls: string[] = []): ExportedToIntegrationAction {
+        function buildExportedToIntegrationAction(
+            label: string,
+            nonReimbursableUrls: string[],
+            reimbursableUrls: string[] = [],
+            travelBillingUrls: string[] = [],
+        ): ExportedToIntegrationAction {
             const action: ExportedToIntegrationAction = {
                 actionName: CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION,
                 reportActionID: '1',
@@ -1731,6 +1736,7 @@ describe('ReportActionsUtils', () => {
                 lastModified: '2026-05-15 10:00:00.000',
                 nonReimbursableUrls,
                 reimbursableUrls,
+                travelInvoicingUrls: travelBillingUrls,
             };
             // The OldDot map intersects this payload with an action wrapper, so keep the mismatch at this fixture boundary.
             Object.assign(action, {originalMessage});
@@ -1872,6 +1878,79 @@ describe('ReportActionsUtils', () => {
                 {text: 'and', url: ''},
                 {text: 'company card expenses', url: ''},
             ]);
+        });
+
+        it.each([
+            {
+                description: 'without card records',
+                nonReimbursableUrls: [],
+                travelBillingUrls: [],
+                expectedExpenseFragments: [{text: 'out-of-pocket expenses.', url: ''}],
+            },
+            {
+                description: 'with company card records',
+                nonReimbursableUrls: ['https://system.netsuite.com/card'],
+                travelBillingUrls: [],
+                expectedExpenseFragments: [
+                    {text: 'out-of-pocket expenses', url: ''},
+                    {text: 'and', url: ''},
+                    {text: 'company card expenses', url: 'https://system.netsuite.com/card'},
+                ],
+            },
+            {
+                description: 'with travel card records',
+                nonReimbursableUrls: [],
+                travelBillingUrls: ['https://system.netsuite.com/travel'],
+                expectedExpenseFragments: [
+                    {text: 'out-of-pocket expenses', url: ''},
+                    {text: 'and', url: ''},
+                    {text: 'travel card expenses', url: 'https://system.netsuite.com/travel'},
+                ],
+            },
+            {
+                description: 'with company card and travel card records',
+                nonReimbursableUrls: ['https://system.netsuite.com/card'],
+                travelBillingUrls: ['https://system.netsuite.com/travel'],
+                expectedExpenseFragments: [
+                    {text: 'out-of-pocket expenses,', url: ''},
+                    {text: 'company card expenses,', url: 'https://system.netsuite.com/card'},
+                    {text: 'and', url: ''},
+                    {text: 'travel card expenses', url: 'https://system.netsuite.com/travel'},
+                ],
+            },
+        ])('keeps multiple reimbursable export records visible $description', ({nonReimbursableUrls, travelBillingUrls, expectedExpenseFragments}) => {
+            // Given an export split across reimbursable records, which cannot share a single expense link
+            const action = buildExportedToIntegrationAction(
+                CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+                nonReimbursableUrls,
+                ['https://system.netsuite.com/1', 'https://system.netsuite.com/2'],
+                travelBillingUrls,
+            );
+
+            // When formatting the export confirmation alongside any company or travel card records
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then every expense category is named, but multiple reimbursable records are not linked to just the first record
+            expect(fragments).toEqual([
+                {text: `exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite}`, url: ''},
+                {text: 'and successfully created a record for', url: ''},
+                ...expectedExpenseFragments,
+            ]);
+        });
+
+        it('keeps multiple reimbursable records as plain text without a trailing period when requested', () => {
+            // Given an export with three reimbursable records and no single destination for the expense text
+            const action = buildExportedToIntegrationAction(
+                CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+                [],
+                ['https://system.netsuite.com/1', 'https://system.netsuite.com/2', 'https://system.netsuite.com/3'],
+            );
+
+            // When the caller will append its own punctuation after the confirmation
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action, undefined, true);
+
+            // Then the expense text is present without an anchor or a period that would duplicate the caller's punctuation
+            expect(html).toBe(`exported to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite} and successfully created a record for out-of-pocket expenses`);
         });
 
         it('ends a single out-of-pocket expense link with a period by default', () => {
