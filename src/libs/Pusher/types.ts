@@ -21,6 +21,7 @@ type States = {
 type Args = {
     appKey: string;
     cluster: string;
+    onConnectionUnavailable?: () => void;
 };
 
 type UserIsTypingEvent = ReportUserIsTyping & {

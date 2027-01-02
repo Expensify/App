@@ -1,0 +1,317 @@
+diff --git a/node_modules/@pusher/pusher-websocket-react-native/android/build.gradle b/node_modules/@pusher/pusher-websocket-react-native/android/build.gradle
+index 0573aaa..3b5f6b0 100644
+--- a/node_modules/@pusher/pusher-websocket-react-native/android/build.gradle
++++ b/node_modules/@pusher/pusher-websocket-react-native/android/build.gradle
+@@ -123,6 +123,6 @@ dependencies {
+   // noinspection GradleDynamicVersion
+   api 'com.facebook.react:react-native:+'
+   implementation "org.jetbrains.kotlin:kotlin-stdlib:$kotlin_version"
+-  api 'com.pusher:pusher-java-client:2.+'
++  api 'com.pusher:pusher-java-client:2.4.5'
+   api 'com.google.code.gson:gson:2.+'
+ }
+diff --git a/node_modules/@pusher/pusher-websocket-react-native/android/src/main/java/com/pusher/client/ForegroundPusher.kt b/node_modules/@pusher/pusher-websocket-react-native/android/src/main/java/com/pusher/client/ForegroundPusher.kt
+new file mode 100644
+index 0000000..d01749a
+--- /dev/null
++++ b/node_modules/@pusher/pusher-websocket-react-native/android/src/main/java/com/pusher/client/ForegroundPusher.kt
+@@ -0,0 +1,51 @@
++// The SDK exposes its factory constructor only inside com.pusher.client.
++package com.pusher.client
++
++import com.pusher.client.connection.ConnectionState
++import com.pusher.client.util.Factory
++import java.util.concurrent.FutureTask
++import java.util.concurrent.ScheduledExecutorService
++import java.util.concurrent.ScheduledFuture
++import java.util.concurrent.TimeUnit
++
++internal class ForegroundPusher(
++  key: String?,
++  options: PusherOptions,
++  private val retries: RetryFactory = RetryFactory()
++) : Pusher(key, options, retries) {
++  fun resumePendingRetry() {
++    if (connection.state == ConnectionState.RECONNECTING) {
++      retries.resumePendingRetry()
++    }
++  }
++}
++
++internal class RetryFactory : Factory() {
++  private class Retry(val task: FutureTask<Unit>, val timer: ScheduledFuture<*>)
++
++  @Volatile private var pending: Retry? = null
++
++  override fun getTimers(): ScheduledExecutorService {
++    val timers = super.getTimers()
++    return object : ScheduledExecutorService by timers {
++      override fun schedule(command: Runnable, delay: Long, unit: TimeUnit): ScheduledFuture<*> {
++        // In 2.4.5 only the reconnect timer uses seconds. Heartbeats and pong timeouts use milliseconds.
++        if (unit != TimeUnit.SECONDS) return timers.schedule(command, delay, unit)
++
++        // Wake and timer expiry can race. FutureTask lets only one of them queue the SDK's
++        // original callback, which rechecks RECONNECTING on its own event thread.
++        val task = FutureTask(command, Unit)
++        val timer = timers.schedule(task, delay, unit)
++        pending = Retry(task, timer)
++        return timer
++      }
++    }
++  }
++
++  fun resumePendingRetry() {
++    val retry = pending ?: return
++    if (retry.timer.isDone) return
++    retry.task.run()
++    retry.timer.cancel(false)
++  }
++}
+diff --git a/node_modules/@pusher/pusher-websocket-react-native/android/src/main/java/com/pusherwebsocketreactnative/PusherWebsocketReactNativeModule.kt b/node_modules/@pusher/pusher-websocket-react-native/android/src/main/java/com/pusherwebsocketreactnative/PusherWebsocketReactNativeModule.kt
+index d189998..6edfea7 100644
+--- a/node_modules/@pusher/pusher-websocket-react-native/android/src/main/java/com/pusherwebsocketreactnative/PusherWebsocketReactNativeModule.kt
++++ b/node_modules/@pusher/pusher-websocket-react-native/android/src/main/java/com/pusherwebsocketreactnative/PusherWebsocketReactNativeModule.kt
+@@ -3,7 +3,9 @@ package com.pusherwebsocketreactnative
+ import android.util.Log
+ import com.facebook.react.bridge.*
+ import com.google.gson.Gson
++import com.pusher.client.AuthorizationFailureException
+ import com.pusher.client.ChannelAuthorizer
++import com.pusher.client.ForegroundPusher
+ import com.pusher.client.Pusher
+ import com.pusher.client.PusherOptions
+ import com.pusher.client.channel.*
+@@ -13,7 +15,10 @@ import com.pusher.client.connection.ConnectionStateChange
+ import com.pusher.client.util.HttpChannelAuthorizer
+ import java.net.InetSocketAddress
+ import java.net.Proxy
+-import java.util.concurrent.Semaphore
++import java.util.UUID
++import java.util.concurrent.CompletableFuture
++import java.util.concurrent.ConcurrentHashMap
++import java.util.concurrent.TimeUnit
+
+ class PusherWebsocketReactNativeModule(reactContext: ReactApplicationContext) :
+   ReactContextBaseJavaModule(reactContext),
+@@ -21,10 +26,9 @@ class PusherWebsocketReactNativeModule(reactContext: ReactApplicationContext) :
+   PrivateChannelEventListener, PrivateEncryptedChannelEventListener, PresenceChannelEventListener,
+   ChannelAuthorizer {
+
+-  private var pusher: Pusher? = null
++  private var pusher: ForegroundPusher? = null
+   private val TAG = "PusherReactNative"
+-  private val authorizerMutex = mutableMapOf<String, Semaphore>()
+-  private val authorizerResult = mutableMapOf<String, ReadableMap>()
++  private val authorizations = PendingAuthorizations<ReadableMap>()
+
+   private val pusherEventEmitter = PusherEventEmitter(reactContext)
+
+@@ -71,7 +75,7 @@ class PusherWebsocketReactNativeModule(reactContext: ReactApplicationContext) :
+         val (host, port) = arguments.getString("proxy")!!.split(':')
+         options.proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress(host, port.toInt()))
+       }
+-      pusher = Pusher(arguments.getString("apiKey"), options)
++      pusher = ForegroundPusher(arguments.getString("apiKey"), options)
+       Log.i(TAG, "Start $pusher")
+       promise.resolve(null)
+     } catch (e: Exception) {
+@@ -85,6 +89,16 @@ class PusherWebsocketReactNativeModule(reactContext: ReactApplicationContext) :
+     promise.resolve(null)
+   }
+
++  @ReactMethod
++  fun resumePendingRetry(promise: Promise) {
++    try {
++      pusher?.resumePendingRetry()
++      promise.resolve(null)
++    } catch (e: Exception) {
++      promise.reject(TAG, "Could not resume the pending retry", e)
++    }
++  }
++
+   @ReactMethod
+   fun disconnect(promise: Promise) {
+     pusher!!.disconnect()
+@@ -111,6 +125,21 @@ class PusherWebsocketReactNativeModule(reactContext: ReactApplicationContext) :
+     }
+   }
+
++  // The Java SDK drops a failed subscription, but the JS wrapper keeps its channel.
++  // Called by foreground recovery, after the SDK has had time to resubscribe normally.
++  @ReactMethod
++  fun restorePrivateChannel(channelName: String, promise: Promise) {
++    try {
++      val client = pusher
++      if (client != null && client.connection.state == ConnectionState.CONNECTED) {
++        restoreMissingChannel(client, channelName, this)
++      }
++      promise.resolve(null)
++    } catch (e: Exception) {
++      promise.reject(TAG, "Could not restore private channel", e)
++    }
++  }
++
+   @ReactMethod
+   fun unsubscribe(channelName: String, promise: Promise) {
+     pusher!!.unsubscribe(channelName)
+@@ -140,27 +169,31 @@ class PusherWebsocketReactNativeModule(reactContext: ReactApplicationContext) :
+     promise.resolve(socketId)
+   }
+
+-  override fun authorize(channelName: String, socketId: String): String? {
+-    pusherEventEmitter.emit(
+-      "onAuthorizer", mapOf(
+-        "channelName" to channelName,
+-        "socketId" to socketId
++  override fun invalidate() {
++    authorizations.invalidate()
++    pusher?.disconnect()
++    super.invalidate()
++  }
++
++  override fun authorize(channelName: String, socketId: String): String {
++    val authParams = authorizations.awaitResponse(channelName, socketId) { requestId ->
++      pusherEventEmitter.emit(
++        "onAuthorizer", mapOf(
++          "channelName" to channelName,
++          "socketId" to socketId,
++          "requestId" to requestId
++        )
+       )
+-    )
+-    val key = channelName + socketId
+-    authorizerMutex[key] = Semaphore(0)
+-    authorizerMutex[key]!!.acquire()
+-    val authParams = authorizerResult.remove(key)!!
+-    val gson = Gson()
+-    return gson.toJson(authParams.toHashMap())
++    }
++    return Gson().toJson(authParams.toHashMap().apply { remove("requestId") })
+   }
+
+   @ReactMethod
+   fun onAuthorizer(channelName: String, socketId: String, data: ReadableMap, promise: Promise) {
+-    val key = channelName + socketId
+-    authorizerResult[key] = data
+-    authorizerMutex[key]!!.release()
+-    authorizerMutex.remove(key)
++    val requestId = data.getString("requestId")
++    if (requestId != null) {
++      authorizations.complete(channelName, socketId, requestId, data)
++    }
+     promise.resolve(null)
+   }
+
+@@ -292,3 +325,46 @@ class PusherWebsocketReactNativeModule(reactContext: ReactApplicationContext) :
+     onError(message, "", e)
+   }
+ }
++
++// Pusher serializes subscriptions across clients. Never leave its event queue waiting on a discarded JS runtime.
++internal class PendingAuthorizations<T : Any> {
++  private val pending = ConcurrentHashMap<Triple<String, String, String>, CompletableFuture<T>>()
++  @Volatile private var invalidated = false
++
++  fun invalidate() {
++    invalidated = true
++    pending.values.forEach { it.cancel(false) }
++  }
++
++  fun awaitResponse(channel: String, socket: String, request: (String) -> Unit): T {
++    val requestId = UUID.randomUUID().toString()
++    val key = Triple(channel, socket, requestId)
++    val response = CompletableFuture<T>()
++    // Register before emitting so even a synchronous callback can complete the request.
++    pending[key] = response
++    try {
++      check(!invalidated)
++      request(requestId)
++      return response.get(10, TimeUnit.SECONDS)
++    } catch (e: Exception) {
++      if (e is InterruptedException) Thread.currentThread().interrupt()
++      throw AuthorizationFailureException("Pusher authorization did not complete", e)
++    } finally {
++      pending.remove(key, response)
++    }
++  }
++
++  fun complete(channel: String, socket: String, requestId: String, data: T) {
++    pending[Triple(channel, socket, requestId)]?.complete(data)
++  }
++}
++
++internal fun restoreMissingChannel(client: Pusher, name: String, listener: PrivateEncryptedChannelEventListener) {
++  if (name.startsWith("private-encrypted-")) {
++    if (client.getPrivateEncryptedChannel(name) == null) {
++      client.subscribePrivateEncrypted(name, listener).bindGlobal(listener)
++    }
++  } else if (name.startsWith("private-") && client.getPrivateChannel(name) == null) {
++    client.subscribePrivate(name, listener).bindGlobal(listener)
++  }
++}
+diff --git a/node_modules/@pusher/pusher-websocket-react-native/src/index.tsx b/node_modules/@pusher/pusher-websocket-react-native/src/index.tsx
+index 5c04965..38f41a6 100644
+--- a/node_modules/@pusher/pusher-websocket-react-native/src/index.tsx
++++ b/node_modules/@pusher/pusher-websocket-react-native/src/index.tsx
+@@ -174,6 +174,9 @@ export class Pusher {
+     onMemberAdded?: (channelName: string, member: PusherMember) => void;
+     onMemberRemoved?: (channelName: string, member: PusherMember) => void;
+   }) {
++    // Native initialize creates a new client. Never reuse channels or callbacks
++    // from a previous sign-in, even if the user returns to the same account.
++    this.channels = new Map();
+     this.removeAllListeners();
+
+     this.addListener(
+@@ -255,13 +258,13 @@ export class Pusher {
+
+     this.addListener(
+       PusherEventName.ON_AUTHORIZER,
+-      async ({ channelName, socketId }) => {
++      async ({ channelName, socketId, requestId }) => {
+         const data = await args.onAuthorizer?.(channelName, socketId);
+         if (data) {
+           await PusherWebsocketReactNative.onAuthorizer(
+             channelName,
+             socketId,
+-            data
++            requestId ? { ...data, requestId } : data
+           );
+         }
+       }
+@@ -305,6 +308,8 @@ export class Pusher {
+   }
+
+   private removeAllListeners() {
++    this.pusherEventEmitter.removeAllListeners(PusherEventName.ON_CONNECTION_STATE_CHANGE);
++    this.pusherEventEmitter.removeAllListeners(PusherEventName.ON_SUBSCRIPTION_ERROR);
+     this.pusherEventEmitter.removeAllListeners(PusherEventName.ON_AUTHORIZER);
+     this.pusherEventEmitter.removeAllListeners(PusherEventName.ON_ERROR);
+     this.pusherEventEmitter.removeAllListeners(PusherEventName.ON_EVENT);
+@@ -331,20 +336,23 @@ export class Pusher {
+     onMemberRemoved?: (member: PusherMember) => void;
+     onEvent?: (event: PusherEvent) => void;
+   }) {
+-    const channel = this.channels.get(args.channelName);
++    // An in-flight bridge call may complete after another client initializes.
++    const channels = this.channels;
++    const channel = channels.get(args.channelName);
+     if (channel) {
+       return channel;
+     }
+
+     const newChannel = new PusherChannel(args);
+     await PusherWebsocketReactNative.subscribe(args.channelName);
+-    this.channels.set(args.channelName, newChannel);
++    channels.set(args.channelName, newChannel);
+     return newChannel;
+   }
+
+   public async unsubscribe({ channelName }: { channelName: string }) {
++    const channels = this.channels;
+     await PusherWebsocketReactNative.unsubscribe(channelName);
+-    this.channels.delete(channelName);
++    channels.delete(channelName);
+   }
+
+   public async trigger(event: PusherEvent) {
