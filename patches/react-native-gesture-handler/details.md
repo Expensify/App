@@ -27,6 +27,6 @@
     The patch waits for the first move and cancels only if the claim is still there, so an input with long text still scrolls.
     ```
 
-- Upstream PR/issue: 🛑, not reported yet. The same code is on the library's main branch.
+- Upstream PR/issue: https://github.com/software-mansion/react-native-gesture-handler/pull/4782
 - E/App issue: https://github.com/Expensify/App/issues/111672
 - PR introducing patch: https://github.com/Expensify/App/pull/109864
