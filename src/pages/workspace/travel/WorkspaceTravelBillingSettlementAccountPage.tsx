@@ -142,6 +142,8 @@ function WorkspaceTravelBillingSettlementAccountPage({route}: WorkspaceTravelBil
                     >
                         <FullPageOfflineBlockingView addBottomSafeAreaPadding>
                             <SettlementAccountSelector
+                                key={`${policyID}_${travelBillingFundID}_${verificationState}`}
+                                shouldRequireConfirmation
                                 listOptions={listOptions}
                                 onSelectAccount={handleSelectAccount}
                                 onAddNewBankAccount={handleAddNewBankAccount}

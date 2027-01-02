@@ -1,3 +1,4 @@
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -19,7 +20,10 @@ type BankAccountListItem = ListItem & {value: number | undefined};
 
 type SettlementAccountSelectorProps = {
     listOptions: BankAccountListItem[];
-    onSelectAccount: (value: number) => void;
+    onSelectAccount: (value: number) => void | boolean;
+
+    /** Stage account choices until Save for existing settlement-setting editors. */
+    shouldRequireConfirmation?: boolean;
 
     /** Optional callback for "Add new bank account" - if provided, the option will be shown */
     onAddNewBankAccount?: () => void;
@@ -64,10 +68,18 @@ function SettlementAccountSelector({
     showAddNewAccountOption = false,
     customHeaderContent,
     initiallyFocusedItemKey,
+    shouldRequireConfirmation = false,
 }: SettlementAccountSelectorProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['Plus']);
+    const selectableAccounts = listOptions.map((item) => ({...item, isDisabled: item.isDisabled || !item.value || item.value <= 0}));
+    const draft = useAccountingSelectionDraft(selectableAccounts, ({value}) => {
+        if (value === undefined || value <= 0) {
+            return false;
+        }
+        return onSelectAccount(value);
+    });
 
     const handleSelectRow = ({value}: BankAccountListItem) => {
         onSelectAccount(value ?? 0);
@@ -97,10 +109,11 @@ function SettlementAccountSelector({
     return (
         <SelectionList
             addBottomSafeAreaPadding
-            data={listOptions}
+            data={shouldRequireConfirmation ? draft.data : listOptions}
             ListItem={SingleSelectListItem}
-            onSelectRow={handleSelectRow}
-            shouldSingleExecuteRowSelect
+            onSelectRow={shouldRequireConfirmation ? draft.selectRow : handleSelectRow}
+            confirmButtonOptions={shouldRequireConfirmation ? draft.confirmButtonOptions : undefined}
+            shouldSingleExecuteRowSelect={!shouldRequireConfirmation}
             initiallyFocusedItemKey={initiallyFocusedItemKey}
             customListHeaderContent={customHeaderContent}
             listFooterContent={addNewBankAccountItem}
