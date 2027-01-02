@@ -43,6 +43,8 @@ function buildContexts(hash: number, resultsVersion: number, shouldUseLiveData: 
             currentSearchViolations: {},
             shouldUseLiveData,
             sortedReportIDs: CONST.EMPTY_ARRAY,
+            sortedReportIDsAnsweredOffset: 0,
+            nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, answeredOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE},
             shouldShowFiltersBarLoading: false,
             lastSearchType: `${resultsVersion}`,
         },

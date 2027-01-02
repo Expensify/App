@@ -18,6 +18,7 @@ jest.mock('react-native-onyx', () => ({
 let mockIsTodoSearch = true;
 jest.mock('@libs/SearchUIUtils', () => ({
     isTodoSearch: () => mockIsTodoSearch,
+    isSearchPending: () => false,
     getTransactionsByReportID: () => ({}),
     getViolationsFromSearchData: () => ({}),
 }));

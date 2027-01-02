@@ -43,12 +43,16 @@ const defaultSearchResultsContext: SearchResultsContextValue = {
     currentSearchViolations: CONST.EMPTY_OBJECT,
     shouldUseLiveData: false,
     sortedReportIDs: CONST.EMPTY_ARRAY,
+    sortedReportIDsAnsweredOffset: 0,
+    nextPageState: {canLoadNextPage: false, isLoadingNextPage: false, didLastPageFail: false, loadedOffset: 0, answeredOffset: 0, liveRowLimit: CONST.SEARCH.RESULTS_PAGE_SIZE},
     shouldShowFiltersBarLoading: false,
     lastSearchType: undefined,
 };
 
 const defaultSearchResultsActions: SearchResultsActionsValue = {
     setSortedReportIDs: () => {},
+    clearSortedReportIDs: () => {},
+    loadNextPage: () => undefined,
     setShouldShowFiltersBarLoading: () => {},
     setLastSearchType: () => {},
 };

@@ -14,6 +14,22 @@ describe('useLiveRowLimit', () => {
         expect(result.current.liveRowLimit).toBe(PAGE);
     });
 
+    it('starts over at the new search when the reset key changes', () => {
+        // Given a search that answered two pages and revealed one more
+        const {result, rerender} = renderHook(({offset, resetKey}) => useLiveRowLimit(offset, false, resetKey), {initialProps: {offset: PAGE, resetKey: 1}});
+        act(() => {
+            result.current.revealNextPage();
+        });
+        expect(result.current.liveRowLimit).toBe(PAGE * 3);
+
+        // When the shared paging moves to another search whose first page answered
+        rerender({offset: 0, resetKey: 2});
+
+        // Then the cap and the answered offset start from that search's first page, because the provider outlives each search
+        expect(result.current.liveRowLimit).toBe(PAGE);
+        expect(result.current.answeredOffset).toBe(0);
+    });
+
     it('holds the cap at the cursor while a page is in flight, then releases it', () => {
         const {result, rerender} = renderHook(({offset, hasUnconfirmedPage}) => useLiveRowLimit(offset, hasUnconfirmedPage), {initialProps: {offset: PAGE, hasUnconfirmedPage: true}});
 
