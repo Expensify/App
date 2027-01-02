@@ -135,6 +135,7 @@ import type {ConnectionName} from '@src/types/onyx/Policy';
 import type {AnyOnyxUpdate, OnyxData} from '@src/types/onyx/Request';
 import type SearchFooterConversion from '@src/types/onyx/SearchFooterConversion';
 import type {SearchResultDataType, SearchTransactionAction} from '@src/types/onyx/SearchResults';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type Nullable from '@src/types/utils/Nullable';
 
 import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
@@ -149,6 +150,7 @@ import type AdditionalPayOnyxData from './IOU/types/AdditionalPayOnyxData';
 
 import {buildBulkActionOnyxData} from './BulkAction';
 import {markExportInitiatedLocally} from './Export';
+import {getAllSnapshots} from './IOU';
 import {payMoneyRequest} from './IOU/PayMoneyRequest';
 import {prepareRejectMoneyRequestData, rejectExpenseReport, rejectMoneyRequest} from './IOU/RejectMoneyRequest';
 import {approveMoneyRequest} from './IOU/ReportWorkflow';
@@ -1013,6 +1015,56 @@ function getOnyxLoadingData(
     ];
 
     return {optimisticData, finallyData, failureData};
+}
+
+function getRowKeys(data: SearchResults['data'] | undefined) {
+    return Object.keys(data ?? {}).filter((key) => key.startsWith(ONYXKEYS.COLLECTION.TRANSACTION) || key.startsWith(ONYXKEYS.COLLECTION.REPORT));
+}
+
+/** Whether two search results hold the same expenses and reports. */
+function hasSameRows(data: SearchResults['data'], otherData: SearchResults['data'] | undefined) {
+    const rowKeys = getRowKeys(data);
+    return rowKeys.length === getRowKeys(otherData).length && rowKeys.every((key) => key in (otherData ?? {}));
+}
+
+/**
+ * Stores search results under the same search with other columns, so the table doesn't wait for a new search.
+ * They count as loaded even while they are being refreshed, because that refresh ends under the old query and would never clear the flag of this one.
+ *
+ * @param sourceColumns - the columns that the search results were requested with
+ */
+function copySearchResults(searchResults: SearchResults, queryJSON: Readonly<SearchQueryJSON>, sourceColumns: SearchQueryJSON['columns']) {
+    const {hash, inputQuery, sortBy, sortOrder} = queryJSON;
+    const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}${hash}` as const;
+    const storedResults = getAllSnapshots()?.[snapshotKey];
+    const hasStoredAnswer = !isEmptyObject(storedResults?.data) && !!storedResults?.search?.state && !storedResults.search.isCopy;
+    // The server's own answer for these columns is kept, because some values are only sent when their column is shown. One with other rows, or an earlier copy, is out of date, and stored data without a state is just a new expense.
+    if (!searchResults.data || (hasStoredAnswer && hasSameRows(searchResults.data, storedResults?.data))) {
+        return;
+    }
+
+    const requestedColumns = new Set([sourceColumns ?? []].flat());
+    const hasNewColumn = [queryJSON.columns ?? []].flat().some((column) => !requestedColumns.has(column));
+
+    Onyx.set(snapshotKey, {
+        ...searchResults,
+        // An error of the last refresh isn't about the search with these columns
+        errors: undefined,
+        search: {
+            ...searchResults.search,
+            responseJsonCode: undefined,
+            errorTranslationKey: undefined,
+            hash,
+            inputQuery,
+            // The server answers in date order when it doesn't support a sort, and during a refresh results only count as loaded if their sort is the one the query asks for
+            sortBy,
+            sortOrder,
+            isLoading: false,
+            state: CONST.SEARCH.SNAPSHOT_STATE.LOADED,
+            isCopy: true,
+            isMissingColumnValues: hasNewColumn || !!searchResults.search.isMissingColumnValues,
+        },
+    });
 }
 
 function saveSearch({id, queryJSON, newName}: {id: string; queryJSON: Readonly<SearchQueryJSON>; newName?: string}) {
@@ -3344,6 +3396,7 @@ function setOptimisticDataForTransactionThreadPreview(
 
 export {
     queueBulkExpenseAction,
+    copySearchResults,
     saveSearchFilters,
     parseExpenseFilters,
     saveSearch,

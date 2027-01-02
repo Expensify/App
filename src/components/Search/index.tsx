@@ -42,6 +42,7 @@ import {
 } from '@libs/actions/TransactionThreadNavigation';
 import {shouldHideBillSearch} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
+import isWaitingForColumnValues from '@libs/isWaitingForColumnValues';
 import Log from '@libs/Log';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import openInternalRouteInNewTab, {isModifiedMousePress} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
@@ -137,6 +138,7 @@ import SearchChartView from './SearchChartView';
 import SearchChartWrapper from './SearchChartWrapper';
 import SearchColumnPinItems from './SearchColumnPinItems';
 import {useSearchQueryActions, useSearchQueryContext, useSearchResultsActions, useSearchResultsContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
+import {SearchIsWaitingForColumnValuesContext} from './SearchContextDefinitions';
 import {useRegisterSearchScrollView, useSearchListScrollLockStyle} from './SearchListScrollLockContext';
 import {useMarkSearchResultsReady} from './SearchResultsSwap';
 import {SearchScopeProvider} from './SearchScopeProvider';
@@ -398,6 +400,7 @@ function Search({
     const isDataLoaded = shouldUseLiveData || isSearchDataLoaded(searchResults, shownQueryJSON);
 
     const hasErrors = Object.keys(searchResults?.errors ?? {}).length > 0 && !isOffline;
+    const isWaitingForValues = isWaitingForColumnValues(searchResults, shouldUseLiveData);
 
     const deferHeavySearchWork = useCallback(
         (useDoubleFrame = false) => {
@@ -520,8 +523,9 @@ function Search({
         const focusedRoute = findFocusedRoute(navigationRef.getRootState());
         const isMigratedModalDisplayed = focusedRoute?.name === NAVIGATORS.MIGRATED_USER_MODAL_NAVIGATOR || focusedRoute?.name === SCREENS.MIGRATED_USER_WELCOME_MODAL.DYNAMIC_ROOT;
 
-        // A failed search keeps its previous results, so only the error tells us a retry is still needed.
-        const comingBackOnlineWithNoResultsOrError = prevIsOffline && !isOffline && (isEmptyObject(searchResults?.data) || hasErrors);
+        // A failed search keeps its previous results, so only the error tells us a retry is still needed. Results that the server hasn't sent for these columns can miss their values.
+        const comingBackOnlineWithNoResultsOrError =
+            prevIsOffline && !isOffline && (isEmptyObject(searchResults?.data) || hasErrors || !!searchResults?.search?.isCopy || isWaitingForValues);
         const comingBackOnlineWithMissingAllMatchingTotals = prevIsOffline && !isOffline && isExpenseAllMatchingSelection && isAllMatchingItemsCountMissing;
         const shouldRefreshOnReconnect = comingBackOnlineWithNoResultsOrError || comingBackOnlineWithMissingAllMatchingTotals;
         if (!shouldRefreshOnReconnect && ((!isFocused && !isMigratedModalDisplayed) || isOffline)) {
@@ -1815,22 +1819,24 @@ function Search({
 
     return (
         <SearchScopeProvider>
-            <SearchWriteActionsProvider
-                filteredData={filteredData}
-                renderedData={stableSortedData}
-                totalSelectableItemsCount={totalSelectableItemsCount}
-                searchResults={searchResults}
-                searchHash={hash}
-                transactions={transactions}
-                isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
-                type={type}
-                areItemsGrouped={areItemsGrouped}
-                isExpenseReportType={isExpenseReportType}
-                doGroupsShareExpenses={canGroupsShareExpenses(validGroupBy)}
-                isSearchResultsEmpty={isSearchResultsEmpty}
-            >
-                <Animated.View style={[styles.flex1, animatedStyle]}>{searchListContent}</Animated.View>
-            </SearchWriteActionsProvider>
+            <SearchIsWaitingForColumnValuesContext value={isWaitingForValues}>
+                <SearchWriteActionsProvider
+                    filteredData={filteredData}
+                    renderedData={stableSortedData}
+                    totalSelectableItemsCount={totalSelectableItemsCount}
+                    searchResults={searchResults}
+                    searchHash={hash}
+                    transactions={transactions}
+                    isMobileSelectionModeEnabled={isMobileSelectionModeEnabled}
+                    type={type}
+                    areItemsGrouped={areItemsGrouped}
+                    isExpenseReportType={isExpenseReportType}
+                    doGroupsShareExpenses={canGroupsShareExpenses(validGroupBy)}
+                    isSearchResultsEmpty={isSearchResultsEmpty}
+                >
+                    <Animated.View style={[styles.flex1, animatedStyle]}>{searchListContent}</Animated.View>
+                </SearchWriteActionsProvider>
+            </SearchIsWaitingForColumnValuesContext>
         </SearchScopeProvider>
     );
 }

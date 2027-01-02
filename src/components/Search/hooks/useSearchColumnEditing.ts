@@ -1,4 +1,4 @@
-import {useSearchQueryContext} from '@components/Search/SearchContext';
+import {useSearchResultsContext} from '@components/Search/SearchContext';
 import type {ColumnEditing} from '@components/Search/SortableColumnMenu';
 import type {SearchColumnType, SearchCustomColumnIds, ShownAndCurrentSearchQueries} from '@components/Search/types';
 
@@ -6,7 +6,7 @@ import Navigation from '@libs/Navigation/Navigation';
 import {getCustomColumns, getRequiredSearchColumns, isColumnAvailableForViolationFilter} from '@libs/SearchColumnsUtils';
 import {getPinnedColumns, getQueryWithPinnedColumns} from '@libs/SearchPinnedColumnsUtils';
 import {buildSearchQueryString, queryHasViolationFilter, getValidGroupBy} from '@libs/SearchQueryUtils';
-import {getColumnHiding, getCustomColumnDefault, navigateToSearchWithColumns} from '@libs/SearchUIUtils';
+import {getColumnHiding, getCustomColumnDefault, updateSearchColumns} from '@libs/SearchUIUtils';
 
 import ROUTES from '@src/ROUTES';
 
@@ -17,7 +17,7 @@ import ROUTES from '@src/ROUTES';
  * @param columns The columns the table shows, in order
  */
 function useSearchColumnEditing({shownQueryJSON, currentSearchQueryJSON}: ShownAndCurrentSearchQueries, columns: SearchColumnType[]): ColumnEditing {
-    const {currentSearchKey} = useSearchQueryContext();
+    const {shownSearchResults, shouldUseLiveData} = useSearchResultsContext();
 
     // A grouped search saves its group columns and the expense columns its groups expand to in the same list, the way the Columns page does.
     const groupBy = getValidGroupBy(shownQueryJSON.groupBy);
@@ -45,7 +45,7 @@ function useSearchColumnEditing({shownQueryJSON, currentSearchQueryJSON}: ShownA
         const columnsToSave = getColumnsWithout(column).filter((savedColumn) => isColumnAvailableForViolationFilter(savedColumn, hasViolationFilter));
         const queryWithoutColumn = {...currentSearchQueryJSON, columns: columnsToSave};
         const query = buildSearchQueryString(getQueryWithPinnedColumns(queryWithoutColumn, getPinnedColumns(currentSearchQueryJSON), hasViolationFilter));
-        navigateToSearchWithColumns(query, currentSearchKey);
+        updateSearchColumns(query, currentSearchQueryJSON, shouldUseLiveData ? undefined : shownSearchResults);
     };
 
     const editColumns = () => {

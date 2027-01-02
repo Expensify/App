@@ -13,8 +13,7 @@ import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
-const mockSearchKey = CONST.SEARCH.SEARCH_KEYS.EXPENSES;
-jest.mock('@components/Search/SearchContext', () => ({useSearchQueryContext: () => ({currentSearchKey: mockSearchKey})}));
+jest.mock('@components/Search/SearchContext', () => ({useSearchResultsContext: () => ({shownSearchResults: undefined, shouldUseLiveData: false})}));
 
 const SHOWN_COLUMNS: SearchColumnType[] = [
     CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
@@ -39,13 +38,16 @@ function getQueryJSON(query: string) {
     return queryJSON;
 }
 
-function getNavigatedRouteParams() {
-    const [[route] = ['']] = jest.mocked(Navigation.navigate).mock.calls;
-    return new URLSearchParams(String(route).split('?').at(1));
+function getSavedRouteParams() {
+    return jest.mocked(Navigation.setParams).mock.lastCall?.[0] ?? {};
+}
+
+function getSavedQueryJSON() {
+    return getQueryJSON(String(getSavedRouteParams().q));
 }
 
 function getSavedColumns() {
-    return getQueryJSON(getNavigatedRouteParams().get('q') ?? '').columns;
+    return getSavedQueryJSON().columns;
 }
 
 describe('useSearchColumnEditing', () => {
@@ -54,7 +56,7 @@ describe('useSearchColumnEditing', () => {
     });
 
     beforeEach(async () => {
-        jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        jest.spyOn(Navigation, 'setParams').mockImplementation(() => {});
         await Onyx.clear();
         await waitForBatchedUpdates();
     });
@@ -71,11 +73,10 @@ describe('useSearchColumnEditing', () => {
         // When Merchant is hidden from its menu
         act(() => result.current.hideColumn(CONST.SEARCH.TABLE_COLUMNS.MERCHANT));
 
-        // Then the search reloads with every other shown column kept in place, so hiding doesn't reorder the table,
-        // and it keeps its key the same way saving from the Columns page does, so a saved search stays selected
-        const routeParams = getNavigatedRouteParams();
-        expect(routeParams.get('searchKey')).toBe(mockSearchKey);
-        expect(getQueryJSON(routeParams.get('q') ?? '').columns).toEqual([
+        // Then the search keeps every other shown column in place, so hiding doesn't reorder the table,
+        // and its key is left alone the same way saving from the Columns page does, so a saved search stays selected
+        expect(getSavedRouteParams()).not.toHaveProperty('searchKey');
+        expect(getSavedColumns()).toEqual([
             CONST.SEARCH.TABLE_COLUMNS.RECEIPT,
             CONST.SEARCH.TABLE_COLUMNS.DATE,
             CONST.SEARCH.TABLE_COLUMNS.CATEGORY,
@@ -95,7 +96,7 @@ describe('useSearchColumnEditing', () => {
         act(() => result.current.hideColumn(CONST.SEARCH.TABLE_COLUMNS.CATEGORY));
 
         // Then the new search keeps the Draft filter and the pin, so hiding a column doesn't undo the filter
-        const savedQueryJSON = getQueryJSON(getNavigatedRouteParams().get('q') ?? '');
+        const savedQueryJSON = getSavedQueryJSON();
         expect(getFilterFromQuery(savedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS).value).toEqual([CONST.SEARCH.STATUS.EXPENSE.DRAFTS]);
         expect([savedQueryJSON.leftPinnedColumns ?? []].flat()).toEqual([CONST.SEARCH.TABLE_COLUMNS.MERCHANT]);
         expect(savedQueryJSON.columns).toEqual([

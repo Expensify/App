@@ -39,6 +39,7 @@ const EMPTY_TRANSACTIONS_BY_REPORT_ID: SearchResultsContextValue['currentSearchT
 
 const defaultSearchResultsContext: SearchResultsContextValue = {
     currentSearchResults: undefined,
+    shownSearchResults: undefined,
     currentSearchTransactionsByReportID: EMPTY_TRANSACTIONS_BY_REPORT_ID,
     currentSearchViolations: CONST.EMPTY_OBJECT,
     shouldUseLiveData: false,
@@ -97,6 +98,8 @@ const SearchSelectionActionsContext = React.createContext<SearchSelectionActions
 const SearchRowSelectionActionsContext = React.createContext<SearchRowSelectionActionsValue>(defaultRowSelectionActions);
 const SearchShiftRangeGroupsContext = React.createContext<SearchShiftRangeGroupsActions>(defaultSearchShiftRangeGroupsActions);
 const SearchShouldUseLiveDataContext = React.createContext(false);
+/** Whether the rows that the table draws can still miss values that the server only sends when their column is shown */
+const SearchIsWaitingForColumnValuesContext = React.createContext(false);
 /** Incremented whenever a clear empties the Search selection, so the shift+click range session knows to reset */
 const SearchSelectionClearGenerationContext = React.createContext(0);
 
@@ -107,6 +110,7 @@ export {
     SearchResultsContext,
     SearchResultsActionsContext,
     SearchShouldUseLiveDataContext,
+    SearchIsWaitingForColumnValuesContext,
     SearchSelectionContext,
     SearchSelectionActionsContext,
     SearchRowSelectionActionsContext,

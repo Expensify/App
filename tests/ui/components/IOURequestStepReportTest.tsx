@@ -382,6 +382,7 @@ describe('IOURequestStepReport', () => {
                             <SearchResultsContext
                                 value={{
                                     currentSearchResults: searchResults,
+                                    shownSearchResults: undefined,
                                     currentSearchTransactionsByReportID: new Map(),
                                     currentSearchViolations: {},
                                     shouldUseLiveData: false,
@@ -503,6 +504,7 @@ describe('IOURequestStepReport', () => {
                             <SearchResultsContext
                                 value={{
                                     currentSearchResults: searchResults,
+                                    shownSearchResults: undefined,
                                     currentSearchTransactionsByReportID: new Map(),
                                     currentSearchViolations: {},
                                     shouldUseLiveData: false,

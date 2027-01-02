@@ -48,6 +48,7 @@ function splitState(value: SearchStateContextValue): {
         },
         results: {
             currentSearchResults: value.currentSearchResults,
+            shownSearchResults: value.shownSearchResults,
             currentSearchTransactionsByReportID: value.currentSearchTransactionsByReportID,
             currentSearchViolations: value.currentSearchViolations,
             shouldUseLiveData: value.shouldUseLiveData,

@@ -5,6 +5,7 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScrollOffsetContextProvider from '@components/ScrollOffsetContextProvider';
 import ExpenseReportSearchView from '@components/Search/ExpenseReportSearchView';
+import type * as SearchContextDefinitionsModule from '@components/Search/SearchContextDefinitions';
 import type {SearchListItem} from '@components/Search/SearchList/ListItem/types';
 import type {SearchColumnType, SearchQueryJSON} from '@components/Search/types';
 import ThemeProvider from '@components/ThemeProvider';
@@ -102,6 +103,7 @@ const mockToggle = jest.fn();
 const mockToggleAll = jest.fn();
 const mockSelectedTransactions: {current: Record<string, {isSelected: boolean}>} = {current: {}};
 jest.mock('@components/Search/SearchContext', () => ({
+    SearchShouldUseLiveDataContext: jest.requireActual<typeof SearchContextDefinitionsModule>('@components/Search/SearchContextDefinitions').SearchShouldUseLiveDataContext,
     useSearchRowSelectionActions: () => ({toggle: mockToggle, toggleAll: mockToggleAll}),
     useSearchSelectionContext: () => ({selectedTransactions: mockSelectedTransactions.current}),
     useSearchQueryContext: () => ({currentSearchKey: undefined}),

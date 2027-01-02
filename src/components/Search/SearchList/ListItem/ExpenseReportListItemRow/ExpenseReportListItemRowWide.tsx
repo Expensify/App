@@ -4,12 +4,12 @@ import {useSearchColumnStyles} from '@components/Search/SearchColumnWidthsContex
 import DeferredActionCell from '@components/Search/SearchList/ListItem/ActionCell/DeferredActionCell';
 import DateCell from '@components/Search/SearchList/ListItem/DateCell';
 import ExportedIconCell from '@components/Search/SearchList/ListItem/ExportedIconCell';
+import RejectedCell from '@components/Search/SearchList/ListItem/RejectedCell';
 import StatusCell from '@components/Search/SearchList/ListItem/StatusCell';
 import TextCell from '@components/Search/SearchList/ListItem/TextCell';
 import TotalCell from '@components/Search/SearchList/ListItem/TotalCell';
 import UserInfoCell from '@components/Search/SearchList/ListItem/UserInfoCell';
 import WorkspaceCell from '@components/Search/SearchList/ListItem/WorkspaceCell';
-import YesNoCell from '@components/Search/SearchList/ListItem/YesNoCell';
 import {useRowSelection} from '@components/Search/SearchSelectionProvider';
 import type {SearchColumnType} from '@components/Search/types';
 import {useListItemContext, useListItemHovered} from '@components/SelectionList/ListItemContext';
@@ -215,7 +215,7 @@ function ExpenseReportListItemRowWide({
         ),
         [CONST.SEARCH.TABLE_COLUMNS.DECLINED]: (
             <View style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.DECLINED)]}>
-                <YesNoCell value={!!item.declined} />
+                <RejectedCell declined={item.declined} />
             </View>
         ),
         [CONST.SEARCH.TABLE_COLUMNS.TITLE]: (

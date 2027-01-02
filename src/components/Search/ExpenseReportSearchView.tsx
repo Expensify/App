@@ -14,6 +14,7 @@ import type {SearchListItem} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps} from './searchViewProps';
 import type {SelectedTransactions} from './types';
 
+import useScrollToTopOnNewRows from './hooks/useScrollToTopOnNewRows';
 import useSearchListViewState from './hooks/useSearchListViewState';
 import AnimatedExitRow from './primitives/AnimatedExitRow';
 import SelectionTopBar from './primitives/SelectionTopBar';
@@ -81,6 +82,9 @@ function ExpenseReportSearchView({
         handleSelectRow,
         scrollToListIndex,
     } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false});
+
+    // Another sort remounts this list, so its rows always come from its own search.
+    useScrollToTopOnNewRows({listRef, queryJSON, resultsHash: queryJSON.hash, rowCount: data.length});
 
     // Report rows render 1:1 (no group splitting), so visibility is computed straight off the rows.
     const isItemVisible = (item: SearchListItem) => !isRowDeleted(item) || isOffline;
@@ -158,6 +162,7 @@ function ExpenseReportSearchView({
             <BaseSearchList
                 selectionTopBar={selectionTopBar}
                 data={data}
+                resultsHash={queryJSON.hash}
                 renderItem={renderItem}
                 onSelectRow={handleSelectRow}
                 keyExtractor={keyExtractor}

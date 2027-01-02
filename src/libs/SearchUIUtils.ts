@@ -131,7 +131,7 @@ import type {SearchTypeMenuItem} from './SearchSuggestionUtils';
 import {getExportedToDisplayName} from './AccountingUtils';
 import {startMoneyRequest} from './actions/IOU/MoneyRequest';
 import {createTransactionThreadReport} from './actions/Report';
-import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
+import {copySearchResults, getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOptimisticDataForTransactionThreadPreview} from './actions/Search';
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
@@ -243,6 +243,7 @@ import {
 import {getAmountFilterDisplayValue} from './SearchAmountFilterUtils';
 import {getCustomColumns, getSortByForColumn, groupByRequiredColumns, isColumnAvailableForViolationFilter} from './SearchColumnsUtils';
 import {ACCOUNTING_WORKFLOWS_SEARCH_KEYS, EXPENSE_REPORT_TODO_SEARCH_KEYS, FLAT_NAV_ONLY_SEARCH_KEYS, isReportEntry, TODO_SEARCH_KEYS} from './SearchKeyUtils';
+import {isQueryARefinement, markQueryAsRefinement} from './SearchQueryRefinement';
 import {
     buildSearchQueryJSON,
     buildSearchQueryString,
@@ -9015,9 +9016,22 @@ function navigateToSearchRHP(route: {route: string; getRoute: (backTo?: string) 
     }
 }
 
-/** Reloads the current search with a new set of columns. Only the columns change, so it's still the same search: the key carries over rather than being re-derived from the new query. */
-function navigateToSearchWithColumns(query: SearchQueryString, searchKey: SearchKey | undefined) {
-    Navigation.navigate(ROUTES.SEARCH_ROOT.getRoute({query, searchKey}), {forceReplace: true});
+/**
+ * Shows a new set of columns on the search that is on screen, which keeps its key. A new route would remount the table and wait for its results again, though columns only change what it draws.
+ *
+ * @param searchResults - the stored results that the table shows, left out when it reads live data
+ */
+function updateSearchColumns(query: SearchQueryString, currentSearchQueryJSON: SearchQueryJSON | undefined, searchResults: SearchResults | undefined) {
+    const queryJSON = buildSearchQueryJSON(query);
+    // The Columns page builds the query from the filters form, which loses a filter whose data hasn't loaded, and then the results belong to another search
+    if (searchResults && queryJSON && queryJSON.recentSearchHash === currentSearchQueryJSON?.recentSearchHash) {
+        copySearchResults(searchResults, queryJSON, currentSearchQueryJSON?.columns);
+    }
+    // Columns don't change which rows match, so keep holding the previous ones while a refinement loads
+    if (isQueryARefinement(currentSearchQueryJSON?.inputQuery)) {
+        markQueryAsRefinement(query);
+    }
+    Navigation.setParams({q: query, rawQuery: undefined});
 }
 
 type CanChangeWorkspaceOfSearchReportParams = {
@@ -9413,7 +9427,7 @@ export {
     getColumnHiding,
     filterValidHasValues,
     navigateToSearchRHP,
-    navigateToSearchWithColumns,
+    updateSearchColumns,
     shouldShowDeleteOption,
     canDeleteAnyLoadedItem,
     getToFieldValueForTransaction,

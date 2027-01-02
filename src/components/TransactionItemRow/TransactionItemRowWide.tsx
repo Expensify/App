@@ -10,6 +10,7 @@ import AttendeesCell from '@components/Search/SearchList/ListItem/AttendeesCell'
 import DateCell from '@components/Search/SearchList/ListItem/DateCell';
 import EditableDateCell from '@components/Search/SearchList/ListItem/EditableDateCell';
 import ExportedIconCell from '@components/Search/SearchList/ListItem/ExportedIconCell';
+import RejectedCell from '@components/Search/SearchList/ListItem/RejectedCell';
 import StatusCell from '@components/Search/SearchList/ListItem/StatusCell';
 import TextCell from '@components/Search/SearchList/ListItem/TextCell';
 import AmountCell from '@components/Search/SearchList/ListItem/TotalCell';
@@ -445,7 +446,14 @@ function TransactionItemRowWide({
             case CONST.SEARCH.TABLE_COLUMNS.HELD:
                 return renderYesNoCell(column, isOnHold(transactionItem));
             case CONST.SEARCH.TABLE_COLUMNS.DECLINED:
-                return renderYesNoCell(column, !!transactionItem.declined);
+                return (
+                    <View
+                        key={column}
+                        style={[getSearchColumnStyles(CONST.SEARCH.TABLE_COLUMNS.DECLINED, columnStyleOptions)]}
+                    >
+                        <RejectedCell declined={transactionItem.declined} />
+                    </View>
+                );
             case CONST.SEARCH.TABLE_COLUMNS.ACTION:
                 return (
                     <View

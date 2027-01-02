@@ -4,9 +4,11 @@ import type {SearchQueryJSON} from '@components/Search/types';
 import {saveLastSearchParams} from '@libs/actions/ReportNavigation';
 import {clearPageRequestedSearch, isFirstPageSearchInFlight, markPageRequestedSearch, openSearch, search} from '@libs/actions/Search';
 import {shouldHideBillSearch} from '@libs/BillUtils';
+import getSearchRowsHash from '@libs/getSearchRowsHash';
 import isSearchTopmostFullScreenRoute from '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {hasPendingSearchWrite} from '@libs/pendingSearchWrite';
+import type {SearchKey} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, getQueryJSONWithoutTripGroupBy, getSearchRootParamsFromRootState} from '@libs/SearchQueryUtils';
 import {isSearchDataLoaded, isSearchPending} from '@libs/SearchUIUtils';
 
@@ -85,9 +87,18 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, is
     // The hash this page has shown since the user last came to Search. Its recent search was saved on arrival, so a later refetch need not save it again.
     const shownHashRef = useRef<number | undefined>(undefined);
 
+    // The search that the selection was last checked against
+    const selectionSearchRef = useRef<{hash: number | undefined; rowsHash: number | undefined; searchKey: SearchKey | undefined} | undefined>(undefined);
+    const rowsHash = queryJSON && getSearchRowsHash(queryJSON);
+
     // Clear selected transactions when navigating to a different search query
     function clearOnHashChange() {
         if (hash === undefined) {
+            return;
+        }
+        // Other columns keep the rows of the same search, so the selection stays too
+        const selectionSearch = selectionSearchRef.current;
+        if (selectionSearch && selectionSearch.hash !== hash && selectionSearch.rowsHash === rowsHash && selectionSearch.searchKey === currentSearchKey) {
             return;
         }
         clearSelectedTransactions(hash);
@@ -97,7 +108,12 @@ function useSearchPageSetup(queryJSON: Readonly<SearchQueryJSON> | undefined, is
 
     // useEffect supplements useFocusEffect: it handles both the initial mount
     // and cases where route params change without a navigation event (e.g. sorting).
-    useEffect(clearOnHashChange, [hash, clearSelectedTransactions]);
+    useEffect(clearOnHashChange, [hash, rowsHash, currentSearchKey, clearSelectedTransactions]);
+
+    // Runs after both effects above, which still need the previous search.
+    useEffect(() => {
+        selectionSearchRef.current = {hash, rowsHash, searchKey: currentSearchKey};
+    }, [hash, rowsHash, currentSearchKey]);
 
     useEffect(() => {
         if (!isInPreloadedTab) {

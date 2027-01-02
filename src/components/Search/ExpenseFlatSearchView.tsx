@@ -1,7 +1,6 @@
 import type {ExtendedTargetedEvent} from '@components/SelectionList/ListItem/types';
 
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
-import usePrevious from '@hooks/usePrevious';
 
 import {NO_PINNED_COLUMNS} from '@libs/SearchPinnedColumnsUtils';
 
@@ -9,12 +8,13 @@ import CONST from '@src/CONST';
 
 import type {NativeSyntheticEvent} from 'react-native';
 
-import React, {useLayoutEffect} from 'react';
+import React from 'react';
 
 import type {SearchListItem} from './SearchList/ListItem/types';
 import type {CommonSearchViewProps, TransactionViewExtras} from './searchViewProps';
 import type {SearchColumnType} from './types';
 
+import useScrollToTopOnNewRows from './hooks/useScrollToTopOnNewRows';
 import useSearchListViewState from './hooks/useSearchListViewState';
 import {PinnedColumnsContext} from './PinnedColumnsContext';
 import AnimatedExitRow from './primitives/AnimatedExitRow';
@@ -99,15 +99,7 @@ function ExpenseFlatSearchView({
         scrollToListIndex,
     } = useSearchListViewState({data, isMobileSelectionModeEnabled, onSelectRow, shouldPreventLongPressRow: false});
 
-    const previousHash = usePrevious(queryJSON.hash);
-    const previousResultsHash = usePrevious(resultsHash);
-    useLayoutEffect(() => {
-        if (previousHash === queryJSON.hash && previousResultsHash === resultsHash) {
-            return;
-        }
-        // A reused list keeps its old offset, which could trigger page two as soon as the sorted first page arrives.
-        listRef.current?.scrollToOffset({offset: 0, animated: false});
-    }, [listRef, previousHash, previousResultsHash, queryJSON.hash, resultsHash]);
+    useScrollToTopOnNewRows({listRef, queryJSON, resultsHash, rowCount: data.length});
 
     // Flat lists have no group children to skip, so visibility is computed straight off the rendered rows.
     const isItemVisible = (item: SearchListItem) => !isRowDeleted(item) || isOffline;
