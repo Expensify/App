@@ -289,13 +289,15 @@ function getDistanceMerchant(
 function getRateForP2P(currency: string, transaction: OnyxEntry<Transaction>): MileageRate {
     const defaultRate = getStoredDefaultP2PMileageRate();
     const p2pRate: DefaultP2PMileageRate = defaultRate ?? {rate: DEFAULT_P2P_RATE_CENTS_PER_MILE, unit: CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES};
-    const rate = transaction && getCurrency(transaction) === currency ? (transaction.comment?.customUnit?.defaultP2PRate ?? p2pRate.rate) : p2pRate.rate;
+    const savedRate = transaction && getCurrency(transaction) === currency ? (transaction.comment?.customUnit?.defaultP2PRate ?? undefined) : undefined;
+    // A saved rate is per the unit saved with it, which can differ from the default rate's unit
+    const savedUnit = savedRate === undefined ? undefined : transaction?.comment?.customUnit?.distanceUnit;
 
     // If a distance expense is being edited, the defaultP2PRate may not have been loaded yet, so use data from the existing transaction.
     const fallbackUnit = transaction?.comment?.customUnit?.distanceUnit ?? CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
     return {
-        rate,
-        unit: defaultRate ? p2pRate.unit : fallbackUnit,
+        rate: savedRate ?? p2pRate.rate,
+        unit: savedUnit ?? (defaultRate ? p2pRate.unit : fallbackUnit),
         currency: defaultRate ? currency : getCurrency(transaction),
     };
 }
@@ -933,7 +935,10 @@ function getRate({
     const customMileageRate =
         (customUnitRateID && (mileageRates?.[customUnitRateID] ?? mileageRatesForMovingExpenses?.[customUnitRateID])) ||
         (isUnreportedExpense || isMovingTransactionFromTrackExpense ? undefined : defaultMileageRate);
-    const mileageRate = isCustomUnitRateIDForP2P(transaction) || isFakeP2PRate ? getRateForP2P(policyCurrency, transaction) : customMileageRate;
+    // The server saves a P2P rate in the expense's currency, so the viewer's currency and any workspace's don't apply to it
+    const hasSavedP2PRate = typeof transaction?.comment?.customUnit?.defaultP2PRate === 'number';
+    const p2pCurrency = hasSavedP2PRate ? getCurrency(transaction) : policyCurrency;
+    const mileageRate = isCustomUnitRateIDForP2P(transaction) || isFakeP2PRate ? getRateForP2P(p2pCurrency, transaction) : customMileageRate;
     const unit = getDistanceUnit(useTransactionDistanceUnit ? transaction : undefined, mileageRate);
     return {
         ...mileageRate,
