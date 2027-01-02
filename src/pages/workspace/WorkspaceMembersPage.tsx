@@ -4,7 +4,6 @@ import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {DropdownOption, WorkspaceMemberBulkActionType} from '@components/ButtonWithDropdownMenu/types';
 import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import MessagesRow from '@components/MessagesRow';
-import {ModalActions} from '@components/Modal/Global/ModalContext';
 import type {TableHandle} from '@components/Table';
 import LeaveWorkspaceFlow from '@components/Tables/WorkspaceListTable/LeaveWorkspaceFlow';
 import type {WorkspaceMemberRowData, WorkspaceMembersTableColumnKey} from '@components/Tables/WorkspaceMembersTable';
@@ -31,6 +30,7 @@ import {useAllPersonalDetails, usePersonalDetail} from '@hooks/usePersonalDetail
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
 import usePrevious from '@hooks/usePrevious';
 import usePrivateIsArchivedMap from '@hooks/usePrivateIsArchivedMap';
+import useRemoveMembersConfirmation from '@hooks/useRemoveMembersConfirmation';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useSearchBackPress from '@hooks/useSearchBackPress';
@@ -197,9 +197,31 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         getWorkspaceMembersEvent();
     }, [shouldShowMemberBankAccounts]);
 
-    const filteredMembers = useWorkspaceMembers(policy);
+    const [isRemovingMembers = false] = useOnyx(ONYXKEYS.RAM_ONLY_IS_REMOVING_WORKSPACE_MEMBERS);
+    const filteredMembers = useWorkspaceMembers(policy, isRemovingMembers);
 
     const policyMemberEmailsToAccountIDs = getMemberAccountIDsForWorkspace(policy?.employeeList, employeePersonalDetails, true);
+    const currentUserLogin = currentUserPersonalDetails.login;
+
+    const saveApprovalWorkflowsForRemovedMembers = (removedEmails: string[]) => {
+        // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
+        // details aren't loaded. Skipping it would leave them submitting to someone no longer on the workspace.
+        const ownerEmail = ownerDetails?.login ?? policy?.owner;
+        if (!ownerEmail) {
+            return;
+        }
+        saveApprovalWorkflowsOnApproversRemoval({
+            policy,
+            approvalWorkflows,
+            removedMemberEmails: removedEmails,
+            ownerEmail,
+            ownerDetails,
+            rules: rulesCollection,
+            shouldUseApprovalWorkflowRules,
+            currentUserLogin,
+        });
+    };
+    const confirmRemoveMembers = useRemoveMembersConfirmation(policy, policyMemberEmailsToAccountIDs, {onMembersRemoved: saveApprovalWorkflowsForRemovedMembers});
     const prevPolicyMemberEmailsToAccountIDs = usePrevious(policyMemberEmailsToAccountIDs);
     const invitedEmails = Object.keys(invitedEmailsToAccountIDsDraft ?? {});
 
@@ -253,7 +275,6 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const shouldDisplayButtonsInSeparateLine = useShouldDisplayButtonsInSeparateLine();
 
     const isOfflineAndNoMemberDataAvailable = isEmptyObject(policy?.employeeList) && isOffline;
-    const currentUserLogin = currentUserPersonalDetails.login;
     const canEditWorkspaceSettings = canEditWorkspaceSettingsUtil(policy, currentUserLogin);
     const canWriteMembers = canMemberWrite(policy, currentUserLogin ?? '', CONST.POLICY.POLICY_FEATURE.MEMBERS);
     const canLeave = canLeaveWorkspace(policy, currentUserPersonalDetails.accountID, preferredPolicy);
@@ -331,30 +352,29 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
      * Please see https://github.com/Expensify/App/blob/main/README.md#Security for more details
      */
     const removeUsers = () => {
-        // Fall back to the employeeList email and policy owner, so submitters are still reassigned when personal
-        // details aren't loaded. Skipping it would leave them submitting to someone no longer on the workspace.
-        const ownerEmail = ownerDetails?.login ?? policy?.owner;
-        if (ownerEmail) {
-            saveApprovalWorkflowsOnApproversRemoval({
-                policy,
-                approvalWorkflows,
-                removedMemberEmails: selectedEmployees,
-                ownerEmail,
-                ownerDetails,
-                rules: rulesCollection,
-                shouldUseApprovalWorkflowRules,
-                currentUserLogin,
-            });
-        }
-
         setSelectedEmployees([]);
         removeMembers(policy, selectedEmployees, policyMemberEmailsToAccountIDs);
+    };
+
+    const showRequiresInternetModal = () => {
+        showConfirmModal({
+            title: translate('common.youAppearToBeOffline'),
+            prompt: translate('common.thisFeatureRequiresInternet'),
+            confirmText: translate('common.buttonConfirm'),
+            shouldShowCancelButton: false,
+            shouldHandleNavigationBack: true,
+        });
     };
 
     /**
      * Show the modal to confirm removal of the selected members
      */
     const askForConfirmationToRemove = () => {
+        if (isOffline) {
+            close(showRequiresInternetModal);
+            return;
+        }
+
         const isRuleBotSelected = selectedEmployees.some((email) => isRuleBotEnforcingRules(policyMemberEmailsToAccountIDs[email], policy));
         if (isRuleBotSelected) {
             showRuleBotGuardModal('remove', policyID);
@@ -376,19 +396,17 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             return;
         }
 
-        showConfirmModal({
-            buttonVariant: CONST.BUTTON_VARIANT.DANGER,
-            title: translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length}),
-            prompt: confirmModalPrompt,
-            confirmText: translate('common.remove'),
-            cancelText: translate('common.cancel'),
-        }).then(({action}) => {
-            if (action !== ModalActions.CONFIRM) {
-                return;
-            }
-
-            removeUsers();
-        });
+        confirmRemoveMembers(
+            {
+                buttonVariant: CONST.BUTTON_VARIANT.DANGER,
+                title: translate('workspace.people.removeMembersTitle', {count: selectedEmployees.length}),
+                prompt: confirmModalPrompt,
+                confirmText: translate('common.remove'),
+                cancelText: translate('common.cancel'),
+            },
+            selectedEmployees,
+            removeUsers,
+        );
     };
 
     /** Opens the member details page */
@@ -531,6 +549,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             shouldShowEmployeePayrollID: shouldShowCustomField2Column,
             errors: getLatestErrorMessageField({errors: {...policyEmployee.errorFields?.categoryVisibility, ...policyEmployee.errors}}),
             pendingAction: policyEmployee.pendingAction ?? policyEmployee.pendingFields?.categoryVisibility ?? policyEmployee.pendingFields?.canUseTravel,
+            shouldHideOnDelete: !isRemovingMembers,
             disabled: isPendingDeleteOrError,
             canEditRole,
             onChangeRole: (newRole) => changeMemberRole(login, accountID, policyEmployee.role, newRole),
@@ -683,16 +702,6 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
         }
 
         return options;
-    };
-
-    const showRequiresInternetModal = () => {
-        showConfirmModal({
-            title: translate('common.youAppearToBeOffline'),
-            prompt: translate('common.thisFeatureRequiresInternet'),
-            confirmText: translate('common.buttonConfirm'),
-            shouldShowCancelButton: false,
-            shouldHandleNavigationBack: true,
-        });
     };
 
     let secondaryActions: Array<DropdownOption<ValueOf<typeof CONST.POLICY.SECONDARY_ACTIONS>>>;

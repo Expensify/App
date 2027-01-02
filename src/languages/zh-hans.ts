@@ -8272,6 +8272,11 @@ _如需更详细的说明，请[访问我们的帮助网站](${CONST.NETSUITE_IM
                 `为 ${memberCount} 设置 ${categoryCount}。这将替换其当前的类别可见性。`,
             changeRole: '更改角色',
             newRolesBanner: {title: '新角色已可用', subtitle: '<label-text>使用全新的<strong>仅审批</strong>和<strong>来宾</strong>角色，仅授予成员所需的访问权限。</label-text>'},
+            submitAndRemovePrompt: ({memberName, expensesLink}: {memberName: string; expensesLink: string}) => ({
+                one: `${memberName} 有<a href="${expensesLink}">未提交的 Expensify 卡报销</a>，因此我们无法将其移除。我们会先提交这些报销，然后再移除 ${memberName}。`,
+                other: (count: number) => `<a href="${expensesLink}">${count} 名成员</a>有未提交的 Expensify 卡报销，因此我们无法将其移除。我们会先提交这些报销，然后再将其移除。`,
+            }),
+            submitAndRemove: '提交并移除',
         },
         card: {
             getStartedIssuing: '从发放您的第一张虚拟卡或实体卡开始使用。',

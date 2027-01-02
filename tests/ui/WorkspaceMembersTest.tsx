@@ -825,6 +825,39 @@ describe('WorkspaceMembers', () => {
             confirmModalSpy.mockRestore();
         });
 
+        it('should tell the admin they need a connection instead of removing members while offline', async () => {
+            // Given the admin is offline
+            const mockedUseNetwork = jest.mocked(useNetwork);
+            mockedUseNetwork.mockReturnValue({isOffline: true});
+            const showConfirmModal = jest.fn(() => Promise.resolve({action: ModalActions.CONFIRM}));
+            const confirmModalSpy = jest.spyOn(useConfirmModalModule, 'default').mockReturnValue(createMock<ReturnType<typeof useConfirmModalModule.default>>({showConfirmModal}));
+            const closeModalSpy = jest.spyOn(Modal, 'close').mockImplementation((callback) => {
+                callback?.();
+            });
+            const removeMembersSpy = jest.spyOn(Member, 'removeMembers').mockImplementation(() => {});
+            const {unmount} = renderPage(SCREENS.WORKSPACE.MEMBERS, {policyID: policy.id});
+            await waitForBatchedUpdatesWithAct();
+
+            // When the admin asks to remove a member
+            await screen.findByText(ADMIN_OPTION);
+            selectCheckboxByMemberName('Member');
+            await openBulkActions();
+            const removeMenuItem = screen.getByText(TestHelper.translateLocal('workspace.people.removeMembersTitle', {count: 1}));
+            fireEvent.press(removeMenuItem, {nativeEvent: {}, type: 'press', target: removeMenuItem, currentTarget: removeMenuItem});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the admin is told removing members needs a connection, and no member is removed, since removal is online only
+            expect(showConfirmModal).toHaveBeenCalledTimes(1);
+            expect(showConfirmModal).toHaveBeenCalledWith(expect.objectContaining({title: TestHelper.translateLocal('common.youAppearToBeOffline')}));
+            expect(removeMembersSpy).not.toHaveBeenCalled();
+
+            mockedUseNetwork.mockReturnValue({isOffline: false});
+            unmount();
+            confirmModalSpy.mockRestore();
+            closeModalSpy.mockRestore();
+            removeMembersSpy.mockRestore();
+        });
+
         it.each([{isArchived: false}, {isArchived: true}])(
             'should warn about a member who only approves an outstanding report when that report is not archived (archived: $isArchived)',
             async ({isArchived}) => {

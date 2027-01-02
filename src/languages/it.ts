@@ -8613,6 +8613,12 @@ Il piano Control parte da 9 $ al mese per ogni membro attivo.`,
                 title: 'Nuovi ruoli disponibili',
                 subtitle: '<label-text>Dai ai membri solo l’accesso di cui hanno bisogno con i nuovi ruoli <strong>Solo approvazione</strong> e <strong>Ospite</strong>.</label-text>',
             },
+            submitAndRemovePrompt: ({memberName, expensesLink}: {memberName: string; expensesLink: string}) => ({
+                one: `${memberName} ha delle <a href="${expensesLink}">spese con Carta Expensify non ancora inviate</a>, quindi non abbiamo potuto rimuoverlə. Invieremo prima queste spese, poi rimuoveremo ${memberName}.`,
+                other: (count: number) =>
+                    `<a href="${expensesLink}">${count} membri</a> hanno spese con Carta Expensify non inviate, quindi non abbiamo potuto rimuoverli. Invieremo prima quelle spese, poi li rimuoveremo.`,
+            }),
+            submitAndRemove: 'Invia e rimuovi',
         },
         card: {
             getStartedIssuing: 'Inizia emettendo la tua prima carta virtuale o fisica.',

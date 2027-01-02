@@ -92,6 +92,8 @@ type ConfirmContentProps = {
     /** Whether the confirm button is disabled */
     isConfirmDisabled?: boolean;
 
+    isCancelDisabled?: boolean;
+
     /** Whether to show a loading indicator next to the title */
     isTitleLoading?: boolean;
 
@@ -137,6 +139,7 @@ function ConfirmContent({
     isVisible,
     isConfirmLoading,
     isConfirmDisabled = false,
+    isCancelDisabled = false,
     isTitleLoading = false,
     titleRightElement,
     shouldEnablePromptScroll = false,
@@ -263,6 +266,7 @@ function ConfirmContent({
                         style={[styles.mt4, styles.noSelect]}
                         onPress={onCancel}
                         size={CONST.BUTTON_SIZE.LARGE}
+                        isDisabled={isCancelDisabled}
                     >
                         <Button.Text>{cancelText || translate('common.no')}</Button.Text>
                     </Button>
@@ -287,6 +291,7 @@ function ConfirmContent({
                         style={[styles.mt3, styles.noSelect]}
                         onPress={onCancel}
                         size={CONST.BUTTON_SIZE.LARGE}
+                        isDisabled={isCancelDisabled}
                     >
                         <Button.Text>{cancelText || translate('common.no')}</Button.Text>
                     </Button>

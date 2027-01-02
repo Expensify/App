@@ -108,6 +108,7 @@ export default function WorkspaceMembersTableRow({
             offlineWithFeedback={{
                 errors: item.errors,
                 pendingAction: item.pendingAction,
+                shouldHideOnDelete: item.shouldHideOnDelete,
                 onClose: item.dismissError,
             }}
             onPress={item.action}

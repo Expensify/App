@@ -8696,6 +8696,12 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
                 title: 'Nowe role dostępne',
                 subtitle: '<label-text>Daj członkom dokładnie taki dostęp, jakiego potrzebują, dzięki nowym rolom <strong>Tylko zatwierdzanie</strong> i <strong>Gość</strong>.</label-text>',
             },
+            submitAndRemovePrompt: ({memberName, expensesLink}: {memberName: string; expensesLink: string}) => ({
+                one: `${memberName} ma <a href="${expensesLink}">niewysłane wydatki z Karty Expensify</a>, więc nie mogliśmy go usunąć. Najpierw wyślemy te wydatki, a potem usuniemy ${memberName}.`,
+                other: (count: number) =>
+                    `<a href="${expensesLink}">${count} członków</a> ma nierozliczone wydatki z Karty Expensify, więc nie mogliśmy ich usunąć. Najpierw rozliczymy te wydatki, a potem ich usuniemy.`,
+            }),
+            submitAndRemove: 'Wyślij i usuń',
         },
         card: {
             getStartedIssuing: 'Zacznij od wydania swojej pierwszej wirtualnej lub fizycznej karty.',
