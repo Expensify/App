@@ -107,7 +107,7 @@ describe('BulkAction actions', () => {
         // Given two reports and two expenses to be deleted
         // When they are queued
         queueBulkDeleteSelectedReports(['1', '2']);
-        queueBulkDeleteSelectedExpenses(['3', '4']);
+        queueBulkDeleteSelectedExpenses(['3', '4'], ['5']);
         await waitForBatchedUpdates();
 
         // Then one request lists both reports and one lists both expenses

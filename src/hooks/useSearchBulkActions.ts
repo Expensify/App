@@ -20,6 +20,7 @@ import type {BulkPaySelectionData, PaymentData, SearchColumnType, SearchQueryJSO
 
 import {getAccountingIntegrationDisplayName, getExportLabelForConnection, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {payBill} from '@libs/actions/BillPay';
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {exportReceiptsToZip, exportReportsToPDF} from '@libs/actions/Export';
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
@@ -178,6 +179,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable react-hooks/refs -- Refs in this hook are used inside callbacks that capture stable references; the lint rule flags false positives for these patterns */
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
@@ -484,6 +486,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {accountID, email, login: currentUserLogin, localCurrencyCode} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const {activePolicyID, activePolicy, defaultWorkspaceName} = usePaymentContext();
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
@@ -1430,9 +1433,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
         const validTransactions = Object.fromEntries(Object.entries(allTransactions ?? {}).filter((entry): entry is [string, Transaction] => entry[1] !== undefined));
         const searchData = searchResults?.data;
-        // The job can't record who acted for the owner, so a copilot's deletes go one by one.
-        const canQueueBulkDelete = !getIsOffline() && !delegateAccountID;
-        if (isExpenseReportType && selectedReportIDs.length > 1 && canQueueBulkDelete) {
+        if (isExpenseReportType && canQueueBulkAction(selectedReportIDs.length, isActingAsDelegate)) {
             queueBulkDeleteSelectedReports(selectedReportIDs);
         } else if (isExpenseReportType) {
             for (const reportID of selectedReportIDs) {
@@ -1491,7 +1492,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 deleteTransactionsFromHook(transactionIDsToDelete, duplicateTransactions, duplicateTransactionViolations, hash, fullyDeletedGroupKeys);
             }
 
-            const shouldQueueWholeReports = wholeReportIDs.length > 1 && canQueueBulkDelete;
+            const shouldQueueWholeReports = canQueueBulkAction(wholeReportIDs.length, isActingAsDelegate);
             if (shouldQueueWholeReports) {
                 queueBulkDeleteSelectedReports(wholeReportIDs);
             }
@@ -1546,6 +1547,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         duplicateTransactions,
         duplicateTransactionViolations,
         delegateAccountID,
+        isActingAsDelegate,
         allReportNameValuePairs,
     ]);
 

@@ -54,7 +54,6 @@ jest.mock('@libs/NetworkState', () => ({
 const RORY_EMAIL = 'rory@expensifail.com';
 const RORY_ACCOUNT_ID = 3;
 const COPILOT_EMAIL = 'copilot@expensifail.com';
-const COPILOT_ACCOUNT_ID = 4;
 
 beforeAll(() => {
     Onyx.init({keys: ONYXKEYS});
@@ -252,7 +251,7 @@ describe('useDeleteTransactions', () => {
     });
 
     it('picks each expense its own IOU action when a copilot deletes several expenses of one report, preferring a live action from either source', async () => {
-        // Given a copilot and three expenses on one report: the first has a deleted action in Onyx and a live one only in the passed actions,
+        // Given a copilot whose details haven't loaded yet and three expenses on one report: the first has a deleted action in Onyx and a live one only in the passed actions,
         // the second has its action only in Onyx, and the third only in the passed actions
         const expenseReport = createExpenseReport(1);
         const buildTransaction = (transactionID: string): Transaction => ({
@@ -285,7 +284,6 @@ describe('useDeleteTransactions', () => {
         const passedOnlyAction = buildIOUAction('t3', 'passed-action');
 
         await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: COPILOT_EMAIL}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: COPILOT_EMAIL}});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
         for (const transactionID of ['t1', 't2', 't3']) {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, buildTransaction(transactionID));

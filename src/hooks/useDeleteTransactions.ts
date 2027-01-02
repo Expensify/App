@@ -1,5 +1,6 @@
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {deleteMoneyRequest} from '@libs/actions/IOU/DeleteMoneyRequest';
 import {getIOUActionForTransactions} from '@libs/actions/IOU/Duplicate';
 import {getIOURequestPolicyID} from '@libs/actions/IOU/MoneyRequest';
@@ -12,7 +13,6 @@ import type {WriteReadyBarrier} from '@libs/API';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {calculateAmount as calculateIOUAmount} from '@libs/IOUUtils';
 import Log from '@libs/Log';
-import {getIsOffline} from '@libs/NetworkState';
 import {getIOUActionsByTransactionID, isActionableTrackExpense, isMoneyRequestAction, isTrackExpenseAction} from '@libs/ReportActionsUtils';
 import {isArchivedReport, isExpenseReport, isInvoiceReport, isIOUReport, isSelfDM} from '@libs/ReportUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
@@ -32,6 +32,7 @@ import type {SplitExpense} from '@src/types/onyx/IOU';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
 import type {CurrencyListActionsContextType} from './useCurrencyList';
@@ -105,6 +106,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
     const [allSnapshots] = useOnyx(ONYXKEYS.COLLECTION.SNAPSHOT);
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
     const [policyRecentlyUsedCurrencies] = useOnyx(ONYXKEYS.RECENTLY_USED_CURRENCIES);
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
@@ -375,14 +377,16 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
             });
         }
 
-        // The job can't record who acted for the owner, and only the deletes of one expense can wait for a write barrier
-        const canQueueBulkDelete = !getIsOffline() && !delegateAccountID && !writeBarrier;
-
         // The backend leaves splits out of a bulk delete, because deleting one can change the expense it was split from
-        const bulkDeleteTransactions = canQueueBulkDelete ? nonSplitTransactions.filter(({transaction}) => !!transaction && !transaction.comment?.originalTransactionID) : [];
-        const bulkDeleteTransactionIDs = new Set(bulkDeleteTransactions.length > 1 ? bulkDeleteTransactions.map(({transactionID}) => transactionID) : []);
+        const bulkDeleteTransactions = nonSplitTransactions.filter(({transaction}) => !!transaction && !transaction.comment?.originalTransactionID);
+        // Only the deletes of one expense can wait for a write barrier
+        const canQueueBulkDelete = !writeBarrier && canQueueBulkAction(bulkDeleteTransactions.length, isActingAsDelegate);
+        const bulkDeleteTransactionIDs = new Set(canQueueBulkDelete ? bulkDeleteTransactions.map(({transactionID}) => transactionID) : []);
         if (bulkDeleteTransactionIDs.size > 0) {
-            queueBulkDeleteSelectedExpenses([...bulkDeleteTransactionIDs]);
+            const bulkDeleteReportIDs = bulkDeleteTransactions
+                .map(({transaction}) => transaction?.reportID)
+                .filter((reportID): reportID is string => !!reportID && reportID !== CONST.REPORT.UNREPORTED_REPORT_ID);
+            queueBulkDeleteSelectedExpenses([...bulkDeleteTransactionIDs], [...new Set(bulkDeleteReportIDs)]);
         }
 
         for (const {transactionID, action, transaction} of nonSplitTransactions) {

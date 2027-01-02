@@ -240,7 +240,6 @@ jest.mock('@components/Search/SearchContext', () => ({
 }));
 
 const CURRENT_USER_ACCOUNT_ID = 1;
-const COPILOT_ACCOUNT_ID = 2;
 const REPORT_IDS = ['report-1', 'report-2'];
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -597,9 +596,8 @@ describe('useSearchBulkActions - delete unreported expenses', () => {
     });
 
     it('deletes each ticked report on its own for a copilot', async () => {
-        // Given a copilot
+        // Given a copilot whose details haven't loaded yet
         await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
 
         // When they delete two ticked reports
         await deleteTwoReports(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
