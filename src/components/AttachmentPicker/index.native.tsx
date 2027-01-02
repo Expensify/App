@@ -224,14 +224,10 @@ function AttachmentPicker({
     const onCanceled = useRef<() => void>(() => {});
     const onClosed = useRef<() => void>(() => {});
     const popoverRef = useRef(null);
-    const modalDismissTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     useEffect(() => {
         return () => {
             pickerRequest.current = null;
-            if (modalDismissTimeoutRef.current !== null) {
-                clearTimeout(modalDismissTimeoutRef.current);
-            }
         };
     }, []);
 
@@ -565,36 +561,32 @@ function AttachmentPicker({
 
     const launchPendingPicker = () => {
         const item = pickerRequest.current;
-        if (!item || item === 'active' || modalDismissTimeoutRef.current !== null) {
+        if (!item || item === 'active') {
             return;
         }
 
-        // On iOS this callback follows native dismissal. Keep the launch cancellable through the current turn for Back and unmount.
-        modalDismissTimeoutRef.current = setTimeout(() => {
-            modalDismissTimeoutRef.current = null;
-            pickerRequest.current = 'active';
-            if ('onPress' in item) {
-                item.onPress();
-                return;
-            }
+        pickerRequest.current = 'active';
+        if ('onPress' in item) {
+            item.onPress();
+            return;
+        }
 
-            onOpenPicker?.();
-            item.pickAttachment()
-                .catch((error: Error) => {
-                    if (JSON.stringify(error).includes('OPERATION_CANCELED')) {
-                        return;
-                    }
+        onOpenPicker?.();
+        item.pickAttachment()
+            .catch((error: Error) => {
+                if (JSON.stringify(error).includes('OPERATION_CANCELED')) {
+                    return;
+                }
 
-                    showGeneralAlert(error.message);
-                    throw error;
-                })
-                .then((result) => pickAttachment(result))
-                .catch(console.error)
-                .finally(() => {
-                    pickerRequest.current = null;
-                    onClosed.current();
-                });
-        }, 0);
+                showGeneralAlert(error.message);
+                throw error;
+            })
+            .then((result) => pickAttachment(result))
+            .catch(console.error)
+            .finally(() => {
+                pickerRequest.current = null;
+                onClosed.current();
+            });
     };
 
     useKeyboardShortcut(
@@ -630,10 +622,6 @@ function AttachmentPicker({
                         return;
                     }
                     pickerRequest.current = null;
-                    if (modalDismissTimeoutRef.current !== null) {
-                        clearTimeout(modalDismissTimeoutRef.current);
-                        modalDismissTimeoutRef.current = null;
-                    }
                     close();
                     onCanceled.current();
                 }}
