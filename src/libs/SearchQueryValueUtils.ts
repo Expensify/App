@@ -16,6 +16,47 @@ function sanitizeSearchValue(str: string) {
     return escaped;
 }
 
+/** Escapes and quotes a value like `sanitizeSearchValue`, but keeps the escapes already in it instead of escaping them again */
+function sanitizeSearchValuePreservingEscapes(str: string) {
+    let escaped = '';
+
+    for (let index = 0; index < str.length; index++) {
+        const char = str.at(index) ?? '';
+        if (char !== '\\') {
+            escaped += /["“”]/.test(char) ? `\\${char}` : char;
+            continue;
+        }
+
+        let nextIndex = index;
+        while (str.at(nextIndex) === '\\') {
+            nextIndex++;
+        }
+
+        const backslashCount = nextIndex - index;
+        const nextChar = str.at(nextIndex);
+        if (nextChar === ',') {
+            escaped += `${'\\'.repeat(backslashCount)}${nextChar}`;
+            index = nextIndex;
+            continue;
+        }
+
+        if (nextChar && /["“”]/.test(nextChar)) {
+            escaped += `${'\\'.repeat(backslashCount + (backslashCount % 2 === 0 ? 1 : 0))}${nextChar}`;
+            index = nextIndex;
+            continue;
+        }
+
+        escaped += '\\'.repeat(backslashCount + (backslashCount % 2));
+        index = nextIndex - 1;
+    }
+
+    if (escaped.includes(' ') || escaped.includes(`\xA0`) || escaped.includes(',')) {
+        return `"${escaped}"`;
+    }
+
+    return escaped;
+}
+
 /** Escapes a filter's value like `sanitizeSearchValue`, and also wraps any value with a quote in it, which the parser would otherwise read as a delimiter */
 function sanitizeFilterValue(str: string) {
     const sanitized = sanitizeSearchValue(str);
@@ -80,4 +121,13 @@ function getKeywordQueryForSearchInput(keywords: string[], searchType: SearchQue
     return keywordQuery;
 }
 
-export {getExcludedViolationsSegment, getKeywordQueryForSearchInput, isKeywordReadAsReportID, isReportFilterReplacedByText, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue};
+export {
+    getExcludedViolationsSegment,
+    getKeywordQueryForSearchInput,
+    isKeywordReadAsReportID,
+    isReportFilterReplacedByText,
+    sanitizeFilterValue,
+    sanitizeSearchValue,
+    sanitizeSearchValuePreservingEscapes,
+    sanitizeTagParentValue,
+};

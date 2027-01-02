@@ -1681,6 +1681,7 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
             break;
         case CONST.SEARCH.TABLE_COLUMNS.PAID_STATUS:
         case CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE:
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE:
             columnWidth = {...getWidthStyle(variables.w130)};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWAL_STATUS:

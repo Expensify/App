@@ -12525,6 +12525,13 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Réattribuer',
                 [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Aucune',
             },
+            approvalType: {
+                label: 'Type d’approbation',
+                [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: 'Indépendante',
+                [CONST.SEARCH.APPROVAL_TYPE.SELF]: 'Auto-approbation',
+                [CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]: 'Automatique',
+                [CONST.SEARCH.APPROVAL_TYPE.NONE]: 'Aucune',
+            },
         },
         display: {
             label: 'Affichage',

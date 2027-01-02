@@ -870,6 +870,20 @@ describe('actions/IOU/RejectMoneyRequest', () => {
             writeSpy.mockRestore();
         });
 
+        it('removes the reject action when the reject fails', async () => {
+            // Given a report whose reject the server will refuse
+            mockFetch?.fail?.();
+
+            // When the report is rejected to its submitter
+            rejectExpenseReport(expenseReport, SUBMITTER_ACCOUNT_ID, comment, TEST_USER_ACCOUNT_ID, CURRENT_USER_DISPLAY_NAME, CURRENT_USER_AVATAR, false, undefined, undefined);
+            await waitForBatchedUpdates();
+
+            // Then only the comment stays, with the error, because a leftover reject action would make Search treat the report's approvals as reset
+            const reportActions = Object.values((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`)) ?? {});
+            expect(reportActions.map((action) => action.actionName)).toEqual([CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT]);
+            expect(reportActions.at(0)?.errors).toBeTruthy();
+        });
+
         it('sends the additional Onyx data with the reject request', async () => {
             // Given the extra updates a caller like Search adds, e.g. the row's loading state, so they succeed or roll back with this report's reject
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the spy only captures the one REJECT_EXPENSE_REPORT write so the test can inspect it, it never sends a request

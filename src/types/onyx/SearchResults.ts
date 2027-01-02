@@ -430,6 +430,9 @@ type SearchReport = Report & {
 
     /** Approval changes made on the report, each listed once in the order it first happened. Only returned when the Approval change column is shown or sorted by. It is null when the report has none. */
     approvalChange?: Array<ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE>> | null;
+
+    /** How the report was approved, only returned when the Approval type column is shown or sorted by. It is null when the report has no approvals. */
+    approvalType?: ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE> | null;
 };
 
 /** SearchResultDataType */

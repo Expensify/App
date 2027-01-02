@@ -72,6 +72,7 @@ type MultiSelectFilterKeys =
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE
+    | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE
     | typeof CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS;
 type MultiSelectListFilterContentProps = SearchFilterCommonProps<SearchAdvancedFiltersForm[MultiSelectFilterKeys] | undefined> & {
     baseFilterKey: MultiSelectFilterKeys;
@@ -318,6 +319,7 @@ function ListFilterContent({
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE:
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE:
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS: {
             content = (
                 <MultiSelectListFilterContent

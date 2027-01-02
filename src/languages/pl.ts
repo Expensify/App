@@ -12518,6 +12518,13 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                 [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Przypisz ponownie',
                 [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Brak',
             },
+            approvalType: {
+                label: 'Typ zatwierdzenia',
+                [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: 'Niezależne',
+                [CONST.SEARCH.APPROVAL_TYPE.SELF]: 'Samoakceptacja',
+                [CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]: 'Automatyczne',
+                [CONST.SEARCH.APPROVAL_TYPE.NONE]: 'Brak',
+            },
         },
         display: {
             label: 'Wyświetl',

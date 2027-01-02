@@ -15972,8 +15972,14 @@ function isSearchRelevantReportAction(action: OnyxInputOrEntry<ReportAction>): a
         isDynamicExternalWorkflowSubmitFailedAction(action) ||
         isDynamicExternalWorkflowApproveFailedAction(action) ||
         isSubmittedAction(action) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.SUBMITTED_AND_CLOSED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.APPROVED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.FORWARDED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.CLOSED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.UNAPPROVED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REJECTED) ||
+        isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.RETRACTED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.REOPENED) ||
         isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.TAKE_CONTROL) ||
@@ -17031,6 +17037,7 @@ export {
     getSubmitterUnfixableViolationNames,
     isAwaitingFirstLevelApproval,
     isPublicRoom,
+    getLastApprovalResetTime,
     isReportActionSaved,
     isReportApproved,
     isReportManuallyReimbursed,

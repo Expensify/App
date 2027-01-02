@@ -1248,6 +1248,8 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedStatus: 'Draft',
         formattedPaidStatus: '',
         formattedApprovalChange: '',
+        approvalType: null,
+        formattedApprovalType: '',
         formattedTo: '',
         from: {
             accountID: 18439984,
@@ -1395,6 +1397,8 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedStatus: 'Outstanding',
         formattedPaidStatus: '',
         formattedApprovalChange: '',
+        approvalType: null,
+        formattedApprovalType: '',
         formattedTo: 'Admin',
         from: {
             accountID: 18439984,
@@ -1546,6 +1550,8 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedStatus: 'Outstanding',
         formattedPaidStatus: '',
         formattedApprovalChange: '',
+        approvalType: null,
+        formattedApprovalType: '',
         formattedTo: 'Approver',
         hasVisibleViolations: false,
         isActionColumnWide: false,
@@ -1782,6 +1788,8 @@ const transactionReportGroupListItems = createMock<Array<TransactionReportGroupL
         formattedStatus: 'Draft',
         formattedPaidStatus: '',
         formattedApprovalChange: '',
+        approvalType: null,
+        formattedApprovalType: '',
         formattedTo: '',
         from: {
             accountID: 18439984,
@@ -9217,6 +9225,164 @@ describe('SearchUIUtils', () => {
                 expect(item?.formattedFirstApprover).toBeTruthy();
             });
 
+            describe('approval type from live report actions', () => {
+                const submittedAt = '2024-12-20 08:00:00';
+                const {SUBMITTED, APPROVED, FORWARDED, CLOSED, UNAPPROVED, REJECTED} = CONST.REPORT.ACTIONS.TYPE;
+                const {INDEPENDENT, SELF, AUTOMATIC} = CONST.SEARCH.APPROVAL_TYPE;
+
+                function getApprovalTypeCell(
+                    snapshotApprovalType: ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE> | null,
+                    actions: Array<Record<string, unknown>>,
+                    {statusNum = CONST.REPORT.STATUS_NUM.APPROVED, snapshotActions = {}}: {statusNum?: number; snapshotActions?: Record<string, unknown>} = {},
+                ) {
+                    const report = {
+                        type: CONST.REPORT.TYPE.EXPENSE,
+                        ownerAccountID: submitterAccountID,
+                        submitted: submittedAt,
+                        statusNum,
+                        approvalType: snapshotApprovalType,
+                    };
+                    const data = makeReportFilterTestData(report, {}, {[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: snapshotActions});
+                    const reportActions = {
+                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: actions.map((action, index) => ({
+                            reportActionID: String(index),
+                            created: `2024-12-21 0${index}:00:00.000`,
+                            ...action,
+                        })),
+                    };
+                    const [sections] = callGetReportSections(data, {reportActions});
+                    return sections.find((section) => section.keyForList === rptFilterReportID)?.formattedApprovalType;
+                }
+
+                it.each([
+                    ['another member approving', null, {actionName: APPROVED, actorAccountID: approverAccountID}, 'Independent'],
+                    ['another member approving one step', null, {actionName: FORWARDED, actorAccountID: approverAccountID}, 'Independent'],
+                    ['another member giving a final approval recorded as closed', null, {actionName: CLOSED, actorAccountID: approverAccountID}, 'Independent'],
+                    ['the submitter approving', null, {actionName: APPROVED, actorAccountID: submitterAccountID}, 'Self'],
+                    ['the submitter approving as a copilot', null, {actionName: APPROVED, actorAccountID: approverAccountID, delegateAccountID: submitterAccountID}, 'Self'],
+                    [
+                        "the submitter approving as an admin in another member's account",
+                        null,
+                        {actionName: APPROVED, actorAccountID: approverAccountID, adminAccountID: submitterAccountID},
+                        'Self',
+                    ],
+                    [
+                        "an agent approving another member's step for the submitter",
+                        null,
+                        {actionName: APPROVED, actorAccountID: approverAccountID, adminAccountID: submitterAccountID, originalMessage: {isAgentAction: true}},
+                        'Self',
+                    ],
+                    ['an automatic approval', null, {actionName: APPROVED, actorAccountID: approverAccountID, originalMessage: {automaticAction: true}}, 'Automatic'],
+                    ['an agent approving for the approver', null, {actionName: APPROVED, actorAccountID: approverAccountID, originalMessage: {isAgentAction: true}}, 'Automatic'],
+                    ['an agent approving for the submitter', null, {actionName: APPROVED, actorAccountID: submitterAccountID, originalMessage: {agentZeroRequestID: 'request'}}, 'Self'],
+                    ['another member approving after a self-approval the server returned', SELF, {actionName: APPROVED, actorAccountID: approverAccountID}, 'Independent'],
+                    ['the submitter approving after an independent approval the server returned', INDEPENDENT, {actionName: APPROVED, actorAccountID: submitterAccountID}, 'Independent'],
+                ])('should count %s after the search', (_description, snapshotApprovalType, action, expected) => {
+                    // Given a report whose search results are older than the approval
+                    // When the expense report sections are built from the old search results and the live actions
+                    const approvalType = getApprovalTypeCell(snapshotApprovalType, [action]);
+
+                    // Then the cell shows the type with the new approval counted, without a new search
+                    expect(approvalType).toBe(expected);
+                });
+
+                it.each([
+                    ['unapproved', [{actionName: UNAPPROVED}], ''],
+                    ['rejected', [{actionName: REJECTED}], ''],
+                    ['submitted again', [{actionName: SUBMITTED}], ''],
+                    ['unapproved and approved again automatically', [{actionName: UNAPPROVED}, {actionName: APPROVED, originalMessage: {automaticAction: true}}], 'Automatic'],
+                ])('should drop the approvals from before the report was %s', (_description, actions, expected) => {
+                    // Given a report the server returned as independent, whose approval is also in the live actions
+                    const approval = {actionName: APPROVED, actorAccountID: approverAccountID, created: '2024-12-20 09:00:00.000'};
+
+                    // When the expense report sections are built after its approvals were reversed
+                    const approvalType = getApprovalTypeCell(INDEPENDENT, [approval, ...actions]);
+
+                    // Then only the approvals made since then count
+                    expect(approvalType).toBe(expected);
+                });
+
+                it("should keep the server's type when the App only has the submission it is based on", () => {
+                    // Given an independently approved report whose approval was never loaded into the live actions
+                    // When the expense report sections are built with only the submission in the live actions
+                    const approvalType = getApprovalTypeCell(INDEPENDENT, [{actionName: SUBMITTED, created: `${submittedAt}.250`}]);
+
+                    // Then the cell keeps the type, because the server already knew about that submission
+                    expect(approvalType).toBe('Independent');
+                });
+
+                it("should keep the server's type when it returned an approval newer than the reset the App has", () => {
+                    // Given a report the App knows was unapproved, and a later approval that only the search returned
+                    const approval = {reportActionID: 'approval', actionName: APPROVED, actorAccountID: approverAccountID, created: '2024-12-22 08:00:00.000'};
+
+                    // When the expense report sections are built
+                    const approvalType = getApprovalTypeCell(INDEPENDENT, [{actionName: UNAPPROVED}], {snapshotActions: {approval}});
+
+                    // Then the cell keeps the type, because the search ran after the report was unapproved
+                    expect(approvalType).toBe('Independent');
+                });
+
+                it("should keep the server's type for an old approval that only names the copilot's email", () => {
+                    // Given a report the submitter approved as another member's copilot, before the copilot's account ID was recorded
+                    // When the expense report sections are built
+                    const approvalType = getApprovalTypeCell(SELF, [{actionName: APPROVED, actorAccountID: approverAccountID, originalMessage: {delegate: 'copilot@test.com'}}]);
+
+                    // Then the cell keeps the type, because the App can't tell that the copilot was the submitter
+                    expect(approvalType).toBe('Self');
+                });
+
+                it('should not count an approval that failed', () => {
+                    // Given a report without approvals, and an approval that failed and still shows its error in the report
+                    // When the expense report sections are built
+                    const approvalType = getApprovalTypeCell(null, [{actionName: APPROVED, actorAccountID: approverAccountID, errors: {error: 'Unexpected error'}}]);
+
+                    // Then the cell stays blank, because the report wasn't approved
+                    expect(approvalType).toBe('');
+                });
+
+                it('should not count the submitter closing their own draft', () => {
+                    // Given a draft its submitter closed, which also submitted it in the same second
+                    // When the expense report sections are built
+                    const approvalType = getApprovalTypeCell(null, [{actionName: CLOSED, actorAccountID: submitterAccountID, created: `${submittedAt}.250`}], {
+                        statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
+                    });
+
+                    // Then the cell stays blank, because nobody approved the report
+                    expect(approvalType).toBe('');
+                });
+
+                it('should be blank for a draft', () => {
+                    // Given a report the server returned as automatically approved, which is a draft again
+                    // When the expense report sections are built
+                    const approvalType = getApprovalTypeCell(AUTOMATIC, [], {statusNum: CONST.REPORT.STATUS_NUM.OPEN});
+
+                    // Then the cell is blank, because a draft has no approvals
+                    expect(approvalType).toBe('');
+                });
+            });
+
+            it.each([CONST.REPORT.ACTIONS.TYPE.SUBMITTED, CONST.REPORT.ACTIONS.TYPE.REJECTED_TO_SUBMITTER, CONST.REPORT.ACTIONS.TYPE.ACTION_DELEGATE_SUBMIT])(
+                'should leave firstApprover/firstApproved blank when a live %s action follows the approval',
+                (actionName) => {
+                    // Given a report whose first step was approved before its approvals were reset
+                    const data = makeReportFilterTestData({type: CONST.REPORT.TYPE.EXPENSE, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED});
+                    const reportActions = {
+                        [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${rptFilterReportID}`]: [
+                            {reportActionID: 'forwarded', actionName: CONST.REPORT.ACTIONS.TYPE.FORWARDED, actorAccountID: approverAccountID, created: '2024-12-20 08:00:00'},
+                            {reportActionID: 'reset', actionName, actorAccountID: approverAccountID, created: '2024-12-21 10:00:00'},
+                        ],
+                    };
+
+                    // When the expense report sections are built from the live actions
+                    const [sections] = callGetReportSections(data, {reportActions});
+
+                    // Then the earlier approval doesn't show, because the server doesn't count it either
+                    const item = sections.find((section) => section.keyForList === rptFilterReportID);
+                    expect(item?.firstApproved).toBe('');
+                    expect(item?.formattedFirstApprover).toBe('');
+                },
+            );
+
             it('should add approver changes made after the search to the approval changes the server returned', () => {
                 // Given a report the server returned with an Add, whose approver was then reassigned and bypassed, and taken over automatically
                 const data = makeReportFilterTestData({type: CONST.REPORT.TYPE.EXPENSE, approvalChange: [CONST.SEARCH.APPROVAL_CHANGE.ADD]});
@@ -10902,6 +11068,36 @@ describe('SearchUIUtils', () => {
             // Then they are ranked by the comma-separated values the backend sorts by, with the report that has none first
             expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_none', 'report_add', 'report_add_bypass', 'report_bypass_reassign', 'report_reassign']);
             expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_reassign', 'report_bypass_reassign', 'report_add_bypass', 'report_add', 'report_none']);
+        });
+
+        it('should sort expense reports by the Approval type column, ranking reports with no approvals first', () => {
+            // Given reports approved independently, by the submitter, automatically, and one with no approvals
+            const createReport = (keyForList: string, approvalType: TransactionReportGroupListItemType['approvalType']) =>
+                createMock<TransactionReportGroupListItemType>({
+                    groupedBy: 'expense-report',
+                    keyForList,
+                    reportID: keyForList,
+                    created: '2025-08-12 17:11:22',
+                    currency: 'USD',
+                    transactions: [],
+                    approvalType,
+                });
+            const reports = [
+                createReport('report_self', CONST.SEARCH.APPROVAL_TYPE.SELF),
+                createReport('report_none', null),
+                createReport('report_independent', CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT),
+                createReport('report_automatic', CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC),
+            ];
+
+            // When the reports are sorted by Approval type in each direction
+            const sortReports = (sortOrder: SortOrder) =>
+                SearchUIUtils.getSortedSections(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, [...reports], localeCompare, translateLocal, CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE, sortOrder).map(
+                    (report) => report.keyForList,
+                );
+
+            // Then they are ranked by the stored value the backend sorts by, with the report that has no approvals first
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.ASC)).toStrictEqual(['report_none', 'report_automatic', 'report_independent', 'report_self']);
+            expect(sortReports(CONST.SEARCH.SORT_ORDER.DESC)).toStrictEqual(['report_self', 'report_independent', 'report_automatic', 'report_none']);
         });
 
         it('should return getSortedReportData result when type is expense-report', () => {
@@ -15518,6 +15714,23 @@ describe('SearchUIUtils', () => {
             expect(pickedResult).toEqual(visibleColumns);
         });
 
+        test('Should keep the Approval type column hidden on expense report searches until the user picks it', () => {
+            // Given the column lists for expense report searches
+            const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE, CONST.SEARCH.TABLE_COLUMNS.TOTAL];
+
+            // When the columns are resolved with and without the user picking Approval type
+            const defaultColumns = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns: [], type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+            const pickedResult = SearchUIUtils.getColumnsToShow({currentAccountID: 1, data: [], visibleColumns, type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT});
+
+            // Then Approval type is offered only in the expense report column picker, stays out of the defaults, and is
+            // shown once chosen, so it is sent in the query columns the backend reads to return the value
+            expect(getCustomColumns(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT)).toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE);
+            expect(getCustomColumns(CONST.SEARCH.DATA_TYPES.EXPENSE)).not.toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE);
+            expect(SearchUIUtils.getCustomColumnDefault(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT)).not.toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE);
+            expect(defaultColumns).not.toContain(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE);
+            expect(pickedResult).toEqual(visibleColumns);
+        });
+
         test('Should not force Avatar for group-by:from when toggled off', () => {
             const visibleColumns = [CONST.SEARCH.TABLE_COLUMNS.GROUP_FROM, CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL];
 
@@ -16973,6 +17186,15 @@ describe('SearchUIUtils', () => {
             // Then it reuses the declined: filter's "Rejected" label, so the column, the filter, and the export header match
             expect(expenseKey).toBe('search.filters.rejected');
             expect(expenseReportKey).toBe('search.filters.rejected');
+        });
+
+        it('should label the APPROVAL_TYPE column with the Approval type filter label', () => {
+            // Given the Approval type column, whose header is also sent as the export column label
+            // When its translation key is resolved for expense reports
+            const translationKey = SearchUIUtils.getSearchColumnTranslationKey(CONST.SEARCH.TABLE_COLUMNS.APPROVAL_TYPE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT);
+
+            // Then it reuses the filter's label, so the column, the filter, and the export header match
+            expect(translationKey).toBe('search.filters.approvalType.label');
         });
     });
 
@@ -18913,6 +19135,32 @@ describe('SearchUIUtils', () => {
             const result = SearchUIUtils.getDisplayValue(filterKey, form, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
 
             // Then the chip shows the translated labels, as in "Approval change: Bypass, Reassign"
+            expect(result).toBe(expected);
+        });
+
+        test('lists every approval type in the design order', () => {
+            // Given the approval type filter on an expense report search
+            // When its options are built for the filter list
+            const options = SearchUIUtils.getMultiSelectFilterOptions(FILTER_KEYS.APPROVAL_TYPE, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, translateLocal);
+
+            // Then the options follow the mockup, with None last
+            expect(options).toEqual([
+                {text: 'Independent', value: CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT},
+                {text: 'Self', value: CONST.SEARCH.APPROVAL_TYPE.SELF},
+                {text: 'Automatic', value: CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC},
+                {text: 'None', value: CONST.SEARCH.APPROVAL_TYPE.NONE},
+            ]);
+        });
+
+        test.each<[SearchAdvancedFiltersKey, Partial<SearchAdvancedFiltersForm>, string]>([
+            [FILTER_KEYS.APPROVAL_TYPE, {approvalType: [CONST.SEARCH.APPROVAL_TYPE.SELF, CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]}, 'Self, Automatic'],
+            [FILTER_KEYS.APPROVAL_TYPE_NOT, {approvalTypeNot: [CONST.SEARCH.APPROVAL_TYPE.NONE]}, 'None'],
+        ])('shows %s values by their labels', (filterKey, form, expected) => {
+            // Given an approval type filter saved with stored values, including an "is not" filter
+            // When the filter chip builds its value
+            const result = SearchUIUtils.getDisplayValue(filterKey, form, CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT, translateLocal, localeCompare, convertToDisplayStringWithoutCurrency);
+
+            // Then the chip shows the translated labels, as in "Approval type: Self, Automatic"
             expect(result).toBe(expected);
         });
 

@@ -231,6 +231,7 @@ function filterOutRangesWithCorrectValue(
     const withdrawalStatusList = Object.values(CONST.SEARCH.SETTLEMENT_STATUS) as string[];
     const paidStatusList = Object.values(CONST.SEARCH.PAID_STATUS) as string[];
     const approvalChangeList = Object.values(CONST.SEARCH.APPROVAL_CHANGE) as string[];
+    const approvalTypeList = Object.values(CONST.SEARCH.APPROVAL_TYPE) as string[];
     const statusList = userFriendlyStatusList;
     const groupByList = userFriendlyGroupByList;
     const viewList = userFriendlyViewList;
@@ -301,6 +302,8 @@ function filterOutRangesWithCorrectValue(
             return paidStatusList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE:
             return approvalChangeList.includes(range.value);
+        case CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE:
+            return approvalTypeList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS:
             return statusList.includes(range.value);
         case CONST.SEARCH.SYNTAX_FILTER_KEYS.ACTION:

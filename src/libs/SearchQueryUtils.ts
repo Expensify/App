@@ -101,7 +101,15 @@ import {getCustomColumns, getSortByForColumn, isColumnAvailableForViolationFilte
 import {EXPENSE_REPORT_TODO_SEARCH_KEYS, haveSameFromFilter, haveSamePositiveFilterValues, SEARCH_KEY_STRICT_FILTER_KEYS} from './SearchKeyUtils';
 import {parse as parseSearchQuery} from './SearchParser/searchParser';
 import {getPinnedColumns, getPinsOnSavedColumns} from './SearchPinnedColumnsUtils';
-import {getExcludedViolationsSegment, isKeywordReadAsReportID, isReportFilterReplacedByText, sanitizeFilterValue, sanitizeSearchValue, sanitizeTagParentValue} from './SearchQueryValueUtils';
+import {
+    getExcludedViolationsSegment,
+    isKeywordReadAsReportID,
+    isReportFilterReplacedByText,
+    sanitizeFilterValue,
+    sanitizeSearchValue,
+    sanitizeSearchValuePreservingEscapes,
+    sanitizeTagParentValue,
+} from './SearchQueryValueUtils';
 import {getTravelPlatformDisplayName, getTravelTypeDisplayName, isTravelPlatformValue, isTravelTypeValue, normalizeTravelPlatformValue, normalizeTravelTypeValue} from './SearchTravelUtils';
 import StringUtils from './StringUtils';
 import {hashText} from './UserUtils';
@@ -224,6 +232,7 @@ const VALID_WITHDRAWAL_TYPES = new Set<string>(Object.values(CONST.SEARCH.WITHDR
 const VALID_WITHDRAWAL_STATUSES = new Set<string>(Object.values(CONST.SEARCH.SETTLEMENT_STATUS));
 const VALID_PAID_STATUSES = new Set<string>(Object.values(CONST.SEARCH.PAID_STATUS));
 const VALID_APPROVAL_CHANGES = new Set<string>(Object.values(CONST.SEARCH.APPROVAL_CHANGE));
+const VALID_APPROVAL_TYPES = new Set<string>(Object.values(CONST.SEARCH.APPROVAL_TYPE));
 const VALID_FOOTER_COUNTS = new Set<string>(Object.values(CONST.SEARCH.FOOTER_COUNT));
 const VALID_FOOTER_TOTALS = new Set<string>(Object.values(CONST.SEARCH.FOOTER_TOTAL));
 const FOOTER_FILTER_KEYS = new Set<SearchFilterKey>([
@@ -239,6 +248,7 @@ const WORKFLOW_FILTER_KEYS = new Set<SearchFilterKey>([
     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE,
+    CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED_UNRESOLVED,
     CONST.SEARCH.SYNTAX_FILTER_KEYS.EXPORT_FAILED,
 ]);
@@ -352,46 +362,6 @@ const userFriendlyValuesByKey = new Map(Object.entries(CONST.SEARCH.SEARCH_USER_
 /** Converts a value to its user-friendly spelling only for keys that read that spelling back, so a merchant named `drafts` stays `drafts` */
 function getUserFriendlyValueForKey(key: string, value: string): string {
     return userFriendlyValuesByKey.get(key)?.has(value) ? getUserFriendlyValue(value) : value;
-}
-
-function sanitizeSearchValuePreservingEscapes(str: string) {
-    let escaped = '';
-
-    for (let index = 0; index < str.length; index++) {
-        const char = str.at(index) ?? '';
-        if (char !== '\\') {
-            escaped += /["“”]/.test(char) ? `\\${char}` : char;
-            continue;
-        }
-
-        let nextIndex = index;
-        while (str.at(nextIndex) === '\\') {
-            nextIndex++;
-        }
-
-        const backslashCount = nextIndex - index;
-        const nextChar = str.at(nextIndex);
-        if (nextChar === ',') {
-            escaped += `${'\\'.repeat(backslashCount)}${nextChar}`;
-            index = nextIndex;
-            continue;
-        }
-
-        if (nextChar && /["“”]/.test(nextChar)) {
-            escaped += `${'\\'.repeat(backslashCount + (backslashCount % 2 === 0 ? 1 : 0))}${nextChar}`;
-            index = nextIndex;
-            continue;
-        }
-
-        escaped += '\\'.repeat(backslashCount + (backslashCount % 2));
-        index = nextIndex - 1;
-    }
-
-    if (escaped.includes(' ') || escaped.includes(`\xA0`) || escaped.includes(',')) {
-        return `"${escaped}"`;
-    }
-
-    return escaped;
 }
 
 const syntaxKeyPattern = `-?(?:${Object.values(CONST.SEARCH.SEARCH_USER_FRIENDLY_KEYS).join('|')}|report-?field(?:-[^\\s:><=]+)+)`;
@@ -1963,7 +1933,8 @@ function buildQueryStringFromFilterFormValues(filterValues: Partial<SearchAdvanc
                     filterKey === FILTER_KEYS.STATUS ||
                     filterKey === FILTER_KEYS.WITHDRAWAL_STATUS ||
                     filterKey === FILTER_KEYS.PAID_STATUS ||
-                    filterKey === FILTER_KEYS.APPROVAL_CHANGE) &&
+                    filterKey === FILTER_KEYS.APPROVAL_CHANGE ||
+                    filterKey === FILTER_KEYS.APPROVAL_TYPE) &&
                 Array.isArray(filterValue) &&
                 filterValue.length > 0
             ) {
@@ -2367,15 +2338,16 @@ function buildFilterFormValuesFromQuery(
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.find((withdrawalType): withdrawalType is SearchWithdrawalType => VALID_WITHDRAWAL_TYPES.has(withdrawalType));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.WITHDRAWAL_STATUS) {
-            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((withdrawalStatus): withdrawalStatus is ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS> =>
-                VALID_WITHDRAWAL_STATUSES.has(withdrawalStatus),
-            );
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((status): status is ValueOf<typeof CONST.SEARCH.SETTLEMENT_STATUS> => VALID_WITHDRAWAL_STATUSES.has(status));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS) {
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((status): status is ValueOf<typeof CONST.SEARCH.PAID_STATUS> => VALID_PAID_STATUSES.has(status));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE) {
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((change): change is ValueOf<typeof CONST.SEARCH.APPROVAL_CHANGE> => VALID_APPROVAL_CHANGES.has(change));
+        }
+        if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE) {
+            filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((type): type is ValueOf<typeof CONST.SEARCH.APPROVAL_TYPE> => VALID_APPROVAL_TYPES.has(type));
         }
         if (filterKey === CONST.SEARCH.SYNTAX_FILTER_KEYS.CARD_ID) {
             filtersForm[addNegation(filterKey, isNegated)] = filterValues.filter((card) => cardList?.[card]);

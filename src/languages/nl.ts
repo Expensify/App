@@ -12392,6 +12392,13 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                 [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Opnieuw toewijzen',
                 [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Geen',
             },
+            approvalType: {
+                label: 'Goedkeuringstype',
+                [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: 'Onafhankelijk',
+                [CONST.SEARCH.APPROVAL_TYPE.SELF]: 'Zelfgoedkeuring',
+                [CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]: 'Automatisch',
+                [CONST.SEARCH.APPROVAL_TYPE.NONE]: 'Geen',
+            },
         },
         display: {
             label: 'Weergave',

@@ -85,6 +85,9 @@ paidStatus
 approvalChange
   = "approvalChange"i { return "approvalChange"; }
   / "approval-change"i { return "approvalChange"; }
+approvalType
+  = "approvalType"i { return "approvalType"; }
+  / "approval-type"i { return "approvalType"; }
 withdrawalID
   = "withdrawalID"i
   / "withdrawal-id"i { return "withdrawalID"; }

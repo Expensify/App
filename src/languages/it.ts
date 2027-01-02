@@ -12429,6 +12429,13 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
                 [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Riassegna',
                 [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Nessuna',
             },
+            approvalType: {
+                label: 'Tipo di approvazione',
+                [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: 'Indipendente',
+                [CONST.SEARCH.APPROVAL_TYPE.SELF]: 'Auto-approvazione',
+                [CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]: 'Automatica',
+                [CONST.SEARCH.APPROVAL_TYPE.NONE]: 'Nessuna',
+            },
         },
         display: {
             label: 'Visualizza',

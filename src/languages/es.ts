@@ -12422,6 +12422,13 @@ ${reportName}`,
                 [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Reasignar',
                 [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Ninguno',
             },
+            approvalType: {
+                label: 'Tipo de aprobación',
+                [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: 'Independiente',
+                [CONST.SEARCH.APPROVAL_TYPE.SELF]: 'Autoaprobación',
+                [CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]: 'Automática',
+                [CONST.SEARCH.APPROVAL_TYPE.NONE]: 'Ninguna',
+            },
         },
         chartTitles: {
             [CONST.SEARCH.GROUP_BY.FROM]: 'De',

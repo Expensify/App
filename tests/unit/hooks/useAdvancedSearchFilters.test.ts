@@ -802,20 +802,22 @@ describe('useAdvancedSearchFilters', () => {
             });
         });
 
-        it('lists Approval change on reports between Approved and Paid, and not on expenses', async () => {
-            // Given the backend only works out a report's approval changes for expense report searches
+        it('lists Approval change and Approval type on reports between Approved and Paid, and not on expenses', async () => {
+            // Given the backend only works out a report's approval changes and approval type for expense report searches
             // When the expense and report filters are listed
             const {result: expenseResult} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE), {wrapper});
             const {result: reportResult} = renderHook(() => useAdvancedSearchFilters(CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT), {wrapper});
 
-            // Then the report filters offer Approval change in the approval section right before Paid, as in the mockup
+            // Then the report filters offer both in the approval section right before Paid, as in the mockups
             await waitFor(() => {
                 expect(expenseResult.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE);
+                expect(expenseResult.current.flat()).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE);
                 expect(reportResult.current.at(3)).toEqual([
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE,
+                    CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_TYPE,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_BY,
                     CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS,

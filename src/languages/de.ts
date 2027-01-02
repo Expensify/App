@@ -12492,6 +12492,13 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                 [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Neu zuweisen',
                 [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Keine',
             },
+            approvalType: {
+                label: 'Genehmigungsart',
+                [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: 'Unabhängig',
+                [CONST.SEARCH.APPROVAL_TYPE.SELF]: 'Selbstgenehmigung',
+                [CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]: 'Automatisch',
+                [CONST.SEARCH.APPROVAL_TYPE.NONE]: 'Keine',
+            },
         },
         display: {
             label: 'Anzeige',

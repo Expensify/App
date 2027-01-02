@@ -12230,6 +12230,13 @@ ${reportName}`,
                 [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: '再割り当て',
                 [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'なし',
             },
+            approvalType: {
+                label: '承認の種類',
+                [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: '第三者による承認',
+                [CONST.SEARCH.APPROVAL_TYPE.SELF]: '自己承認',
+                [CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]: '自動',
+                [CONST.SEARCH.APPROVAL_TYPE.NONE]: 'なし',
+            },
         },
         display: {
             label: '表示',

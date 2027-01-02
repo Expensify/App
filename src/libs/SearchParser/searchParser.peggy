@@ -393,6 +393,7 @@ key "key"
       / withdrawalStatus
       / paidStatus
       / approvalChange
+      / approvalType
       / withdrawalID
       / submitted
       / anyApproval

@@ -363,7 +363,10 @@ type OriginalMessageCreatedReportForUnapprovedTransactions = {
 };
 
 /** Model of `closed` report action */
-type OriginalMessageClosed = {
+type OriginalMessageClosed = ApprovalActorMarkers & {
+    /** Was the action created automatically, not by a human */
+    automaticAction?: boolean;
+
     policyName: string;
 
     /** What was the reason to close the report */
@@ -1519,6 +1522,18 @@ type OriginalMessageTripRoomPreview = {
     whisperedTo?: number[];
 };
 
+/** Who acted for the member an approval is recorded under */
+type ApprovalActorMarkers = {
+    /** The login of the copilot who approved */
+    delegate?: string;
+
+    /** Whether an agent took the action for the actor */
+    isAgentAction?: boolean;
+
+    /** The AgentZero request that took the action. Older agent actions are only marked by this. */
+    agentZeroRequestID?: string;
+};
+
 /** Model of `travel booking decision` report action, posted in the trip room when a booking is approved, rejected or canceled */
 type OriginalMessageTravelBookingDecision = {
     /** The booking that was decided */
@@ -1532,7 +1547,7 @@ type OriginalMessageTravelBookingDecision = {
 };
 
 /** Model of `approved` report action */
-type OriginalMessageApproved = {
+type OriginalMessageApproved = ApprovalActorMarkers & {
     /** Approved expense amount */
     amount: number;
 
@@ -1555,7 +1570,7 @@ type OriginalMessageApproved = {
 };
 
 /** Model of `forwarded` report action */
-type OriginalMessageForwarded = {
+type OriginalMessageForwarded = ApprovalActorMarkers & {
     /** Forwarded expense amount */
     amount: number;
 

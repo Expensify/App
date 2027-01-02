@@ -11904,6 +11904,13 @@ ${reportName}`,
                 [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: '重新指派',
                 [CONST.SEARCH.APPROVAL_CHANGE.NONE]: '无',
             },
+            approvalType: {
+                label: '审批类型',
+                [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: '独立审批',
+                [CONST.SEARCH.APPROVAL_TYPE.SELF]: '自我审批',
+                [CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]: '自动',
+                [CONST.SEARCH.APPROVAL_TYPE.NONE]: '无',
+            },
         },
         display: {
             label: '显示',

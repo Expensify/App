@@ -12406,6 +12406,13 @@ Adicione mais regras de gasto para proteger o fluxo de caixa da empresa.`,
                 [CONST.SEARCH.APPROVAL_CHANGE.REASSIGN]: 'Reatribuir',
                 [CONST.SEARCH.APPROVAL_CHANGE.NONE]: 'Nenhuma',
             },
+            approvalType: {
+                label: 'Tipo de aprovação',
+                [CONST.SEARCH.APPROVAL_TYPE.INDEPENDENT]: 'Independente',
+                [CONST.SEARCH.APPROVAL_TYPE.SELF]: 'Autoaprovação',
+                [CONST.SEARCH.APPROVAL_TYPE.AUTOMATIC]: 'Automática',
+                [CONST.SEARCH.APPROVAL_TYPE.NONE]: 'Nenhuma',
+            },
         },
         display: {
             label: 'Exibir',
