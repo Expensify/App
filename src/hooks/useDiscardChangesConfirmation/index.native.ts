@@ -3,14 +3,14 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 
-import {isReplayingDiscardedNavigation, runWhileReplayingDiscardedNavigation} from '@libs/Navigation/helpers/discardPromptState';
+import {isReplayingDiscardedNavigation, runWhileReplayingDiscardedNavigation, setIsDiscardPromptOpen} from '@libs/Navigation/helpers/discardPromptState';
 import navigationRef from '@libs/Navigation/navigationRef';
 import {useRegisterTabSwitchGuard} from '@libs/Navigation/TabSwitchGuardContext';
 
 import type {NavigationAction} from '@react-navigation/native';
 
 import {useFocusEffect, usePreventRemove} from '@react-navigation/native';
-import {useRef} from 'react';
+import {useEffect, useRef} from 'react';
 import {BackHandler} from 'react-native';
 
 import type {DiscardChangesConfirmation} from './types';
@@ -28,6 +28,7 @@ function useDiscardChangesConfirmation({
     onTabSwitchDiscard,
     shouldCloseRHPOnDiscard = false,
     shouldPromptWhenUnfocused = false,
+    isNavigationInsideFlow,
 }: UseDiscardChangesConfirmationOptions): DiscardChangesConfirmation {
     const {translate} = useLocalize();
     const {showConfirmModal} = useConfirmModal();
@@ -37,6 +38,7 @@ function useDiscardChangesConfirmation({
         getHasUnsavedChanges,
         shouldCloseRHPOnDiscard,
         shouldPromptWhenUnfocused,
+        isNavigationInsideFlow,
     });
 
     // Callers derive dirtiness from current values and baselines, so this is safe to read during render.
@@ -45,12 +47,25 @@ function useDiscardChangesConfirmation({
 
     useRegisterTabSwitchGuard(routeName, hasUnsavedChanges, onTabSwitchDiscard, onCancel);
 
+    // Signing out closes the prompt without an answer, which would leave the sign-in form locked
+    useEffect(
+        () => () => {
+            if (!isDiscardModalOpen.current) {
+                return;
+            }
+            setIsDiscardPromptOpen(false);
+        },
+        [],
+    );
+
     const showDiscardModal = (blockedAction?: NavigationAction) => {
         blockedNavigationAction.current = blockedAction;
         isDiscardModalOpen.current = true;
+        setIsDiscardPromptOpen(true);
         onVisibilityChange?.(true);
         showConfirmModal(getDiscardChangesModalConfig(translate)).then((result) => {
             isDiscardModalOpen.current = false;
+            setIsDiscardPromptOpen(false);
             onVisibilityChange?.(false);
             if (result.action !== ModalActions.CONFIRM) {
                 blockedNavigationAction.current = undefined;

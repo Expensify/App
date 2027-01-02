@@ -3,6 +3,7 @@ import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWith
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useLocalize from '@hooks/useLocalize';
 import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
@@ -25,7 +26,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
 
-import React from 'react';
+import React, {useState} from 'react';
 
 import CategoryForm from './CategoryForm';
 
@@ -59,6 +60,13 @@ function DynamicCreateCategoryPage({route}: DynamicCreateCategoryPageProps) {
 
     const policyHasTags = hasTags(policyTags);
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
+    const [categoryName, setCategoryName] = useState('');
+    const [isDiscardModalVisible, setIsDiscardModalVisible] = useState(false);
+    const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
+        getHasUnsavedChanges: () => !!categoryName.trim(),
+        onVisibilityChange: setIsDiscardModalVisible,
+        shouldCloseRHPOnDiscard: true,
+    });
 
     const createCategory = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FORM>) => {
         createPolicyCategory({
@@ -78,6 +86,7 @@ function DynamicCreateCategoryPage({route}: DynamicCreateCategoryPageProps) {
             policyHasTags,
             reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion(),
         });
+        suppressDiscardPrompt();
         Navigation.goBack(isQuickSettingsFlow ? backPath : undefined);
     };
 
@@ -99,6 +108,8 @@ function DynamicCreateCategoryPage({route}: DynamicCreateCategoryPageProps) {
                 />
                 <CategoryForm
                     onSubmit={createCategory}
+                    onNameChange={setCategoryName}
+                    isNameEditable={!isDiscardModalVisible}
                     policyCategories={policyCategories}
                 />
             </ScreenWrapper>

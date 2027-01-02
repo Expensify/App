@@ -1,5 +1,7 @@
 import CONST from '@src/CONST';
 
+import {useSyncExternalStore} from 'react';
+
 /**
  * State shared by all the "Discard changes?" prompts.
  *
@@ -9,12 +11,17 @@ import CONST from '@src/CONST';
  *
  * Replaying: after the user picks Discard, the blocked navigation is sent again. Other prompts it reaches check
  * `isReplayingDiscardedNavigation`, so the user isn't asked twice.
+ *
+ * Open: after a cancelled back swipe iOS focuses the input again, so the keyboard would cover the prompt and Enter would submit the form
+ * under it. The native prompt sets this while it's open, and form inputs read it to lock themselves, so the screens don't have to.
  */
 const SUPPRESSION_SAFETY_TIMEOUT_MS = CONST.MAX_TRANSITION_DURATION_MS * 5;
 
 let isSuppressed = false;
 let suppressionTimeoutID: ReturnType<typeof setTimeout> | undefined;
 let replayDepth = 0;
+let isPromptOpen = false;
+const promptOpenListeners = new Set<() => void>();
 
 function releaseFlowDiscardPromptSuppression() {
     isSuppressed = false;
@@ -47,6 +54,24 @@ function isReplayingDiscardedNavigation() {
     return replayDepth > 0;
 }
 
+function setIsDiscardPromptOpen(isOpen: boolean) {
+    isPromptOpen = isOpen;
+    for (const listener of promptOpenListeners) {
+        listener();
+    }
+}
+
+function subscribeToDiscardPromptOpen(listener: () => void) {
+    promptOpenListeners.add(listener);
+    return () => {
+        promptOpenListeners.delete(listener);
+    };
+}
+
+function useIsDiscardPromptOpen() {
+    return useSyncExternalStore(subscribeToDiscardPromptOpen, () => isPromptOpen);
+}
+
 export {
     SUPPRESSION_SAFETY_TIMEOUT_MS,
     suppressFlowDiscardPrompt,
@@ -54,4 +79,6 @@ export {
     isFlowDiscardPromptSuppressed,
     runWhileReplayingDiscardedNavigation,
     isReplayingDiscardedNavigation,
+    setIsDiscardPromptOpen,
+    useIsDiscardPromptOpen,
 };
