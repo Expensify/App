@@ -5,6 +5,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -82,6 +83,8 @@ function DigitsPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(data, selectExporter);
+
     return (
         <SelectionScreen
             policyID={policyID}
@@ -89,10 +92,10 @@ function DigitsPreferredExporterPage({policy}: WithPolicyConnectionsProps) {
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="DigitsPreferredExporterPage"
             title="workspace.accounting.preferredExporter"
-            data={data}
+            data={draft.data}
             headerContent={headerContent}
-            onSelectRow={selectExporter}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={exporter}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.DIGITS}

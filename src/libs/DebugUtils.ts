@@ -86,6 +86,7 @@ const REPORT_ACTION_NUMBER_PROPERTIES: Array<keyof ReportAction> = [
     'childMoneyRequestCount',
     'delegateAccountID',
     'adminAccountID',
+    'supportAccountID',
     'reportActionTimestamp',
     'timestamp',
 ] satisfies Array<keyof ReportAction>;
@@ -544,6 +545,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'withdrawalIDs':
             return validateString(value);
         case 'hasOutstandingChildRequest':
+        case 'isBillPayReport':
         case 'isHiddenForBillReceiver':
         case 'isAwaitingActionFromCurrentUser':
         case 'hasOutstandingChildTask':
@@ -765,6 +767,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 writeCapability: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 visibility: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 invoiceReceiver: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                isBillPayReport: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 isHiddenForBillReceiver: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 parentReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 parentReportActionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -815,7 +818,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 calendlySchedule: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 calendlyCalls: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 agentZeroProcessingRequestIndicator: CONST.RED_BRICK_ROAD_PENDING_ACTION,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 expensify_text_title: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 created: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 transactionCount: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -826,7 +829,7 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 conciergeFeedbackForReportActionID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 supportTicketCalendarLink: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 reopenedAsReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
-                // eslint-disable-next-line @typescript-eslint/naming-convention -- Auth stores this NVP under the key expensify_statementCardID
+                // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_statementCardID
                 expensify_statementCardID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
             });
         case 'expensify_text_title':
@@ -897,6 +900,7 @@ const REPORT_ACTION_KEYS = {
     isOptimisticAction: true,
     isOriginalReportDeleted: true,
     adminAccountID: true,
+    supportAccountID: true,
     whisperedToAccountIDs: true,
     reportActionTimestamp: true,
     timestamp: true,
@@ -952,6 +956,7 @@ function validateReportActionDraftProperty(key: keyof ReportAction, value: strin
         case 'childMoneyRequestCount':
         case 'adminAccountID':
         case 'delegateAccountID':
+        case 'supportAccountID':
             return validateNumber(value);
         case 'isLoading':
         case 'automatic':
@@ -1016,6 +1021,7 @@ function validateReportActionDraftProperty(key: keyof ReportAction, value: strin
                 isOptimisticAction: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 isOriginalReportDeleted: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 adminAccountID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                supportAccountID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 whisperedToAccountIDs: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 reportActionTimestamp: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 timestamp: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -1607,6 +1613,7 @@ function validateTransactionDraftProperty(key: keyof Transaction, value: string)
                 isOptimisticAction: 'boolean',
                 isOriginalReportDeleted: 'boolean',
                 adminAccountID: 'number',
+                supportAccountID: 'number',
                 whisperedToAccountIDs: 'array',
                 reportActionTimestamp: 'string',
                 timestamp: 'string',

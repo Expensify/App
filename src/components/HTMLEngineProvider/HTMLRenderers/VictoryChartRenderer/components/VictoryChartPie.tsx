@@ -88,6 +88,7 @@ function VictoryChartPie({tnode, renderEngine}: VictoryChartPieProps) {
     const sliceValues: PieSliceValue[] = [];
 
     for (const [index, entry] of Object.values(data).entries()) {
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- VictoryChartContext types data as a Cartesian or Polar map separately from chart type, even though VictoryChartPie only renders under CHART_TYPE.POLAR
         const polarEntry = entry as PolarChartData;
         const dataLabel = String(polarEntry.label);
         customLabelByDataLabel[dataLabel] = pieLabels?.[index];

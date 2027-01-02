@@ -60,9 +60,9 @@ describe('TransactionThreadNavigation carousel ownership', () => {
                 });
             });
         const [ids, snapshotHash, descriptors] = await Promise.all([
-            readOnce(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS),
-            readOnce(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH),
-            readOnce(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS),
+            readOnce(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS),
+            readOnce(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH),
+            readOnce(ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS),
         ]);
         return {ids, snapshotHash, descriptors};
     }
@@ -206,15 +206,6 @@ describe('TransactionThreadNavigation carousel ownership', () => {
             await clearActiveTransactionIDsForSource(REPORT_SOURCE);
 
             expect(shouldRefreshActiveTransactionIDs(SEARCH_SOURCE, SPEND_PAGE_IDS)).toBe(true);
-        });
-
-        it('ignores a carousel that only exists in persisted Onyx state', async () => {
-            // The Onyx key is persisted, so on a fresh load it can hold a carousel from an earlier session. Without a
-            // recorded owner there is nothing to defer to, so the visible list wins.
-            await Onyx.set(ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS, SPEND_PAGE_IDS);
-            await waitForBatchedUpdates();
-
-            expect(shouldRefreshActiveTransactionIDs(SEARCH_SOURCE, SEEDED_IDS)).toBe(true);
         });
     });
 
@@ -390,7 +381,7 @@ describe('TransactionThreadNavigation carousel ownership', () => {
             // When the app resets the carousel on startup
             resetActiveTransactionIDsAfterReload();
 
-            // Then nothing is restored, because no mounted screen owns the Spend page's list anymore
+            // Then nothing is restored, because only the Home review keeps a copy for a page refresh
             expect((await readCarouselFromOnyx()).ids).toBeUndefined();
         });
 

@@ -227,16 +227,16 @@ const setupUseOnyx = () => {
         const selector = options?.selector;
         // Every branch returns the full `[value, metadata]` tuple `useOnyx` returns.
         const loaded = (value: unknown) => [value, {status: 'loaded'}];
-        if (key === ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS) {
+        if (key === ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_TRANSACTION_IDS) {
             return loaded(mockState.transactionIDsList);
         }
-        if (key === ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH) {
+        if (key === ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_SNAPSHOT_HASH) {
             return loaded(mockState.snapshotHash);
         }
         if (key === `${ONYXKEYS.COLLECTION.SNAPSHOT}${mockState.snapshotHash}`) {
             return loaded(mockState.snapshot);
         }
-        if (key === ONYXKEYS.TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS) {
+        if (key === ONYXKEYS.RAM_ONLY_TRANSACTION_THREAD_NAVIGATION_THREAD_REPORT_IDS) {
             return loaded(mockState.siblingDescriptors);
         }
         if (key === ONYXKEYS.COLLECTION.TRANSACTION) {
@@ -762,7 +762,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rPrev', hasCompletedGuidedSetupFlow: true}));
         });
 
-        it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', () => {
+        it('passes a completed guided setup when the onboarding NVP has no flag, so no duplicate onboarding tasks are sent', () => {
             // Given an onboarding NVP without the completion flag
             mockState.onboarding = {};
             renderNavigation();
@@ -770,8 +770,8 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             // When they move to the next expense, whose parent report actions still need to be fetched
             press('next-button');
 
-            // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
-            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: undefined}));
+            // Then openReport is told the setup is complete, the same as every other caller, so the guided setup is skipped
+            expect(openReport).toHaveBeenCalledWith(expect.objectContaining({reportID: 'rNext', hasCompletedGuidedSetupFlow: true}));
         });
 
         it('does not fetch the parent report while offline', () => {

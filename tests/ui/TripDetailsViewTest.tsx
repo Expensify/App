@@ -189,7 +189,7 @@ describe('TripDetailsView', () => {
         await waitForBatchedUpdatesWithAct();
 
         // Then only that booking is sent for approval
-        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS, {reportID: TRIP_ROOM_ID, pnrIDs: JSON.stringify([PNR_ID])}, expect.anything());
+        expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.APPROVE_TRAVEL_BOOKINGS, expect.objectContaining({reportID: TRIP_ROOM_ID, pnrIDs: JSON.stringify([PNR_ID])}), expect.anything());
     });
 
     it('opens the reject reason page for the booking when the approver taps Reject', async () => {

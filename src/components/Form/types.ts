@@ -251,6 +251,8 @@ type FormWrapperRef = {
     scrollToEnd: () => void;
 };
 
+type IsTabbingToInput = (target: EventTarget) => boolean;
+
 type InputRefs = Record<string, RefObject<InputComponentBaseProps>>;
 
 type FormInputErrors<TFormID extends OnyxFormKey = OnyxFormKey> = Partial<Record<FormOnyxKeys<TFormID>, string | undefined>>;
@@ -265,6 +267,7 @@ export type {
     FormOnyxKeys,
     FormInputErrors,
     InputRefs,
+    IsTabbingToInput,
     InputComponentBaseProps,
     FormRef,
     FormWrapperRef,

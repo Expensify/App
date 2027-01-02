@@ -6,7 +6,8 @@ import useOnyx from '@hooks/useOnyx';
 
 import {isSubmitPolicy} from '@libs/PolicyUtils';
 import {hasViolations, shouldBlockSubmitDueToPreventSelfApproval, shouldBlockSubmitDueToStrictPolicyRules} from '@libs/ReportUtils';
-import {getSubmitBlockReason, getTransactionViolations, showSubmitBlockModal} from '@libs/TransactionUtils';
+import {getSubmitBlockReason, getTransactionViolations} from '@libs/TransactionUtils';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
 import {submitReport} from '@userActions/IOU/ReportWorkflow';
 
@@ -102,7 +103,6 @@ jest.mock('@libs/TransactionUtils', () => ({
     __esModule: true,
     getTransactionViolations: jest.fn(),
     getSubmitBlockReason: jest.fn(() => undefined),
-    showSubmitBlockModal: jest.fn(),
     // Same first-match indexing as the real helper, so the violations filter sees the transactions the test supplies
     getTransactionsByID: jest.fn((transactions: Transaction[]) => {
         const transactionsByID = new Map<string, Transaction>();
@@ -163,6 +163,7 @@ jest.mock('@components/ReportActionItem/MoneyRequestReportPreview/MoneyRequestRe
     useReportPreviewActions: () => ({stopAnimation: jest.fn(), startSubmittedAnimation: mockStartSubmittedAnimation}),
 }));
 
+jest.mock('@libs/TransactionUtils/showSubmitBlockModal', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@hooks/useConfirmModal', () => ({__esModule: true, default: jest.fn(() => ({showConfirmModal: jest.fn()}))}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({__esModule: true, default: jest.fn(() => ({accountID: TEST_ACCOUNT_ID, email: TEST_EMAIL}))}));
 jest.mock('@hooks/useStrictPolicyRules', () => ({__esModule: true, default: jest.fn(() => ({areStrictPolicyRulesEnabled: mockAreStrictPolicyRulesEnabled}))}));
@@ -289,9 +290,10 @@ describe('SubmitActionButton', () => {
         expect(mockOpenReportSubmitToPopover).toHaveBeenCalledWith(expect.objectContaining({shouldResolveAcknowledgedViolations: true}));
     });
 
-    it('shows the submit block modal instead of submitting when Submit is blocked', () => {
+    it.each([CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, CONST.REPORT.SUBMIT_BLOCK_REASON.PENDING_CORPORATE_CARD_ON_STATEMENT])('shows the %s modal instead of submitting', (reason) => {
         // Given a report whose expenses block Submit
-        mockedGetSubmitBlockReason.mockReturnValue(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD);
+        mockedGetSubmitBlockReason.mockReturnValue(reason);
+        mockTransactions = reportTransactions;
         render(<SubmitActionButton />);
 
         // When the submitter presses Submit
@@ -300,7 +302,7 @@ describe('SubmitActionButton', () => {
         });
 
         // Then the modal for that reason shows, instead of a submission the backend rejects
-        expect(mockedShowSubmitBlockModal).toHaveBeenCalledWith(CONST.REPORT.SUBMIT_BLOCK_REASON.ALL_HELD, expect.any(Function), expect.any(Function), false);
+        expect(mockedShowSubmitBlockModal).toHaveBeenCalledWith(reason, expect.any(Function), expect.any(Function), false, reportTransactions);
         expect(mockedSubmitReport).not.toHaveBeenCalled();
     });
 

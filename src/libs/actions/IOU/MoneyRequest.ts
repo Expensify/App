@@ -214,6 +214,7 @@ function createTransaction({
                 isDraftPolicy: false,
                 isDraftChatReport,
                 existingTransaction: transaction,
+                existingTransactionDraft: allTransactionDrafts?.[CONST.IOU.OPTIMISTIC_TRANSACTION_ID],
                 participantParams: {
                     payeeEmail: currentUserEmail,
                     payeeAccountID: currentUserAccountID,
@@ -1275,6 +1276,20 @@ function setMoneyRequestAttendees(transactionID: string, attendees: Attendee[], 
     Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {comment: {attendees}});
 }
 
+function setMoneyRequestVendor(transactionID: string, vendorID: string, vendorName: string) {
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+        comment: {
+            vendor: vendorID
+                ? {
+                      externalID: vendorID,
+                      name: vendorName,
+                      wasManuallySet: true,
+                  }
+                : null,
+        },
+    });
+}
+
 function setMoneyRequestAccountant(transactionID: string, accountant: Accountant, isDraft: boolean) {
     Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {accountant});
 }
@@ -1458,6 +1473,7 @@ export {
     setMoneyRequestDescription,
     setMoneyRequestMerchant,
     setMoneyRequestAttendees,
+    setMoneyRequestVendor,
     setMoneyRequestAccountant,
     setMoneyRequestPendingFields,
     setMoneyRequestTag,

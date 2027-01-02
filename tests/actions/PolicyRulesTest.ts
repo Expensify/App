@@ -14,6 +14,7 @@ import * as API from '@libs/API';
 import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {buildExpenseDefaultRule} from '@libs/ExpenseDefaultRuleUtils';
 import {flush as flushSequentialQueue} from '@libs/Network/SequentialQueue';
+import {getReportActionHtml} from '@libs/ReportActionsUtils';
 import {toIndexMap} from '@libs/RuleUtils';
 
 import {getAll as getAllPersistedRequests, getOngoingRequest as getOngoingPersistedRequest, save as savePersistedRequest} from '@userActions/PersistedRequests';
@@ -39,6 +40,10 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 OnyxUpdateManager();
 
 const ERROR_KEY = 'error123';
+const ADMINS_ROOM_ID = '5551234';
+const RULE_BOT_ACCOUNT_ID = 777;
+const ADMIN_ACCOUNT_ID = 1;
+const APPLY_TO_EXISTING_DATA = {adminsRoomID: ADMINS_ROOM_ID, ruleBotAccountID: RULE_BOT_ACCOUNT_ID, currentUserAccountID: ADMIN_ACCOUNT_ID};
 
 function getPolicy(policyID: string): Promise<Policy | undefined> {
     return new Promise((resolve) => {
@@ -165,6 +170,123 @@ describe('actions/PolicyRules', () => {
 
             const policy = await getPolicy(fakePolicy.id);
             expect(policy?.rules?.agentRules).toBeFalsy();
+        });
+
+        it('asks RuleBot to apply the new rule to existing expenses with a comment ID from the client', async () => {
+            // Given an admin who turned on the option to apply a new agent rule to existing expenses
+            const fakePolicy = createRandomPolicy(0);
+            const agentRuleID = 'agentRuleApplyToExisting';
+            const prompt = 'Categorize every Uber expense as Travel';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // When the rule saves
+            addPolicyAgentRule(fakePolicy.id, agentRuleID, prompt, undefined, APPLY_TO_EXISTING_DATA);
+            await waitForBatchedUpdates();
+
+            // Then the request asks the server to post the admin's request to RuleBot in #admins, with a comment ID
+            // that the queued request keeps, so that a retried request posts the comment only once
+            TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE, 0, {policyID: fakePolicy.id, agentRuleID, prompt, applyToExistingData: true});
+            const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE).at(0)?.[1]?.body;
+            expect(body instanceof FormData ? body.get('applyToExistingDataReportActionID') : undefined).toMatch(/^\d+$/);
+        });
+
+        it('shows the admin request to RuleBot in #admins before the server posts it', async () => {
+            // Given an admin who is offline and turned on the option to apply a new agent rule to existing expenses
+            const fakePolicy = createRandomPolicy(0);
+            const prompt = 'Categorize every Uber expense as Travel\nand Lyft as well';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            mockFetch?.pause?.();
+
+            // When the rule saves
+            addPolicyAgentRule(fakePolicy.id, 'agentRuleApplyOffline', prompt, undefined, APPLY_TO_EXISTING_DATA);
+            await waitForBatchedUpdates();
+
+            // Then #admins shows the admin's comment that mentions RuleBot and quotes the prompt, as the server writes it
+            // for a rule that has no title yet
+            const comment = Object.values((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${ADMINS_ROOM_ID}`)) ?? {}).at(0);
+            expect(comment?.actorAccountID).toBe(ADMIN_ACCOUNT_ID);
+            expect(comment?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD);
+            expect(getReportActionHtml(comment)).toBe(
+                `<mention-user accountID="${RULE_BOT_ACCOUNT_ID}"/> please apply this agent rule to existing expenses:<blockquote>Categorize every Uber expense as Travel<br />and Lyft as well</blockquote>`,
+            );
+            expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${ADMINS_ROOM_ID}`))?.lastActorAccountID).toBe(ADMIN_ACCOUNT_ID);
+
+            // And the request sends the comment's ID, so the server posts its comment under that ID and replaces this one
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+            const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE).at(0)?.[1]?.body;
+            expect(body instanceof FormData ? body.get('applyToExistingDataReportActionID') : undefined).toBe(comment?.reportActionID);
+            const sentComment = Object.values((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${ADMINS_ROOM_ID}`)) ?? {}).find(
+                (action) => action?.reportActionID === comment?.reportActionID,
+            );
+            expect(sentComment?.pendingAction).toBeFalsy();
+            expect(sentComment?.isOptimisticAction).toBeFalsy();
+        });
+
+        it('names the rule by its known title and mentions RuleBot by name before RuleBot exists', async () => {
+            // Given a workspace whose first agent rule creates RuleBot, and a rule picked from a suggestion with a title
+            const fakePolicy = createRandomPolicy(0);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            mockFetch?.pause?.();
+
+            // When the rule saves with the option to apply it to existing expenses
+            addPolicyAgentRule(fakePolicy.id, 'agentRuleWithTitle', 'Categorize rides as Travel', 'Uber & Lyft are "Travel"', {...APPLY_TO_EXISTING_DATA, ruleBotAccountID: undefined});
+            await waitForBatchedUpdates();
+
+            // Then the comment names the rule by its escaped title, as the server writes it, and mentions RuleBot by
+            // name because the client doesn't know RuleBot's account until the server creates it
+            const comment = Object.values((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${ADMINS_ROOM_ID}`)) ?? {}).at(0);
+            expect(getReportActionHtml(comment)).toBe('@RuleBot please apply the agent rule "Uber &amp; Lyft are &quot;Travel&quot;" to existing expenses.');
+            await mockFetch?.resume?.();
+        });
+
+        it('sets an error on the request to RuleBot when the rule fails to save', async () => {
+            // Given an admin who turned on the option to apply a new agent rule to existing expenses, in a workspace whose
+            // #admins room already has a message
+            const fakePolicy = createRandomPolicy(0);
+            const previousMessage = {
+                reportActionID: '111',
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                actorAccountID: RULE_BOT_ACCOUNT_ID,
+                created: '2026-06-08 00:00:00.000',
+                message: [{type: CONST.REPORT.MESSAGE.TYPE.COMMENT, html: 'Rule applied', text: 'Rule applied'}],
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${ADMINS_ROOM_ID}`, {[previousMessage.reportActionID]: previousMessage});
+            await waitForBatchedUpdates();
+            mockFetch?.fail?.();
+
+            // When the request fails
+            addPolicyAgentRule(fakePolicy.id, 'agentRuleApplyFails', 'Categorize every Uber expense as Travel', undefined, APPLY_TO_EXISTING_DATA);
+            await waitForBatchedUpdates();
+
+            // Then the comment in #admins shows an error, because the server never posted it and RuleBot won't answer
+            const comment = Object.values((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${ADMINS_ROOM_ID}`)) ?? {}).find(
+                (action) => action?.reportActionID !== previousMessage.reportActionID,
+            );
+            expect(Object.keys(comment?.errors ?? {}).length).toBeGreaterThan(0);
+
+            // And the room's preview goes back to its last message
+            const adminsRoom = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${ADMINS_ROOM_ID}`);
+            expect(adminsRoom?.lastMessageText).toBe('Rule applied');
+            expect(adminsRoom?.lastVisibleActionCreated).toBe(previousMessage.created);
+            expect(adminsRoom?.lastActorAccountID).toBe(RULE_BOT_ACCOUNT_ID);
+        });
+
+        it('does not ask RuleBot to apply the new rule when the admin leaves the option off', async () => {
+            // Given an admin who left the option to apply a new agent rule to existing expenses off
+            const fakePolicy = createRandomPolicy(0);
+            const agentRuleID = 'agentRuleNewExpensesOnly';
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // When the rule saves
+            addPolicyAgentRule(fakePolicy.id, agentRuleID, 'Categorize every Uber expense as Travel');
+            await waitForBatchedUpdates();
+
+            // Then the request leaves the existing expenses alone, so the rule only applies to new activity
+            const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.ADD_POLICY_AGENT_RULE).at(0)?.[1]?.body;
+            expect(body).toBeInstanceOf(FormData);
+            expect(body instanceof FormData && (body.has('applyToExistingData') || body.has('applyToExistingDataReportActionID'))).toBe(false);
         });
 
         // Regression coverage for https://github.com/Expensify/App/issues/96588.
@@ -332,6 +454,47 @@ describe('actions/PolicyRules', () => {
             expect(rule?.title).toBe(previousTitle);
             expect(rule?.pendingAction).toBeFalsy();
             expect(Object.keys(rule?.errors ?? {}).length).toBeGreaterThan(0);
+        });
+
+        it('keeps the title and asks RuleBot to apply the rule again when the prompt is unchanged', async () => {
+            // Given an agent rule whose title the server generated from its prompt
+            const fakePolicy = createRandomPolicy(0);
+            const agentRuleID = 'agentRule1';
+            const prompt = 'Categorize every Uber expense as Travel';
+            const seededRule: AgentRule = {
+                ruleID: agentRuleID,
+                prompt,
+                title: 'Uber is Travel',
+                created: '2026-06-08T00:00:00.000Z',
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, {
+                ...fakePolicy,
+                rules: {agentRules: {[agentRuleID]: seededRule}},
+            });
+
+            // When the admin saves the same prompt with the option to apply it to existing expenses
+            mockFetch?.pause?.();
+            updatePolicyAgentRule(fakePolicy.id, agentRuleID, prompt, prompt, seededRule.title, APPLY_TO_EXISTING_DATA);
+            await waitForBatchedUpdates();
+
+            // Then the title stays, because the server keeps the title of an unchanged prompt and sends no new one
+            let rule = (await getPolicy(fakePolicy.id))?.rules?.agentRules?.[agentRuleID];
+            expect(rule?.title).toBe(seededRule.title);
+            expect(rule?.pendingAction).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // And #admins shows the admin's request to RuleBot with the rule's title, which the server also uses for an
+            // unchanged prompt
+            const comment = Object.values((await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${ADMINS_ROOM_ID}`)) ?? {}).at(0);
+            expect(getReportActionHtml(comment)).toBe(`<mention-user accountID="${RULE_BOT_ACCOUNT_ID}"/> please apply the agent rule "Uber is Travel" to existing expenses.`);
+
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // And the request still goes out, so that the server asks RuleBot to apply the rule again
+            TestHelper.expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_POLICY_AGENT_RULE, 0, {policyID: fakePolicy.id, agentRuleID, prompt, applyToExistingData: true});
+            rule = (await getPolicy(fakePolicy.id))?.rules?.agentRules?.[agentRuleID];
+            expect(rule?.title).toBe(seededRule.title);
+            expect(rule?.pendingAction).toBeFalsy();
         });
 
         it('is a no-op when required params are missing', async () => {
