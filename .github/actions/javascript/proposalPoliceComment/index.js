@@ -42995,7 +42995,7 @@ var require_Network = __commonJS({
     exports.default = Network;
     var jquery_1 = __importDefault(require_jquery());
     var Utils = __importStar(require_utils2());
-    function Network(endpoint2) {
+    function Network(endpoint2, getHeaders) {
       let isNavigatingAway = false;
       if (!endpoint2) {
         throw new Error("Cannot instantiate Network without an url endpoint");
@@ -43030,6 +43030,9 @@ var require_Network = __commonJS({
             type: "POST",
             data: parameters
           };
+          if (getHeaders) {
+            settings.headers = getHeaders();
+          }
           const formData = new FormData();
           let shouldUseFormData = false;
           for (const [key, value] of Object.entries(parameters)) {
@@ -43065,6 +43068,9 @@ var require_Network = __commonJS({
             keepalive: true,
             credentials: "same-origin"
           };
+          if (getHeaders) {
+            settings.headers = getHeaders();
+          }
           const url = getRequestURL(parameters);
           const formData = new FormData();
           for (const [key, value] of Object.entries(parameters)) {
@@ -44439,7 +44445,8 @@ var require_str = __commonJS({
        * ```
        */
       dedent(str2) {
-        var _a3, _b;
+        var _a3;
+        var _b;
         const stringWithoutLeadingNewlines = str2.replaceAll(/^\r?\n/g, "");
         const lines = stringWithoutLeadingNewlines.replaceAll("\r\n", "\n").split("\n");
         let minIndent = Number.MAX_SAFE_INTEGER;
@@ -45526,8 +45533,13 @@ var require_ExpensiMark = __commonJS({
            */
           {
             name: "reportMentions",
-            regex: /(?<=^[*~_:]?|[ \n][*~_:]?|[:#])(#[\p{Ll}0-9-]{1,99})(?![^<]*(?:<\/pre>|<\/code>|<\/a>))/gimu,
-            replacement: "<mention-report>$1</mention-report>"
+            regex: /(?<=^[*~_:]?|[ \n][*~_:]?|[:#])#[\p{Ll}0-9-]{1,99}(?![^<]*(?:<\/pre>|<\/code>|<\/a>))/gimu,
+            replacement: (_extras, match2) => {
+              if (/^#R[A-Za-z0-9]{11}$/.test(match2)) {
+                return match2;
+              }
+              return `<mention-report>${match2}</mention-report>`;
+            }
           },
           /**
            * This regex matches a valid user mention in a string.
@@ -45863,7 +45875,8 @@ ${g2}
             name: "userMention",
             regex: /(?:<mention-user accountID="?(\d+)"?(?: *\/>|><\/mention-user>))|(?:<mention-user>(.*?)<\/mention-user>)/gi,
             replacement: (extras, _match, g1, g2) => {
-              var _a3, _b;
+              var _a3;
+              var _b;
               if (g1) {
                 const accountToNameMap = extras.accountIDToName;
                 if (!accountToNameMap || !accountToNameMap[g1]) {
@@ -45945,7 +45958,8 @@ ${g2}
             name: "userMention",
             regex: /(?:<mention-user accountID="?(\d+)"?(?: *\/>|><\/mention-user>))|(?:<mention-user>(.*?)<\/mention-user>)/gi,
             replacement: (extras, _match, g1, g2) => {
-              var _a3, _b;
+              var _a3;
+              var _b;
               if (g1) {
                 const accountToNameMap = extras.accountIDToName;
                 if (!accountToNameMap || !accountToNameMap[g1]) {
@@ -47829,7 +47843,7 @@ var require_Templates = __commonJS({
       /**
        * Replace the DOM HTML with the template value
        *
-       * @param {jQuery} $target Element(s) that will be updated
+       * @param {JQueryStatic} $target Element(s) that will be updated
        * @param {Array} templatePath
        * @param {Object} [data] Information that need to be injected into the template
        */
@@ -47839,7 +47853,7 @@ var require_Templates = __commonJS({
       /**
        * Append the template value into a DOM elements
        *
-       * @param {jQuery} $target Element(s) that will be updated
+       * @param {JQueryStatic} $target Element(s) that will be updated
        * @param {Array} templatePath
        * @param {Object} data Information that need to be injected into the template
        */
@@ -47849,7 +47863,7 @@ var require_Templates = __commonJS({
       /**
        * Prepend the template value into a DOM elements
        *
-       * @param {jQuery} $target Element(s) that will be updated
+       * @param {JQueryStatic} $target Element(s) that will be updated
        * @param {array} templatePath
        * @param {object} [data] Information that need to be injected into the template
        */
