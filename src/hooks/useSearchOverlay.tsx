@@ -10,6 +10,7 @@ import {getColumnsToShow, isTransactionSearchType} from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {columnsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
+import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type {SearchResults} from '@src/types/onyx';
 
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -69,6 +70,7 @@ function useSearchOverlay({
     const accountID = session?.accountID ?? CONST.DEFAULT_NUMBER_ID;
     const [visibleColumns] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: columnsSelector});
     const isVendorColumnAvailable = useIsVendorColumnAvailable();
+    const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
     const {policyForMovingExpensesID} = usePolicyForMovingExpenses();
 
     const [isSearchReady, setIsSearchReady] = useState(() => !hasPendingSearchWrite() && !Navigation.getIsFullscreenPreInsertedUnderRHP());
@@ -134,6 +136,7 @@ function useSearchOverlay({
             sortBy: queryJSON.sortBy,
             shouldShowViolationsColumn: queryHasViolationFilter(queryJSON),
             isVendorColumnAvailable,
+            reportFieldColumnNames,
         });
     })();
 

@@ -34,9 +34,9 @@ const TABLE_COLUMN_SCROLLER_SELECTOR = '[data-table-column-scroller="true"]';
 /** Scroller data key for how far, in px, its content reaches back before the scroll origin. Set by a list whose content starts early. */
 const TABLE_COLUMN_CONTENT_OVERHANG_DATA_KEY = 'tableColumnContentOverhang';
 
-/** Column keys may hold characters a CSS custom property name can't, so those are replaced. */
+/** Column keys may hold characters a CSS custom property name can't, so those are written as character codes. Underscores are too, so two keys never share a name. */
 function getColumnWidthVariableName(columnKey: string): string {
-    return `${COLUMN_WIDTH_VARIABLE_PREFIX}${columnKey.replaceAll(/[^\w-]/g, '_')}`;
+    return `${COLUMN_WIDTH_VARIABLE_PREFIX}${columnKey.replaceAll(/[^a-zA-Z0-9-]/g, (character) => `_${character.charCodeAt(0)}_`)}`;
 }
 
 /** A column's width custom property, falling back to its resolved width. */

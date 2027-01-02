@@ -473,16 +473,17 @@ describe('useAdvancedSearchFilters', () => {
             });
         });
 
-        it('hides report field filter when all report fields are default formula type', async () => {
+        it('hides report field filter when the report title is the only report field', async () => {
+            // Given a workspace whose only report field is the report title, which is stored as a formula field
             const policy = buildPolicy(1, {
                 fieldList: {
-                    formulaField: {
-                        name: 'Formula Field',
+                    [CONST.REPORT_FIELD_TITLE_FIELD_ID]: {
+                        name: 'title',
                         type: CONST.POLICY.DEFAULT_FIELD_LIST_TYPE,
                         defaultValue: '',
                         values: [],
                         disabledOptions: [],
-                        fieldID: 'formulaField',
+                        fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
                         orderWeight: 0,
                         deletable: false,
                         value: 'formula',
@@ -495,11 +496,46 @@ describe('useAdvancedSearchFilters', () => {
             });
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, policy);
 
+            // When the available filters are listed
             const {result} = renderHook(() => useAdvancedSearchFilters(undefined), {wrapper});
 
+            // Then the report field filter is hidden, since the title has its own filter
             await waitFor(() => {
                 const allKeys = result.current.flat();
                 expect(allKeys).not.toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_FIELD);
+            });
+        });
+
+        it('shows report field filter when the workspace has a formula field', async () => {
+            // Given a workspace whose only report field is a formula field
+            const policy = buildPolicy(1, {
+                fieldList: {
+                    tripDates: {
+                        name: 'Trip dates',
+                        type: CONST.POLICY.DEFAULT_FIELD_LIST_TYPE,
+                        defaultValue: '',
+                        values: [],
+                        disabledOptions: [],
+                        fieldID: 'field_id_TRIP_DATES',
+                        orderWeight: 0,
+                        deletable: false,
+                        value: 'formula',
+                        target: 'expense',
+                        externalIDs: [],
+                        isTax: false,
+                        keys: [],
+                    },
+                },
+            });
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}1`, policy);
+
+            // When the available filters are listed
+            const {result} = renderHook(() => useAdvancedSearchFilters(undefined), {wrapper});
+
+            // Then the report field filter is offered, since search can match the calculated value
+            await waitFor(() => {
+                const allKeys = result.current.flat();
+                expect(allKeys).toContain(CONST.SEARCH.SYNTAX_FILTER_KEYS.REPORT_FIELD);
             });
         });
     });

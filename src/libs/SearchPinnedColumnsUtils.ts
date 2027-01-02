@@ -6,7 +6,7 @@ import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
 
 import type {ValueOf} from 'type-fest';
 
-import {getCustomColumns, getRequiredSearchColumns} from './SearchColumnsUtils';
+import {getRequiredSearchColumns, isCustomColumn} from './SearchColumnsUtils';
 
 type PinnedColumnSide = ValueOf<typeof CONST.SEARCH.PINNED_COLUMN_SIDE>;
 
@@ -65,9 +65,8 @@ function getPinsOnSavedColumns(pinnedColumns: PinnedColumns, {type, columns, has
     if (saved.size === 0) {
         return pinnedColumns;
     }
-    const requiredColumns = getRequiredSearchColumns(hasViolationFilter);
-    const removableColumns = new Set<SearchColumnType>(getCustomColumns(type).filter((column) => !requiredColumns.has(column)));
-    const isKept = (column: SearchColumnType) => saved.has(column) || !removableColumns.has(column);
+    const requiredColumns = new Set<SearchColumnType>(getRequiredSearchColumns(hasViolationFilter));
+    const isKept = (column: SearchColumnType) => saved.has(column) || requiredColumns.has(column) || !isCustomColumn(column, type);
     return {left: pinnedColumns.left.filter(isKept), right: pinnedColumns.right.filter(isKept)};
 }
 

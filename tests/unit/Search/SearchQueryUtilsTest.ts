@@ -62,6 +62,7 @@ import {
     isSearchRootParams,
     serializeQueryJSONForBackend,
     resolvePolicyIDFromName,
+    sanitizeFilterValue,
     sanitizeSearchValue,
     sanitizeTagParentValue,
     shouldHighlight,
@@ -1116,6 +1117,39 @@ describe('SearchQueryUtils', () => {
             expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.CATEGORY).value).toEqual(['"Acme"']);
             expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.DESCRIPTION).value).toEqual(['"Acme"']);
             expect(queryJSON?.flatFilters.find(({key}) => key === 'reportField-project')?.filters.at(0)?.value).toBe('“Acme”');
+        });
+
+        test('tells a column named with a comma apart from two columns', () => {
+            // Given a search with one report field column named "Project,title", and a search with the Project and Title columns
+            const singleColumnQuery = buildSearchQueryJSON(buildQueryStringFromFilterFormValues({type: 'expense-report', columns: ['reportField-project,title', 'total']}));
+            const twoColumnsQuery = buildSearchQueryJSON(buildQueryStringFromFilterFormValues({type: 'expense-report', columns: ['reportField-project', 'title', 'total']}));
+
+            // When their hashes are compared
+            // Then they differ, so one search doesn't show the results saved for the other
+            expect(singleColumnQuery?.columns).toEqual(['reportField-project,title', 'total']);
+            expect(singleColumnQuery?.hash).not.toBe(twoColumnsQuery?.hash);
+        });
+
+        test('tells a lone column named with a comma apart from two columns', () => {
+            // Given the same two searches without any other column, so the parser returns the first one's column as a string
+            const singleColumnQuery = buildSearchQueryJSON('type:expense-report columns:"reportField-project,title"');
+            const twoColumnsQuery = buildSearchQueryJSON('type:expense-report columns:reportField-project,title');
+
+            // When their hashes are compared
+            // Then they still differ
+            expect(singleColumnQuery?.columns).toBe('reportField-project,title');
+            expect(singleColumnQuery?.hash).not.toBe(twoColumnsQuery?.hash);
+        });
+
+        test('keeps a sort by a column named with a comma as one value', () => {
+            // Given a reports search sorted by a report field whose name has a comma, as saving the columns keeps it
+            const filterValues: Partial<SearchAdvancedFiltersForm> = {type: 'expense-report', columns: ['reportField-cost,-center', 'total']};
+
+            // When the query string is built from the form and parsed again
+            const queryJSON = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(filterValues, {sortBy: 'reportField-cost,-center'}));
+
+            // Then the sort stays on that one column instead of splitting at the comma
+            expect(queryJSON?.sortBy).toBe('reportField-cost,-center');
         });
 
         test('simple filter value', () => {
@@ -2191,6 +2225,90 @@ describe('SearchQueryUtils', () => {
             // Then the search still matches the tag under the same parent, instead of another parent or every parent
             expect(searchedQueryJSON?.tagLevel).toBe(3);
             expect(searchedQueryJSON?.tagParent).toBe(tagParent);
+        });
+
+        test('keeps a column named with a comma as one column', () => {
+            // Given a saved report search showing and pinning a report field whose name has a comma, without typed filters
+            const queryJSON = buildSearchQueryJSON('type:expense-report columns:"reportField-cost,-center",total leftPinnedColumns:"reportField-cost,-center"');
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const searchedQueryJSON = searchAgainFromSearchBox(queryJSON);
+
+            // Then the comma stays inside the column name, so the column and its pin aren't lost
+            expect(searchedQueryJSON?.columns).toEqual(['reportField-cost,-center', 'total']);
+            expect([searchedQueryJSON?.leftPinnedColumns].flat()).toEqual(['reportField-cost,-center']);
+        });
+
+        test('keeps the filters after a column named with quotes', () => {
+            // Given a saved report search showing a report field named a"b"c and narrowed to a title that needs quotes, without typed filters
+            const queryJSON = buildSearchQueryJSON(`type:expense-report columns:${sanitizeFilterValue('reportField-a"b"c')},total title:"foo bar"`);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const searchedQueryJSON = searchAgainFromSearchBox(queryJSON);
+
+            // Then the quotes in the column name don't swallow the title filter
+            expect(searchedQueryJSON?.columns).toEqual(['reportField-a"b"c', 'total']);
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE).value).toEqual(['foo bar']);
+        });
+
+        test('keeps the filters after a column named with quotes in a typed search', () => {
+            // Given a report search the user typed, so the search box is built from the typed filters, showing a report field named a"b"c
+            const queryString = `type:expense-report columns:${sanitizeFilterValue('reportField-a"b"c')},total title:"foo bar"`;
+            const queryJSON = buildSearchQueryJSON(queryString, queryString);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the query is shown in the search box and searched again without edits
+            const searchedQueryJSON = searchAgainFromSearchBox(queryJSON);
+
+            // Then the quotes in the column name don't swallow the title filter
+            expect(searchedQueryJSON?.columns).toEqual(['reportField-a"b"c', 'total']);
+            expect(getFilterFromQuery(searchedQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE).value).toEqual(['foo bar']);
+        });
+
+        test('keeps the filters after a column named with quotes when the search URL is rebuilt', () => {
+            // Given a report search showing, pinning and sorting by a report field named a"b"c, and narrowed to a title that needs quotes
+            const column = 'reportField-a"b"c';
+            const columnValue = sanitizeFilterValue(column);
+            const queryJSON = buildSearchQueryJSON(`type:expense-report sortBy:${columnValue} sortOrder:asc columns:${columnValue},total leftPinnedColumns:${columnValue} title:"foo bar"`);
+
+            if (!queryJSON) {
+                throw new Error('Failed to parse query string');
+            }
+
+            // When the search URL is built from it and parsed again, as sorting the table does
+            const rebuiltQueryJSON = buildSearchQueryJSON(buildSearchQueryString(queryJSON));
+
+            // Then the quotes in the column name don't swallow the title filter or change the columns
+            expect(rebuiltQueryJSON?.sortBy).toBe(column);
+            expect(rebuiltQueryJSON?.columns).toEqual([column, 'total']);
+            expect([rebuiltQueryJSON?.leftPinnedColumns].flat()).toEqual([column]);
+            expect(getFilterFromQuery(rebuiltQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE).value).toEqual(['foo bar']);
+        });
+
+        test('keeps the filters after a column named with quotes when columns are saved', () => {
+            // Given the filter form of a report search with a report field column named a"b"c, pinned, and a title that needs quotes
+            const column = 'reportField-a"b"c';
+            const filterValues: Partial<SearchAdvancedFiltersForm> = {type: 'expense-report', columns: [column, 'total'], leftPinnedColumns: [column], title: 'foo bar'};
+
+            // When the form is saved with that column as the sort
+            const queryJSON = buildSearchQueryJSON(buildQueryStringFromFilterFormValues(filterValues, {sortBy: column, sortOrder: 'asc'}));
+
+            // Then the quotes in the column name don't swallow the title filter or change the columns
+            expect(queryJSON?.sortBy).toBe(column);
+            expect(queryJSON?.columns).toEqual([column, 'total']);
+            expect([queryJSON?.leftPinnedColumns].flat()).toEqual([column]);
+            expect(getFilterFromQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.TITLE).value).toEqual(['foo bar']);
         });
 
         test('keeps the filters after a tag parent with a quote in the middle', () => {
@@ -5239,6 +5357,18 @@ describe('SearchQueryUtils', () => {
             const result = buildSearchQueryString(queryJSON);
 
             expect(result).toContain('view:line');
+        });
+
+        test('keeps a column named with a comma as one value when rebuilding the query', () => {
+            // Given a report search showing and sorted by a report field whose name has a comma, quoted the way the column picker saves it
+            const queryJSON = buildSearchQueryJSON('type:expense-report columns:"reportField-cost,-center",total sortBy:"reportField-cost,-center"');
+
+            // When the query is rebuilt, as sorting does, and parsed again
+            const rebuiltQueryJSON = buildSearchQueryJSON(buildSearchQueryString(queryJSON));
+
+            // Then the comma stays inside the column and sort values instead of splitting them into two
+            expect(rebuiltQueryJSON?.columns).toEqual(['reportField-cost,-center', 'total']);
+            expect(rebuiltQueryJSON?.sortBy).toBe('reportField-cost,-center');
         });
 
         test('includes view when differs from default even without rawFilterList', () => {

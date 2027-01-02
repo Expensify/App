@@ -106,8 +106,8 @@ describe('ReportFieldBase', () => {
         });
     });
 
-    it('renders no editor for an unsupported report field type and lets Back return to the filter list', async () => {
-        // Given a policy with a supported text field and an unsupported formula field in Onyx
+    it('renders a text editor for a formula report field and lets Back return to the filter list', async () => {
+        // Given a policy with a text field and a formula field in Onyx
         await act(async () => {
             await Onyx.set(ONYXKEYS.SESSION, {email: 'user@example.com', accountID: 1});
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {
@@ -120,23 +120,23 @@ describe('ReportFieldBase', () => {
         });
         await waitForBatchedUpdatesWithAct();
 
-        // When ReportFieldBase opens directly on the unsupported formula field
+        // When ReportFieldBase opens directly on the formula field
         renderReportFieldFilter();
         await waitForBatchedUpdatesWithAct();
 
-        // Then no field editor or footer renders, while the header and Back button stay available
-        expect(screen.getByText(FORMULA_REPORT_FIELD.name)).toBeOnTheScreen();
+        // Then the text editor and footer render along with the Back button, since a formula field is searched by its calculated text
         expect(screen.getByLabelText(translateLocal('common.back'))).toBeOnTheScreen();
-        expect(screen.queryByText(FOOTER_TEXT)).not.toBeOnTheScreen();
-        expect(screen.queryByPlaceholderText(FORMULA_REPORT_FIELD.name)).not.toBeOnTheScreen();
+        expect(screen.getByText(FOOTER_TEXT)).toBeOnTheScreen();
+        expect(screen.getByLabelText(FORMULA_REPORT_FIELD.name)).toBeOnTheScreen();
 
         // When the user presses Back
         fireEvent.press(screen.getByLabelText(translateLocal('common.back')));
         await waitForBatchedUpdatesWithAct();
 
-        // Then the report field filter list is shown with the policy's supported field
+        // Then the report field filter list is shown with both fields
         expect(screen.getByText(TEXT_REPORT_FIELD.name)).toBeOnTheScreen();
-        expect(screen.queryByText(FORMULA_REPORT_FIELD.name)).not.toBeOnTheScreen();
+        expect(screen.getByText(FORMULA_REPORT_FIELD.name)).toBeOnTheScreen();
+        expect(screen.queryByText(FOOTER_TEXT)).not.toBeOnTheScreen();
         expect(screen.queryByLabelText(translateLocal('common.back'))).not.toBeOnTheScreen();
     });
 });

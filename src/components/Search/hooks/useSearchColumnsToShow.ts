@@ -13,6 +13,7 @@ import {getColumnsToShow} from '@libs/SearchUIUtils';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {columnsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
+import {reportFieldColumnNamesSelector} from '@src/selectors/Policy';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import useSearchDataType from './useSearchDataType';
@@ -31,6 +32,7 @@ function useSearchColumnsToShow(queryJSON: Readonly<SearchQueryJSON> | undefined
     const {policyForMovingExpensesID} = usePolicyForMovingExpenses();
     const [visibleColumns] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: columnsSelector});
     const isVendorColumnAvailable = useIsVendorColumnAvailable();
+    const [reportFieldColumnNames] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {selector: reportFieldColumnNamesSelector});
     const searchDataType = useSearchDataType(searchResults);
     const shouldReturnTripRooms = useShouldReturnTripRooms(searchDataType);
 
@@ -49,6 +51,7 @@ function useSearchColumnsToShow(queryJSON: Readonly<SearchQueryJSON> | undefined
         sortBy: queryJSON?.sortBy,
         shouldShowViolationsColumn: queryHasViolationFilter(queryJSON),
         isVendorColumnAvailable,
+        reportFieldColumnNames,
         shouldReturnTripRooms,
     });
 }
