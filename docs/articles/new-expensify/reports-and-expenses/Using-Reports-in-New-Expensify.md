@@ -89,6 +89,7 @@ You can choose from a wide range of columns, including:
 - **Tag GL code** – The general ledger (GL) code from the expense's tag
 - **Custom field 1** – The Custom field 1 value set for the report submitter
 - **Custom field 2** – The Custom field 2 value set for the report submitter
+- Workspace report fields – In **Reports**, you can select text, date, and list report fields as columns; they're hidden by default. Formula and invoice fields aren't available as report field columns. Select a column heading to sort by its values, or select **Export > Current view** to include the displayed columns in a CSV.
 - **International reimbursement IDs** – The reference IDs for international reimbursements on the report
 
 To view the full list of available columns, click **Display** in the **Spend** tab, then select **Edit columns**.
