@@ -5,6 +5,7 @@ import clearWorkboxRecoveryCaches from '@libs/clearWorkboxRecoveryCaches';
 import {getLastFullReconnectTimeToRecord} from '@libs/FullReconnectUtils';
 import Log from '@libs/Log';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
+import {getLastUpdateIDAppliedToClient, getPendingOpenAppStorage} from '@libs/Network/SequentialQueue';
 import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
 import {isPublicRoom, isValidReport} from '@libs/ReportUtils';
@@ -47,9 +48,13 @@ let currentSessionData: {accountID?: number; email: string; authToken?: string} 
     email: '',
     authToken: undefined,
 };
+let sessionGeneration = 0;
 Onyx.connectWithoutView({
     key: ONYXKEYS.SESSION,
     callback: (val) => {
+        if (currentSessionData.accountID !== val?.accountID) {
+            sessionGeneration++;
+        }
         currentSessionData = {
             accountID: val?.accountID,
             email: val?.email ?? '',
@@ -561,6 +566,7 @@ function loadPersonalDetails() {
  * @param [updateIDFrom] the ID of the Onyx update that we want to start fetching from
  */
 function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
+    const generation = sessionGeneration;
     const bootsplashSpan = getSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
 
     if (bootsplashSpan) {
@@ -571,8 +577,24 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
         });
     }
 
-    hasLoadedAppPromise.then(() => {
-        if (!hasLoadedApp) {
+    const reconnectAfterAppLoads = async () => {
+        await hasLoadedAppPromise;
+        let pendingStorage = getPendingOpenAppStorage();
+        const didWaitForStorage = !!pendingStorage;
+        let didStore = true;
+        while (pendingStorage) {
+            // Another OpenApp can answer while this one is being stored, so check again after each wait.
+            // eslint-disable-next-line no-await-in-loop
+            didStore = await pendingStorage;
+            if (generation !== sessionGeneration || !didStore) {
+                break;
+            }
+            pendingStorage = getPendingOpenAppStorage();
+        }
+        if (generation !== sessionGeneration) {
+            return;
+        }
+        if (!hasLoadedApp || !didStore) {
             // If app hasn't loaded yet, call openApp instead (which has its own span)
             if (bootsplashSpan) {
                 endSpan(CONST.TELEMETRY.SPAN_NAVIGATION.APP_OPEN);
@@ -596,16 +618,18 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
             return;
         }
 
-        console.debug(`[OnyxUpdates] App reconnecting with updateIDFrom: ${updateIDFrom}`);
+        // The caller's ID predates the OpenApp we just stored. Only refresh it after this wait, preserving intentional full reconnects otherwise.
+        const reconnectUpdateID = didWaitForStorage ? getLastUpdateIDAppliedToClient() : updateIDFrom;
+        console.debug(`[OnyxUpdates] App reconnecting with updateIDFrom: ${reconnectUpdateID}`);
         const params: ReconnectAppParams = getPolicyParamsForOpenOrReconnect();
 
         // Include the update IDs when reconnecting so that the server can send incremental updates if they are available.
         // Otherwise, a full set of app data will be returned.
-        if (updateIDFrom) {
-            params.updateIDFrom = updateIDFrom;
+        if (reconnectUpdateID) {
+            params.updateIDFrom = reconnectUpdateID;
         }
 
-        const isFullReconnect = !updateIDFrom;
+        const isFullReconnect = !reconnectUpdateID;
         const reconnectAppPromise = API.writeWithNoDuplicatesReconnectConflictAction(
             WRITE_COMMANDS.RECONNECT_APP,
             params,
@@ -621,7 +645,8 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0) {
         }
 
         return reconnectAppPromise;
-    });
+    };
+    reconnectAfterAppLoads().catch((error: unknown) => Log.alert('[App] Reconnect failed', {error: String(error)}));
 }
 
 /**
@@ -662,28 +687,48 @@ function finalReconnectAppAfterActivatingReliableUpdates(): Promise<void | OnyxT
  * close the update gap before unpausing. Must not clear IS_LOADING_APP — outside the queue it could race an
  * in-flight OpenApp (see getOnyxDataForOpenOrReconnect).
  */
-function reconnectAppWithSideEffects(updateIDFrom = 0): Promise<void | OnyxTypes.Response<OnyxDataForOpenOrReconnectKeys>> {
+async function reconnectAppWithSideEffects(updateIDFrom = 0): Promise<void | OnyxTypes.Response<OnyxDataForOpenOrReconnectKeys>> {
+    const generation = sessionGeneration;
     // Mirror reconnectApp's guards — an incremental reconnect assumes base app state that isn't there yet.
     // hasLoadedApp is undefined until Onyx hydrates, so reading it before hasLoadedAppPromise settles would treat a
     // loaded app as unloaded and fire a full openApp instead.
-    return hasLoadedAppPromise.then(() => {
-        if (!hasLoadedApp) {
-            openApp();
-            return Promise.resolve();
-        }
-        if (isUsingImportedState) {
-            return Promise.resolve();
-        }
+    await hasLoadedAppPromise;
+    const pendingStorage = getPendingOpenAppStorage();
+    if (pendingStorage) {
+        // The watchdog unpauses only after this function returns. Detach the wait so storage can resume first.
+        const reconnectAfterStorage = async () => {
+            const didStore = await pendingStorage;
+            if (generation !== sessionGeneration) {
+                return;
+            }
+            if (!hasLoadedApp || !didStore) {
+                openApp();
+                return;
+            }
+            await reconnectAppWithSideEffects(getLastUpdateIDAppliedToClient());
+        };
+        reconnectAfterStorage().catch((error: unknown) => Log.alert('[App] Reconnect after OpenApp storage failed', {error: String(error)}));
+        return;
+    }
+    if (generation !== sessionGeneration) {
+        return;
+    }
+    if (!hasLoadedApp) {
+        openApp();
+        return Promise.resolve();
+    }
+    if (isUsingImportedState) {
+        return Promise.resolve();
+    }
 
-        const params: ReconnectAppParams = getPolicyParamsForOpenOrReconnect();
-        if (updateIDFrom) {
-            params.updateIDFrom = updateIDFrom;
-        }
+    const params: ReconnectAppParams = getPolicyParamsForOpenOrReconnect();
+    if (updateIDFrom) {
+        params.updateIDFrom = updateIDFrom;
+    }
 
-        // The watchdog must await the gap closing; same justified exception as the sibling functions above.
-        // eslint-disable-next-line rulesdir/no-api-side-effects-method
-        return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, params, getOnyxDataForOpenOrReconnect(false, !updateIDFrom));
-    });
+    // The watchdog must await the gap closing; same justified exception as the sibling functions above.
+    // eslint-disable-next-line rulesdir/no-api-side-effects-method
+    return API.makeRequestWithSideEffects(SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP, params, getOnyxDataForOpenOrReconnect(false, !updateIDFrom));
 }
 
 /**
