@@ -141,7 +141,6 @@ describe('CategoryListItemHeader', () => {
             isExtraSmallScreenWidth: false,
             isExtraSmallScreenHeight: false,
             isExtraLargeScreenWidth: false,
-            isSmallScreen: true,
             isInNarrowPaneModal: false,
             onboardingIsMediumOrLargerScreenWidth: false,
         });
@@ -286,7 +285,6 @@ describe('CategoryListItemHeader', () => {
                 isExtraSmallScreenWidth: false,
                 isExtraSmallScreenHeight: false,
                 isExtraLargeScreenWidth: true,
-                isSmallScreen: false,
                 isInNarrowPaneModal: false,
                 onboardingIsMediumOrLargerScreenWidth: true,
                 isInLandscapeMode: false,

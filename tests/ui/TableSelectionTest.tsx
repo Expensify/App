@@ -139,7 +139,6 @@ const RHP_WIDE_SCREEN: ResponsiveLayoutResult = {
     isMediumScreenWidth: false,
     isLargeScreenWidth: true,
     isExtraLargeScreenWidth: true,
-    isSmallScreen: false,
     isExtraSmallScreenHeight: false,
     isExtraSmallScreenWidth: false,
     onboardingIsMediumOrLargerScreenWidth: true,

@@ -8,6 +8,5 @@ export default function useResponsiveLayout() {
         isMediumScreenWidth: false,
         onboardingIsMediumOrLargerScreenWidth: true,
         isLargeScreenWidth: true,
-        isSmallScreen: false,
     };
 }

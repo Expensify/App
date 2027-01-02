@@ -1,10 +1,19 @@
-import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import type WindowDimensions from '@hooks/useWindowDimensions/types';
 
 import type {RefObject} from 'react';
 
+/** Width-based breakpoints saved with the lock, used to detect a rotation while in fullscreen. */
+type LockedResponsiveLayoutResults = {
+    isSmallScreenWidth: boolean;
+    isExtraSmallScreenHeight: boolean;
+    isExtraSmallScreenWidth: boolean;
+    isMediumScreenWidth: boolean;
+    isLargeScreenWidth: boolean;
+    isSmallScreen: boolean;
+};
+
 type ResponsiveLayoutProperties = WindowDimensions & {
-    responsiveLayoutResults: Partial<ResponsiveLayoutResult>;
+    responsiveLayoutResults: LockedResponsiveLayoutResults;
 };
 
 type FullScreenStateContextType = {
@@ -29,4 +38,4 @@ type FullScreenActionsContextType = {
     setIsFullScreen: (next: boolean) => void;
 };
 
-export type {ResponsiveLayoutProperties, FullScreenStateContextType, FullScreenActionsContextType};
+export type {LockedResponsiveLayoutResults, ResponsiveLayoutProperties, FullScreenStateContextType, FullScreenActionsContextType};

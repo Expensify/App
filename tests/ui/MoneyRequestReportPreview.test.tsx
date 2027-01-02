@@ -104,7 +104,6 @@ const narrowResponsiveLayout: ResponsiveLayoutResult = {
     isLargeScreenWidth: false,
     isExtraLargeScreenWidth: false,
     isExtraSmallScreenWidth: false,
-    isSmallScreen: true,
     onboardingIsMediumOrLargerScreenWidth: false,
     isInLandscapeMode: false,
 };
@@ -118,7 +117,6 @@ const wideResponsiveLayout: ResponsiveLayoutResult = {
     isLargeScreenWidth: true,
     isExtraLargeScreenWidth: false,
     isExtraSmallScreenWidth: false,
-    isSmallScreen: false,
     onboardingIsMediumOrLargerScreenWidth: true,
     isInLandscapeMode: false,
 };

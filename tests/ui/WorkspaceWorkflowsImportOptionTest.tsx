@@ -104,7 +104,6 @@ describe('WorkspaceWorkflowsPageRevamp - Import workflows option', () => {
             isLargeScreenWidth: true,
             isExtraLargeScreenWidth: false,
             isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
             onboardingIsMediumOrLargerScreenWidth: true,
             isInLandscapeMode: false,
         };

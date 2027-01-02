@@ -127,7 +127,6 @@ const WIDE_WINDOW: ResponsiveLayoutResult = {
     isLargeScreenWidth: true,
     isExtraLargeScreenWidth: false,
     isExtraSmallScreenWidth: false,
-    isSmallScreen: false,
     onboardingIsMediumOrLargerScreenWidth: true,
     isInLandscapeMode: false,
 };
@@ -137,7 +136,6 @@ const NARROW_WINDOW: ResponsiveLayoutResult = {
     ...WIDE_WINDOW,
     shouldUseNarrowLayout: true,
     isSmallScreenWidth: true,
-    isSmallScreen: true,
     isLargeScreenWidth: false,
 };
 

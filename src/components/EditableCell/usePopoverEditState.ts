@@ -1,5 +1,3 @@
-import useWindowDimensions from '@hooks/useWindowDimensions';
-
 import CONST from '@src/CONST';
 import type AnchorAlignment from '@src/types/utils/AnchorAlignment';
 
@@ -8,6 +6,7 @@ import type {View} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import {useEffect, useRef, useState} from 'react';
+import {Dimensions} from 'react-native';
 
 import type {InlineEditSaveResult} from './types';
 
@@ -54,7 +53,6 @@ function usePopoverEditStateImpl({
     padding = CONST.MODAL.POPOVER_MENU_PADDING,
     anchorEdge = CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT,
 }: UsePopoverEditStateOptions) {
-    const {windowHeight} = useWindowDimensions();
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
     const [isEditing, setIsEditing] = useState(false);
     const [isPopoverVisible, setIsPopoverVisible] = useState(false);
@@ -64,6 +62,7 @@ function usePopoverEditStateImpl({
 
     const openPopover = () => {
         anchorRef.current?.measureInWindow((x, y, width, height) => {
+            const windowHeight = Dimensions.get('window').height;
             // Reserve `padding` next to the anchor and next to the window edge.
             const spaceBelow = windowHeight - (y + height + padding) - padding;
             const spaceAbove = y - padding - padding;

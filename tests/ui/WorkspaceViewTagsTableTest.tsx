@@ -39,7 +39,6 @@ const NARROW_LAYOUT: ResponsiveLayoutResult = {
     isLargeScreenWidth: false,
     isExtraLargeScreenWidth: false,
     isExtraSmallScreenWidth: false,
-    isSmallScreen: true,
     onboardingIsMediumOrLargerScreenWidth: false,
     isInLandscapeMode: false,
 };

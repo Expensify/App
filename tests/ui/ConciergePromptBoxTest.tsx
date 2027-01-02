@@ -219,7 +219,6 @@ function setResponsiveLayout(shouldUseNarrowLayout: boolean) {
         isLargeScreenWidth: !shouldUseNarrowLayout,
         isExtraLargeScreenWidth: false,
         isExtraSmallScreenWidth: false,
-        isSmallScreen: shouldUseNarrowLayout,
         onboardingIsMediumOrLargerScreenWidth: !shouldUseNarrowLayout,
         isInLandscapeMode: false,
     });

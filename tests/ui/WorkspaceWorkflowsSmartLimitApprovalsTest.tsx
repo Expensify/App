@@ -113,7 +113,6 @@ describe('WorkspaceWorkflowsPageRevamp - Smart Limit approvals lock', () => {
             isLargeScreenWidth: true,
             isExtraLargeScreenWidth: false,
             isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
             onboardingIsMediumOrLargerScreenWidth: true,
             isInLandscapeMode: false,
         };

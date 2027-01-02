@@ -45,7 +45,6 @@ const defaultResponsiveLayout = {
     isMediumScreenWidth: false,
     isLargeScreenWidth: true,
     isExtraLargeScreenWidth: false,
-    isSmallScreen: false,
     isInLandscapeMode: false,
     lockWindowDimensionsToLast: () => {},
     unlockWindowDimensions: () => {},

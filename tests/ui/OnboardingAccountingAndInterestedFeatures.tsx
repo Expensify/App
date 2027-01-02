@@ -158,7 +158,6 @@ describe('Onboarding interested features and accounting pages', () => {
             isLargeScreenWidth: true,
             isExtraLargeScreenWidth: false,
             isExtraSmallScreenWidth: false,
-            isSmallScreen: false,
             onboardingIsMediumOrLargerScreenWidth: true,
             isInLandscapeMode: false,
         } satisfies ResponsiveLayoutResult);

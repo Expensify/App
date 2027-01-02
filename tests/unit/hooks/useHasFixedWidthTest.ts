@@ -23,7 +23,6 @@ const NATIVE_LAYOUT: ResponsiveLayoutResult = {
     isMediumScreenWidth: false,
     onboardingIsMediumOrLargerScreenWidth: false,
     isLargeScreenWidth: false,
-    isSmallScreen: true,
     isExtraLargeScreenWidth: false,
     isInLandscapeMode: false,
 };
@@ -82,7 +81,7 @@ describe('useHasFixedWidth', () => {
 
     it('is true in a wide web window, where the training is a centered modal', () => {
         // Given a web window wider than the mobile breakpoint, which is not a small screen width layout
-        mockLayout(1440, 900, {shouldUseNarrowLayout: false, isSmallScreenWidth: false, isSmallScreen: false, isLargeScreenWidth: true, onboardingIsMediumOrLargerScreenWidth: true});
+        mockLayout(1440, 900, {shouldUseNarrowLayout: false, isSmallScreenWidth: false, isLargeScreenWidth: true, onboardingIsMediumOrLargerScreenWidth: true});
 
         // When the training asks whether it has a fixed width
         const {result} = renderHook(() => useHasFixedWidth());
