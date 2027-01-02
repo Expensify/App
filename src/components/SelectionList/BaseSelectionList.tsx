@@ -23,6 +23,7 @@ import Footer from './components/Footer';
 import ListHeader from './components/ListHeader';
 import SelectionListEmptyState from './components/SelectionListEmptyState';
 import TextInput from './components/TextInput';
+import useConfirmWithLoading from './hooks/useConfirmWithLoading';
 import useSearchFocusSync from './hooks/useSearchFocusSync';
 import useSelectedItemFocusSync from './hooks/useSelectedItemFocusSync';
 import useSelectionListKeyboardFocus from './hooks/useSelectionListKeyboardFocus';
@@ -58,7 +59,7 @@ function BaseSelectionListImpl({
     onDismissError,
     onEndReached,
     onEndReachedThreshold,
-    confirmButtonOptions,
+    confirmButtonOptions: confirmButtonOptionsProp,
     children,
     customListHeader,
     customListHeaderContent,
@@ -109,6 +110,7 @@ function BaseSelectionListImpl({
     const {singleExecution} = useSingleExecution();
     const {isKeyboardShown} = useKeyboardState();
     const {safeAreaPaddingBottomStyle} = useSafeAreaPaddings();
+    const confirmButtonOptions = useConfirmWithLoading(confirmButtonOptionsProp);
 
     // Kept out of the destructuring default so the `!!` doesn't bail the component out of React Compiler.
     const shouldShowTextInput = shouldShowTextInputProp ?? !!textInputOptions?.label;

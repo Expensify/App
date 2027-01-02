@@ -19,6 +19,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePersonalDetailByLogin, {useGetPersonalDetailsByLogin, usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
@@ -46,6 +47,7 @@ import type Policy from '@src/types/onyx/Policy';
 import type Report from '@src/types/onyx/Report';
 import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {RefObject} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
@@ -70,6 +72,8 @@ type ReportSubmitToContentProps = {
     onSubmitWithManagerEmail?: (managerEmail: string, managerAccountID?: number, shouldResolveAcknowledgedViolations?: boolean) => void;
     /** When set, blocks submit after the popover is dismissed (prevents stale confirm / click-through). */
     canSubmitRef?: RefObject<boolean>;
+    /** Called with true when the user confirms and with false when the submit starts, so the host can keep the popover open and refuse a second confirm until then. */
+    onSubmitPendingChange?: (isSubmitPending: boolean) => void;
     /**
      * Resolved by the caller's own `confirmSubmitReportViolations` call before this popover opened (iOS can't present
      * the violations modal while this popover is still open), so this component must not run that check itself.
@@ -86,6 +90,7 @@ function ReportSubmitToContent({
     shouldDismissRHPAfterSubmit = true,
     onSubmitWithManagerEmail,
     canSubmitRef,
+    onSubmitPendingChange,
     shouldResolveAcknowledgedViolations,
 }: ReportSubmitToContentProps) {
     const styles = useThemeStyles();
@@ -118,7 +123,7 @@ function ReportSubmitToContent({
     const [hasError, setHasError] = useState(false);
     // Never seed the selection from the default recipient. `prepopulatedEmail` still decides which rows are listed
     // (via `isPrepopulatedSubmitToRecipient` / `prepopulatedSubmitToRecipient`), but nothing is auto-selected, so the
-    // submitter is no longer pre-picked and the "nothing selected" guard in `handleSubmit` becomes reachable.
+    // submitter is no longer pre-picked and the "nothing selected" guard in `validateAndSubmit` becomes reachable.
     const managerEmail = userSelectedManagerEmail ?? '';
 
     const employeePersonalDetails = usePersonalDetailsByLogins([...Object.keys(policy?.employeeList ?? {}), managerEmail]);
@@ -255,23 +260,7 @@ function ReportSubmitToContent({
 
     const hasSelectedSubmitToMember = !!selectedSubmitToMember;
 
-    const handleSubmit = async () => {
-        if (canSubmitRef && !canSubmitRef.current) {
-            return;
-        }
-
-        if (!hasSelectedSubmitToMember) {
-            setHasError(true);
-            return;
-        }
-
-        const trimmed = managerEmail.trim();
-        if (!report || !trimmed) {
-            return;
-        }
-
-        setHasError(false);
-
+    const submitToMember = async (trimmed: string) => {
         const resolvedManagerAccountID = selectedSubmitToMember?.accountID ?? getAccountIDForSubmitManagerEmail(trimmed, policy?.employeeList, employeePersonalDetails);
 
         if (onSubmitWithManagerEmail) {
@@ -334,6 +323,35 @@ function ReportSubmitToContent({
                     Navigation.dismissToPreviousRHP();
                 }
             },
+        });
+    };
+
+    const validateAndSubmit = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
+        if (canSubmitRef && !canSubmitRef.current) {
+            return;
+        }
+
+        // The checks run before the spinner starts, so a refused press shows its error without a flash of the spinner
+        if (!hasSelectedSubmitToMember) {
+            setHasError(true);
+            return;
+        }
+
+        const trimmed = managerEmail.trim();
+        if (!report || !trimmed) {
+            return;
+        }
+
+        setHasError(false);
+
+        // Spend rows share one popover that only knows the row it was opened for last, so a row has to be submitted before another one can open
+        if (onSubmitWithManagerEmail || !startWithLoading) {
+            return submitToMember(trimmed);
+        }
+        onSubmitPendingChange?.(true);
+        return startWithLoading(() => {
+            onSubmitPendingChange?.(false);
+            return submitToMember(trimmed);
         });
     };
 
@@ -401,7 +419,7 @@ function ReportSubmitToContent({
     const confirmButtonOptions = {
         showButton: !keyboardActiveHeight || !isInLandscapeMode,
         text: translate('common.confirm'),
-        onConfirm: handleSubmit,
+        onConfirm: validateAndSubmit,
         // Use the taller 52px button on the narrow (mobile) layout to match our large primary CTA size;
         // keep the compact 40px medium button on the wide/desktop popover.
         confirmButtonSize: shouldUseNarrowLayout ? ('large' as const) : ('medium' as const),
