@@ -115,7 +115,7 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
     // Select All skips rejected expenses as well as ones being deleted, since their checkboxes are disabled. The list header and group headers use the same filter.
     const selectableTransactions = transactions.filter(isSelectableReportTransaction);
 
-    const beginExportWithTemplate = (templateName: string, templateType: string, transactionIDList: string[], exportName: string) => {
+    const beginExportWithTemplate = (templateName: string, templateType: string, transactionIDList: string[], exportName: string, policyID?: string) => {
         if (isOffline) {
             showOfflineModal();
             return;
@@ -132,7 +132,7 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
                 jsonQuery: '{}',
                 reportIDList: [report.reportID],
                 transactionIDList,
-                policyID: policy?.id,
+                policyID,
                 exportName,
             },
             true,
@@ -183,7 +183,7 @@ function SelectionToolbar({reportID, transactions, reportActions}: SelectionTool
         onExportFailed: showDownloadErrorModal,
         onExportOffline: showOfflineModal,
         policy,
-        beginExportWithTemplate: (templateName, templateType, transactionIDList, exportName) => beginExportWithTemplate(templateName, templateType, transactionIDList, exportName),
+        beginExportWithTemplate,
         onDeleteSelected,
         isOnSearch: isReportInSearch,
     });

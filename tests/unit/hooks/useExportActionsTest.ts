@@ -108,6 +108,31 @@ describe('useExportActions - template export status modal', () => {
         mockReportTransactions = {transaction1: {...createRandomTransaction(1), reportID: REPORT_ID}};
     });
 
+    it('keeps same-named personal and workspace templates separate in the report menu', () => {
+        // Given two layouts with the same label but different storage keys and owners
+        const template = {name: EXPORT_NAME, type: CONST.EXPORT_TEMPLATE_TYPES.IN_APP};
+        mockGetExportTemplates.mockReturnValueOnce({
+            customTemplates: [
+                {...template, templateName: 'personalLayout', description: '', policyID: undefined},
+                {...template, templateName: 'workspaceLayout', description: 'Workspace', policyID: POLICY_ID},
+            ],
+            defaultTemplates: [],
+        });
+        const {result} = renderHook(() => useExportActions({reportID: REPORT_ID}));
+        const options = result.current.exportActionEntries[CONST.REPORT.SECONDARY_ACTIONS.EXPORT].subMenuItems;
+
+        // When each row is selected in menu order
+        act(() => {
+            options?.at(0)?.onSelected?.();
+            options?.at(1)?.onSelected?.();
+        });
+
+        // Then the label collision must not replace the personal layout or its subtitle with the workspace's
+        expect(mockQueueExportSearchWithTemplate).toHaveBeenNthCalledWith(1, expect.objectContaining({templateName: 'personalLayout', policyID: undefined}), true);
+        expect(mockQueueExportSearchWithTemplate).toHaveBeenNthCalledWith(2, expect.objectContaining({templateName: 'workspaceLayout', policyID: POLICY_ID}), true);
+        expect(options?.map((option) => option.description)).toEqual(['', 'Workspace']);
+    });
+
     it('queues the export with progress tracking', () => {
         const {result} = renderHook(() => useExportActions({reportID: REPORT_ID}));
 

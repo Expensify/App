@@ -240,14 +240,12 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
         },
     };
 
-    // Register a submenu option for each export template. The basic export is skipped since it already has a dedicated DOWNLOAD_CSV option above
-    // (it downloads the CSV directly instead of queueing a template export).
-    for (const template of [...customTemplates, ...defaultTemplates]) {
-        if (template.templateName === CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV) {
-            continue;
+    // Personal and workspace layouts can share a display name. Keep each option bound to its own template.
+    const buildExportOption = (template: OnyxTypes.ExportTemplate, isDefaultTemplate: boolean): DropdownOption<string> => {
+        if (isDefaultTemplate && template.templateName === CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV) {
+            return exportSubmenuOptions[CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV];
         }
-        const isDefaultTemplate = defaultTemplates.includes(template);
-        exportSubmenuOptions[template.name] = {
+        return {
             text: template.name,
             icon: isDefaultTemplate ? expensifyIcons.Table : expensifyIcons.TablePencil,
             value: template.templateName,
@@ -255,7 +253,7 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.EXPORT_FILE,
             onSelected: () => beginExportWithTemplate(template.templateName, template.type, transactionIDs, template.name, template.policyID),
         };
-    }
+    };
 
     // The accounting export actions (export to integration / mark as exported) the user is allowed to perform on the report
     const secondaryExportActions: string[] = moneyRequestReport
@@ -263,23 +261,16 @@ function useExportActions({reportID, policy, onPDFModalOpen}: UseExportActionsPa
         : [];
 
     // Assemble the export submenu from its pre-sorted groups (accounting actions, custom templates, default templates), with a divider between each non-empty group
-    const exportSubMenuGroups: string[][] = moneyRequestReport
+    const exportSubMenuGroups = moneyRequestReport
         ? [
-              secondaryExportActions,
-              customTemplates.map((template) => template.name),
-              // The basic export was skipped in the loop above, so it isn't registered in exportSubmenuOptions under its name.
-              // It's keyed by DOWNLOAD_CSV instead (its dedicated direct-download option), so reference it by that key here so the lookup below resolves it.
-              defaultTemplates.map((template) => (template.templateName === CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV ? CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV : template.name)),
+              secondaryExportActions.map((action) => exportSubmenuOptions[action]).filter(Boolean),
+              customTemplates.map((template) => buildExportOption(template, false)),
+              defaultTemplates.map((template) => buildExportOption(template, true)),
           ]
         : [];
     const exportSubMenuItems = exportSubMenuGroups
         .filter((group) => group.length > 0)
-        .flatMap((group, groupIndex) =>
-            group.flatMap((action, itemIndex) => {
-                const option = exportSubmenuOptions[action];
-                return option ? [{...option, addSeparatorBefore: groupIndex > 0 && itemIndex === 0}] : [];
-            }),
-        );
+        .flatMap((group, groupIndex) => group.map((option, itemIndex) => ({...option, addSeparatorBefore: groupIndex > 0 && itemIndex === 0})));
 
     const exportActionEntries: Record<string, DropdownOption<ValueOf<typeof CONST.REPORT.SECONDARY_ACTIONS>> & Pick<PopoverMenuItem, 'backButtonText' | 'rightIcon'>> = {
         [CONST.REPORT.SECONDARY_ACTIONS.EXPORT]: {
