@@ -12,6 +12,7 @@ import useOnyx from '@hooks/useOnyx';
 import useOptimisticDraftTransactions from '@hooks/useOptimisticDraftTransactions';
 import useParticipantsPolicyTags from '@hooks/useParticipantsPolicyTags';
 import usePermissions from '@hooks/usePermissions';
+import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetails} from '@hooks/usePersonalDetails';
 import usePolicy from '@hooks/usePolicy';
@@ -85,6 +86,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
     const isArchived = useReportIsArchived(report?.reportID);
     const selfDMReport = useSelfDMReport();
+    const cardList = usePersonalAndWorkspaceCardList();
     const reportAttributesDerived = useReportAttributes();
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
@@ -290,7 +292,7 @@ function ScanSkipConfirmation({report, action, iouType, reportID, transactionID,
             activePolicyID,
             files,
             participant,
-            policyParams: {policy, policyTagList},
+            policyParams: {policy, policyTagList, cardList},
             billable: false,
             reimbursable: defaultReimbursable,
             isSelfTourViewed: hasSeenTourSelector(onboarding),

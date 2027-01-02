@@ -260,6 +260,7 @@ type DeleteTrackExpenseParams = {
 };
 
 type BuildOnyxDataForTrackExpenseParams = {
+    cardList?: OnyxEntry<OnyxTypes.CardList>;
     chat: {report: OnyxInputValue<OnyxTypes.Report>; previewAction: OnyxInputValue<ReportAction>};
     iou: {report: OnyxInputValue<OnyxTypes.Report>; createdAction: OptimisticCreatedReportAction; action: OptimisticIOUReportAction};
     transactionParams: {transaction: OnyxTypes.Transaction; threadReport: OptimisticChatReport | null; threadCreatedReportAction: OptimisticCreatedReportAction | null};
@@ -278,6 +279,7 @@ type BuildOnyxDataForTrackExpenseParams = {
 
 /** Builds the Onyx data for track expense */
 function buildOnyxDataForTrackExpense({
+    cardList,
     chat,
     iou,
     transactionParams,
@@ -670,6 +672,7 @@ function buildOnyxDataForTrackExpense({
 
     const searchUpdate = getSearchOnyxUpdate({
         transaction,
+        cardList,
         participant,
         currentUserPersonalDetails,
         transactionThreadReportID: transactionThreadReport?.reportID,
@@ -1284,6 +1287,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
 
     // STEP 5: Build Onyx Data
     const trackExpenseOnyxData = buildOnyxDataForTrackExpense({
+        cardList: policyParams.cardList,
         participant,
         chat: {report: chatReport, previewAction: reportPreviewAction},
         iou: {report: iouReport, action: iouAction, createdAction: optimisticCreatedActionForIOUReport},
@@ -1889,6 +1893,8 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
 
     const retryParams = {
         ...requestMoneyInformation,
+        // Cards are only used for the current Search update, not receipt retries.
+        policyParams: {...policyParams, cardList: undefined},
         // Retries run alone outside the original batch, so they must not reuse the batch report, preview, or defer auto-submit.
         existingIOUReport: undefined,
         existingReportPreviewAction: undefined,
@@ -2695,6 +2701,7 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
 
     const retryParams: CreateTrackExpenseParams = {
         ...params,
+        policyParams: {...params.policyParams, cardList: undefined},
         report,
         // Retries run alone outside the original batch, so they must not reuse the batch report, preview, or defer auto-submit.
         existingIOUReport: undefined,
@@ -2811,6 +2818,7 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
         },
         policyParams: {
             policy,
+            cardList: params.policyParams?.cardList,
             policyCategories,
             policyTagList,
         },

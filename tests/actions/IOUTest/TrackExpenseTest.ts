@@ -35,7 +35,7 @@ import * as API from '@src/libs/API';
 import DateUtils from '@src/libs/DateUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {IntroSelected, PersonalDetailsList, Policy, Report, SearchResults} from '@src/types/onyx';
+import type {Card, IntroSelected, PersonalDetailsList, Policy, Report, SearchResults} from '@src/types/onyx';
 import type {Accountant} from '@src/types/onyx/IOU';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions} from '@src/types/onyx/ReportAction';
@@ -1670,6 +1670,25 @@ describe('actions/IOU/TrackExpense', () => {
             const threadReportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${failedThreadReportID}`);
             expect(threadReportActions?.[failedThreadCreatedActionID]?.pendingAction).toBeFalsy();
             expect(threadReportActions?.[failedThreadCreatedActionID]?.errors).toBeFalsy();
+        });
+
+        it('does not serialize caller cards into receipt retry data', () => {
+            // Given a scan caller supplies cards only to update Search optimistically.
+            const cardID = 999;
+            const selfDMReport = {...createRandomReport(1, CONST.REPORT.CHAT_TYPE.SELF_DM), reportID: 'selfDM-card-retry'};
+            const params = getDefaultTrackExpenseParams(selfDMReport, {amount: 0, merchant: '', receipt: {source: 'file:///receipt.jpg', state: CONST.IOU.RECEIPT_STATE.SCAN_READY}});
+
+            // When the scan's failure data is prepared before sending a request.
+            const plan = planTrackExpense({
+                ...params,
+                existingTransaction: createMock<Transaction>({iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN}),
+                policyParams: {cardList: {[cardID]: createMock<Card>({cardID, accountID: 300})}},
+            });
+
+            // Then retry parameters exist, but do not retain unrelated card data.
+            const failureData = JSON.stringify(plan?.write.onyxData.failureData);
+            expect(failureData).toContain('retryParams');
+            expect(failureData).not.toContain('cardList');
         });
 
         it('keeps one whisper after a receipt retry, because the retry reuses the whisper ID the failure saved', async () => {

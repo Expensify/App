@@ -23,6 +23,7 @@ import type {Policy, Report, Session, Transaction} from '@src/types/onyx';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
+import {personalAndWorkspaceCardListSelector} from '@selectors/Card';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import Onyx from 'react-native-onyx';
 
@@ -179,12 +180,13 @@ function useReportSelectionActions({
             return;
         }
 
-        const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+        const [allPolicyCategories, allPolicyTags, rules, cardList, introSelected, workspaceCards] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.POLICY_CATEGORIES,
             ONYXKEYS.COLLECTION.POLICY_TAGS,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.CARD_LIST,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
         ]);
 
         handleGoBack();
@@ -232,6 +234,7 @@ function useReportSelectionActions({
                         reports: reportsForCall,
                         rules,
                         cardList,
+                        searchCardList: personalAndWorkspaceCardListSelector(cardList, workspaceCards),
                         isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                         personalPolicyOutputCurrency: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${personalPolicyID}`]?.outputCurrency,
                         selfDMReportActions,
@@ -257,11 +260,12 @@ function useReportSelectionActions({
         if (!transaction) {
             return;
         }
-        const [allPolicyTags, rules, cardList, introSelected] = await Onyx.multiGet([
+        const [allPolicyTags, rules, cardList, introSelected, workspaceCards] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.POLICY_TAGS,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.CARD_LIST,
             ONYXKEYS.NVP_INTRO_SELECTED,
+            ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
         ]);
         handleGoBack();
         TransitionTracker.runAfterTransitions({
@@ -284,6 +288,7 @@ function useReportSelectionActions({
                     reports,
                     rules,
                     cardList,
+                    searchCardList: personalAndWorkspaceCardListSelector(cardList, workspaceCards),
                     isTrackIntentUser: isTrackIntentUserSelector(introSelected),
                     personalPolicyOutputCurrency: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${personalPolicyID}`]?.outputCurrency,
                     selfDMReportActions,

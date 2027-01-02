@@ -1,5 +1,5 @@
 import {search} from '@libs/actions/Search';
-import {evictBillSearchSnapshots, showSearchSnapshots, trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
+import {evictBillSearchSnapshots, getAllSnapshots, showSearchSnapshots, trackSearchSnapshotAccess} from '@libs/actions/SearchSnapshotCache';
 import * as API from '@libs/API';
 import SeedSearchSnapshotAccess from '@libs/migrations/SeedSearchSnapshotAccess';
 import readOnceOnyxValue from '@libs/readOnceOnyxValue';
@@ -318,5 +318,11 @@ describe('trackSearchSnapshotAccess', () => {
         expect(access).toHaveProperty('101');
         expect(access).not.toHaveProperty('102');
         expect(access).toHaveProperty('103');
+
+        // Then action readers see the same eviction while keeping shown bills and expenses available.
+        await waitForBatchedUpdates();
+        expect(getAllSnapshots()?.[`${ONYXKEYS.COLLECTION.SNAPSHOT}101`]).toBeDefined();
+        expect(getAllSnapshots()?.[`${ONYXKEYS.COLLECTION.SNAPSHOT}102`]).toBeUndefined();
+        expect(getAllSnapshots()?.[`${ONYXKEYS.COLLECTION.SNAPSHOT}103`]).toBeDefined();
     });
 });

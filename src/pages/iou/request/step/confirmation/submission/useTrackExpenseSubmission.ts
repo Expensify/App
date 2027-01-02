@@ -5,6 +5,7 @@ import useLastWorkspaceNumber from '@hooks/useLastWorkspaceNumber';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 
 import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
@@ -119,6 +120,7 @@ function useTrackExpenseSubmission({
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {introSelected, isLookingAroundUser} = useSubmissionOnboardingIntent();
     const delegateAccountID = useDelegateAccountID();
+    const cardList = usePersonalAndWorkspaceCardList();
     const {submitWithGpsPoint} = useGpsCapture();
     const distanceDraftData = useDistanceDraftData({transaction, isGPSDistanceRequest, isManualDistanceRequest, isOdometerDistanceRequest});
     const [policyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`);
@@ -224,6 +226,7 @@ function useTrackExpenseSubmission({
                 },
                 policyParams: {
                     policy,
+                    cardList,
                     policyCategories,
                     policyTagList: policyTags,
                 },

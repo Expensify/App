@@ -1,10 +1,13 @@
 import type {SearchFilterKey, SearchQueryJSON} from '@components/Search/types';
 
+import DateUtils from '@libs/DateUtils';
 import {getTransactionDisplayAmount, isExpenseReport, isOptimisticPersonalDetail} from '@libs/ReportUtils';
-import {buildCannedSearchQuery, buildSearchQueryJSON, buildSearchQueryString, getCurrentSearchQueryJSON, getFilterFromQuery} from '@libs/SearchQueryUtils';
+import {buildSpecificGroupQuery} from '@libs/SearchGroupQueryUtils';
+import {buildCannedSearchQuery, buildSearchQueryJSON, getCurrentSearchQueryJSON, getDateFilterRange, getQueryHashes, matchesSearchFilterClauses} from '@libs/SearchQueryUtils';
 import {expenseStatusActionMapping, getSuggestedSearches, isEligibleForStatus} from '@libs/SearchSuggestionUtils';
 import type {SearchGroupKey} from '@libs/SearchUIUtils';
-import {getCurrency, getMerchant} from '@libs/TransactionUtils';
+import {getAmount, getCurrency, getMerchant, getReimbursable, getTransactionFromAccountID} from '@libs/TransactionUtils';
+import getTransactionRevertValues from '@libs/TransactionUtils/getTransactionRevertValues';
 import {isInvalidMerchantValue} from '@libs/ValidationUtils';
 
 import CONST from '@src/CONST';
@@ -14,13 +17,14 @@ import type {Participant} from '@src/types/onyx/IOU';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
+import type {SearchMemberGroup, SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {NullishDeep, OnyxEntry, OnyxUpdate} from 'react-native-onyx';
 
+import {toZonedTime} from 'date-fns-tz';
 import Onyx from 'react-native-onyx';
 
-import {getAllSnapshots, getCurrentUserPersonalDetails} from './index';
+import {getAllReportActionsFromIOU, getAllReports, getAllSnapshots, getAllTransactions, getCurrentUserPersonalDetails} from './index';
 
 // The Spend footer's selections restrict nothing — they pick which figures the footer prints — so the query is judged
 // as if they were not there, and a new expense still lands on the list, which matters most offline.
@@ -35,6 +39,7 @@ type GetSearchOnyxUpdateParams = {
     currentUserPersonalDetails?: CurrentUserPersonalDetails;
     iouReport?: OnyxEntry<OnyxTypes.Report>;
     iouAction?: OnyxEntry<OnyxTypes.ReportAction>;
+    cardList?: OnyxEntry<OnyxTypes.CardList>;
     policy?: OnyxEntry<OnyxTypes.Policy>;
     isFromOneTransactionReport?: boolean;
     isInvoice?: boolean;
@@ -45,6 +50,8 @@ type GetSearchOnyxUpdateParams = {
     };
     /** Shared across expenses in a single move so each snapshot receives each policy once. */
     writtenSnapshotPolicyKeys?: Set<string>;
+    /** Carries group totals across a move; null keeps an unconvertible group invalidated for the whole batch. */
+    updatedSearchGroups?: Map<string, SearchMemberGroup | null>;
 };
 
 //  Determines whether the current search results should be optimistically updated
@@ -54,6 +61,7 @@ function shouldOptimisticallyUpdateSearch(
     isInvoice: boolean | undefined,
     currentUserAccountID: number,
     transaction?: OnyxEntry<OnyxTypes.Transaction>,
+    transactionFromAccountID = currentUserAccountID,
 ) {
     if (
         currentSearchQueryJSON.type !== CONST.SEARCH.DATA_TYPES.INVOICE &&
@@ -63,21 +71,28 @@ function shouldOptimisticallyUpdateSearch(
         return false;
     }
 
-    const currentSearchPolicyIDs = getFilterFromQuery(currentSearchQueryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
-    if (currentSearchPolicyIDs.value?.length) {
-        if (!iouReport?.policyID) {
-            if (!currentSearchPolicyIDs.isNegated) {
-                return false;
-            }
-        } else if (!currentSearchPolicyIDs.isNegated && !currentSearchPolicyIDs.value.includes(iouReport.policyID)) {
-            return false;
-        } else if (currentSearchPolicyIDs.isNegated && currentSearchPolicyIDs.value.includes(iouReport.policyID)) {
-            return false;
-        }
+    const policyFilters = currentSearchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    const matchesPolicyFilters = matchesSearchFilterClauses(policyFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && iouReport?.policyID === String(value));
+    if (!matchesPolicyFilters) {
+        return false;
     }
 
     const shouldOptimisticallyUpdateByStatus = isEligibleForStatus(currentSearchQueryJSON, iouReport, transaction?.reportID);
     if (!shouldOptimisticallyUpdateByStatus) {
+        return false;
+    }
+
+    // Similar hashes omit boolean values, so shortcut matching alone can admit an expense excluded by this filter.
+    const reimbursableFilters = currentSearchQueryJSON.flatFilters.filter((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.REIMBURSABLE);
+    const isReimbursable = getReimbursable(transaction);
+    if (
+        reimbursableFilters.length > 0 &&
+        (!transaction ||
+            !matchesSearchFilterClauses(
+                reimbursableFilters,
+                (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === (isReimbursable ? CONST.SEARCH.BOOLEAN.YES : CONST.SEARCH.BOOLEAN.NO),
+            ))
+    ) {
         return false;
     }
 
@@ -88,18 +103,12 @@ function shouldOptimisticallyUpdateSearch(
             return false;
         }
         const merchant = getMerchant(transaction).toLowerCase();
-        const matchesMerchantFilters = merchantFilters.every(({filters}) => {
-            // Values in a positive clause are alternatives; a negated clause must exclude every listed value.
-            if (filters.at(0)?.operator === CONST.SEARCH.SYNTAX_OPERATORS.NOT_EQUAL_TO) {
-                return filters.every((filter) => merchant !== String(filter.value).toLowerCase());
+        const matchesMerchantFilters = matchesSearchFilterClauses(merchantFilters, (value, operator) => {
+            const merchantFilter = String(value).toLowerCase();
+            if (operator === CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS) {
+                return merchant.includes(merchantFilter);
             }
-            return filters.some((filter) => {
-                const value = String(filter.value).toLowerCase();
-                if (filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.CONTAINS) {
-                    return merchant.includes(value);
-                }
-                return filter.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && merchant === value;
-            });
+            return operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && merchant === merchantFilter;
         });
         if (!matchesMerchantFilters) {
             return false;
@@ -115,36 +124,91 @@ function shouldOptimisticallyUpdateSearch(
         return false;
     }
 
-    const flatFilters = currentSearchQueryJSON.flatFilters.filter((filter) => !FOOTER_FILTER_KEYS.has(filter.key) && filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT);
+    const isReportSearch = currentSearchQueryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT;
+    if (isReportSearch) {
+        const toFilters = currentSearchQueryJSON.flatFilters.filter(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.TO);
+        if (
+            toFilters.length > 0 &&
+            (iouReport?.managerID === undefined ||
+                !matchesSearchFilterClauses(toFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === String(iouReport.managerID)))
+        ) {
+            return false;
+        }
+
+        // Reports use their creation date, not an expense date. Reuse Search's date boundaries for presets and comparisons.
+        const dateFilters = currentSearchQueryJSON.flatFilters.filter(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE);
+        const created = iouReport?.created ? DateUtils.formatMachineDateWithUTCTimeZone(iouReport.created) : undefined;
+        // Report creation dates are UTC, so relative ranges must not cross calendar boundaries in the device's timezone.
+        const now = dateFilters.length > 0 ? toZonedTime(new Date(), 'UTC') : undefined;
+        if (
+            dateFilters.length > 0 &&
+            (!created ||
+                !matchesSearchFilterClauses(dateFilters, (value, operator) => {
+                    const {start, end} = getDateFilterRange(
+                        {...currentSearchQueryJSON, flatFilters: [{key: CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE, filters: [{value, operator}]}]},
+                        CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE,
+                        now,
+                    );
+                    return !!created && !!(start || end) && (!start || created >= start) && (!end || created <= end);
+                }))
+        ) {
+            return false;
+        }
+    }
 
     // `status` and `policyID` are regular filters now, but they used to be root keys. They are already accounted for by the
     // status/policyID checks above, so they don't count as restrictive flat filters when deciding whether to optimistically update.
-    const hasNoFlatFilters = flatFilters.every((filter) => filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS || filter.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID);
+    const flatFilters = currentSearchQueryJSON.flatFilters.filter(
+        (filter) =>
+            !FOOTER_FILTER_KEYS.has(filter.key) &&
+            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.MERCHANT &&
+            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.STATUS &&
+            filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID &&
+            (!isReportSearch || (filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.DATE && filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.TO)),
+    );
+    const hasNoFlatFilters = flatFilters.length === 0;
 
-    const onlyFromFilter = flatFilters.length === 1 ? flatFilters.at(0) : undefined;
+    // Admins can update another employee's expenses, so From filters must not use the acting user's identity.
+    const itemFromAccountID = isInvoice ? currentUserAccountID : transactionFromAccountID;
+    const fromAccountID = currentSearchQueryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? iouReport?.ownerAccountID : itemFromAccountID;
+    const fromAccountIDString = String(fromAccountID);
+    const fromFilters = flatFilters.filter(({key}) => key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
     const matchesFromQuery: boolean =
-        onlyFromFilter?.key === CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM &&
-        onlyFromFilter.filters.some((f) => f.operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(f.value) === String(currentUserAccountID));
+        fromAccountID !== undefined &&
+        fromFilters.length > 0 &&
+        matchesSearchFilterClauses(fromFilters, (value, operator) => operator === CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO && String(value) === fromAccountIDString);
 
-    if (hasNoFlatFilters || matchesFromQuery) {
+    // Shortcut hashes omit From values, so a matching shortcut must not bypass an excluded owner.
+    if (fromFilters.length > 0 && !matchesFromQuery) {
+        return false;
+    }
+
+    if (hasNoFlatFilters || (matchesFromQuery && fromFilters.length === flatFilters.length)) {
         return true;
     }
 
     const suggestedSearches = getSuggestedSearches(currentUserAccountID);
+    // Workspace clauses have already matched above and must not change which action shortcut this query uses.
+    const similarSearchHash = policyFilters.length
+        ? getQueryHashes({
+              ...currentSearchQueryJSON,
+              flatFilters: currentSearchQueryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.POLICY_ID),
+          }).similarSearchHash
+        : currentSearchQueryJSON.similarSearchHash;
     const submitQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.SUBMIT].searchQueryJSON;
     const approveQueryJSON = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.APPROVE].searchQueryJSON;
     const unapprovedCashSimilarSearchHash = suggestedSearches[CONST.SEARCH.SEARCH_KEYS.UNAPPROVED_CASH].similarSearchHash;
 
-    const matchesSubmitQuery = submitQueryJSON?.similarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport);
+    const matchesSubmitQuery = submitQueryJSON?.similarSearchHash === similarSearchHash && expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport);
 
-    const matchesApproveQuery =
-        approveQueryJSON?.similarSearchHash === currentSearchQueryJSON.similarSearchHash && expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING](iouReport);
+    const matchesApproveQuery = approveQueryJSON?.similarSearchHash === similarSearchHash && expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING](iouReport);
 
     const matchesUnapprovedCashQuery =
-        unapprovedCashSimilarSearchHash === currentSearchQueryJSON.similarSearchHash &&
+        unapprovedCashSimilarSearchHash === similarSearchHash &&
         isExpenseReport(iouReport) &&
         (expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.DRAFTS](iouReport) || expenseStatusActionMapping[CONST.SEARCH.STATUS.EXPENSE.OUTSTANDING](iouReport)) &&
-        !!transaction?.reimbursable;
+        !!transaction &&
+        isReimbursable;
 
     return matchesSubmitQuery || matchesApproveQuery || matchesUnapprovedCashQuery;
 }
@@ -178,6 +242,7 @@ function getSearchOnyxUpdate({
     transaction,
     iouReport,
     iouAction,
+    cardList,
     policy,
     transactionThreadReportID,
     isFromOneTransactionReport,
@@ -185,8 +250,13 @@ function getSearchOnyxUpdate({
     previousMoneyRequestAction,
     currentUserPersonalDetails: passedCurrentUserPersonalDetails,
     writtenSnapshotPolicyKeys,
+    updatedSearchGroups,
 }: GetSearchOnyxUpdateParams):
-    | {optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>>; successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>}
+    | {
+          optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT | typeof ONYXKEYS.SEARCH_SNAPSHOT_ACCESS>>;
+          successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>;
+          failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>>;
+      }
     | undefined {
     const toAccountID = participant?.accountID;
     // Callers that already have the current user's details (e.g. read from the CurrentUserPersonalDetails context) pass them in.
@@ -197,6 +267,16 @@ function getSearchOnyxUpdate({
     if (toAccountID === undefined || fromAccountID === undefined) {
         return;
     }
+
+    const transactionFromAccountID = isInvoice ? fromAccountID : (getTransactionFromAccountID(transaction, iouAction, iouReport, cardList) ?? fromAccountID);
+    const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
+    const previousTransaction = getAllTransactions()[transactionKey];
+    const previousReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${previousTransaction?.reportID}`];
+    const hasRepricedTransaction =
+        !!previousTransaction &&
+        previousTransaction.reportID !== transaction.reportID &&
+        previousTransaction.reportID !== CONST.REPORT.TRASH_REPORT_ID &&
+        (getAmount(previousTransaction) !== getAmount(transaction) || getCurrency(previousTransaction) !== getCurrency(transaction));
 
     // Common transaction payload merged into every matching snapshot.
     const baseSnapshotData: NullishDeep<SearchResultDataType> = {};
@@ -248,8 +328,30 @@ function getSearchOnyxUpdate({
     const isOptimisticToAccountData = isOptimisticPersonalDetail(toAccountID);
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
     const writtenHashes = new Set<number>();
     const allSnapshots = getAllSnapshots() ?? {};
+
+    // Search renders its cached rows, so reverting only the live transaction would leave the repriced amount visible.
+    const addRepricingFailureData = (targetHash: number, snapshotData: NullishDeep<SearchResultDataType>, groupKey?: `${typeof CONST.SEARCH.GROUP_PREFIX}${string}`) => {
+        if (!hasRepricedTransaction) {
+            return;
+        }
+        const snapshot = allSnapshots[`${ONYXKEYS.COLLECTION.SNAPSHOT}${targetHash}`];
+        const oldTransaction = snapshot?.data?.[transactionKey];
+        const rollbackData: NullishDeep<SearchResultDataType> = {};
+        rollbackData[transactionKey] = oldTransaction ? getTransactionRevertValues(oldTransaction, snapshotData[transactionKey] ?? undefined) : null;
+        const shouldInvalidateGroup = groupKey && Object.hasOwn(snapshotData, groupKey);
+        if (shouldInvalidateGroup) {
+            // Another queued expense can change this group before failure data lands, so the captured aggregate is no longer safe.
+            rollbackData[groupKey] = null;
+        }
+        failureData.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${targetHash}`,
+            value: {search: {total: null, ...(shouldInvalidateGroup && {invalidatedFromGroups: {[groupKey]: true}})}, data: rollbackData},
+        });
+    };
 
     // A filtered view may first match a later expense. Track actual writes so it and each grouped
     // child get the policy without making Onyx merge large contact lists for every expense.
@@ -269,27 +371,74 @@ function getSearchOnyxUpdate({
         if (writtenHashes.has(queryJSON.hash)) {
             return;
         }
-        if (!shouldOptimisticallyUpdateSearch(queryJSON, iouReport, isInvoice, fromAccountID, transaction)) {
+        if (!shouldOptimisticallyUpdateSearch(queryJSON, iouReport, isInvoice, fromAccountID, transaction, transactionFromAccountID)) {
+            return;
+        }
+
+        const groupFromAccountID = queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT ? iouReport?.ownerAccountID : transactionFromAccountID;
+        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID === undefined) {
             return;
         }
 
         const snapshotData = buildSnapshotData(queryJSON.hash);
+        let invalidatedFromGroupKey: string | undefined;
 
-        const transactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}` as const;
-        const alreadyInSnapshot = !!existingSnapshot?.data?.[transactionKey];
-        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && !alreadyInSnapshot) {
-            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${fromAccountID}` as const;
-            const existingGroup = existingSnapshot?.data?.[groupKey];
+        let alreadyInSnapshot = !!existingSnapshot?.data?.[transactionKey];
+        // Collapsed From groups have no expense IDs. A move between matching reports must not count the same expense twice.
+        if (!alreadyInSnapshot && queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && queryJSON.type === CONST.SEARCH.DATA_TYPES.EXPENSE) {
+            const previousAction = previousMoneyRequestAction
+                ? getAllReportActionsFromIOU()?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${previousMoneyRequestAction.reportID}`]?.[previousMoneyRequestAction.reportActionID]
+                : undefined;
+            const previousFromAccountID = getTransactionFromAccountID(previousTransaction, previousAction, previousReport, cardList);
+            alreadyInSnapshot =
+                !!previousTransaction &&
+                previousTransaction.reportID !== transaction.reportID &&
+                previousTransaction.reportID !== CONST.REPORT.TRASH_REPORT_ID &&
+                !!existingSnapshot?.data?.[`${CONST.SEARCH.GROUP_PREFIX}${groupFromAccountID}`]?.count &&
+                previousFromAccountID === groupFromAccountID &&
+                shouldOptimisticallyUpdateSearch(queryJSON, previousReport, isInvoice, fromAccountID, previousTransaction, previousFromAccountID);
+        }
+        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID !== undefined) {
+            const groupKey = `${CONST.SEARCH.GROUP_PREFIX}${groupFromAccountID}` as const;
+            const groupUpdateKey = `${queryJSON.hash}:${groupFromAccountID}`;
+            const existingGroup = updatedSearchGroups?.has(groupUpdateKey) ? updatedSearchGroups.get(groupUpdateKey) : existingSnapshot?.data?.[groupKey];
 
-            // The group total is in the group's currency, so we can't add an amount in a different currency to it
-            const transactionCurrency = getCurrency(transaction);
-            const isSameCurrencyAsGroup = !existingGroup?.currency || transactionCurrency === existingGroup.currency;
-            snapshotData[groupKey] = {
-                accountID: fromAccountID,
-                count: (existingGroup?.count ?? 0) + 1,
-                total: (existingGroup?.total ?? 0) + (isSameCurrencyAsGroup ? getTransactionDisplayAmount(transaction, iouReport, policy) : 0),
-                currency: existingGroup?.currency ?? transactionCurrency,
-            };
+            if (existingGroup === null || existingSnapshot?.search.invalidatedFromGroups?.[groupKey]) {
+                snapshotData[groupKey] = null;
+                invalidatedFromGroupKey = groupKey;
+                updatedSearchGroups?.set(groupUpdateKey, null);
+            } else if (alreadyInSnapshot && hasRepricedTransaction && existingGroup) {
+                // A different currency needs a fresh conversion. Keep its expense rows, but do not display an invented total.
+                const canUpdateTotal = getCurrency(previousTransaction) === existingGroup.currency && getCurrency(transaction) === existingGroup.currency;
+                const updatedGroup: SearchMemberGroup | null = canUpdateTotal
+                    ? {
+                          ...existingGroup,
+                          accountID: groupFromAccountID,
+                          total:
+                              existingGroup.total - getTransactionDisplayAmount(previousTransaction, previousReport, undefined) + getTransactionDisplayAmount(transaction, iouReport, policy),
+                      }
+                    : null;
+                // Breakdowns and shares also need a fresh answer after a price or workspace change.
+                snapshotData[groupKey] = updatedGroup
+                    ? {...updatedGroup, percentOfTotal: null, reimbursableTotal: null, nonReimbursableTotal: null, billableTotal: null, nonBillableTotal: null}
+                    : null;
+                if (!updatedGroup) {
+                    invalidatedFromGroupKey = groupKey;
+                }
+                updatedSearchGroups?.set(groupUpdateKey, updatedGroup);
+            } else if (!alreadyInSnapshot) {
+                // The group total is in the group's currency, so we can't add an amount in a different currency to it
+                const transactionCurrency = getCurrency(transaction);
+                const isSameCurrencyAsGroup = !existingGroup?.currency || transactionCurrency === existingGroup.currency;
+                const updatedGroup: SearchMemberGroup = {
+                    accountID: groupFromAccountID,
+                    count: (existingGroup?.count ?? 0) + 1,
+                    total: (existingGroup?.total ?? 0) + (isSameCurrencyAsGroup ? getTransactionDisplayAmount(transaction, iouReport, policy) : 0),
+                    currency: existingGroup?.currency ?? transactionCurrency,
+                };
+                snapshotData[groupKey] = updatedGroup;
+                updatedSearchGroups?.set(groupUpdateKey, updatedGroup);
+            }
         }
 
         optimisticData.push({
@@ -306,10 +455,17 @@ function getSearchOnyxUpdate({
                     type: queryJSON.type,
                     hasResults: true,
                     isLoading: false,
+                    ...(hasRepricedTransaction && {total: null}),
+                    ...(invalidatedFromGroupKey && {invalidatedFromGroups: {[invalidatedFromGroupKey]: true}}),
                 },
                 data: snapshotData,
             },
         });
+        addRepricingFailureData(
+            queryJSON.hash,
+            snapshotData,
+            queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID !== undefined ? `${CONST.SEARCH.GROUP_PREFIX}${groupFromAccountID}` : undefined,
+        );
         writtenHashes.add(queryJSON.hash);
 
         if (isOptimisticToAccountData) {
@@ -336,30 +492,11 @@ function getSearchOnyxUpdate({
 
         // For a group-by:from view, also pre-populate the per-member transactions snapshot
         // so that opening the group row immediately shows the new transaction.
-        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM) {
-            const newFlatFilters = queryJSON.flatFilters.filter((filter) => filter.key !== CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM);
-            newFlatFilters.push({
-                key: CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM,
-                filters: [
-                    {
-                        operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO,
-                        value: fromAccountID,
-                    },
-                ],
-            });
-
-            const groupTransactionsQueryJSON = buildSearchQueryJSON(
-                buildSearchQueryString({
-                    ...queryJSON,
-                    groupBy: undefined,
-                    // Must match buildSpecificGroupQuery, which drops `limit` so it only bounds the group count.
-                    // `limit` is part of the query hash, so keeping it here would write the snapshot under a hash the group row never reads.
-                    limit: undefined,
-                    flatFilters: newFlatFilters,
-                }),
-            );
+        if (queryJSON.groupBy === CONST.SEARCH.GROUP_BY.FROM && groupFromAccountID !== undefined) {
+            const groupTransactionsQueryJSON = buildSpecificGroupQuery(queryJSON, CONST.SEARCH.SYNTAX_FILTER_KEYS.FROM, groupFromAccountID);
 
             if (groupTransactionsQueryJSON?.hash && !writtenHashes.has(groupTransactionsQueryJSON.hash)) {
+                const childSnapshotData = buildSnapshotData(groupTransactionsQueryJSON.hash);
                 optimisticData.push({
                     onyxMethod: Onyx.METHOD.MERGE,
                     key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${groupTransactionsQueryJSON.hash}` as const,
@@ -368,14 +505,15 @@ function getSearchOnyxUpdate({
                             // See the note above: the per-member snapshot must carry its own hash to be renderable when created optimistically.
                             hash: groupTransactionsQueryJSON.hash,
                             type: groupTransactionsQueryJSON.type,
-                            offset: 0,
-                            hasMoreResults: false,
+                            ...(!allSnapshots[`${ONYXKEYS.COLLECTION.SNAPSHOT}${groupTransactionsQueryJSON.hash}`] && {offset: 0, hasMoreResults: false}),
                             hasResults: true,
                             isLoading: false,
+                            ...(hasRepricedTransaction && {total: null}),
                         },
-                        data: buildSnapshotData(groupTransactionsQueryJSON.hash),
+                        data: childSnapshotData,
                     },
                 });
+                addRepricingFailureData(groupTransactionsQueryJSON.hash, childSnapshotData);
                 writtenHashes.add(groupTransactionsQueryJSON.hash);
             }
         }
@@ -407,7 +545,7 @@ function getSearchOnyxUpdate({
         if (!queryJSON) {
             continue;
         }
-        writeForQuery(queryJSON, snapshot);
+        writeForQuery(queryJSON, allSnapshots[`${ONYXKEYS.COLLECTION.SNAPSHOT}${queryJSON.hash}`]);
     }
     for (const [hashString, queryString] of Object.entries(defaultQueriesByHash)) {
         if (!queryString) {
@@ -435,6 +573,7 @@ function getSearchOnyxUpdate({
     return {
         optimisticData: [...optimisticData, accessUpdate],
         successData,
+        failureData,
     };
 }
 

@@ -43,6 +43,7 @@ import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
+import usePersonalAndWorkspaceCardList from './usePersonalAndWorkspaceCardList';
 import {useGetPersonalDetailsByLogin} from './usePersonalDetailByLogin';
 import {useAllPersonalDetails} from './usePersonalDetails';
 import usePersonalPolicy from './usePersonalPolicy';
@@ -117,6 +118,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const {policyForMovingExpenses} = usePolicyForMovingExpenses();
     const personalPolicy = usePersonalPolicy();
+    const cardList = usePersonalAndWorkspaceCardList();
     const restrictedActionPolicyID = useRestrictedActionPolicyID(policy);
     const {isOffline} = useNetwork();
     const {formatPhoneNumber, translate} = useLocalize();
@@ -326,6 +328,7 @@ function useDeleteTransactions({report, reportActions, policy}: UseDeleteTransac
             const accountIDToName = mentionedIDs.length > 0 ? buildAccountIDToNameMap(personalDetails ?? undefined, mentionedIDs) : undefined;
 
             updateSplitTransactions({
+                cardList,
                 translate,
                 isVendorMatchingBetaEnabled,
                 getCurrencyDecimals,

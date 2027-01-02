@@ -74,6 +74,7 @@ import {
     shouldClearConvertedAmount,
     waypointHasValidAddress,
 } from '@libs/TransactionUtils';
+import getTransactionRevertValues from '@libs/TransactionUtils/getTransactionRevertValues';
 import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
@@ -99,7 +100,7 @@ import type {OriginalMessageModifiedExpense} from '@src/types/onyx/OriginalMessa
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {Unit} from '@src/types/onyx/Policy';
 import type {OnyxData} from '@src/types/onyx/Request';
-import type {SearchDataTypes} from '@src/types/onyx/SearchResults';
+import type {SearchDataTypes, SearchMemberGroup} from '@src/types/onyx/SearchResults';
 import type {Waypoint, WaypointCollection} from '@src/types/onyx/Transaction';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 import type TransactionState from '@src/types/utils/TransactionStateType';
@@ -920,6 +921,8 @@ type ChangeTransactionsReportProps = {
     reports: OnyxCollection<Report>;
     rules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
+    /** Includes workspace cards for Search identity, not for the current user's ownership check. */
+    searchCardList?: OnyxEntry<CardList>;
     /** Report IDs that should be skipped when generating Onyx updates (e.g. because they are being deleted) */
     skippedReportIDs?: string[];
     isTrackIntentUser: boolean | undefined;
@@ -967,7 +970,6 @@ function buildDistanceRepricingOnyxData({
 }) {
     const {rateSelection, ratePolicy, commuterExclusionPolicy, shouldNegateAmount} = distanceRepricing;
     const selectedRate = rateSelection.rate;
-    const currentRateID = transaction.comment?.customUnit?.customUnitRateID;
     // Build an updated transaction with the new rate so we can derive fields from it
     const updatedTransaction: typeof transaction = {
         ...transaction,
@@ -1058,33 +1060,16 @@ function buildDistanceRepricingOnyxData({
     }
 
     // Only the custom unit changes here, and merging the whole comment would restore fields the move cleared, such as the hold
+    const optimisticTransaction = {...optimisticValue, comment: {customUnit: optimisticComment.customUnit}};
     const optimisticUpdate: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-        value: {...optimisticValue, comment: {customUnit: optimisticComment.customUnit}},
+        value: optimisticTransaction,
     };
-    const previousCustomUnit = transaction.comment?.customUnit;
     const failureUpdate: OnyxUpdate<typeof ONYXKEYS.COLLECTION.TRANSACTION> = {
         onyxMethod: Onyx.METHOD.MERGE,
         key: `${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`,
-        value: {
-            comment: {
-                customUnit: {
-                    customUnitRateID: currentRateID ?? null,
-                    defaultP2PRate: previousCustomUnit?.defaultP2PRate,
-                    distanceUnit: existingDistanceUnit,
-                    quantity: previousCustomUnit?.quantity,
-                    commuterExclusion: previousCustomUnit?.commuterExclusion ?? null,
-                    reimbursableDistance: previousCustomUnit?.reimbursableDistance ?? null,
-                    commuterExclusionType: previousCustomUnit?.commuterExclusionType ?? null,
-                    commuterExclusionMethod: previousCustomUnit?.commuterExclusionMethod ?? null,
-                },
-            },
-            amount: transaction.amount,
-            modifiedAmount: transaction.modifiedAmount,
-            modifiedMerchant: transaction.modifiedMerchant,
-            modifiedCurrency: transaction.modifiedCurrency,
-        },
+        value: getTransactionRevertValues(transaction, optimisticTransaction),
     };
     const transactionAfterRepricing = {
         ...updatedTransaction,
@@ -1208,6 +1193,7 @@ function getChangeTransactionsReportOnyxData({
     getCurrencySymbol,
     isVendorMatchingBetaEnabled,
     cardList,
+    searchCardList = cardList,
     currentUserPersonalDetails,
     personalDetailsByLogins,
     isUndelete,
@@ -1453,6 +1439,7 @@ function getChangeTransactionsReportOnyxData({
     };
 
     const writtenSnapshotPolicyKeys = new Set<string>();
+    const updatedSearchGroups = new Map<string, SearchMemberGroup | null>();
 
     for (const transaction of transactions) {
         const isDeletedExpense = isDeletedTransaction(transaction);
@@ -1495,7 +1482,8 @@ function getChangeTransactionsReportOnyxData({
             actionName: oldIOUAction?.actionName ?? CONST.REPORT.ACTIONS.TYPE.IOU,
             created: oldIOUAction?.created ?? DateUtils.getDBTime(),
             ...(!oldIOUAction && {
-                actorAccountID: accountID,
+                // The admin performing the move is not necessarily the uncached expense's owner.
+                actorAccountID: oldReport?.ownerAccountID ?? newReport?.ownerAccountID ?? accountID,
                 message: getIOUReportActionMessage(reportID, actionType, Math.abs(transaction.amount), transaction.comment?.comment ?? '', transaction.currency, getCurrencyDecimals),
             }),
         };
@@ -2099,6 +2087,7 @@ function getChangeTransactionsReportOnyxData({
         }
         const searchUpdate = getSearchOnyxUpdate({
             transaction: searchTransaction,
+            cardList: searchCardList,
             participant: {
                 accountID,
                 login: email,
@@ -2116,12 +2105,16 @@ function getChangeTransactionsReportOnyxData({
                       }
                     : undefined,
             writtenSnapshotPolicyKeys,
+            updatedSearchGroups,
         });
         if (searchUpdate?.optimisticData) {
             optimisticData.push(...searchUpdate.optimisticData);
         }
         if (searchUpdate?.successData) {
             successData.push(...searchUpdate.successData);
+        }
+        if (searchUpdate?.failureData) {
+            failureData.push(...searchUpdate.failureData);
         }
 
         // Build unhold report action only when moving to unreported (self DM) report

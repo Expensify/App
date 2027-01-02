@@ -2416,6 +2416,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             },
             policyParams: {
                 policy,
+                cardList: policyParams.cardList,
                 policyCategories,
                 policyTagList,
                 policyRecentlyUsedCategories,

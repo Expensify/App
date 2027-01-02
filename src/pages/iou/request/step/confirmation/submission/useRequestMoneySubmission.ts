@@ -6,6 +6,7 @@ import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
 import useOnyx from '@hooks/useOnyx';
 import useParentReportAction from '@hooks/useParentReportAction';
 import usePermissions from '@hooks/usePermissions';
+import usePersonalAndWorkspaceCardList from '@hooks/usePersonalAndWorkspaceCardList';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 
@@ -121,6 +122,7 @@ function useRequestMoneySubmission({
 
     const {isTrackIntentUser, isLookingAroundUser} = useSubmissionOnboardingIntent();
     const delegateAccountID = useDelegateAccountID();
+    const cardList = usePersonalAndWorkspaceCardList();
     const {transactionViolationsRef} = useSubmissionViolations();
     const {submitWithGpsPoint} = useGpsCapture();
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -263,6 +265,7 @@ function useRequestMoneySubmission({
                 },
                 policyParams: {
                     policy,
+                    cardList,
                     policyTagList: policyTagsForRequestMoney,
                     policyCategories,
                     policyRecentlyUsedCategories,

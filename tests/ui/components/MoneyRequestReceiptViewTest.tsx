@@ -6,22 +6,34 @@ import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import MoneyRequestReceiptView from '@components/ReportActionItem/MoneyRequestReceiptView';
 
-import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import {getMicroSecondOnyxErrorObject, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import retryReceiptUpload from '@libs/ReceiptUploadRetryHandler';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {CardList, Report, Transaction} from '@src/types/onyx';
 import type {FileObject} from '@src/types/utils/Attachment';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createMock from '../../utils/createMock';
 import {translateLocal} from '../../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../../utils/waitForBatchedUpdatesWithAct';
 
 type OpenPicker = Parameters<AttachmentPickerProps['children']>[0]['openPicker'];
 
 const mockOpenPicker = jest.fn<ReturnType<OpenPicker>, Parameters<OpenPicker>>();
+
+jest.mock('@libs/ReceiptStorage', () => ({
+    __esModule: true,
+    default: {resolve: (source: unknown) => source},
+}));
+jest.mock('@libs/ReceiptUploadRetryHandler', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/ReceiptUploadRetryHandler'),
+    __esModule: true,
+    default: jest.fn().mockResolvedValue('dispatched'),
+}));
 
 // The component renders outside a NavigationContainer here, so the screen-bound hook cannot read focus.
 jest.mock('@hooks/useScreenBoundDynamicRoute', () => () => (suffix: string) => suffix);
@@ -331,6 +343,54 @@ describe('MoneyRequestReceiptView', () => {
         await act(async () => {
             await Onyx.clear();
         });
+    });
+
+    it.each(['personal', 'workspace'] as const)('passes current %s cards when retrying a receipt upload', async (cardSource) => {
+        // Given a failed card receipt whose holder differs from the actor, with cards updated after the view mounts.
+        const cardID = 999;
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${TEST_TRANSACTION_ID}`, {
+                ...transactionWithReceipt,
+                cardID,
+                errors: getMicroSecondOnyxErrorObject({
+                    error: CONST.IOU.RECEIPT_ERROR,
+                    source: 'file:///receipts/receipt.jpg',
+                    filename: 'receipt.jpg',
+                    action: CONST.IOU.ACTION_PARAMS.MONEY_REQUEST,
+                }),
+            });
+        });
+        render(
+            <Wrapper>
+                <MoneyRequestReceiptView report={testReport} />
+            </Wrapper>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        const cards = createMock<CardList>({
+            [cardID]: {cardID, accountID: TEST_OTHER_ACCOUNT_ID, bank: CONST.EXPENSIFY_CARD.BANK},
+        });
+        await act(async () => {
+            if (cardSource === 'personal') {
+                await Onyx.set(ONYXKEYS.CARD_LIST, cards);
+            } else {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST}1234_Expensify Card`, cards);
+            }
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When Try again rebuilds the request, it must use live cards instead of a serialized failure-time list.
+        fireEvent.press(screen.getByText(translateLocal('common.tryAgain')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the retry receives the cards Search needs to distinguish the cardholder from the retrying actor.
+        expect(retryReceiptUpload).toHaveBeenCalledWith(
+            expect.objectContaining({
+                policyParams: expect.objectContaining({
+                    cardList: expect.objectContaining(cards),
+                }),
+            }),
+            expect.any(Function),
+        );
     });
 
     describe('wide RHP setReceiptFile flow', () => {

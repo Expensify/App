@@ -27,6 +27,7 @@ import {
     SaveResponseInOnyx,
     SentryServerTiming,
     StampInsightsResponse,
+    StampSearchResponse,
     SupportalPermission,
 } from './index';
 
@@ -123,6 +124,9 @@ function registerMiddlewares() {
 
     // StampInsightsResponse - Pairs headline summaries with their snapshots before SaveResponseInOnyx.
     addMiddleware(StampInsightsResponse);
+
+    // Keep Search provenance in the same snapshot update, including responses deferred until update gaps close.
+    addMiddleware(StampSearchResponse);
 
     // SaveResponseInOnyx - Merges either the successData or failureData (or finallyData, if included in place of the former two values) into Onyx depending on if the call was successful or not. This must be the last middleware that applies Onyx data
     // (middlewares after it, like FraudMonitoring, must not write Onyx), because the SequentialQueue depends on the result of this middleware to pause the queue (if needed) to bring the app to an up-to-date state.

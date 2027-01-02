@@ -5,6 +5,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Transaction} from '@src/types/onyx';
 
+import {personalAndWorkspaceCardListSelector} from '@selectors/Card';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import Onyx from 'react-native-onyx';
 
@@ -32,11 +33,12 @@ function useUndeleteTransactions() {
 
     return async (transactions: Transaction[]) => {
         const transactionIDs = transactions.map((transaction) => transaction.transactionID);
-        const [policyTagList, introSelected, rules, cardList] = await Onyx.multiGet([
+        const [policyTagList, introSelected, rules, cardList, workspaceCards] = await Onyx.multiGet([
             `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
             ONYXKEYS.NVP_INTRO_SELECTED,
             ONYXKEYS.COLLECTION.RULE,
             ONYXKEYS.CARD_LIST,
+            ONYXKEYS.COLLECTION.WORKSPACE_CARDS_LIST,
         ]);
 
         undeleteTransactions({
@@ -53,6 +55,7 @@ function useUndeleteTransactions() {
             reports,
             rules,
             cardList,
+            searchCardList: personalAndWorkspaceCardListSelector(cardList, workspaceCards),
             selfDMReportActions,
             isTrackIntentUser: isTrackIntentUserSelector(introSelected),
             personalPolicyOutputCurrency: policy?.outputCurrency,
