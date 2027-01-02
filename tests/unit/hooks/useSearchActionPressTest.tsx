@@ -1,28 +1,31 @@
 import {renderHook} from '@testing-library/react-native';
 
-import useSearchActionPress, {EMPTY_SEARCH_ACTION_INPUTS} from '@hooks/useSearchActionPress';
+import useSearchActionPress from '@hooks/useSearchActionPress';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+
+import Onyx from 'react-native-onyx';
 
 const mockInterceptSearchSubmitPress = jest.fn<boolean, [string | undefined]>();
-const mockReadSearchActionInputs = jest.fn();
 
 jest.mock('@components/ReportSubmitToPopoverAnchor', () => ({
     useSearchSubmitPopoverGuard: () => ({interceptSearchSubmitPress: mockInterceptSearchSubmitPress}),
 }));
 
-jest.mock('@hooks/usePaymentContext', () => ({
-    __esModule: true,
-    default: () => ({readSearchActionInputs: mockReadSearchActionInputs}),
-}));
-
-const PRESS_TIME_INPUTS = {...EMPTY_SEARCH_ACTION_INPUTS, amountOwed: 1234};
+const AMOUNT_OWED = 1234;
 
 describe('useSearchActionPress', () => {
-    beforeEach(() => {
-        mockInterceptSearchSubmitPress.mockReset().mockReturnValue(false);
-        mockReadSearchActionInputs.mockReset().mockResolvedValue(PRESS_TIME_INPUTS);
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
     });
+
+    beforeEach(async () => {
+        mockInterceptSearchSubmitPress.mockReset().mockReturnValue(false);
+        await Onyx.set(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED, AMOUNT_OWED);
+    });
+
+    afterEach(() => Onyx.clear());
 
     it('intercepts the press before the first await when the submit-to popover just closed', async () => {
         // Given this press just dismissed the submit-to popover, so the intercept reports it
@@ -36,30 +39,27 @@ describe('useSearchActionPress', () => {
         expect(mockInterceptSearchSubmitPress).toHaveBeenCalledTimes(1);
         expect(mockInterceptSearchSubmitPress).toHaveBeenCalledWith(CONST.SEARCH.ACTION_TYPES.SUBMIT);
         await expect(pendingInputs).resolves.toBeUndefined();
-        expect(mockReadSearchActionInputs).not.toHaveBeenCalled();
     });
 
-    it('reads the inputs once for an action that uses them', async () => {
-        // Given no popover to intercept the press and a Submit action
+    it('reads the amount owed for Submit', async () => {
+        // Given an amount owed in Onyx and no popover to intercept the press
         const {result} = renderHook(() => useSearchActionPress());
 
         // When the row reads its press-time inputs
         const inputs = await result.current(CONST.SEARCH.ACTION_TYPES.SUBMIT);
 
-        // Then the shared reader ran once and its values reach the row
-        expect(mockReadSearchActionInputs).toHaveBeenCalledTimes(1);
-        expect(inputs).toEqual(PRESS_TIME_INPUTS);
+        // Then it gets the current amount, because Submit is blocked for a workspace that owes money past its grace period
+        expect(inputs).toEqual({amountOwed: AMOUNT_OWED});
     });
 
     it('skips the read for an action that only navigates', async () => {
-        // Given no popover to intercept the press and a View action
+        // Given an amount owed in Onyx and no popover to intercept the press
         const {result} = renderHook(() => useSearchActionPress());
 
-        // When the row reads its press-time inputs
+        // When the row reads its press-time inputs for View
         const inputs = await result.current(CONST.SEARCH.ACTION_TYPES.VIEW);
 
-        // Then the hook skips the read and returns the empty inputs, so the handler call keeps one shape
-        expect(mockReadSearchActionInputs).not.toHaveBeenCalled();
-        expect(inputs).toBe(EMPTY_SEARCH_ACTION_INPUTS);
+        // Then the amount is left out, because opening the row doesn't depend on it, and the press still goes ahead
+        expect(inputs).toEqual({amountOwed: undefined});
     });
 });

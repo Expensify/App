@@ -121,8 +121,6 @@ function TransactionGroupListItemImpl({
     columns,
     groupBy,
     searchType,
-    lastPaymentMethod,
-    personalPolicyID,
     nonPersonalAndWorkspaceCards,
     isFirstItem,
     isLastItem,
@@ -458,8 +456,6 @@ function TransactionGroupListItemImpl({
                     isSelectAllChecked={isSelectAllChecked}
                     isIndeterminate={isIndeterminate}
                     isHovered={hovered}
-                    lastPaymentMethod={lastPaymentMethod}
-                    personalPolicyID={personalPolicyID}
                     onDownArrowClick={onExpandIconPress}
                     isExpanded={isExpanded}
                     userBillingGracePeriodEnds={userBillingGracePeriodEnds}

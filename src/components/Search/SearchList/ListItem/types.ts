@@ -9,7 +9,6 @@ import type CONST from '@src/CONST';
 import type {
     BillingGraceEndPeriod,
     CardList,
-    LastPaymentMethod,
     PersonalDetails,
     Policy,
     PolicyTagLists,
@@ -49,9 +48,6 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 type SearchListActionProps = {
-    /** The last payment method used per policy */
-    lastPaymentMethod?: OnyxEntry<LastPaymentMethod>;
-    personalPolicyID?: string;
     /** Billing grace period end dates for workspace owners (shared across all list items) */
     userBillingGracePeriodEnds?: OnyxCollection<BillingGraceEndPeriod>;
     /** The workspace owner's billing grace period end date */

@@ -46,7 +46,7 @@ type UseSearchListViewStateParams = {
 
 /**
  * The shared state and interactions every Search list view repeats: the environment hooks, the selection
- * providers, the per-row display data (payment method, billing grace periods, undelete), the long-press
+ * providers, the per-row display data (billing grace periods, undelete), the long-press
  * menu, the row-tap handler, scroll-to-index, and scroll restoration. Each view layers its own row
  * renderer, visibility, and selection-count math on top of this bundle.
  *
@@ -72,8 +72,6 @@ function useSearchListViewState({data, listData = data, isMobileSelectionModeEna
     const prevDataLength = usePrevious(data.length);
     const hasItemsBeingRemoved = !!prevDataLength && prevDataLength > data.length;
 
-    const [lastPaymentMethod] = useOnyx(ONYXKEYS.NVP_LAST_PAYMENT_METHOD);
-    const [personalPolicyID] = useOnyx(ONYXKEYS.PERSONAL_POLICY_ID);
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const undeleteTransactions = useUndeleteTransactions();
@@ -127,8 +125,6 @@ function useSearchListViewState({data, listData = data, isMobileSelectionModeEna
         selectedTransactions,
         listRef,
         hasItemsBeingRemoved,
-        lastPaymentMethod,
-        personalPolicyID,
         userBillingGracePeriodEnds,
         ownerBillingGracePeriodEnd,
         handleUndelete,

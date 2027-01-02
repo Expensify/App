@@ -1,7 +1,5 @@
 import {AvatarTooltipsProvider} from '@components/Avatar/tooltips/AvatarTooltipContext';
-import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import Icon from '@components/Icon';
-import {useLockedAccountActions, useLockedAccountState} from '@components/LockedAccountModalProvider';
 import {
     ReportSubmitToPopoverRoot,
     SEARCH_REPORT_SUBMIT_TO_POPOVER_ANCHOR_ALIGNMENT,
@@ -13,7 +11,6 @@ import {useSearchQueryContext, useSearchResultsContext} from '@components/Search
 import ListItemComposed from '@components/SelectionList/ListItemComposed';
 import Text from '@components/Text';
 
-import useConfirmApproveReportViolations from '@hooks/useConfirmApproveReportViolations';
 import useConfirmModal from '@hooks/useConfirmModal';
 import useConfirmSubmitViolations from '@hooks/useConfirmSubmitViolations';
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
@@ -23,7 +20,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
-import {useReportPaymentContext} from '@hooks/usePaymentContext';
+import usePaymentContext from '@hooks/usePaymentContext';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {useAllPersonalDetailsWithoutSnapshots} from '@hooks/usePersonalDetails';
 import useReportApprovalWarningData from '@hooks/useReportApprovalWarningData';
@@ -33,7 +30,6 @@ import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {handleActionButtonPress} from '@libs/actions/Search';
 import {syncMissingAttendeesViolation} from '@libs/AttendeeUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {isAttendeeTrackingEnabled} from '@libs/PolicyUtils';
@@ -51,7 +47,6 @@ import type {Policy, Report} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
-import {autoReportedRejectedExpenseViolationsSelector} from '@selectors/TransactionViolations';
 import React from 'react';
 import {View} from 'react-native';
 // We need direct access to useOnyx to fetch live policy data at render time
@@ -64,6 +59,7 @@ import type {ExpenseReportListItemProps, ExpenseReportListItemType, SearchListIt
 
 import ExpenseReportListItemRow from './ExpenseReportListItemRow';
 import getExpenseReportRowAccessibilityLabel from './getExpenseReportRowAccessibilityLabel';
+import handleActionButtonPress from './handleActionButtonPress';
 import {useGroupCheckboxState} from './useGroupChildren';
 import useLiveRowCapabilities from './useLiveRowCapabilities';
 import UserInfoAndActionButtonRow from './UserInfoAndActionButtonRow';
@@ -100,8 +96,6 @@ function ExpenseReportListItemInner({
     onLongPressRow,
     shouldSyncFocus,
     onSelectionButtonPress,
-    lastPaymentMethod,
-    personalPolicyID,
     isLastItem,
     isFirstItem,
     userBillingGracePeriodEnds,
@@ -128,7 +122,7 @@ function ExpenseReportListItemInner({
     const {isLargeScreenWidth} = useResponsiveLayout();
     const {isOffline} = useNetwork();
     const {currentSearchHash, currentSearchKey} = useSearchQueryContext();
-    const {currentSearchResults, currentSearchTransactionsByReportID, currentSearchViolations} = useSearchResultsContext();
+    const {currentSearchResults, currentSearchTransactionsByReportID} = useSearchResultsContext();
     const [isActionLoading] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportItem.reportID}`, {
         selector: isActionLoadingSelector,
     });
@@ -154,7 +148,7 @@ function ExpenseReportListItemInner({
     const searchData = currentSearchResults?.data;
 
     // A report that is not in the snapshot yet (e.g. created offline) falls back to {}, which is not a full Report. handleActionButtonPress
-    // and its submit and pay helpers in libs/actions/Search.ts take a full Report, so the honest type needs those helpers retyped first.
+    // and its submit helper take a full Report, so the honest type needs that helper retyped first.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
     const snapshotReport = (searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${reportItem.reportID}`] ?? {}) as Report;
 
@@ -164,9 +158,6 @@ function ExpenseReportListItemInner({
     const snapshotChatReport = chatReportID ? searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`] : undefined;
 
     const chatReport = parentChatReport ?? snapshotChatReport;
-    const [chatReportActions] = useOnyxWithoutSnapshots(
-        `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(chatReport?.reportID ?? snapshotReport?.chatReportID ?? snapshotReport.parentReportID)}`,
-    );
 
     // Same as snapshotReport: handleActionButtonPress takes snapshotPolicy as a full Policy, but a policy missing from the snapshot is {}.
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
@@ -224,10 +215,6 @@ function ExpenseReportListItemInner({
         });
     }
 
-    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
-    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
-    const {isAccountLocked} = useLockedAccountState();
-    const {showLockedAccountModal} = useLockedAccountActions();
     const {showConfirmModal} = useConfirmModal();
     const openReportSubmitToPopover = useOpenReportSubmitToPopover();
     const {shouldDisableSearchSubmitPress} = useSearchSubmitPopoverGuard();
@@ -235,11 +222,10 @@ function ExpenseReportListItemInner({
     const snapshotTransactions = currentSearchTransactionsByReportID.get(reportItem.reportID) ?? reportItem.transactions ?? [];
     const {
         transactions: mergedReportTransactions,
-        violations: approvalViolations,
         liveTransactions: liveReportTransactions,
         liveViolations: liveViolationsForSnapshotTransactions,
         filteredLiveViolations: reportViolations,
-    } = useReportApprovalWarningData(reportItem.reportID, snapshotTransactions, currentSearchViolations);
+    } = useReportApprovalWarningData(reportItem.reportID, snapshotTransactions);
     const confirmSubmitReportViolations = useConfirmSubmitViolations({
         report: reportForViolations,
         policy: policyForViolations,
@@ -261,17 +247,7 @@ function ExpenseReportListItemInner({
         policyForViolations,
     );
 
-    const confirmApproveReportViolations = useConfirmApproveReportViolations({
-        report: reportForViolations,
-        policy: policyForViolations,
-        transactions: mergedReportTransactions,
-        violationsCollection: approvalViolations,
-    });
-    // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
-    const [autoReportedRejectedExpenseViolations] = useOnyxWithoutSnapshots(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: autoReportedRejectedExpenseViolationsSelector});
-    const {currentUserAccountID, currentUserLogin, isASAPSubmitBetaEnabled, isWiseReimbursementsBetaEnabled, activePolicy, chatReportPolicy, delegateAccountID} = useReportPaymentContext({
-        chatReportPolicyID: chatReport?.policyID,
-    });
+    const {currentUserAccountID, delegateAccountID} = usePaymentContext();
 
     const handleOnButtonPress = async () => {
         const pressTimeInputs = await beginSearchActionPress(liveReportItem.action);
@@ -279,8 +255,6 @@ function ExpenseReportListItemInner({
             return;
         }
         handleActionButtonPress({
-            isASAPSubmitBetaEnabled,
-            isWiseReimbursementsBetaEnabled,
             getCurrencyDecimals,
             hash: currentSearchHash,
             item: liveReportItem,
@@ -290,34 +264,16 @@ function ExpenseReportListItemInner({
             snapshotPolicy,
             submitterLogin,
             policy: parentPolicy,
-            lastPaymentMethod,
             userBillingGracePeriodEnds,
             currentSearchKey,
-            isDelegateAccessRestricted,
-            onDelegateAccessRestricted: showDelegateNoAccessModal,
-            isAccountLocked,
-            onAccountLocked: showLockedAccountModal,
-            personalPolicyID,
             confirmSubmitReportViolations,
-            confirmApproveReportViolations,
             ownerBillingGracePeriodEnd,
             openReportSubmitToPopover,
             onSubmitBlock: (submitBlockReason, reportTransactions) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, reportTransactions),
             mergedReportTransactions,
             currentUserAccountID,
-            currentUserLogin,
-            activePolicy,
-            chatReport,
-            chatReportPolicy,
             searchData,
-            chatReportActions,
             delegateAccountID,
-            isTrackIntentUser,
-            // Pass the row-scoped, live violations (keyed by this report's snapshot transactions) instead of the
-            // whole TRANSACTION_VIOLATIONS collection, so the Approve action reads live data without re-rendering
-            // every row on unrelated violation changes. Auto-reported rejected expense violations are merged in for the sibling reports'
-            // hasOutstandingChildRequest check.
-            allViolations: {...autoReportedRejectedExpenseViolations, ...liveViolationsForSnapshotTransactions},
             rules,
             personalDetailsByLogins: getPersonalDetailsByLogin(),
             ...pressTimeInputs,

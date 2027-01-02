@@ -30,20 +30,27 @@ const BARRIER_FACTORY = 'createTransitionBarrier|armTransitionBarrier';
 const FORBIDDEN_BARRIER_IMPORT = new RegExp(String.raw`import\s+(?:type\s+)?\{[^}]*\b(?:${BARRIER_FACTORY})\b|\.\s*(?:${BARRIER_FACTORY})\s*\(`);
 
 /**
+ * Many methods that change the route have names that don't say so, such as `closeRHPFlow` and `resetToHome`. So any use of
+ * `Navigation` or `navigationRef` counts as a route change, except the ones listed here. `setNavigationActionToMicrotaskQueue`
+ * only delays the data write that `TrackExpense` passes to it, and `getRootState` only reads the open route.
+ */
+const ALLOWED_NAVIGATION_MEMBERS = new Set(['Navigation.setNavigationActionToMicrotaskQueue', 'navigationRef.getRootState']);
+const NAVIGATION_MEMBER = /\b(Navigation|navigationRef)(?:\s*\??\.current!?)?\s*\??\.(\w+)/g;
+
+/**
  * Matching on a leading navigation verb covers the helpers that wrap a route change, such as
  * `dismissModalAndOpenReportInInboxTab`, `navigateAfterExpenseCreate` and `popReportsSplitNavigatorToReport`,
- * without naming each one as it is added. The route-changing methods that do not start with a verb are named.
+ * without naming each one as it is added.
  */
-const ROUTE_CHANGING_CALL = /(\b(navigate|dismiss|goBack|pop|reveal)[A-Za-z]*|Navigation\.(removeScreenByKey|setParams)|navigationRef\.(dispatch|navigate|goBack|reset))\(/;
+const NAVIGATION_HELPER_CALL = /\b((?:navigate|dismiss|goBack|pop|reveal)[A-Za-z]*)\(/g;
 
 /**
  * A module under `@libs/Navigation` changes routes unless proven otherwise, so this is the full set a migrated
- * file may import. `Navigation` is here because `TrackExpense` schedules a data side-effect through
- * `setNavigationActionToMicrotaskQueue`, and its route methods are caught by ROUTE_CHANGING_CALL anyway.
- * `TransitionTracker` waits for a transition to end and changes no route.
+ * file may import. What a file may use from `Navigation` is limited by ALLOWED_NAVIGATION_MEMBERS.
+ * `TransitionTracker` waits for a transition to end, and `isSearchTopmostFullScreenRoute` only reads the open route.
  */
-const ALLOWED_NAVIGATION_IMPORTS = new Set(['@libs/Navigation/Navigation', '@libs/Navigation/TransitionTracker']);
-const NAVIGATION_IMPORT = /from ['"](@libs\/Navigation\/[^'"]+)['"]/g;
+const ALLOWED_NAVIGATION_IMPORTS = new Set(['@libs/Navigation/Navigation', '@libs/Navigation/TransitionTracker', '@libs/Navigation/helpers/isSearchTopmostFullScreenRoute']);
+const NAVIGATION_IMPORT = /from ['"]((?:@libs\/Navigation|@navigation)\/[^'"]+)['"]/g;
 
 /**
  * Issue #84631: an action writes data and returns nothing, so a caller is never made to wait on an effect to learn
@@ -98,10 +105,16 @@ const RETURNING_EXPORTS_BY_MODULE = {
 /** Modules whose return values are checked above but which still change routes, so the navigation scans skip them. */
 const STILL_NAVIGATING_MODULES = ['DeleteMoneyRequest', 'PayMoneyRequest', 'ReportWorkflow'] satisfies Array<keyof typeof RETURNING_EXPORTS_BY_MODULE>;
 
-/** Action files whose navigation already moved to the view layer, pinned so they cannot drift back before the ESLint ban lands. */
-const MIGRATED_ACTION_FILES = Object.keys(RETURNING_EXPORTS_BY_MODULE)
-    .filter((module) => !STILL_NAVIGATING_MODULES.some((navigatingModule) => navigatingModule === module))
-    .map((module) => `IOU/${module}.ts`);
+/**
+ * Action files whose navigation already moved to the view layer, pinned so they cannot drift back before the ESLint ban lands.
+ * Search.ts is added by hand because its return values are not checked yet.
+ */
+const MIGRATED_ACTION_FILES = [
+    ...Object.keys(RETURNING_EXPORTS_BY_MODULE)
+        .filter((module) => !STILL_NAVIGATING_MODULES.some((navigatingModule) => navigatingModule === module))
+        .map((module) => `IOU/${module}.ts`),
+    'Search.ts',
+];
 
 /**
  * Write-performing actions under `actions/IOU` that still hand a payload back. The list is kept by hand, so it covers only the actions named here. Each entry fails once its action returns
@@ -126,6 +139,12 @@ function readActionFile(file: string): string {
     return fs.readFileSync(path.join(ACTIONS_DIR, file), 'utf8');
 }
 
+function findRouteChanges(source: string): string[] {
+    const members = Array.from(source.matchAll(NAVIGATION_MEMBER), ([, owner, member]) => `${owner}.${member}`).filter((member) => !ALLOWED_NAVIGATION_MEMBERS.has(member));
+    const helpers = Array.from(source.matchAll(NAVIGATION_HELPER_CALL), ([, helper]) => helper ?? '');
+    return [...members, ...helpers];
+}
+
 describe('action-layer navigation guard (#84631)', () => {
     it('no file under src/libs/actions imports the view-layer submitWithDismissFirst orchestrator', () => {
         const offenders = collectSourceFiles(ACTIONS_DIR)
@@ -146,12 +165,31 @@ describe('action-layer navigation guard (#84631)', () => {
         expect(offenders).toEqual([]);
     });
 
+    it.each([
+        'Navigation.navigate(route)',
+        'Navigation.closeRHPFlow()',
+        'Navigation.resetToHome()',
+        'Navigation\n    .removeScreenByKey(key)',
+        'onDone(Navigation.dismissModal)',
+        'navigationRef.resetRoot(state)',
+        'navigationRef.current?.dispatch(action)',
+        'navigationRef?.current!.reset(state)',
+        'dismissModalAndOpenReportInInboxTab(reportID)',
+    ])('the scan reports %j as a route change', (source) => {
+        // Given one line that changes the route, since a scan that misses a shape would let an action file navigate again unnoticed
+        // When it is scanned
+        const routeChanges = findRouteChanges(source);
+
+        // Then it is reported
+        expect(routeChanges).not.toEqual([]);
+    });
+
     it('action files that already moved their navigation make no route-changing call', () => {
         // Given every listed file still exists, so renaming or splitting one fails here instead of as an unreadable-file error
         expect(MIGRATED_ACTION_FILES.filter((file) => !fs.existsSync(path.join(ACTIONS_DIR, file)))).toEqual([]);
 
         // When each is scanned for a route change, whether on the Navigation module, on navigationRef, or through a helper that wraps either
-        const offenders = MIGRATED_ACTION_FILES.filter((file) => ROUTE_CHANGING_CALL.test(readActionFile(file)));
+        const offenders = MIGRATED_ACTION_FILES.flatMap((file) => findRouteChanges(readActionFile(file)).map((routeChange) => `${file} uses ${routeChange}`));
 
         // Then none of them navigates, dismisses or pops a screen
         expect(offenders).toEqual([]);
@@ -162,7 +200,7 @@ describe('action-layer navigation guard (#84631)', () => {
         const files = STILL_NAVIGATING_MODULES.map((module) => `IOU/${module}.ts`);
 
         // When each is scanned for a route change
-        const alreadyMoved = files.filter((file) => !ROUTE_CHANGING_CALL.test(readActionFile(file)));
+        const alreadyMoved = files.filter((file) => findRouteChanges(readActionFile(file)).length === 0);
 
         // Then all of them have one, so a module whose navigation has moved can't stay on the list and escape the scans
         expect(alreadyMoved).toEqual([]);
@@ -175,7 +213,7 @@ describe('action-layer navigation guard (#84631)', () => {
         // When every @libs/Navigation import in them is collected
         const navigationImports = MIGRATED_ACTION_FILES.flatMap((file) => Array.from(readActionFile(file).matchAll(NAVIGATION_IMPORT)).map((match) => ({file, module: match[1] ?? ''})));
 
-        // Then the only ones left are the two modules that schedule work instead of changing a route
+        // Then the only ones left are the modules that change no route by themselves
         const offenders = navigationImports.filter(({module}) => !ALLOWED_NAVIGATION_IMPORTS.has(module)).map(({file, module}) => `${file} imports ${module}`);
         expect(offenders).toEqual([]);
     });

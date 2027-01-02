@@ -2,13 +2,11 @@ import {generateDefaultWorkspaceName} from '@libs/actions/Policy/Policy';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {hasSeenTourSelector} from '@src/selectors/Onboarding';
-import type {BankAccountList, IntroSelected, Policy, Report} from '@src/types/onyx';
+import type {Policy} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {createContext, useContext} from 'react';
-import Onyx from 'react-native-onyx';
 
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
 import useDelegateAccountID from './useDelegateAccountID';
@@ -17,14 +15,6 @@ import useLocalize from './useLocalize';
 import useOnyx from './useOnyx';
 import usePermissions from './usePermissions';
 import usePolicy from './usePolicy';
-
-type SearchActionInputs = {
-    conciergeChat: OnyxEntry<Report>;
-    introSelected: OnyxEntry<IntroSelected>;
-    isSelfTourViewed: boolean;
-    amountOwed: OnyxEntry<number>;
-    bankAccountList: OnyxEntry<BankAccountList>;
-};
 
 type PaymentContextValue = {
     currentUserAccountID: number;
@@ -37,7 +27,6 @@ type PaymentContextValue = {
     activePolicy: OnyxEntry<Policy>;
     defaultWorkspaceName: string;
     delegateAccountID: number | undefined;
-    readSearchActionInputs: () => Promise<SearchActionInputs>;
 };
 
 type ReportPaymentContextValue = PaymentContextValue & {
@@ -65,18 +54,6 @@ function usePaymentContextValues(): PaymentContextValue {
 
     const defaultWorkspaceName = generateDefaultWorkspaceName(email ?? '', displayName, lastWorkspaceNumber, translate);
 
-    const readSearchActionInputs = async (): Promise<SearchActionInputs> => {
-        const [conciergeReportID, introSelected, onboarding, amountOwed, bankAccountList] = await Onyx.multiGet([
-            ONYXKEYS.CONCIERGE_REPORT_ID,
-            ONYXKEYS.NVP_INTRO_SELECTED,
-            ONYXKEYS.NVP_ONBOARDING,
-            ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED,
-            ONYXKEYS.BANK_ACCOUNT_LIST,
-        ]);
-        const conciergeChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
-        return {conciergeChat, introSelected, isSelfTourViewed: hasSeenTourSelector(onboarding), amountOwed, bankAccountList};
-    };
-
     return {
         currentUserAccountID,
         currentUserLogin,
@@ -88,7 +65,6 @@ function usePaymentContextValues(): PaymentContextValue {
         activePolicy,
         defaultWorkspaceName,
         delegateAccountID,
-        readSearchActionInputs,
     };
 }
 
@@ -118,4 +94,4 @@ function useReportPaymentContext({chatReportPolicyID}: UseReportPaymentContextPa
 
 export default usePaymentContext;
 export {PaymentContextProvider, useReportPaymentContext};
-export type {PaymentContextValue, SearchActionInputs};
+export type {PaymentContextValue};

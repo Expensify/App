@@ -73,8 +73,6 @@ function ExpenseReportSearchView({
         toggleAll,
         selectedTransactions,
         listRef,
-        lastPaymentMethod,
-        personalPolicyID,
         userBillingGracePeriodEnds,
         ownerBillingGracePeriodEnd,
         onLongPressRow,
@@ -111,8 +109,6 @@ function ExpenseReportSearchView({
                 item={item}
                 columns={columns}
                 isDisabled={isRowDeleted(item)}
-                lastPaymentMethod={lastPaymentMethod}
-                personalPolicyID={personalPolicyID}
                 userBillingGracePeriodEnds={userBillingGracePeriodEnds}
                 ownerBillingGracePeriodEnd={ownerBillingGracePeriodEnd}
                 onFocus={onFocus}

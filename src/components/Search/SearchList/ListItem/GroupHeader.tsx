@@ -95,8 +95,6 @@ function GroupHeader({
     shouldSyncFocus,
     isFirstItem,
     isLastItem,
-    lastPaymentMethod,
-    personalPolicyID,
     userBillingGracePeriodEnds,
     ownerBillingGracePeriodEnd,
     visibleColumns,
@@ -207,8 +205,6 @@ function GroupHeader({
                     isHovered={hovered}
                     onDownArrowClick={onToggle}
                     isExpanded={isExpanded}
-                    lastPaymentMethod={lastPaymentMethod}
-                    personalPolicyID={personalPolicyID}
                     userBillingGracePeriodEnds={userBillingGracePeriodEnds}
                     ownerBillingGracePeriodEnd={ownerBillingGracePeriodEnd}
                 />
