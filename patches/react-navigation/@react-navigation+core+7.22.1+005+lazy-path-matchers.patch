@@ -1,0 +1,160 @@
+diff --git a/node_modules/@react-navigation/core/lib/module/getStateFromPath.js b/node_modules/@react-navigation/core/lib/module/getStateFromPath.js
+--- a/node_modules/@react-navigation/core/lib/module/getStateFromPath.js
++++ b/node_modules/@react-navigation/core/lib/module/getStateFromPath.js
+@@ -274,12 +274,15 @@ const matchAgainstConfigs = (remaining, decodedSegments, configs, configsByScree
+ 
+   // Go through all configs, and see if the next path segment matches our regex
+   for (const config of configs) {
+-    if (!config.regex) {
++    if (!config.parts.length) {
+       continue;
+     }
+     if (!canMatchStaticSegments(config.parts, decodedSegments)) {
+       continue;
+     }
++    if (!config.regex) {
++      config.regex = createPathRegex(config.parts);
++    }
+     const match = remainingPath.match(config.regex);
+ 
+     // If our regex matches, we need to extract params from the path
+@@ -437,6 +440,20 @@ const createNormalizedConfigs = (screen, routeConfig, initials, paths, parentScr
+   routeNames.pop();
+   return configs;
+ };
++// Compiling every config's regex up front is the slowest part of `getConfigResources` for configs with many screens.
++// Matching only tries configs whose static segments fit the path, so most configs never need one.
++const createPathRegex = parts => {
++  return new RegExp(`^(${parts.map((it, i) => {
++    if (it.param) {
++      const reg = it.regex ? `(?:${it.regex})|(?=[^/]*%[0-9A-F]{2})[^/]+` : '[^/]+';
++      return `(((?<param_${i}>${reg})\\/)${it.optional ? '?' : ''})`;
++    }
++    if (it.segment === '*') {
++      return `.*\\/`;
++    }
++    return `${getStaticSegmentPattern(it.segment)}\\/`;
++  }).join('')})$`);
++};
+ const createConfigItem = (screen, routeNames, paths, parse, hasNestedScreens = false) => {
+   const parts = [];
+ 
+@@ -450,16 +467,6 @@ const createConfigItem = (screen, routeNames, paths, parse, hasNestedScreens = f
+       screen: pathScreen
+     })));
+   }
+-  const regex = parts.length ? new RegExp(`^(${parts.map((it, i) => {
+-    if (it.param) {
+-      const reg = it.regex ? `(?:${it.regex})|(?=[^/]*%[0-9A-F]{2})[^/]+` : '[^/]+';
+-      return `(((?<param_${i}>${reg})\\/)${it.optional ? '?' : ''})`;
+-    }
+-    if (it.segment === '*') {
+-      return `.*\\/`;
+-    }
+-    return `${getStaticSegmentPattern(it.segment)}\\/`;
+-  }).join('')})$`) : undefined;
+   const segments = parts.map(it => it.segment);
+   const params = [];
+   const pathParamNames = new Set();
+@@ -479,7 +486,8 @@ const createConfigItem = (screen, routeNames, paths, parse, hasNestedScreens = f
+   }
+   return {
+     screen,
+-    regex,
++    // Built by `createPathRegex` the first time the config is tried against a path.
++    regex: undefined,
+     segments,
+     parts,
+     params,
+diff --git a/node_modules/@react-navigation/core/src/getStateFromPath.tsx b/node_modules/@react-navigation/core/src/getStateFromPath.tsx
+--- a/node_modules/@react-navigation/core/src/getStateFromPath.tsx
++++ b/node_modules/@react-navigation/core/src/getStateFromPath.tsx
+@@ -429,7 +429,7 @@ const matchAgainstConfigs = (
+ 
+   // Go through all configs, and see if the next path segment matches our regex
+   for (const config of configs) {
+-    if (!config.regex) {
++    if (!config.parts.length) {
+       continue;
+     }
+ 
+@@ -437,6 +437,10 @@ const matchAgainstConfigs = (
+       continue;
+     }
+ 
++    if (!config.regex) {
++      config.regex = createPathRegex(config.parts);
++    }
++
+     const match = remainingPath.match(config.regex);
+ 
+     // If our regex matches, we need to extract params from the path
+@@ -666,6 +670,29 @@ const createNormalizedConfigs = (
+   return configs;
+ };
+ 
++// Compiling every config's regex up front is the slowest part of `getConfigResources` for configs with many screens.
++// Matching only tries configs whose static segments fit the path, so most configs never need one.
++const createPathRegex = (parts: RouteConfig['parts']) =>
++  new RegExp(
++    `^(${parts
++      .map((it, i) => {
++        if (it.param) {
++          const reg = it.regex
++            ? `(?:${it.regex})|(?=[^/]*%[0-9A-F]{2})[^/]+`
++            : '[^/]+';
++
++          return `(((?<param_${i}>${reg})\\/)${it.optional ? '?' : ''})`;
++        }
++
++        if (it.segment === '*') {
++          return `.*\\/`;
++        }
++
++        return `${getStaticSegmentPattern(it.segment)}\\/`;
++      })
++      .join('')})$`
++  );
++
+ const createConfigItem = (
+   screen: string,
+   routeNames: string[],
+@@ -682,28 +709,6 @@ const createConfigItem = (
+     );
+   }
+ 
+-  const regex = parts.length
+-    ? new RegExp(
+-        `^(${parts
+-          .map((it, i) => {
+-            if (it.param) {
+-              const reg = it.regex
+-                ? `(?:${it.regex})|(?=[^/]*%[0-9A-F]{2})[^/]+`
+-                : '[^/]+';
+-
+-              return `(((?<param_${i}>${reg})\\/)${it.optional ? '?' : ''})`;
+-            }
+-
+-            if (it.segment === '*') {
+-              return `.*\\/`;
+-            }
+-
+-            return `${getStaticSegmentPattern(it.segment)}\\/`;
+-          })
+-          .join('')})$`
+-      )
+-    : undefined;
+-
+   const segments = parts.map((it) => it.segment);
+   const params: RouteConfig['params'] = [];
+   const pathParamNames = new Set<string>();
+@@ -727,7 +732,8 @@ const createConfigItem = (
+ 
+   return {
+     screen,
+-    regex,
++    // Built by `createPathRegex` the first time the config is tried against a path.
++    regex: undefined,
+     segments,
+     parts,
+     params,

@@ -42,6 +42,13 @@
 - PR Introducing Patch: https://github.com/Expensify/App/pull/107026
 - Note: This is the upstream commit applied to 7.22.1. Drop this patch when core is upgraded to 7.25.1 or later.
 
+### [@react-navigation+core+7.22.1+005+lazy-path-matchers.patch](@react-navigation+core+7.22.1+005+lazy-path-matchers.patch)
+
+- Reason: Build each route's path regex the first time `getStateFromPath` tries to match that route, instead of building the regexes of every route in the linking config on the first call. Hermes compiles a regex when it's created, so with our large linking config the up-front work slows down the app start, while matching only ever needs a few of them.
+- Upstream PR/issue: https://github.com/react-navigation/react-navigation/pull/13373
+- E/App issue: N/A
+- PR Introducing Patch: [#110802](https://github.com/Expensify/App/pull/110802)
+
 ### [@react-navigation+native+7.4.1+001+initial.patch](@react-navigation+native+7.4.1+001+initial.patch)
 
 - Reason: Allows us to use some more advanced navigation actions without messing up the browser history
