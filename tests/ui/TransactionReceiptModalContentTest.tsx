@@ -11,6 +11,7 @@ import cropOrRotateImage from '@libs/cropOrRotateImage';
 import discardImage from '@libs/cropOrRotateImage/discardImage';
 import type {CustomRNImageManipulatorResult} from '@libs/cropOrRotateImage/types';
 import fetchImage from '@libs/fetchImage';
+import getPlatform from '@libs/getPlatform';
 import Log from '@libs/Log';
 import ReceiptStorage from '@libs/ReceiptStorage';
 import type * as ReportActionsUtils from '@libs/ReportActionsUtils';
@@ -38,6 +39,7 @@ jest.mock('@libs/cropOrRotateImage', () => ({__esModule: true, default: jest.fn(
 jest.mock('@libs/cropOrRotateImage/discardImage', () => ({__esModule: true, default: jest.fn(() => Promise.resolve())}));
 jest.mock('@libs/fileDownload/getImageResolution', () => ({__esModule: true, default: jest.fn(() => Promise.resolve({width: 4000, height: 3000}))}));
 jest.mock('@libs/fetchImage', () => ({__esModule: true, default: jest.fn()}));
+jest.mock('@libs/getPlatform', () => ({__esModule: true, default: jest.fn(() => 'ios')}));
 jest.mock('@libs/actions/IOU/Receipt', () => ({
     detachReceipt: jest.fn(),
     navigateToStartStepIfScanFileCannotBeRead: jest.fn(),
@@ -109,10 +111,24 @@ jest.mock('@components/ReceiptCropView', () => {
 
 // Isolate the receipt controls so the test does not require the carousel or navigation stack.
 jest.mock('@pages/media/AttachmentModalScreen/AttachmentModalContainer', () => {
-    const {View} = jest.requireActual<typeof ReactNative>('react-native');
+    const {Pressable, Text, View} = jest.requireActual<typeof ReactNative>('react-native');
     const {Children} = jest.requireActual<typeof React>('react');
     function ReceiptContainer({contentProps}: AttachmentModalContainerProps<typeof SCREENS.TRANSACTION_RECEIPT>) {
-        return <View>{Children.toArray([contentProps.customAttachmentContent, contentProps.footerActionButtons])}</View>;
+        const menuItems = contentProps.getThreeDotsMenuItems?.({source: contentProps.source ?? '', file: undefined, isLocalSource: false}) ?? [];
+        return (
+            <View>
+                {Children.toArray([contentProps.customAttachmentContent, contentProps.footerActionButtons])}
+                {menuItems.map(({text, disabled}) => (
+                    <Pressable
+                        key={text}
+                        accessibilityRole="button"
+                        disabled={disabled}
+                    >
+                        <Text>{text}</Text>
+                    </Pressable>
+                ))}
+            </View>
+        );
     }
     return {__esModule: true, default: ReceiptContainer};
 });
@@ -270,6 +286,7 @@ describe('TransactionReceiptModalContent', () => {
         const replacementFile = jest.mocked(replaceReceipt).mock.calls.at(0)?.[0].file;
         expect(replacementFile).not.toBeInstanceOf(File);
         expect(replacementFile).toEqual({uri: durableUri, source: durableUri, width: 640, height: 480, size: 12, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
+        await waitFor(() => expect(screen.getByRole('button', {name: 'receipt.crop'})).not.toBeDisabled());
         jest.mocked(cropOrRotateImage).mockReturnValue(new Promise(() => {}));
         fireEvent.press(screen.getByText('receipt.crop'));
         fireEvent(screen.UNSAFE_getByType(ReceiptCropView), 'cropChange', {x: 0, y: 0, width: 320, height: 240});
@@ -363,6 +380,7 @@ describe('TransactionReceiptModalContent', () => {
             const transaction = createMock<Transaction>({
                 transactionID,
                 reportID,
+                merchant: 'Corner Cafe',
                 receipt: {source, filename: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG, state: CONST.IOU.RECEIPT_STATE.SCAN_COMPLETE},
             });
             jest.mocked(useAllTransactions).mockReturnValue({[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`]: transaction});
@@ -500,6 +518,162 @@ describe('TransactionReceiptModalContent', () => {
             // Then even a failed edit releases its image exactly once
             pendingEdit.reject(new Error('Edit failed'));
             await waitFor(() => expect(revokeObjectURLSpy.mock.calls).toEqual([[blobUrl1]]));
+        });
+
+        describe('on web', () => {
+            const editedPhotos = {
+                rotate: {width: 480, height: 640},
+                crop: {width: 4000, height: 3000},
+            };
+
+            beforeEach(() => {
+                jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.WEB);
+                jest.mocked(cropOrRotateImage).mockImplementation((_uri, actions) => {
+                    const size = actions.some((action) => 'rotate' in action) ? editedPhotos.rotate : editedPhotos.crop;
+                    return Promise.resolve({uri: manipulatedUri, ...size, size: 12, name: receiptName, type: CONST.IMAGE_FILE_FORMAT.JPEG});
+                });
+            });
+
+            afterEach(() => {
+                jest.mocked(getPlatform).mockReturnValue(CONST.PLATFORM.IOS);
+                jest.mocked(cropOrRotateImage).mockReset();
+                jest.mocked(fetchImage).mockReset();
+            });
+
+            function pressEdit(edit: string) {
+                if (edit === 'rotate') {
+                    fireEvent.press(screen.getByText('common.rotate'));
+                    return;
+                }
+                fireEvent.press(screen.getByText('receipt.crop'));
+                fireEvent.press(screen.getByText('Select crop'));
+                fireEvent.press(screen.getByText('common.save'));
+            }
+
+            async function expectSavedReceipt(photo: {width: number; height: number}) {
+                await waitFor(() => expect(replaceReceipt).toHaveBeenCalled());
+                expect(jest.mocked(replaceReceipt).mock.lastCall?.[0].file).toMatchObject(photo);
+                await waitFor(() => expect(screen.getByRole('button', {name: 'common.rotate'})).not.toBeDisabled());
+                expect(mockShowConfirmModal).not.toHaveBeenCalled();
+            }
+
+            async function expectErrorAndKeptReceipt(button: string) {
+                await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalledWith(expect.objectContaining({prompt: 'attachmentPicker.errorWhileConvertingImage'})));
+                await waitFor(() => expect(screen.getByRole('button', {name: button})).not.toBeDisabled());
+                expect(replaceReceipt).not.toHaveBeenCalled();
+            }
+
+            it('does not download the photo again when a receipt is opened', async () => {
+                // Given a receipt whose photo the viewer downloads to show it
+                // When the user opens it
+                render(receiptViewer(remoteSourceA));
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the copy for Rotate and Crop is not downloaded until the user edits the receipt
+                expect(fetchImage).not.toHaveBeenCalled();
+            });
+
+            it.each(['rotate', 'crop'] as const)('saves the receipt after a %s', async (edit) => {
+                // Given an open receipt
+                jest.mocked(fetchImage).mockResolvedValue(blobUrl1);
+                render(receiptViewer(remoteSourceA));
+                await waitForBatchedUpdatesWithAct();
+
+                // When the user edits it
+                pressEdit(edit);
+
+                // Then the edited photo becomes the receipt
+                await expectSavedReceipt(editedPhotos[edit]);
+            });
+
+            it.each([
+                {edit: 'rotate', blocked: ['receipt.crop', 'common.replace', 'receipt.deleteReceipt']},
+                {edit: 'crop', blocked: ['receipt.deleteReceipt']},
+            ] as const)('blocks other changes to the receipt until a $edit is saved', async ({edit, blocked}) => {
+                // Given an open receipt that can be cropped, replaced and deleted
+                const download = Promise.withResolvers<string>();
+                jest.mocked(fetchImage).mockReturnValue(download.promise);
+                render(receiptViewer(remoteSourceA));
+                await waitForBatchedUpdatesWithAct();
+                for (const name of blocked) {
+                    expect(screen.getByRole('button', {name})).not.toBeDisabled();
+                }
+
+                // When the user edits it and the photo is still downloading
+                pressEdit(edit);
+                await waitForBatchedUpdatesWithAct();
+
+                // Then the other changes have to wait, because the edit saves the photo it started from and would undo them
+                for (const name of blocked) {
+                    expect(screen.getByRole('button', {name})).toBeDisabled();
+                }
+
+                // Then they are available again once the edit is saved
+                download.resolve(blobUrl1);
+                await expectSavedReceipt(editedPhotos[edit]);
+                for (const name of ['receipt.crop', 'common.replace', 'receipt.deleteReceipt']) {
+                    expect(screen.getByRole('button', {name})).not.toBeDisabled();
+                }
+            });
+
+            it.each([
+                {edit: 'rotate', button: 'common.rotate'},
+                {edit: 'crop', button: 'common.save'},
+            ])('tells the user when the photo for a $edit cannot be downloaded', async ({edit, button}) => {
+                // Given an open receipt whose photo cannot be downloaded
+                jest.mocked(fetchImage).mockRejectedValue(new Error('Offline'));
+                render(receiptViewer(remoteSourceA));
+                await waitForBatchedUpdatesWithAct();
+
+                // When the user edits it
+                pressEdit(edit);
+
+                // Then the user sees an error, the receipt is kept, and the same button can be used again
+                await expectErrorAndKeptReceipt(button);
+            });
+
+            describe('when the session refreshes while the photo downloads', () => {
+                /** Edits a receipt on a server that refuses the token from the press, and answers a newer token with the given result. */
+                async function editDuringSessionRefresh(edit: string, button: string, answerToNewToken: () => Promise<string>) {
+                    const answerToOldToken = Promise.withResolvers<string>();
+                    jest.mocked(fetchImage).mockImplementation((_source, authToken) => (authToken === 'token-1' ? answerToOldToken.promise : answerToNewToken()));
+                    render(receiptViewer(remoteSourceA));
+                    await waitForBatchedUpdatesWithAct();
+                    pressEdit(edit);
+                    await waitForBatchedUpdatesWithAct();
+
+                    await Onyx.merge(ONYXKEYS.SESSION, {encryptedAuthToken: 'token-2', creationDate: Date.now()});
+                    await waitForBatchedUpdatesWithAct();
+
+                    // The edit is still waiting, so it did start with the old token
+                    expect(screen.getByRole('button', {name: button})).toBeDisabled();
+                    answerToOldToken.reject(new Error('Failed to download receipt image (HTTP 401)'));
+                }
+
+                it.each([
+                    {edit: 'rotate', button: 'common.rotate'},
+                    {edit: 'crop', button: 'common.save'},
+                ] as const)('saves the receipt after a $edit', async ({edit, button}) => {
+                    // Given a server that refuses the old token and accepts the new one
+                    // When the user edits the receipt and the session refreshes before the server answers
+                    await editDuringSessionRefresh(edit, button, () => Promise.resolve(blobUrl1));
+
+                    // Then the edited photo becomes the receipt, and the user sees no error
+                    await expectSavedReceipt(editedPhotos[edit]);
+                });
+
+                it.each([
+                    {edit: 'rotate', button: 'common.rotate'},
+                    {edit: 'crop', button: 'common.save'},
+                ])('tells the user when the photo for a $edit still cannot be downloaded', async ({edit, button}) => {
+                    // Given a server that refuses the old token and fails with the new one too
+                    // When the user edits the receipt and the session refreshes before the server answers
+                    await editDuringSessionRefresh(edit, button, () => Promise.reject(new Error('Offline')));
+
+                    // Then the user sees an error, the receipt is kept, and the same button can be used again
+                    await expectErrorAndKeptReceipt(button);
+                });
+            });
         });
     });
 });

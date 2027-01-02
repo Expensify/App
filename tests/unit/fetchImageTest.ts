@@ -34,7 +34,7 @@ const ATTACKER_IMAGE_URL = 'https://attacker.example/receipt.jpg';
 function loadWebFetchImage(): typeof fetchImage {
     let webFetchImage: typeof fetchImage | undefined;
     jest.isolateModules(() => {
-        webFetchImage = jest.requireActual<{default: typeof fetchImage}>('../../src/libs/fetchImage/index.ts').default;
+        webFetchImage = jest.requireActual<{default: typeof fetchImage}>('../../src/libs/fetchImage/index.web.ts').default;
     });
 
     if (!webFetchImage) {
@@ -123,6 +123,61 @@ describe('fetchImage', () => {
             // Then the request carries the token the server needs
             expect(mockFetch).toHaveBeenCalledWith(RECEIPT_URL, {
                 headers: {[CONST.CHAT_ATTACHMENT_TOKEN_KEY]: ENCRYPTED_TOKEN},
+            });
+        });
+
+        describe('with a copy saved in the browser', () => {
+            const savedImage = new Blob(['the saved image']);
+            const serverImage = new Blob(['the image from the server']);
+            const imageAddresses = new Map<Blob | MediaSource, string>([
+                [savedImage, 'blob:saved-image'],
+                [serverImage, 'blob:server-image'],
+            ]);
+            const createSavedCopy = (contentType: string, content: Blob) => createMock<Response>({headers: {get: () => contentType}, blob: () => Promise.resolve(content)});
+            const server = jest.fn(() => Promise.resolve(createMock<Response>({ok: true, blob: () => Promise.resolve(serverImage)})));
+            let savedCopy: Response | undefined;
+
+            beforeEach(() => {
+                server.mockClear();
+                global.fetch = server;
+                jest.spyOn(URL, 'createObjectURL').mockImplementation((image) => imageAddresses.get(image) ?? 'blob:unknown-image');
+                // The browser only finds a copy under the address and the cache name it was saved with
+                const match = (url: string, {cacheName}: {cacheName: string}) => Promise.resolve(url === RECEIPT_URL && cacheName === CONST.CACHE_NAME.AUTH_IMAGES ? savedCopy : undefined);
+                Object.defineProperty(window, 'caches', {configurable: true, value: {match}});
+            });
+
+            afterEach(() => {
+                global.fetch = mockFetch;
+                Reflect.deleteProperty(window, 'caches');
+            });
+
+            it('uses the saved copy instead of asking the server', async () => {
+                // Given an image that is already saved in the browser
+                const webFetchImage = loadWebFetchImage();
+                savedCopy = createSavedCopy('image/jpeg', savedImage);
+
+                // When it is fetched
+                const image = await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
+
+                // Then the saved image is returned, and no request reaches the server
+                expect(image).toBe('blob:saved-image');
+                expect(server).not.toHaveBeenCalled();
+            });
+
+            it.each([
+                ['is not an image', createSavedCopy('text/html', new Blob(['error page']))],
+                ['is empty', createSavedCopy('image/jpeg', new Blob())],
+                ['is missing', undefined],
+            ])('gets the image from the server when the copy %s', async (_reason, unusableCopy) => {
+                // Given no usable saved copy
+                const webFetchImage = loadWebFetchImage();
+                savedCopy = unusableCopy;
+
+                // When the image is fetched
+                const image = await webFetchImage(RECEIPT_URL, ENCRYPTED_TOKEN);
+
+                // Then the image from the server is returned
+                expect(image).toBe('blob:server-image');
             });
         });
 

@@ -105,6 +105,20 @@ function createFetchedImage(source: string, uri: string) {
     };
 }
 
+/** Asks once more when the download fails and the session has a new token by then. */
+async function fetchImageForEdit(source: string, getLatestAuthToken: () => string): Promise<string> {
+    const authToken = getLatestAuthToken();
+    try {
+        return await fetchImage(source, authToken);
+    } catch (error: unknown) {
+        const newAuthToken = getLatestAuthToken();
+        if (!newAuthToken || newAuthToken === authToken) {
+            throw error;
+        }
+        return fetchImage(source, newAuthToken);
+    }
+}
+
 /** Each press turns the PDF a quarter turn counter-clockwise. */
 function getNextPdfRotation(rotation: RotationDegrees): RotationDegrees {
     switch (rotation) {
@@ -319,11 +333,20 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     const needsDownload = isAuthTokenRequired && typeof source === 'string';
     // An expired session can still have a token while the displayed image requests reauthentication.
     const hasUsableToken = !!session?.encryptedAuthToken && (isDelegateSession(session) || (!!session.creationDate && !isExpiredSession(session.creationDate)));
-    const sourceToFetch = needsDownload && isImage && hasUsableToken ? source : undefined;
+    // Native downloads a local copy for Rotate and Crop when the viewer opens. Web takes the copy that the viewer saved, and only when an edit needs it.
+    const sourceToFetch = isNative && needsDownload && isImage && hasUsableToken ? source : undefined;
     const getAuthToken = useEffectEvent(() => session?.encryptedAuthToken);
+    // The session can refresh while an edit downloads its image, and the press handler only sees the session from the press.
+    const latestAuthToken = useRef(session?.encryptedAuthToken);
+    useEffect(() => {
+        latestAuthToken.current = session?.encryptedAuthToken;
+    }, [session?.encryptedAuthToken]);
+
     const retryFailedDownload = useRef<(() => Promise<void>) | null>(null);
     const currentImage = fetchedImage?.source === sourceToFetch ? fetchedImage : undefined;
     const sourceUri = needsDownload ? currentImage?.uri : source;
+    const shouldFetchOnEdit = needsDownload && !isNative;
+    const uriToEdit = shouldFetchOnEdit ? source : sourceUri;
 
     useEffect(() => {
         if (!sourceToFetch) {
@@ -513,10 +536,15 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
 
     /** Applies the edit and replaces the receipt. Resolves to false when the edit failed and the previous receipt was kept. */
     const editReceiptImage = async (step: ReceiptImageEditStep, imageUri: string, editAction: Action): Promise<boolean> => {
-        const releaseImage = currentImage?.retain();
+        let releaseImage = currentImage?.retain();
+        let localUri = imageUri;
         let isEdited = false;
         try {
-            const editedImage = await cropOrRotateImageWithMaxSize(imageUri, [editAction], {compress: 1, name: fileName, type: fileType}, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
+            if (shouldFetchOnEdit) {
+                localUri = await fetchImageForEdit(imageUri, () => latestAuthToken.current ?? '');
+                releaseImage = createFetchedImage(imageUri, localUri).release;
+            }
+            const editedImage = await cropOrRotateImageWithMaxSize(localUri, [editAction], {compress: 1, name: fileName, type: fileType}, CONST.API_ATTACHMENT_VALIDATIONS.MAX_SIZE);
             // The edit is still applied so the flow behaves as before, but the receipt the user sees is unchanged
             if ('isOriginalFallback' in editedImage && editedImage.isOriginalFallback) {
                 logReceiptImageEditFailed({step, reason: 'originalFallback'});
@@ -538,12 +566,12 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     };
 
     const rotateReceipt = async () => {
-        if (!transaction?.transactionID || typeof sourceUri !== 'string' || !sourceUri || !isImage) {
+        if (!transaction?.transactionID || typeof uriToEdit !== 'string' || !uriToEdit || !isImage) {
             return;
         }
 
         setIsRotating(true);
-        await editReceiptImage('rotate', sourceUri, {rotate: -90});
+        await editReceiptImage('rotate', uriToEdit, {rotate: -90});
         setIsRotating(false);
     };
 
@@ -570,13 +598,13 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
     };
 
     const saveCrop = async () => {
-        if (!transaction?.transactionID || typeof sourceUri !== 'string' || !sourceUri || !isImage || !cropRect || cropRect.width < 1 || cropRect.height < 1) {
+        if (!transaction?.transactionID || typeof uriToEdit !== 'string' || !uriToEdit || !isImage || !cropRect || cropRect.width < 1 || cropRect.height < 1) {
             exitCropMode();
             return;
         }
 
         setIsCropSaving(true);
-        const isCropped = await editReceiptImage('crop', sourceUri, {
+        const isCropped = await editReceiptImage('crop', uriToEdit, {
             crop: {
                 originX: Math.max(0, Math.floor(cropRect.x)),
                 originY: Math.max(0, Math.floor(cropRect.y)),
@@ -638,6 +666,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
             menuItems.push({
                 icon: expensifyIcons.Trashcan,
                 text: isOdometerImage ? translate('distance.odometer.deleteOdometerPhoto') : translate('receipt.deleteReceipt'),
+                disabled: isRotating || isCropSaving,
                 onSelected: async () => {
                     const result = await showConfirmModal({
                         title: isOdometerImage ? translate('distance.odometer.deleteOdometerPhoto') : translate('receipt.deleteReceipt'),
@@ -747,6 +776,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                     <Button
                         sentryLabel={CONST.SENTRY_LABEL.RECEIPT_MODAL.CROP}
                         onPress={enterCropMode}
+                        isDisabled={isRotating}
                         style={styles.transactionReceiptButton}
                     >
                         <Button.Icon src={expensifyIcons.Crop} />
@@ -797,6 +827,7 @@ function TransactionReceiptModalContent({navigation, route}: AttachmentModalScre
                                 afterTransition: () => Navigation.navigate(getDestinationRoute()),
                             });
                         }}
+                        isDisabled={isRotating}
                         style={styles.transactionReceiptButton}
                     >
                         <Button.Icon src={expensifyIcons.Camera} />
