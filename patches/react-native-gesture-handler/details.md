@@ -22,9 +22,10 @@
 
     ```
     On Android every text input claims the touch as soon as the finger is down (`ReactEditText` calls
-    `requestDisallowInterceptTouchEvent(true)`) and lets go on the first move when its text has nowhere to scroll.
+    `requestDisallowInterceptTouchEvent(true)`) and lets go once it knows its text has nowhere to scroll.
     `RNGestureHandlerDetectorView` cancels its gestures at the claim, so a swipe that starts on an input does nothing.
-    The patch waits for the first move and cancels only if the claim is still there, so an input with long text still scrolls.
+    With the patch a pan waits until the input lets go, and is cancelled if the input still holds the touch past the touch
+    slop, so an input with long text still scrolls. Other gestures are cancelled at the claim as before.
     ```
 
 - Upstream PR/issue: https://github.com/software-mansion/react-native-gesture-handler/pull/4782
