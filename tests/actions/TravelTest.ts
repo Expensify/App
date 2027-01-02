@@ -1,6 +1,6 @@
-import {acceptSpotnanaTerms, requestTravelAccess, setTravelProvisioningTaxID} from '@libs/actions/Travel';
-import {makeRequestWithSideEffects} from '@libs/API';
-import {SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
+import {acceptSpotnanaTerms, getUpcomingHotelStaysForDefaultWorkspaceChange, requestTravelAccess, setTravelProvisioningTaxID} from '@libs/actions/Travel';
+import {makeRequestWithSideEffects, read} from '@libs/API';
+import {READ_COMMANDS, SIDE_EFFECT_REQUEST_COMMANDS} from '@libs/API/types';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {TravelProvisioning, TravelSettings} from '@src/types/onyx';
@@ -13,6 +13,7 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/API');
 const mockMakeRequestWithSideEffects = jest.mocked(makeRequestWithSideEffects);
+const mockRead = jest.mocked(read);
 
 const DOMAIN = 'example.com';
 const POLICY_ID = 'policy-1';
@@ -123,6 +124,28 @@ describe('actions/Travel', () => {
             });
 
             expect(travelProvisioning?.taxID).toBe(TAX_ID);
+        });
+    });
+
+    describe('getUpcomingHotelStaysForDefaultWorkspaceChange', () => {
+        it('reads the count for the workspace and tags the answer with the check', () => {
+            // Given a check for the workspace being made the default
+            const checkID = '1234';
+            const key = `${ONYXKEYS.COLLECTION.UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE}${POLICY_ID}`;
+
+            // When the count is requested
+            getUpcomingHotelStaysForDefaultWorkspaceChange(POLICY_ID, checkID);
+
+            // Then the read marks this check as loading, and only this check's answer is marked done, so the menu acts on its own count
+            expect(mockRead).toHaveBeenCalledWith(
+                READ_COMMANDS.GET_UPCOMING_HOTEL_STAYS_FOR_DEFAULT_WORKSPACE_CHANGE,
+                {policyID: POLICY_ID},
+                {
+                    optimisticData: [{onyxMethod: Onyx.METHOD.SET, key, value: {checkID, isLoading: true}}],
+                    successData: [{onyxMethod: Onyx.METHOD.MERGE, key, value: {checkID, isLoading: false}}],
+                    failureData: [{onyxMethod: Onyx.METHOD.SET, key, value: {checkID, isLoading: false}}],
+                },
+            );
         });
     });
 });

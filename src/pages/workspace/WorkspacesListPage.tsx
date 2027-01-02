@@ -2,6 +2,7 @@ import ActivityIndicator from '@components/ActivityIndicator';
 import Button from '@components/Button';
 import ButtonWithDropdownMenu from '@components/ButtonWithDropdownMenu';
 import type {ButtonWithDropdownMenuRef, DropdownOption, WorkspacesBulkActionType} from '@components/ButtonWithDropdownMenu/types';
+import SetDefaultWorkspaceFlow from '@components/SetDefaultWorkspaceFlow';
 import BulkActionConfirmationPrompt from '@components/Tables/WorkspaceListTable/BulkActionConfirmationPrompt';
 import BulkArchiveWorkspacesFlow from '@components/Tables/WorkspaceListTable/BulkArchiveWorkspacesFlow';
 import BulkLeaveWorkspacesFlow from '@components/Tables/WorkspaceListTable/BulkLeaveWorkspacesFlow';
@@ -39,8 +40,6 @@ import type {WorkspaceNavigatorParamList} from '@libs/Navigation/types';
 import shouldRenderTransferOwnerButton from '@libs/shouldRenderTransferOwnerButton';
 import {getWorkspacesBulkActions} from '@libs/WorkspacesSettingsUtils';
 import type {WorkspacesBulkAction} from '@libs/WorkspacesSettingsUtils';
-
-import {setNameValuePair} from '@userActions/User';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -144,12 +143,12 @@ function WorkspacesListPage() {
                     text: translate('workspace.common.setAsDefaultShort'),
                     icon: icons.Star,
                     sentryLabel: CONST.SENTRY_LABEL.WORKSPACE.LIST.BULK_ACTIONS_SET_AS_DEFAULT,
+                    shouldSkipFocusRestore: true,
                     onSelected: () => {
                         if (!activePolicyID) {
                             return;
                         }
-                        setNameValuePair(ONYXKEYS.NVP_ACTIVE_POLICY_ID, firstPolicyID, activePolicyID);
-                        clearSelection();
+                        setActiveFlow({type, policyID: firstPolicyID});
                     },
                 };
             case CONST.POLICY.WORKSPACES_BULK_ACTION_TYPES.EXPORT_MEMBERS:
@@ -376,6 +375,13 @@ function WorkspacesListPage() {
                         policyIDs={policyIDsToArchive}
                         onConfirm={clearSelection}
                         onDismiss={() => setPolicyIDsToArchive(undefined)}
+                    />
+                )}
+                {activeFlow?.type === CONST.POLICY.WORKSPACES_BULK_ACTION_TYPES.SET_AS_DEFAULT && (
+                    <SetDefaultWorkspaceFlow
+                        policyID={activeFlow.policyID}
+                        onChanged={clearSelection}
+                        onDismiss={dismissActiveFlow}
                     />
                 )}
                 {activeFlow?.type === CONST.POLICY.WORKSPACES_BULK_ACTION_TYPES.LEAVE && (

@@ -9,6 +9,7 @@ import {
     isCardHiddenFromSearch,
     isCSVFeedOrExpensifyCard,
     isPersonalCard,
+    isTravelCard,
     mergeCardListWithWorkspaceFeeds,
 } from '@libs/CardUtils';
 import {filterObject} from '@libs/ObjectUtils';
@@ -201,6 +202,9 @@ const hasActiveExpensifyCardSelector = (cardList: OnyxEntry<CardList>): boolean 
 /** Reduces the card list to whether the Wallet shows any assigned card, so the Wallet page doesn't re-render on unrelated card changes. */
 const hasDisplayableAssignedCardsSelector = (cardList: OnyxEntry<CardList>): boolean => hasDisplayableAssignedCards(cardList ?? undefined);
 
+const hasOpenTravelCardSelector = (cardList: OnyxEntry<CardList>): boolean =>
+    hasAssignedCardMatching(cardList ?? undefined, (card) => isTravelCard(card) && card.state === CONST.EXPENSIFY_CARD.STATE.OPEN);
+
 /** Whether the workspace's US travel program has Consolidated Travel Billing on, so pages subscribe to that flag instead of the whole card settings */
 const isTravelBillingEnabledSelector = (cardSettings: OnyxEntry<ExpensifyCardSettings>): boolean => getIsTravelBillingEnabled(getCardSettings(cardSettings, CONST.TRAVEL.PROGRAM_TRAVEL_US));
 
@@ -220,6 +224,7 @@ export {
     hasActiveExpensifyCardSelector,
     nonPersonalAndWorkspaceCardListSelector,
     hasDisplayableAssignedCardsSelector,
+    hasOpenTravelCardSelector,
     personalAndWorkspaceCardListSelector,
     selectNoCardList,
     selectNoWorkspaceCardsLists,
