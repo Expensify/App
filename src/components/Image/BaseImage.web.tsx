@@ -4,12 +4,24 @@ import getImageRecyclingKey from '@libs/getImageRecyclingKey';
 
 import {AttachmentStateContext} from '@pages/media/AttachmentModalScreen/AttachmentModalBaseContent/AttachmentStateContextProvider';
 
-import type {ImageLoadEventData} from 'expo-image';
+import type {ImageLoadEventData, ImageSource} from 'expo-image';
 
 import {Image as ExpoImage} from 'expo-image';
 import React, {useContext, useEffect} from 'react';
 
 import type {BaseImageProps} from './types';
+
+/**
+ * Which file the view shows. An auth image that useCachedImageSource replaces with its shared blob URL is identified by its
+ * URI: that stays the same when only the source object is rebuilt, for example with new headers when the app goes offline
+ * or back online, and it is known while the file is still being read. Any other image is identified by its source, as before.
+ */
+function getShownImage(source: BaseImageProps['source'], cachedSource: ImageSource | null | undefined) {
+    if (cachedSource !== source && typeof source === 'object' && !Array.isArray(source) && source.uri) {
+        return source.uri;
+    }
+    return source;
+}
 
 function BaseImage({onLoad, onLoadStart, source, cachedUri, style, recyclingKey, ...props}: BaseImageProps) {
     const cachedSource = useCachedImageSource(!cachedUri && typeof source === 'object' && !Array.isArray(source) ? source : undefined);
@@ -26,13 +38,16 @@ function BaseImage({onLoad, onLoadStart, source, cachedUri, style, recyclingKey,
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
+    const shownImage = cachedUri ?? getShownImage(source, cachedSource);
     useEffect(() => {
-        if (!source) {
+        if (!shownImage) {
             return;
         }
-        // expo-image doesn't support onLoadStart on web, so we call it manually when the source changes, matching react-native-web's Image behavior
+        // expo-image doesn't support onLoadStart on web, so we call it manually when the shown file changes, matching
+        // react-native-web's Image behavior. A new source object for the same file doesn't load again, so no onLoad
+        // would follow to end the loading state the caller starts here.
         onLoadStart?.();
-    }, [source, onLoadStart]);
+    }, [shownImage, onLoadStart]);
 
     const imageLoadedSuccessfully = (event: ImageLoadEventData) => {
         setAttachmentLoaded?.(source, true);

@@ -1,10 +1,11 @@
-import {clearAuthImagesCache} from '@hooks/useCachedImageSource';
+import {clearAuthImageObjectURLs, clearAuthImagesCache} from '@hooks/useCachedImageSource';
 
 import {USER_MEDIA_CACHE_NAME} from '@libs/UserMediaCache';
 
 import type ClearCache from './types';
 
 const clearStorage: ClearCache = async () => {
+    clearAuthImageObjectURLs();
     await clearAuthImagesCache();
 
     // Clear the service worker's user-media cache so receipts and attachments
