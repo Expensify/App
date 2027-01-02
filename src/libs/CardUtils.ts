@@ -321,7 +321,7 @@ function getCommercialFeedCardDescription(translate: LocalizedTranslate, card: C
 }
 
 function isCard(item: Card | Record<string, string>): item is Card {
-    return typeof item === 'object' && 'cardID' in item && !!item.cardID && 'bank' in item && !!item.bank;
+    return !!item?.cardID && typeof item.bank === 'string' && !!item.bank;
 }
 
 function isCardHiddenFromSearch(card: Card) {
@@ -2554,23 +2554,17 @@ function isExpiredCard(card: Card): boolean {
     return card.nameValuePairs.validThru < currentTime;
 }
 
-/**
- * Check if there are any assigned cards that should be displayed in the wallet page.
- * This includes active Expensify cards, company cards (domain), and personal cards.
- */
-function hasDisplayableAssignedCards(cardList: CardList | undefined): boolean {
-    if (!cardList) {
+function isAssignedCardForWallet(card: Card): boolean {
+    // An optimistic freeze can set the state before Wallet has the card ID and bank.
+    if (!isCard(card) || !CONST.EXPENSIFY_CARD.ACTIVE_STATES.includes(card.state ?? 0) || card.cardName === CONST.COMPANY_CARDS.CARD_NAME.CASH) {
         return false;
     }
 
-    return Object.values(cardList).some(
-        (card) =>
-            CONST.EXPENSIFY_CARD.ACTIVE_STATES.includes(card.state ?? 0) &&
-            (isExpensifyCard(card) || !!card.domainName || isPersonalCard(card)) &&
-            card.cardName !== CONST.COMPANY_CARDS.CARD_NAME.CASH &&
-            (!isExpensifyCard(card) || !isExpiredCard(card)) &&
-            (!isExpensifyCard(card) || !isCardWithCustomZeroLimit(card)),
-    );
+    return isExpensifyCard(card) ? !isExpiredCard(card) : !!card.domainName || isPersonalCard(card);
+}
+
+function hasDisplayableAssignedCards(cardList: CardList | undefined): boolean {
+    return hasAssignedCardMatching(cardList, (card) => isAssignedCardForWallet(card) && (!isExpensifyCard(card) || !isCardWithCustomZeroLimit(card)));
 }
 
 function isCardFrozen(card?: OnyxEntry<Card>): boolean {
@@ -3002,6 +2996,7 @@ export {
     getCardDescriptionForSearchTable,
     generateCardID,
     hasDisplayableAssignedCards,
+    isAssignedCardForWallet,
     isCardFrozen,
     isCardInactive,
     isCardWithPotentialFraud,

@@ -39,6 +39,8 @@ import {
     hasCardConnectionIssue,
     isActionableVirtualExpensifyCard,
     doesCardConnectionNeedReauthentication,
+    isAssignedCardForWallet,
+    isCard,
     isCardFrozen,
     isCardInactive,
     isCardPendingActivate,
@@ -46,7 +48,6 @@ import {
     isExpensifyCard,
     isExpensifyCardPending,
     isExpensifyCardPendingAction,
-    isExpiredCard,
     isPersonalCard,
     isTravelCard,
     lastFourNumbersFromCardName,
@@ -253,7 +254,7 @@ function PaymentMethodList({
     const [cardList = getEmptyObject<CardList>()] = useOnyx(ONYXKEYS.CARD_LIST);
     const {login: currentUserLogin} = useCurrentUserPersonalDetails();
     const [allCardFeeds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER);
-    const cardsForPolicyLookup = shouldShowAssignedCards ? Object.values(cardList).filter((card) => !!card.domainName || !!card.fundID) : [];
+    const cardsForPolicyLookup = shouldShowAssignedCards ? Object.values(cardList).filter((card) => isCard(card) && (!!card.domainName || !!card.fundID)) : [];
     const policiesForAssignedCardsSelectorFactory = createPoliciesForAssignedCardsSelector(cardsForPolicyLookup, getPolicyIDsNamedByCardFeeds(cardsForPolicyLookup, allCardFeeds));
     const [policiesForAssignedCards] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies: OnyxCollection<Policy>) => policiesForAssignedCardsSelectorFactory(policies),
@@ -302,16 +303,7 @@ function PaymentMethodList({
 
     const computeFilteredPaymentMethods = (): Array<PaymentMethodItem | string> => {
         if (shouldShowAssignedCards) {
-            const assignedCards = Object.values(cardList)
-                // Include active Expensify cards, company cards (domain), and personal cards
-                .filter(
-                    (card) =>
-                        CONST.EXPENSIFY_CARD.ACTIVE_STATES.includes(card.state ?? 0) &&
-                        (isExpensifyCard(card) || !!card.domainName || isPersonalCard(card)) &&
-                        card.cardName !== CONST.COMPANY_CARDS.CARD_NAME.CASH &&
-                        (!isExpensifyCard(card) || !isExpiredCard(card)),
-                );
-
+            const assignedCards = Object.values(cardList).filter(isAssignedCardForWallet);
             const assignedCardsSorted = lodashSortBy(assignedCards, getAssignedCardSortKey);
             const companyCardsGrouped: PaymentMethodItem[] = [];
             const personalCardsGrouped: PaymentMethodItem[] = [];

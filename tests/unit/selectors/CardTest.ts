@@ -1164,6 +1164,21 @@ describe('hasDisplayableAssignedCardsSelector', () => {
         expect(result).toBe(true);
     });
 
+    it.each([
+        {field: 'bank', value: undefined},
+        {field: 'cardID', value: undefined},
+        {field: 'bank', value: 123},
+    ])('ignores an assigned card with $field set to $value', ({field, value}) => {
+        // Given an active entry that Wallet cannot display
+        const cardList: CardList = {'1': {...assignedCompanyCard, [field]: value}};
+
+        // When Wallet checks whether to show the prompt to add cards
+        const result = hasDisplayableAssignedCardsSelector(cardList);
+
+        // Then the incomplete entry does not hide the prompt
+        expect(result).toBe(false);
+    });
+
     it('returns false when the only card is closed', () => {
         // Given a cardholder whose only company card was closed
         const cardList: CardList = {'1': {...assignedCompanyCard, state: CONST.EXPENSIFY_CARD.STATE.CLOSED}};
