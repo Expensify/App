@@ -18,6 +18,7 @@ import {homeTodoPanelOpacity, homeTodoPanelTranslateX, isHomeTodoPanelMoving, su
 import hideKeyboardOnSwipe from '@libs/Navigation/AppNavigator/hideKeyboardOnSwipe';
 import * as ModalStackNavigators from '@libs/Navigation/AppNavigator/ModalStackNavigators';
 import useModalStackScreenOptions from '@libs/Navigation/AppNavigator/ModalStackNavigators/useModalStackScreenOptions';
+import {getAddExistingExpenseTransitionSpec} from '@libs/Navigation/AppNavigator/RHPTransitionSpec';
 import useRHPScreenOptions from '@libs/Navigation/AppNavigator/useRHPScreenOptions';
 import calculateSuperWideRHPWidth from '@libs/Navigation/helpers/calculateSuperWideRHPWidth';
 import calculateWideRHPWidth from '@libs/Navigation/helpers/calculateWideRHPWidth';
@@ -567,6 +568,7 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                                 <Stack.Screen
                                     name={SCREENS.RIGHT_MODAL.ADD_EXISTING_EXPENSE}
                                     component={ModalStackNavigators.AddExistingExpenseModalStackNavigator}
+                                    options={isSmallScreenWidth ? {web: {transitionSpec: getAddExistingExpenseTransitionSpec()}} : undefined}
                                 />
                                 <Stack.Screen
                                     name={SCREENS.RIGHT_MODAL.SCHEDULE_CALL}
