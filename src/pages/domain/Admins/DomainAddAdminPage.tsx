@@ -76,7 +76,7 @@ function DomainAddAdminPage({route}: DomainAddAdminProps) {
         const smsDomain = addSMSDomainIfPhoneNumber(login);
         excludedUsers[smsDomain] = true;
     }
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, selectedOptions, availableOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, selectedOptions, availableOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
         includeUserToInvite: true,
         includeRecentReports: false,
@@ -152,7 +152,7 @@ function DomainAddAdminPage({route}: DomainAddAdminProps) {
         if (sections.length > 0) {
             return '';
         }
-        const searchValue = debouncedSearchTerm.trim().toLowerCase();
+        const searchValue = deferredSearchTerm.trim().toLowerCase();
         if (CONST.EXPENSIFY_EMAILS_OBJECT[searchValue]) {
             return translate('messages.errorMessageInvalidEmail');
         }
@@ -188,6 +188,7 @@ function DomainAddAdminPage({route}: DomainAddAdminProps) {
                     shouldSingleExecuteRowSelect
                     onSelectRow={toggleSelection}
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     confirmButtonOptions={{
                         onConfirm: inviteUser,
                         isFooterConfirmEnabled: selectedOptions.length > 0,

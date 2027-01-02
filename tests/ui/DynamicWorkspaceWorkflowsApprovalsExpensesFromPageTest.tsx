@@ -84,6 +84,7 @@ function buildSearchSelector(debouncedSearchTerm = '', personalDetails: OptionDa
     return {
         setSearchTerm: jest.fn(),
         searchTerm: debouncedSearchTerm,
+        deferredSearchTerm: debouncedSearchTerm,
         debouncedSearchTerm,
         availableOptions: {selectedOptions: [], recentOptions: [], personalDetails, userToInvite, extraOptions: [], currentUserOption: null},
         selectedOptions: [],
@@ -145,6 +146,7 @@ async function showInviteeOption(page: ReturnType<typeof render>) {
     const searchSelector = buildSearchSelector();
     jest.mocked(usePersonalDetailSearchSelector).mockReturnValue({
         ...searchSelector,
+        deferredSearchTerm: INVITEE_EMAIL,
         debouncedSearchTerm: INVITEE_EMAIL,
         availableOptions: {
             ...searchSelector.availableOptions,
@@ -266,6 +268,7 @@ describe('DynamicWorkspaceWorkflowsApprovalsExpensesFromPage', () => {
         const searchResult = buildSearchSelector();
         jest.mocked(usePersonalDetailSearchSelector).mockReturnValue({
             ...searchResult,
+            deferredSearchTerm: email,
             debouncedSearchTerm: email,
             availableOptions: {
                 ...searchResult.availableOptions,

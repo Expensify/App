@@ -11,7 +11,6 @@ import type {PropsWithChildren} from 'react';
 
 import React from 'react';
 
-const mockUseState = React.useState;
 let mockIsFocused = true;
 
 jest.mock('@react-navigation/native', () => {
@@ -39,12 +38,6 @@ jest.mock('@components/ScreenWrapper', () => jest.fn(({children}: PropsWithChild
 jest.mock('@components/HeaderWithBackButton', () => jest.fn(() => null));
 jest.mock('@components/BlockingViews/BlockingView', () => jest.fn(() => null));
 jest.mock('@components/BlockingViews/FullPageNotFoundView', () => jest.fn(({children}: PropsWithChildren) => children));
-jest.mock('@hooks/useDebouncedState', () =>
-    jest.fn((initialValue: string) => {
-        const [value, setValue] = mockUseState(initialValue);
-        return [value, value, setValue];
-    }),
-);
 jest.mock('@hooks/useLazyAsset', () => ({
     useMemoizedLazyIllustrations: jest.fn(() => ({TurtleInShell: 'turtle'})),
 }));
@@ -74,6 +67,7 @@ type MockSelectionListProps = {
     data: SelectionListApprover[];
     onSelectRow?: (approver: SelectionListApprover) => void;
     initiallyFocusedItemKey?: string;
+    searchValueForFocusSync?: string;
     textInputOptions?: {
         onChangeText?: (value: string) => void;
     };
@@ -304,6 +298,23 @@ describe('ApproverSelectionList', () => {
             }),
         );
         expect(selectionListProps?.initiallyFocusedItemKey).toBe(selectedApprover);
+    });
+
+    it('filters the approvers as the user types and tells the list which search they match', () => {
+        // Given a list with every approver
+        const approvers = buildApprovers();
+        const target = approvers.at(-1);
+        renderApproverSelectionList(approvers);
+
+        // When the user searches for one approver, without waiting for a debounce
+        act(() => {
+            (mockedSelectionList.mock.lastCall?.[0] as MockSelectionListProps | undefined)?.textInputOptions?.onChangeText?.(target?.login ?? '');
+        });
+
+        // Then only that approver is listed, so callers that add their own search results never mix them with older rows
+        const searchedProps = mockedSelectionList.mock.lastCall?.[0] as MockSelectionListProps | undefined;
+        expect(searchedProps?.data.map((approver) => approver.login)).toEqual([target?.login]);
+        expect(searchedProps?.searchValueForFocusSync).toBe(target?.login);
     });
 
     it('keeps initial selection ordering while search is active', () => {

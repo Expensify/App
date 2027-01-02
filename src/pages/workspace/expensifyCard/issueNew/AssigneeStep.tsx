@@ -87,7 +87,7 @@ function AssigneeStep({policy, stepNames, startStepIndex, route}: AssigneeStepPr
 
     const {assignedGuideEmail, accountManagerLogin, exclusions: softExclusions} = getGuideAndAccountManagerInfo(policy, account?.accountManagerAccountID, personalDetails);
 
-    const {searchTerm, setSearchTerm, debouncedSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, setSearchTerm, deferredSearchTerm, debouncedSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
         includeUserToInvite: canInviteMembers,
         excludeLogins: excludedUsers,
@@ -196,8 +196,8 @@ function AssigneeStep({policy, stepNames, startStepIndex, route}: AssigneeStepPr
     const orderedMembersDetails = moveInitialSelectionToTop(membersDetails, initialAssigneeEmail ? [initialAssigneeEmail] : []);
 
     let assignees: ListItem[] = filterGuideAndAccountManager(orderedMembersDetails, assignedGuideEmail, accountManagerLogin);
-    if (debouncedSearchTerm && areOptionsInitialized) {
-        const searchValueForOptions = getSearchValueForPhoneOrEmail(debouncedSearchTerm, countryCode).toLowerCase();
+    if (deferredSearchTerm && areOptionsInitialized) {
+        const searchValueForOptions = getSearchValueForPhoneOrEmail(deferredSearchTerm, countryCode).toLowerCase();
         const filteredMembersBeforeSearch = filterGuideAndAccountManager(orderedMembersDetails, assignedGuideEmail, accountManagerLogin);
         const filteredMembers = tokenizedSearch(filteredMembersBeforeSearch, searchValueForOptions, (option) => [option.text ?? '', option.alternateText ?? '']);
 
@@ -217,7 +217,7 @@ function AssigneeStep({policy, stepNames, startStepIndex, route}: AssigneeStepPr
                 ...option,
                 keyForList: option.keyForList ?? option.login ?? '',
             }));
-    } else if (debouncedSearchTerm) {
+    } else if (deferredSearchTerm) {
         assignees = [];
     }
 
@@ -229,7 +229,7 @@ function AssigneeStep({policy, stepNames, startStepIndex, route}: AssigneeStepPr
         searchUserInServer(debouncedSearchTerm);
     }, [canInviteMembers, debouncedSearchTerm]);
 
-    const searchValue = debouncedSearchTerm.trim().toLowerCase();
+    const searchValue = deferredSearchTerm.trim().toLowerCase();
     const headerMessage = (() => {
         if (assignees.length > 0) {
             return '';
@@ -265,6 +265,7 @@ function AssigneeStep({policy, stepNames, startStepIndex, route}: AssigneeStepPr
                 onSelectRow={submit}
                 ListItem={UserListItem}
                 textInputOptions={textInputOptions}
+                searchValueForFocusSync={deferredSearchTerm}
                 isLoadingNewOptions={canInviteMembers && !!isSearchingForUsers}
                 initiallyFocusedItemKey={initialAssigneeEmail}
                 shouldScrollToFocusedIndexOnMount={false}

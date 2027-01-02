@@ -56,6 +56,7 @@ jest.mock('@hooks/useInitialSelection', () => jest.fn((selection: string | undef
 jest.mock('@hooks/usePersonalDetailSearchSelector', () =>
     jest.fn(() => ({
         searchTerm: '',
+        deferredSearchTerm: '',
         debouncedSearchTerm: '',
         setSearchTerm: jest.fn(),
         availableOptions: {
@@ -287,6 +288,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
             return {
                 setSearchTerm: jest.fn(),
                 searchTerm: '',
+                deferredSearchTerm: '',
                 debouncedSearchTerm: '',
                 availableOptions: {
                     selectedOptions: [],

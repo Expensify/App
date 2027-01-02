@@ -67,7 +67,7 @@ function BaseVacationDelegateSelectionComponent({
         ...additionalExcludeLogins,
     };
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_SINGLE,
         maxRecentReportsToShow: CONST.IOU.MAX_RECENT_REPORTS_TO_SHOW,
         excludeLogins,
@@ -80,7 +80,7 @@ function BaseVacationDelegateSelectionComponent({
         searchUserInServer(debouncedSearchTerm);
     }, [debouncedSearchTerm]);
 
-    const searchValue = debouncedSearchTerm.trim().toLowerCase();
+    const searchValue = deferredSearchTerm.trim().toLowerCase();
     // When a selection is pending confirmation, pin the newly selected delegate so it stays visible.
     const hasPendingDelegateChange = !!vacationDelegate?.previousDelegate;
     const pinnedVacationDelegate = searchValue || hasPendingDelegateChange ? currentVacationDelegate : (initialVacationDelegate ?? currentVacationDelegate);
@@ -115,7 +115,7 @@ function BaseVacationDelegateSelectionComponent({
           }
         : undefined;
 
-    const shouldShowPinnedVacationDelegate = !!pinnedDelegateOption && (!searchValue || !!filterOption(pinnedDelegateOption, debouncedSearchTerm));
+    const shouldShowPinnedVacationDelegate = !!pinnedDelegateOption && (!searchValue || !!filterOption(pinnedDelegateOption, deferredSearchTerm));
     // Exclude the pinned delegate by both its raw delegate value and its resolved personal-details login.
     // Compare with the SMS domain stripped and lower-cased so a phone stored as `<phone>@expensify.sms`
     // still matches a freshly pasted `<phone>` (userToInvite), which would otherwise render the same
@@ -160,7 +160,7 @@ function BaseVacationDelegateSelectionComponent({
 
     // Skip the invite row when it resolves to the pinned delegate or a hidden Expensify team account. Otherwise, right after selecting a
     // freshly pasted number, it briefly renders in both the pinned section and the invite section
-    // (the search term clears on a debounce, so both can be present for one render).
+    // (the deferred search term clears after the input, so both can be present for one render).
     if (availableOptions.userToInvite && !isHiddenLogin(availableOptions.userToInvite.login)) {
         sectionsList.push({
             title: undefined,
@@ -225,7 +225,7 @@ function BaseVacationDelegateSelectionComponent({
                             textInputOptions={textInputOptions}
                             shouldShowLoadingPlaceholder={!areOptionsInitialized}
                             isLoadingNewOptions={!!isSearchingForUsers}
-                            searchValueForFocusSync={debouncedSearchTerm}
+                            searchValueForFocusSync={deferredSearchTerm}
                             initiallyFocusedItemKey={initialVacationDelegate ? `vacationDelegate-${pinnedDelegateLogin}` : undefined}
                             initialScrollIndex={0}
                             shouldUpdateFocusedIndex

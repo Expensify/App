@@ -71,7 +71,7 @@ function DynamicReportParticipantsInvitePage({report}: DynamicReportParticipants
         excludedUsers[login] = true;
     }
 
-    const {searchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
+    const {searchTerm, deferredSearchTerm, debouncedSearchTerm, setSearchTerm, availableOptions, selectedOptions, toggleSelection, areOptionsInitialized} = usePersonalDetailSearchSelector({
         selectionMode: CONST.SEARCH_SELECTOR.SELECTION_MODE_MULTI,
         includeUserToInvite: true,
         excludeLogins: excludedUsers,
@@ -153,7 +153,7 @@ function DynamicReportParticipantsInvitePage({report}: DynamicReportParticipants
         if (sections.length > 0) {
             return '';
         }
-        const processedLogin = debouncedSearchTerm.trim().toLowerCase();
+        const processedLogin = deferredSearchTerm.trim().toLowerCase();
         if (CONST.EXPENSIFY_EMAILS_OBJECT[processedLogin]) {
             return translate('messages.errorMessageInvalidEmail');
         }
@@ -216,6 +216,7 @@ function DynamicReportParticipantsInvitePage({report}: DynamicReportParticipants
                     }}
                     shouldShowTextInput
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}
                     shouldShowLoadingPlaceholder={!areOptionsInitialized || !didScreenTransitionEnd}
                     footerContent={footerContent}

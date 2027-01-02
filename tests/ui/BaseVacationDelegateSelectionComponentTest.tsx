@@ -28,6 +28,7 @@ const mockContactDetails = {
 };
 const getMockSearchSelectorValue = () => ({
     searchTerm: '',
+    deferredSearchTerm: '',
     debouncedSearchTerm: '',
     setSearchTerm: jest.fn(),
     availableOptions: {
@@ -235,6 +236,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
         mockSearchSelectorValue = {
             ...mockSearchSelectorValue,
             searchTerm: 'Recent',
+            deferredSearchTerm: 'Recent',
             debouncedSearchTerm: 'Recent',
         };
 
@@ -263,6 +265,7 @@ describe('BaseVacationDelegateSelectionComponent', () => {
         mockSearchSelectorValue = {
             ...mockSearchSelectorValue,
             searchTerm: 'Contact',
+            deferredSearchTerm: 'Contact',
             debouncedSearchTerm: 'Contact',
             availableOptions: {
                 ...mockSearchSelectorValue.availableOptions,

@@ -1,4 +1,3 @@
-import useDebouncedState from '@hooks/useDebouncedState';
 import useInitialSelection from '@hooks/useInitialSelection';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -20,7 +19,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React from 'react';
+import React, {useDeferredValue, useState} from 'react';
 
 import type {ListItem} from './SelectionList/types';
 
@@ -85,7 +84,8 @@ function ApproverSelectionList({
 }: ApproverSelectionListPageProps) {
     const styles = useThemeStyles();
     const {translate, localeCompare} = useLocalize();
-    const [searchTerm, debouncedSearchTerm, setSearchTerm] = useDebouncedState('');
+    const [searchTerm, setSearchTerm] = useState('');
+    const deferredSearchTerm = useDeferredValue(searchTerm);
     const [countryCode = CONST.DEFAULT_COUNTRY_CODE] = useOnyx(ONYXKEYS.COUNTRY_CODE);
     const shouldShowTextInput = shouldShowTextInputProp ?? allApprovers?.length >= CONST.STANDARD_LIST_ITEM_LIMIT;
     const lazyIllustrations = useMemoizedLazyIllustrations(['TurtleInShell']);
@@ -109,9 +109,9 @@ function ApproverSelectionList({
 
     const sortedApprovers = sortAlphabetically(allApprovers, 'text', localeCompare);
     const orderedApprovers = moveInitialSelectionToTop(sortedApprovers, initialSelectedApproverKeys);
-    const data = tokenizedSearch(orderedApprovers, getSearchValueForPhoneOrEmail(debouncedSearchTerm, countryCode), (option) => [option.text ?? '', option.login ?? '']);
+    const data = tokenizedSearch(orderedApprovers, getSearchValueForPhoneOrEmail(deferredSearchTerm, countryCode), (option) => [option.text ?? '', option.login ?? '']);
 
-    const shouldShowListEmptyContent = !debouncedSearchTerm && !data.length && shouldShowListEmptyContentProp;
+    const shouldShowListEmptyContent = !deferredSearchTerm && !data.length && shouldShowListEmptyContentProp;
 
     const toggleApprover = (member: SelectionListApprover) => {
         const isAlreadySelected = selectedMembers.some((selectedOption) => selectedOption.login === member.login);
@@ -145,7 +145,7 @@ function ApproverSelectionList({
         label: shouldShowListEmptyContent ? undefined : translate('selectionList.findMember'),
         value: searchTerm,
         onChangeText: handleSearchChange,
-        headerMessage: searchTerm && !data?.length ? translate('common.noResultsFound') : '',
+        headerMessage: deferredSearchTerm && !data?.length ? translate('common.noResultsFound') : '',
     };
 
     return (
@@ -175,6 +175,7 @@ function ApproverSelectionList({
                     onSelectRow={toggleApprover}
                     ListItem={InviteMemberListItem}
                     textInputOptions={textInputOptions}
+                    searchValueForFocusSync={deferredSearchTerm}
                     canSelectMultiple={allowMultipleSelection}
                     shouldPreventDefaultFocusOnSelectRow={!canUseTouchScreen()}
                     listEmptyContent={listEmptyContent}
