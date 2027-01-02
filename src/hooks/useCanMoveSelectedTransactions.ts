@@ -8,7 +8,7 @@ import {isManualDistanceRequest, isOdometerDistanceRequest, isPerDiemRequest} fr
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportNameValuePairs, Transaction} from '@src/types/onyx';
+import type {ReportActions, ReportNameValuePairs, Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -19,7 +19,7 @@ import useOnyx from './useOnyx';
 import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 
 /** Whether the selected expenses can be moved to another report together. */
-function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactions, allTransactions: OnyxCollection<Transaction>): boolean {
+function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactions, allTransactions: OnyxCollection<Transaction>, allReportActions: OnyxCollection<ReportActions>): boolean {
     const {currentSearchResults} = useSearchResultsContext();
     const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
@@ -67,6 +67,7 @@ function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactio
                 report: entry.report,
                 policy: currentSearchResults?.data?.[policyKey] ?? policies?.[policyKey],
                 reportNameValuePairs: moveReportNameValuePairs,
+                reportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${entry.transaction.reportID}`],
                 rules,
             });
         });

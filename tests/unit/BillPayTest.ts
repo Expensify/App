@@ -700,6 +700,7 @@ describe('Bill Pay', () => {
                 report: bill,
                 policy,
                 reportNameValuePairs: undefined,
+                reportActions: undefined,
                 rules: undefined,
             }),
         ).toBe(false);

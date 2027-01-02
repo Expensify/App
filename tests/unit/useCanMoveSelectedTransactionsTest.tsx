@@ -86,7 +86,7 @@ function renderUseCanMoveSelectedTransactions(currentSearchResults: SearchResult
             </OnyxListItemProvider>
         );
     }
-    return renderHook(() => useCanMoveSelectedTransactions(selectedTransactions, undefined), {wrapper: Wrapper});
+    return renderHook(() => useCanMoveSelectedTransactions(selectedTransactions, undefined, undefined), {wrapper: Wrapper});
 }
 
 describe('useCanMoveSelectedTransactions', () => {

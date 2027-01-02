@@ -1611,6 +1611,7 @@ function getSecondaryTransactionThreadActions({
             outstandingReportsByPolicyID,
             reportNameValuePairs,
             transaction: reportTransaction,
+            reportActions: parentReportActions,
             rules,
         }) &&
         canUserPerformWriteActionReportUtils(parentReport, isChatReportArchived)
