@@ -20,6 +20,7 @@ import type {BulkPaySelectionData, PaymentData, SearchColumnType, SearchQueryJSO
 
 import {getAccountingIntegrationDisplayName, getExportLabelForConnection, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {payBill} from '@libs/actions/BillPay';
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {exportReceiptsToZip, exportReportsToPDF} from '@libs/actions/Export';
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
@@ -178,6 +179,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable react-hooks/refs -- Refs in this hook are used inside callbacks that capture stable references; the lint rule flags false positives for these patterns */
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
@@ -484,6 +486,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {accountID, email, login: currentUserLogin, localCurrencyCode} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const {activePolicyID, activePolicy, defaultWorkspaceName} = usePaymentContext();
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
@@ -2944,16 +2947,14 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
                 const runSubmit = (shouldResolveViolations?: boolean) => {
                     // The backend's bulk submit only covers the user's own reports, and can't resolve violations or pick an approver on a Submit plan workspace.
-                    // Its status modal can't finish offline either, and it can't record which copilot acted, so those selections are submitted report by report.
+                    // Those selections are submitted report by report.
                     const shouldSubmitInOneRequest =
-                        reportIDsToSubmit.size > 1 &&
+                        canQueueBulkAction(reportIDsToSubmit.size, isActingAsDelegate) &&
                         blockedReportIDs.size === 0 &&
-                        !delegateAccountID &&
                         !shouldResolveViolations &&
                         !doSelectedItemsBelongToSubmitPolicy &&
                         noReportsShouldMarkAsDone &&
-                        itemsToSubmit.every((item) => item.ownerAccountID === accountID) &&
-                        !getIsOffline();
+                        itemsToSubmit.every((item) => item.ownerAccountID === accountID);
                     if (shouldSubmitInOneRequest) {
                         queueBulkSubmitSelectedReports([...reportIDsToSubmit]);
                     } else {
@@ -3855,6 +3856,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         getPersonalDetailsByLogin,
         canMoveSelectedTransactions,
         isActionRunningOnSelection,
+        isActingAsDelegate,
     ]);
 
     // When the dropdown surfaces the export options directly there is no "Export" row above them, so on its own the

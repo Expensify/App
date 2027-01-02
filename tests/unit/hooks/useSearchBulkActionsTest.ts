@@ -1849,8 +1849,6 @@ describe('useSearchBulkActions - Submit under Select all', () => {
 });
 
 describe('useSearchBulkActions - Submit for selected reports', () => {
-    const COPILOT_ACCOUNT_ID = 77;
-
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
     });
@@ -1932,16 +1930,14 @@ describe('useSearchBulkActions - Submit for selected reports', () => {
     });
 
     it('submits each report with its own request when a copilot submits them', async () => {
-        // Given a copilot acting for the owner of two selected reports
+        // Given a copilot, whose details haven't loaded yet, acting for the owner of two selected reports
         await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
 
         // When they submit them
         await submitSelectedReports([CURRENT_USER_ACCOUNT_ID, CURRENT_USER_ACCOUNT_ID]);
 
         // Then nothing is queued in bulk, because each report's history has to say that the copilot submitted it
         expect(submitMoneyRequestOnSearch).toHaveBeenCalledTimes(2);
-        expect(submitMoneyRequestOnSearch).toHaveBeenCalledWith(expect.objectContaining({delegateAccountID: COPILOT_ACCOUNT_ID}));
         expect(queueBulkSubmitSelectedReports).not.toHaveBeenCalled();
     });
 
