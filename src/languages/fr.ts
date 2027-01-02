@@ -11271,6 +11271,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     },
                 },
                 autoCreateEntities: 'Créer automatiquement des employés/fournisseurs',
+                autoCreateEntitiesDescription: "Créer automatiquement les fiches fournisseurs des employés dans Dynamics 365 Business Central si elles n'existent pas déjà.",
                 exportToNextOpenPeriod: 'Exporter vers la prochaine période ouverte',
                 exportToNextOpenPeriodDescription:
                     'Lorsqu’une note de frais est datée dans une période clôturée de Dynamics 365 Business Central, elle est exportée vers la période ouverte suivante.',

@@ -1,5 +1,6 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
+import {updateBusinessCentralCanCreateVendors} from '@libs/actions/connections/BusinessCentral';
 import {updateNetSuiteCanCreateVendors} from '@libs/actions/connections/NetSuiteCommands';
 import {createPolicyVendor, isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import * as API from '@libs/API';
@@ -188,6 +189,121 @@ describe('Policy vendor creation', () => {
 
             // Then creation is not allowed
             expect(canCreatePolicyVendor(disabledNetSuitePolicy)).toBe(false);
+        });
+
+        it('returns true for configured Business Central admins only when canCreateVendors is enabled', () => {
+            // Given a configured Business Central workspace with canCreateVendors enabled
+            const basePolicy = createRandomPolicy(3);
+            const businessCentralAdminPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy3',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    businessCentral: createMock<Connections['businessCentral']>({
+                        config: {
+                            isConfigured: true,
+                            canCreateVendors: true,
+                        },
+                    }),
+                },
+            };
+
+            // When checking if an admin can create a vendor and resolving the integration name
+            // Then creation is allowed and returns Dynamics 365 Business Central
+            expect(canCreatePolicyVendor(businessCentralAdminPolicy)).toBe(true);
+            const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
+            expect(getVendorCreationIntegrationName(businessCentralAdminPolicy, mockTranslate)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.businessCentral);
+
+            // Given the Business Central toggle is turned off
+            const disabledBusinessCentralPolicy: Policy = {
+                ...businessCentralAdminPolicy,
+                connections: {
+                    businessCentral: createMock<Connections['businessCentral']>({
+                        config: {
+                            isConfigured: true,
+                            canCreateVendors: false,
+                        },
+                    }),
+                },
+            };
+
+            // Then creation is not allowed
+            expect(canCreatePolicyVendor(disabledBusinessCentralPolicy)).toBe(false);
+
+            // Given the Business Central connection is not configured
+            const unconfiguredBusinessCentralPolicy: Policy = {
+                ...businessCentralAdminPolicy,
+                connections: {
+                    businessCentral: createMock<Connections['businessCentral']>({
+                        config: {
+                            isConfigured: false,
+                            canCreateVendors: true,
+                        },
+                    }),
+                },
+            };
+
+            // Then creation is not allowed
+            expect(canCreatePolicyVendor(unconfiguredBusinessCentralPolicy)).toBe(false);
+        });
+
+        it('writes UpdateBusinessCentralCanCreateVendors with optimistic, success, and failure Onyx payloads', () => {
+            // Given a Business Central policy ID
+            // When the admin enables Create Dynamics 365 Business Central vendors
+            updateBusinessCentralCanCreateVendors('policy3', true, false);
+
+            // Then API.write is called with UpdateBusinessCentralCanCreateVendors and the expected optimistic/success/failure payloads
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            const [command, params, onyxData] = writeSpy.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_CAN_CREATE_VENDORS);
+            expect(params).toEqual({policyID: 'policy3', enabled: true});
+
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}policy3`;
+            expect(onyxData?.optimisticData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            businessCentral: {
+                                config: {
+                                    canCreateVendors: true,
+                                    pendingFields: {canCreateVendors: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                    errorFields: {canCreateVendors: null},
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(onyxData?.successData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            businessCentral: {
+                                config: {
+                                    pendingFields: {canCreateVendors: null},
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(onyxData?.failureData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            businessCentral: {
+                                config: {
+                                    canCreateVendors: false,
+                                    pendingFields: {canCreateVendors: null},
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
         });
 
         it('writes UpdateNetSuiteCanCreateVendors with optimistic, success, and failure Onyx payloads', () => {

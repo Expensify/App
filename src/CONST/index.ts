@@ -5346,6 +5346,7 @@ const CONST = {
         SETTLEMENTS_BANK_ACCOUNT_ID: 'settlementsBankAccountID',
         POSTING_MODE: 'postingMode',
         AUTO_CREATE_ENTITIES: 'autoCreateEntities',
+        CAN_CREATE_VENDORS: 'canCreateVendors',
     },
 
     BUSINESS_CENTRAL_EXPORT_DATE: {

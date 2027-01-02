@@ -11245,6 +11245,7 @@ Fügen Sie weitere Ausgabelimits hinzu, um den Cashflow Ihres Unternehmens zu sc
                     },
                 },
                 autoCreateEntities: 'Mitarbeitende/Lieferanten automatisch erstellen',
+                autoCreateEntitiesDescription: 'Lieferantendatensätze für Mitarbeitende automatisch in Dynamics 365 Business Central erstellen, wenn sie noch nicht vorhanden sind.',
                 exportToNextOpenPeriod: 'In die nächste offene Periode exportieren',
                 exportToNextOpenPeriodDescription:
                     'Wenn ein Bericht auf eine geschlossene Periode in Dynamics 365 Business Central datiert ist, wird er in die nächste offene Periode exportiert.',
