@@ -1,6 +1,7 @@
 import useNavigateToTransactionThread from '@hooks/useNavigateToTransactionThread';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
+import useSingleExpenseReportView from '@hooks/useSingleExpenseReportView';
 
 import {CAROUSEL_SOURCE, setActiveTransactionIDs} from '@libs/actions/TransactionThreadNavigation';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -29,9 +30,9 @@ type ReviewFlaggedExpenses = {
     count: number;
 
     /**
-     * Opens the flagged expenses for review. With multiple flagged expenses it opens the first one's transaction
-     * thread with the full set as the review carousel; with a single flagged expense it opens that expense report
-     * directly (see the handler for why).
+     * Opens the first flagged expense's transaction thread, with every flagged expense in the review carousel. In the
+     * expense view a single-expense report shows its expense, so that report opens instead when it is the only flagged
+     * expense or the layout is wide (see the handler for why).
      */
     reviewExpenses: () => void;
 };
@@ -216,6 +217,7 @@ function useReviewFlaggedExpenses(): ReviewFlaggedExpenses {
 
     const navigateToTransactionThread = useNavigateToTransactionThread();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
+    const {shouldUseSingleExpenseTableView} = useSingleExpenseReportView();
 
     // While blurred the row isn't pressable and the scan result is undefined, so expose a stable no-op
     // instead of a fresh closure. The Onyx collection subscriptions keep firing on background writes while blurred;
@@ -232,7 +234,9 @@ function useReviewFlaggedExpenses(): ReviewFlaggedExpenses {
 
               const siblingTransactionIDs = flaggedExpenses.map((flaggedExpense) => flaggedExpense.transactionID);
 
-              if (isOneTransactionReport(firstFlaggedReport) && (flaggedExpenses.length === 1 || !shouldUseNarrowLayout)) {
+              // A single-expense report shows its expense only in the expense view. In the table view it shows the expense
+              // as a row, but this to-do is for fixing the expense, so it opens the expense whatever view the user chose.
+              if (!shouldUseSingleExpenseTableView && isOneTransactionReport(firstFlaggedReport) && (flaggedExpenses.length === 1 || !shouldUseNarrowLayout)) {
                   // A lone flagged expense has nothing to page between, so it skips seeding the carousel entirely.
                   const shouldSeedCarousel = flaggedExpenses.length > 1;
                   const openReport = () =>
