@@ -5837,6 +5837,27 @@ const CONST = {
         CELEBRATION_OFFSCREEN_OFFSET: 360,
     },
 
+    /** The swipe between the expenses of a report */
+    EXPENSE_SWIPE: {
+        /** The strip along the left edge of the screen where a swipe still goes back */
+        BACK_SWIPE_WIDTH: 24,
+        ACTIVATION_DISTANCE: 10,
+        VERTICAL_TOLERANCE: 12,
+
+        /** The share of the screen a slow swipe has to cover to open the next expense */
+        MIN_DISTANCE_RATIO: 0.3,
+
+        /** The speed, in points per second, from which a swipe counts as a flick and opens the next expense at any distance */
+        MIN_VELOCITY: 300,
+
+        /** How much of the finger's movement the content follows when there is no expense on that side */
+        BOUNDARY_RESISTANCE: 0.2,
+        SETTLE_DURATION: 250,
+
+        /** Gives the current expense back when the other one has not opened by then */
+        MAX_OPEN_WAIT: 3000,
+    },
+
     /**
      * Timings of a Home to-do review moving from one report to the next, in ms. RESULT_FALLBACK_DURATION must exceed
      * RESULT_HOLD_DURATION + EXIT_DURATION so the fallback only restores the action button when the review did not move on.

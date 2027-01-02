@@ -1,6 +1,8 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import ExpenseSwipeProvider, {useExpenseSwipeControls} from '@components/ExpenseSwipe/ExpenseSwipeContext';
+import type {ExpenseSwipeControls} from '@components/ExpenseSwipe/types';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import type {MoneyRequestReportTransactionListController, TransactionListItemData} from '@components/MoneyRequestReportView/MoneyRequestReportTransactionList';
 import MoneyRequestReportTransactionList from '@components/MoneyRequestReportView/MoneyRequestReportTransactionList';
@@ -301,6 +303,42 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
         // otherwise Back would step to the previous expense instead of closing the RHP
         await waitFor(() => {
             expect(setParamsSpy).toHaveBeenCalledWith(expect.objectContaining({anchorTransactionID: SECOND_TRANSACTION_ID, backTo: ROUTES.HOME}));
+        });
+    });
+
+    it('shares its siblings with the swipe and opens them the same way the arrows do', async () => {
+        // Given the first of two expenses, whose sibling already has a thread
+        jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue(ROUTES.REPORT_WITH_ID.getRoute('origin'));
+        const setParamsSpy = jest.spyOn(Navigation, 'setParams').mockImplementation(() => {});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`, buildIOUActions());
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}thread2`, {reportID: 'thread2'});
+        const shared: {controls: ExpenseSwipeControls | null} = {controls: null};
+        function SwipeProbe() {
+            shared.controls = useExpenseSwipeControls();
+            return null;
+        }
+
+        // When the arrows render on a screen with a swipe area
+        render(
+            <LocaleContextProvider>
+                <ExpenseSwipeProvider>
+                    <MoneyRequestReportTransactionsNavigation currentTransactionID={FIRST_TRANSACTION_ID} />
+                    <SwipeProbe />
+                </ExpenseSwipeProvider>
+            </LocaleContextProvider>,
+        );
+        await waitForBatchedUpdates();
+
+        // Then the swipe has the next expense but no previous one, because the previous arrow is disabled on the first expense
+        expect(shared.controls?.previousExpense).toBeUndefined();
+        expect(shared.controls?.nextExpense).toEqual({transactionID: SECOND_TRANSACTION_ID, reportID: IOU_REPORT_ID, reportActionID: 'action2', threadReportID: 'thread2'});
+
+        // When the swipe lands on the next expense
+        act(() => shared.controls?.openNextExpense());
+
+        // Then it opens the thread a press on the arrow opens, so the two can't drift apart
+        await waitFor(() => {
+            expect(setParamsSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: 'thread2', anchorTransactionID: SECOND_TRANSACTION_ID}));
         });
     });
 });

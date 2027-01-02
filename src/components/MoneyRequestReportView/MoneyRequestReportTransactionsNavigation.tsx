@@ -1,3 +1,4 @@
+import {useExpenseSwipeControlsRef} from '@components/ExpenseSwipe/ExpenseSwipeContext';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PrevNextButtons from '@components/PrevNextButtons';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
@@ -40,7 +41,7 @@ import {findFocusedRoute, useIsFocused} from '@react-navigation/native';
 import {willAlertModalBecomeVisibleSelector} from '@selectors/Modal';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@selectors/Policy';
-import React, {startTransition, useEffect, useRef} from 'react';
+import React, {startTransition, useEffect, useImperativeHandle, useRef} from 'react';
 import {View} from 'react-native';
 
 import MoneyRequestReportNavigationCounter from './MoneyRequestReportNavigationCounter';
@@ -497,6 +498,31 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
 
     const canNavigateToPrevious = canResolveSibling(prevTransactionID, prevTransaction, prevParentReportAction);
     const canNavigateToNext = canResolveSibling(nextTransactionID, nextTransaction, nextParentReportAction);
+
+    const swipeControlsRef = useExpenseSwipeControlsRef();
+    useImperativeHandle(swipeControlsRef, () => ({
+        previousExpense:
+            canNavigateToPrevious && prevTransactionID
+                ? {
+                      transactionID: prevTransactionID,
+                      reportID: prevParentReportID,
+                      reportActionID: prevParentReportAction?.reportActionID,
+                      threadReportID: prevParentReportAction?.childReportID,
+                  }
+                : undefined,
+        nextExpense:
+            canNavigateToNext && nextTransactionID
+                ? {
+                      transactionID: nextTransactionID,
+                      reportID: nextParentReportID,
+                      reportActionID: nextParentReportAction?.reportActionID,
+                      threadReportID: nextParentReportAction?.childReportID,
+                  }
+                : undefined,
+        openPreviousExpense: () => onPrevious(undefined),
+        openNextExpense: () => onNext(undefined),
+    }));
+
     const isArrowKeyNavigationActive = isWeb && isFocused && !isModalOpenOnTop && transactionIDsList.length > 1 && currentTransactionIndex !== -1;
 
     // The arrow keys mirror the on-screen arrows. Text inputs keep them for editing, and a key already handled by
