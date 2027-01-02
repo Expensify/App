@@ -330,11 +330,11 @@ describe('DebugTabView', () => {
             expect(StyleSheet.flatten(placeholder?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
         });
 
-        it('does not reserve bottom space for the top-anchored Account banner', async () => {
+        it('reserves space for the Account banner at the bottom of the sidebar', async () => {
             // Given a wide Account tab with a contact method error
             setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
 
-            // When the real banner and the bottom placeholder are rendered
+            // When the real banner and the placeholder the Account page renders after its list are rendered
             renderWithNavigation(
                 <NavigatorTabBarVisibleContext.Provider value>
                     <DebugTabView selectedTab={NAVIGATION_TABS.SETTINGS} />
@@ -342,16 +342,22 @@ describe('DebugTabView', () => {
                 </NavigatorTabBarVisibleContext.Provider>,
             );
 
-            // Then the banner shows, but no invisible bottom copy leaves a gap
+            // Then the banner shows, and an invisible copy in normal flow keeps its height so the last menu item stays above it
             expect(await screen.findByTestId('DebugTabView')).toBeOnTheScreen();
-            expect(screen.getAllByText("There's a problem with a contact method", {includeHiddenElements: true})).toHaveLength(1);
+            expect(screen.getAllByText("There's a problem with a contact method", {includeHiddenElements: true})).toHaveLength(2);
+            const placeholder = screen.UNSAFE_getAllByType(View).find((view) => view.props['aria-hidden'] === true && view.props.pointerEvents === 'none');
+            expect(placeholder).toBeDefined();
+            expect(StyleSheet.flatten(placeholder?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
         });
 
-        it('positions at sidebar width for settings tab', async () => {
+        it('anchors the settings banner to the bottom of the sidebar, clear of the Account header', async () => {
+            // Given a wide Account tab with a contact method error
             setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
 
+            // When the banner is rendered
             renderWithNavigation(<DebugTabView selectedTab={NAVIGATION_TABS.SETTINGS} />);
 
+            // Then it sits at the bottom of the sidebar at the sidebar's width, so it can't cover the header with the account switcher
             const container = await screen.findByTestId('DebugTabViewContainer');
             expect(container.props.pointerEvents).toBe('box-none');
             const style: unknown = container.props.style;
@@ -360,11 +366,12 @@ describe('DebugTabView', () => {
             }
             expect(style.at(0)).toEqual(
                 expect.objectContaining({
-                    top: 0,
+                    bottom: 0,
                     left: variables.navigationTabBarSize,
                     width: variables.sideBarWithLHBWidth - variables.cropBorderWidth,
                 }),
             );
+            expect(style.at(0)).not.toHaveProperty('top');
         });
 
         it('positions at full width for workspaces tab', async () => {

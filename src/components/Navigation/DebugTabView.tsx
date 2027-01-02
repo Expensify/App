@@ -241,15 +241,14 @@ function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
         return null;
     }
 
-    let positionStyle: {bottom?: number; top?: number; left: number; right?: number; width?: number};
-    const verticalAnchor = selectedTab === NAVIGATION_TABS.SETTINGS && !shouldUseNarrowLayout ? {top: 0} : {bottom: 0};
+    let positionStyle: {bottom: number; left: number; right?: number; width?: number};
     if (shouldUseNarrowLayout) {
         positionStyle = {bottom: 0, left: 0, right: 0};
     } else if (isOnFullWidthTabRoot) {
-        positionStyle = {...verticalAnchor, left: navigationBarWidth, width: windowWidth - navigationBarWidth - sidePanelOffset};
+        positionStyle = {bottom: 0, left: navigationBarWidth, width: windowWidth - navigationBarWidth - sidePanelOffset};
     } else {
         const lhnWidth = selectedTab === NAVIGATION_TABS.INBOX ? variables.inboxSideBarWidth : variables.sideBarWithLHBWidth;
-        positionStyle = {...verticalAnchor, left: navigationBarWidth, width: lhnWidth - variables.cropBorderWidth};
+        positionStyle = {bottom: 0, left: navigationBarWidth, width: lhnWidth - variables.cropBorderWidth};
     }
 
     // pAbsolute is only applied on wide layouts. On narrow layout the bar is placed by its parent
@@ -291,7 +290,7 @@ function DebugTabView({selectedTab, isPlaceholder = false}: Props) {
                         src={icons.DotIndicator}
                         fill={indicator}
                     />
-                    {!!message && <Text style={[StyleUtils.getColorStyle(theme.text), styles.lh20]}>{translate(message)}</Text>}
+                    {!!message && <Text style={[StyleUtils.getColorStyle(theme.text), styles.lh20, styles.flexShrink1]}>{translate(message)}</Text>}
                 </View>
                 <Button
                     onPress={navigateTo}
