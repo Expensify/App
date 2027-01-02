@@ -93,5 +93,30 @@ describe('ImportCategoriesUtils', () => {
                 {name: 'Meals', enabled: true, 'GL Code': '', maxExpenseAmount: 29939300, maxAmountNoReceipt: 100000},
             ]);
         });
+
+        it('preserves existing GL codes for HTML-encoded categories when the GL Code column is not mapped', () => {
+            // Given a workspace with an existing HTML-encoded category ("Meals &amp; Entertainment") that has a GL code,
+            // and a CSV updating its enabled state using the plain-text name ("Meals & Entertainment") without mapping GL Code
+            const spreadsheet = buildSpreadsheet(
+                [
+                    ['Name', 'Enabled'],
+                    ['Meals & Entertainment', 'FALSE'],
+                ],
+                [CONST.CSV_IMPORT_COLUMNS.NAME, CONST.CSV_IMPORT_COLUMNS.ENABLED],
+            );
+            const policyCategories: PolicyCategories = {
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                'Meals &amp; Entertainment': {name: 'Meals &amp; Entertainment', enabled: true, 'GL Code': '6200'},
+            };
+
+            // When the categories are built from the spreadsheet
+            const categories = buildCategoriesFromSpreadsheet(spreadsheet, policyCategories);
+
+            // Then the existing GL code is preserved instead of being overwritten with an empty string
+            expect(categories).toStrictEqual([
+                // eslint-disable-next-line @typescript-eslint/naming-convention
+                {name: 'Meals & Entertainment', enabled: false, 'GL Code': '6200'},
+            ]);
+        });
     });
 });
