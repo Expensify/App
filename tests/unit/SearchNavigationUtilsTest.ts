@@ -355,22 +355,42 @@ describe('SearchNavigationUtils', () => {
             // When the Expenses search is shown on the mounted page with the tab navigator to focus Search in
             showSpendTabSearchOnMountedSearchPage(getSpendTabSearch(SEARCH_KEYS.EXPENSES), undefined, jest.fn(), searchNavigatorState, 'tab-state-key');
 
-            // Then the page first takes the default Expenses search in place of the search it had, with no step added
-            // to its params history, so Android Back from Search returns to the tab the press came from. The route
-            // keeps its key, so the page stays mounted. The tab navigator then jumps to the Search tab as it is.
-            const reset = mockNavigationRefDispatch.mock.calls.at(0)?.at(0);
+            // Then the page first takes the default Expenses search in place of the search it had. Replacing the params
+            // restarts the params history of the page, so Android Back from Search returns to the tab the press came
+            // from and not to a search left from an earlier visit. No route is reset, so the page stays mounted. The
+            // tab navigator then jumps to the Search tab as it is.
+            const replaceParams = mockNavigationRefDispatch.mock.calls.at(0)?.at(0);
             const jumpTo = mockNavigationRefDispatch.mock.calls.at(1)?.at(0);
-            expect(reset).toEqual(
-                expect.objectContaining({
-                    type: 'RESET',
-                    payload: expect.objectContaining({
-                        key: 'search-state-key',
-                        routes: [{...searchRootRoute, params: {q: EXPENSES_QUERY, name: undefined, rawQuery: undefined, searchKey: SEARCH_KEYS.EXPENSES}}],
-                    }),
-                    target: 'search-state-key',
-                }),
-            );
+            expect(replaceParams).toEqual({
+                type: CONST.NAVIGATION.ACTION_TYPE.REPLACE_PARAMS,
+                payload: {params: {q: EXPENSES_QUERY, name: undefined, rawQuery: undefined, searchKey: SEARCH_KEYS.EXPENSES}},
+                target: 'search-state-key',
+            });
             expect(jumpTo).toEqual(expect.objectContaining({type: 'JUMP_TO', payload: expect.objectContaining({name: NAVIGATORS.SEARCH_FULLSCREEN_NAVIGATOR}), target: 'tab-state-key'}));
+        });
+
+        it('keeps only the Search page on top when the press came from another tab and other pages were left under it', () => {
+            // Given a Search navigator left with a second Search page on top of the first, as a More menu search opened from Reports leaves it, while another tab is focused
+            const searchPageOnTop = {key: 'search-root-on-top-key', name: SCREENS.SEARCH.ROOT, params: {q: EXPENSES_QUERY, searchKey: SEARCH_KEYS.EXPENSES}};
+            const stateWithTwoPages: NavigationState = {...searchNavigatorState, index: 1, routes: [searchRootRoute, searchPageOnTop]};
+
+            // When the Reports search is shown on the mounted page with the tab navigator to focus Search in
+            showSpendTabSearchOnMountedSearchPage(getSpendTabSearch(SEARCH_KEYS.REPORTS), undefined, jest.fn(), stateWithTwoPages, 'tab-state-key');
+
+            // Then the navigator is first reset to the page on top alone, because the page under it would take a Back
+            // press of its own before Android Back returns to the tab the press came from. The page keeps its key, so
+            // it stays mounted, and it takes the new search and the Search tab is focused as with a single page.
+            const dispatchedActions = mockNavigationRefDispatch.mock.calls.map((call) => call.at(0));
+            expect(dispatchedActions).toHaveLength(3);
+            expect(dispatchedActions.at(0)).toEqual(
+                expect.objectContaining({type: 'RESET', payload: expect.objectContaining({key: 'search-state-key', index: 0, routes: [searchPageOnTop]}), target: 'search-state-key'}),
+            );
+            expect(dispatchedActions.at(1)).toEqual({
+                type: CONST.NAVIGATION.ACTION_TYPE.REPLACE_PARAMS,
+                payload: {params: {q: REPORTS_QUERY, name: undefined, rawQuery: undefined, searchKey: SEARCH_KEYS.REPORTS}},
+                target: 'search-state-key',
+            });
+            expect(dispatchedActions.at(2)).toEqual(expect.objectContaining({type: 'JUMP_TO', target: 'tab-state-key'}));
         });
     });
 });
