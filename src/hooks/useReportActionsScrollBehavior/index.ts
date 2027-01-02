@@ -27,26 +27,25 @@ import type {NativeScrollEvent, NativeSyntheticEvent} from 'react-native';
 import {useRoute} from '@react-navigation/native';
 import {useEffect, useEffectEvent, useState} from 'react';
 
-import type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult} from './types';
+import type {ReadyReportActionsList, UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult} from './types';
 
 import useReportActionsAutoScroll from './useReportActionsAutoScroll';
 import useReportActionsJumpActions from './useReportActionsJumpActions';
 import useReportActionsOpeningPosition from './useReportActionsOpeningPosition';
 
 function useReportActionsScrollBehavior({
+    listID,
     reportID,
     transactionThreadReport,
     sortedVisibleReportActions,
     renderedVisibleReportActions,
     reportActionIDToDisplayIndex,
     keyExtractor,
-    hasScrolledOverThreshold,
     markNewestActionAsRead,
     completeSkippedMarkAsRead,
     unreadMarkerReportActionID,
     unreadMarkerReportActionIndex,
     hasNewerActions,
-    draftAutoScrollKey,
     actionBadgeTargetIndex,
     hasJumpedToNewestActions,
     jumpToNewestActions,
@@ -62,27 +61,43 @@ function useReportActionsScrollBehavior({
 
     const newestAction = sortedVisibleReportActions.at(0);
     const lastVisibleActionCreated = getReportLastVisibleActionCreated(reportLastVisibleAction, transactionThreadReport);
-    const hasNewestReportAction = newestAction?.created === lastVisibleActionCreated || isReportPreviewAction(newestAction);
+    // A report preview can be the newest loaded action of a historical page. While newer pages are missing, loading
+    // the next one must not read as a new message, or each page would scroll to its end and request another.
+    const hasNewestReportAction = !hasNewerActions && (newestAction?.created === lastVisibleActionCreated || isReportPreviewAction(newestAction));
     // Only a report that isn't a thread shows welcome content in its created row. A thread's created row shows the parent message, the task or the expense, which can be taller than the window.
     const hasMessages = hasNewerActions || isReportThread || renderedVisibleReportActions.some((action) => !isCreatedAction(action));
 
-    const {shouldFocusToTopOnMount, initialScrollKey, maintainVisibleContentPosition, initialScrollIndex, initialScrollIndexParams, releaseAutoscrollToTop} = useReportActionsOpeningPosition(
-        {
-            reportID,
-            sortedVisibleReportActions,
-            renderedVisibleReportActions,
-            reportActionIDToDisplayIndex,
-            keyExtractor,
-            hasScrolledOverThreshold,
-            unreadMarkerReportActionID,
-            hasNewerActions,
-            shouldScrollToLatest: route?.params?.[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST],
-            linkedReportActionID,
-            hasJumpedToNewestActions,
-        },
-    );
+    const [readyList, setReadyList] = useState<ReadyReportActionsList>();
 
-    const [shouldDisablePillTracking, setShouldDisablePillTracking] = useState(!!initialScrollKey);
+    const {
+        initialScrollIndex,
+        initialScrollIndexParams,
+        shouldShowNewerActionsSkeleton,
+        shouldShowSkeletonBelowLinkedAction,
+        hasRowsBelowLinkedAction,
+        hideSkeletonBelowLinkedAction,
+        onReady,
+        onItemSizeChanged,
+        trackLinkedMessageScroll,
+        stopLinkedMessagePositioning,
+        isLinkedActionSettling,
+        unreadExpenseID,
+    } = useReportActionsOpeningPosition({
+        listID,
+        reportID,
+        sortedVisibleReportActions,
+        renderedVisibleReportActions,
+        reportActionIDToDisplayIndex,
+        keyExtractor,
+        unreadMarkerReportActionID,
+        hasNewerActions,
+        shouldScrollToLatest: route?.params?.[REPORT_LINK_ROUTE_PARAMS.SHOULD_SCROLL_TO_LATEST],
+        linkedReportActionID,
+        hasJumpedToNewestActions,
+        readyList,
+    });
+
+    const shouldDisablePillTracking = readyList?.listID !== listID;
 
     const {
         isFloatingMessageCounterVisible,
@@ -100,30 +115,22 @@ function useReportActionsScrollBehavior({
         onUnreadActionVisible: completeSkippedMarkAsRead,
         hasNewerActions,
         unreadMarkerReportActionIndex,
-        isInverted: true,
+        isInverted: false,
         // The list is hidden behind the expanded composer, so scrolling it must not bring the Latest messages pill back
         shouldDisablePillTracking: shouldDisablePillTracking || isComposerFullSize,
         onTrackScrolling: (event: NativeSyntheticEvent<NativeScrollEvent>) => {
             const {contentOffset, contentSize, layoutMeasurement} = event.nativeEvent;
-            scrollOffsetRef.current = contentOffset.y;
+            const distanceToNewestEnd = contentSize.height - layoutMeasurement.height - contentOffset.y;
+            scrollOffsetRef.current = Math.max(0, distanceToNewestEnd);
             syncScrollSharedValues({
-                offset: contentOffset.y,
-                distanceToOldestEnd: contentSize.height - layoutMeasurement.height - contentOffset.y,
-                distanceToNewestEnd: contentOffset.y,
+                offset: -contentOffset.y,
+                distanceToOldestEnd: contentOffset.y,
+                distanceToNewestEnd,
                 viewportHeight: layoutMeasurement.height,
             });
         },
         actionBadgeTargetIndex,
-        getVisibleIndexRange: () => {
-            const list = getListRef()?.current;
-            // getLayout is the one accessor that does not throw before FlashList has laid out
-            if (!list?.getLayout?.(0)) {
-                return undefined;
-            }
-            const range = list.computeVisibleIndices?.();
-            // An empty viewport comes back as {-1, -2}, which would read as "target above", so fall back to the reported items
-            return range && range.startIndex >= 0 ? range : undefined;
-        },
+        getVisibleIndexRange: () => getListRef()?.current?.computeVisibleIndices?.(),
         hasMessages,
     });
 
@@ -139,7 +146,7 @@ function useReportActionsScrollBehavior({
         syncPillAfterComposerCollapse();
     }, [isComposerFullSize]);
 
-    const {flushPendingScrollToBottom, jumpToNewestMessages} = useReportActionsNewActionLiveTail({
+    const {isScrollToBottomEnabled, completeScrollToBottom, jumpToNewestMessages} = useReportActionsNewActionLiveTail({
         reportID,
         reportScrollManager,
         resetScrollOffset: () => {
@@ -150,16 +157,28 @@ function useReportActionsScrollBehavior({
         hasNewerActions,
         linkedReportActionID,
         hasNewestReportAction,
-        sortedVisibleReportActions,
+        renderedVisibleReportActions,
         jumpToNewestActions,
     });
+
+    // Consume an explicit live-tail request after the data render, not on an unrelated future
+    // viewport layout (for example, opening the keyboard after the user has scrolled away).
+    useEffect(() => {
+        if (!isScrollToBottomEnabled) {
+            return;
+        }
+        reportScrollManager.scrollToBottom();
+        // The list can already sit at the bottom, so no scroll event corrects the offset left by the linked message.
+        // Sync it here, or the next content size change shows the Latest messages pill again.
+        scrollOffsetRef.current = 0;
+        setIsFloatingMessageCounterVisible(false);
+        completeScrollToBottom();
+    }, [isScrollToBottomEnabled, reportScrollManager, scrollOffsetRef, setIsFloatingMessageCounterVisible, completeScrollToBottom]);
 
     useReportActionsAutoScroll({
         reportID,
         sortedVisibleReportActions,
-        draftAutoScrollKey,
-        initialScrollKey,
-        shouldFocusToTopOnMount,
+        stopLinkedMessagePositioning,
         linkedReportActionID,
         reportScrollManager,
         scrollOffsetRef,
@@ -168,10 +187,11 @@ function useReportActionsScrollBehavior({
         setIsFloatingMessageCounterVisible,
     });
 
-    const {scrollToBottomAndMarkReportAsRead, scrollToActionBadgeTarget} = useReportActionsJumpActions({
+    const {scrollToBottomAndMarkReportAsRead, scrollToLatest, scrollToActionBadgeTarget} = useReportActionsJumpActions({
         markNewestActionAsRead,
         unreadMarkerReportActionIndex,
         actionBadgeTargetIndex,
+        stopLinkedMessagePositioning,
         reportScrollManager,
         hasNewestReportAction,
         isComposerFullSize,
@@ -181,16 +201,16 @@ function useReportActionsScrollBehavior({
         setIsActionBadgeBelowViewport,
     });
 
-    // Data is ready at the moment FlashList finishes its first render.
     const onLoad = () => {
-        if (shouldDisablePillTracking) {
-            // Wait one frame so the initial positioning can settle, then disable it.
-            requestAnimationFrame(() => {
-                setShouldDisablePillTracking(false);
-                updatePillVisibility();
-            });
+        onReady();
+        if (!shouldDisablePillTracking) {
+            return;
         }
-        releaseAutoscrollToTop();
+        // Wait one frame so the initial positioning can settle, then mark this list ready.
+        requestAnimationFrame(() => {
+            setReadyList({listID, unreadExpenseID});
+            updatePillVisibility();
+        });
     };
 
     return {
@@ -200,14 +220,19 @@ function useReportActionsScrollBehavior({
         isActionBadgeAboveViewport,
         isActionBadgeBelowViewport,
         scrollToBottomAndMarkReportAsRead,
+        scrollToLatest,
         scrollToActionBadgeTarget,
-        flushPendingScrollToBottom,
-        shouldFocusToTopOnMount,
-        initialScrollKey,
-        maintainVisibleContentPosition,
         initialScrollIndex,
         initialScrollIndexParams,
+        shouldShowNewerActionsSkeleton,
+        shouldShowSkeletonBelowLinkedAction,
+        hasRowsBelowLinkedAction,
+        hideSkeletonBelowLinkedAction,
         onLoad,
+        onItemSizeChanged,
+        trackLinkedMessageScroll,
+        stopLinkedMessagePositioning,
+        isLinkedActionSettling,
     };
 }
 

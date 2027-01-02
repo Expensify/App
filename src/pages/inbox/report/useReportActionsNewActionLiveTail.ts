@@ -43,13 +43,16 @@ type UseReportActionsNewActionLiveTailParams = {
     hasNewerActions: boolean;
     linkedReportActionID: string | undefined;
     hasNewestReportAction: boolean;
-    sortedVisibleReportActions: OnyxTypes.ReportAction[];
+    /** Actions rendered by the list in chronological order. */
+    renderedVisibleReportActions: OnyxTypes.ReportAction[];
     jumpToNewestActions: () => void;
 };
 
+const PENDING_SENT_ACTION_TIMEOUT_MS = 5000;
+
 /**
  * Owns subscribe-to-new-action scrolling and the jump to the newest messages that the "Latest messages" pill and a send share.
- * The list calls flushPendingScrollToBottom after layout or a content size change.
+ * The caller scrolls after the data render while isScrollToBottomEnabled is set, then calls completeScrollToBottom.
  */
 function useReportActionsNewActionLiveTail({
     reportID,
@@ -60,7 +63,7 @@ function useReportActionsNewActionLiveTail({
     hasNewerActions,
     linkedReportActionID,
     hasNewestReportAction,
-    sortedVisibleReportActions,
+    renderedVisibleReportActions,
     jumpToNewestActions,
 }: UseReportActionsNewActionLiveTailParams) {
     const navigation = useNavigation<PlatformStackNavigationProp<ReportsSplitNavigatorParamList, typeof SCREENS.REPORT>>();
@@ -68,6 +71,15 @@ function useReportActionsNewActionLiveTail({
     const {openSidePanel} = useSidePanelActions();
     const [policyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, {selector: getReportPolicyID});
     const [isScrollToBottomEnabled, setIsScrollToBottomEnabled] = useState(false);
+    const [pendingScrollActionID, setPendingScrollActionID] = useState<string>();
+    const [scrollRequestReportID, setScrollRequestReportID] = useState(reportID);
+    if (scrollRequestReportID !== reportID) {
+        setScrollRequestReportID(reportID);
+        setIsScrollToBottomEnabled(false);
+        setPendingScrollActionID(undefined);
+    }
+
+    const isPendingScrollActionRendered = !!pendingScrollActionID && renderedVisibleReportActions.some((item) => item.reportActionID === pendingScrollActionID);
 
     const openReportAtLiveTail = async () => {
         const [conciergeReportID, introSelected, onboarding, session, fullPolicySnapshotData] = await Onyx.multiGet([
@@ -92,27 +104,20 @@ function useReportActionsNewActionLiveTail({
         });
     };
 
-    const scrollToBottom = () => {
-        setIsFloatingMessageCounterVisible(false);
-        reportScrollManager.scrollToBottom();
-        setIsScrollToBottomEnabled(true);
-    };
-
     const jumpToNewestMessages = () => {
         jumpToNewestActions();
         // A skeleton can take the place of the list, and the offset outlives it, so a leftover one would bring the pill back.
         resetScrollOffset();
+        setIsFloatingMessageCounterVisible(false);
+        setIsScrollToBottomEnabled(true);
 
-        // Without a link the list and the route stay the same, so scroll and request the newest page here.
+        // Without a link the route stays the same, so request the newest page here.
         if (!linkedReportActionID) {
-            scrollToBottom();
             openReportAtLiveTail();
             return;
         }
 
-        // Clearing the link makes the screen request the newest page and remounts the list, which scrolls once it has laid out.
-        setIsFloatingMessageCounterVisible(false);
-        setIsScrollToBottomEnabled(true);
+        // Clearing the link makes the screen request the newest page.
         // The side panel builds its route from its own state, so its link is cleared there.
         if (isInSidePanel) {
             openSidePanel({reportID});
@@ -122,7 +127,18 @@ function useReportActionsNewActionLiveTail({
         navigation.setParams({reportActionID: ''});
     };
 
-    const scrollToBottomForCurrentUserAction = useEffectEvent((isFromCurrentUser: boolean, action?: OnyxTypes.ReportAction) => {
+    useEffect(() => {
+        if (!pendingScrollActionID) {
+            return;
+        }
+
+        // The optimistic row normally arrives immediately. A filtered or failed row must not
+        // scroll the reader much later when pagination or reconnecting makes it visible.
+        const timeout = setTimeout(() => setPendingScrollActionID(undefined), PENDING_SENT_ACTION_TIMEOUT_MS);
+        return () => clearTimeout(timeout);
+    }, [pendingScrollActionID]);
+
+    const scrollToBottomForCurrentUserAction = useEffectEvent<Parameters<typeof subscribeToNewActionEvent>[1]>((isFromCurrentUser, action, source = 'local') => {
         TransitionTracker.runAfterTransitions({
             callback: () => {
                 // If a new comment is added and it's from the current user scroll to the bottom otherwise leave the user positioned where
@@ -130,20 +146,29 @@ function useReportActionsNewActionLiveTail({
                 if (!isFromCurrentUser || (!isReportTopmostSplitNavigator() && !Navigation.getReportRHPActiveRoute())) {
                     return;
                 }
+                // A realtime echo can represent an edit or deletion, whereas local payload-less
+                // notifications from money requests still need the usual live-tail behavior.
+                const isRealtimeEventWithoutAction = !action && source === 'realtime';
+                if (isRealtimeEventWithoutAction) {
+                    return;
+                }
 
-                // Only the scrollToBottom() branch should arm the pending scroll-to-bottom flush. Arming it for the report preview too
-                // would queue a competing scrollToBottom() that fights the scrollToIndex() jump to it.
                 if (action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW) {
-                    const index = sortedVisibleReportActions.findIndex((item) => item.reportActionID === action.reportActionID);
-                    if (index > 0) {
+                    const index = renderedVisibleReportActions.findIndex((item) => item.reportActionID === action.reportActionID);
+                    setIsFloatingMessageCounterVisible(false);
+                    const isPreviewBeforeNewestAction = index >= 0 && index < renderedVisibleReportActions.length - 1;
+                    if (isPreviewBeforeNewestAction) {
                         setTimeout(() => {
                             reportScrollManager.scrollToIndex(index);
                         }, 100);
                         return;
                     }
-                    scrollToBottom();
+                    reportScrollManager.scrollToBottom();
                     return;
                 }
+
+                // The sent action can render after the jump, so its row needs its own scroll.
+                setPendingScrollActionID(action?.reportActionID);
 
                 // An unread marker only needs the jump when the newest actions are not loaded yet. When they are, they are
                 // just off-screen, so scroll to them directly instead of waiting on a network round trip.
@@ -152,21 +177,19 @@ function useReportActionsNewActionLiveTail({
                     jumpToNewestMessages();
                     return;
                 }
-                scrollToBottom();
+                setIsFloatingMessageCounterVisible(false);
+                if (!action?.reportActionID) {
+                    setIsScrollToBottomEnabled(true);
+                }
             },
         });
     });
 
-    const flushPendingScrollToBottom = () => {
-        if (!isScrollToBottomEnabled) {
-            return;
-        }
-        reportScrollManager.scrollToBottom();
-        // A list remounted at the live tail may not emit a scroll event, leaving the offset from the linked message.
-        // Reset it so the next content size change doesn't restore the Latest messages pill.
-        resetScrollOffset();
-        setIsFloatingMessageCounterVisible(false);
+    const completeScrollToBottom = () => {
         setIsScrollToBottomEnabled(false);
+        if (isPendingScrollActionRendered) {
+            setPendingScrollActionID(undefined);
+        }
     };
 
     useEffect(() => {
@@ -197,7 +220,9 @@ function useReportActionsNewActionLiveTail({
     }, [reportID]);
 
     return {
-        flushPendingScrollToBottom,
+        // The list stays mounted when a jump clears the link, so scrolling before that would only reach the end of the linked page.
+        isScrollToBottomEnabled: !linkedReportActionID && (isScrollToBottomEnabled || isPendingScrollActionRendered),
+        completeScrollToBottom,
         jumpToNewestMessages,
     };
 }

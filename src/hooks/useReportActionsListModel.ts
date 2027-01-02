@@ -79,8 +79,10 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     // The skeleton can hold the list content back until OpenReport finishes, so the guard, which stays mounted, remembers seeing it run
     const hasSeenReportLoad = useInitial(isReportLoadPending ? true : undefined);
     const isLoadingInitialReportActions = reportLoadingState?.isLoadingInitialReportActions;
+    const isInitialReportLoadPending = !hasOnceLoadedReportActions && (isReportLoadPending || isLoadingInitialReportActions !== false);
     const isLoadingOlderReportActions = reportLoadingState?.isLoadingOlderReportActions;
     const hasLoadingOlderReportActionsError = reportLoadingState?.hasLoadingOlderReportActionsError;
+    const hasLoadingNewerReportActionsError = reportLoadingState?.hasLoadingNewerReportActionsError;
 
     const {setShowFullHistory: setConciergeShowFullHistory} = useConciergeChatHistoryActions();
     const {
@@ -98,6 +100,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
 
     const [reportActionPages] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}`);
     const [reportPaginationState] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_PAGINATION_STATE}${reportID}`);
+    const [hasReportActionPages = false] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS_PAGES}${reportID}`, {selector: (pages) => !!pages?.length});
 
     const {loadOlderChats, loadNewerChats, currentReportOldestActionID} = useLoadReportActions({
         reportID,
@@ -152,6 +155,7 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         isLoadingInitialReportActions,
         isLoadingApp: isAppLoadPending,
         reportActionsLength: reportActions.length,
+        hasReportActionPages,
         oldestReportActionID: currentReportOldestActionID,
         hasOlderActions,
         hasNewerActions,
@@ -169,10 +173,15 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const state = {
         report: stableReport,
         hasOnceLoadedReportActions,
+        isInitialReportLoadPending,
+        hasLoadingOlderReportActionsError,
+        hasLoadingNewerReportActionsError,
+        hasOlderActions,
         // Pagination reports no older actions until a load stores pages, so a pending report load may still bring some.
         isWaitingForOlderActions: hasOlderActions || isReportLoadPending,
         hasReportLoadFinished: !!hasSeenReportLoad && !isReportLoadPending,
         hasNewerActions,
+        oldestReportActionID: currentReportOldestActionID,
         sortedAllReportActions,
         oldestUnreadReportAction,
         hasJumpedToNewestActions: isUnreadAnchorReleased,

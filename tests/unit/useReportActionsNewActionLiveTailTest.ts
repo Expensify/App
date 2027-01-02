@@ -19,7 +19,7 @@ const mockNavigationSetParams = jest.fn();
 const mockGlobalSetParams = jest.fn();
 const mockOpenReport = jest.fn();
 const mockLogAlert = jest.fn();
-let newActionHandler: ((isFromCurrentUser: boolean, action?: ReportAction) => void) | undefined;
+let newActionHandler: ((isFromCurrentUser: boolean, action?: ReportAction, source?: 'local' | 'realtime') => void) | undefined;
 
 jest.mock('@libs/Log', () => ({
     __esModule: true,
@@ -85,7 +85,7 @@ jest.mock('@libs/actions/Report', () => ({
 }));
 
 jest.mock('@libs/actions/Report/reportActionSubscribers', () => ({
-    subscribeToNewActionEvent: (_reportID: string, callback: (isFromCurrentUser: boolean, action?: ReportAction) => void) => {
+    subscribeToNewActionEvent: (_reportID: string, callback: (isFromCurrentUser: boolean, action?: ReportAction, source?: 'local' | 'realtime') => void) => {
         newActionHandler = callback;
         return jest.fn();
     },
@@ -110,7 +110,7 @@ function buildParams(overrides: Partial<HookParams> = {}): HookParams {
         hasNewerActions: true,
         linkedReportActionID: undefined,
         hasNewestReportAction: false,
-        sortedVisibleReportActions: [],
+        renderedVisibleReportActions: [],
         jumpToNewestActions: jest.fn(),
         ...overrides,
     };
@@ -174,31 +174,139 @@ describe('useReportActionsNewActionLiveTail', () => {
         expect(mockGlobalSetParams).not.toHaveBeenCalled();
         expect(mockOpenReport).not.toHaveBeenCalled();
 
-        // And the old list doesn't scroll, but the offset and pill it leaves behind are cleared, because a skeleton can replace the list before it lays out again
-        expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
+        // And no scroll is requested yet, because the list stays mounted and would scroll to the end of the old page. The offset and pill
+        // it leaves behind are cleared, because a skeleton can replace the list before it lays out again
+        expect(result.current.isScrollToBottomEnabled).toBe(false);
         expect(params.resetScrollOffset).toHaveBeenCalledTimes(1);
         expect(params.setIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
 
-        // When the list without the link lays out
+        // When the list renders without the link
         rerender({...params, linkedReportActionID: ''});
-        act(() => result.current.flushPendingScrollToBottom());
 
-        // Then it scrolls to the newest message and keeps the old page, so the link still shows the messages around it when opened offline
-        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+        // Then it's asked to scroll to the newest message once, and the old page stays, so the link still shows the messages around it when opened offline
+        expect(result.current.isScrollToBottomEnabled).toBe(true);
+        act(() => result.current.completeScrollToBottom());
+        expect(result.current.isScrollToBottomEnabled).toBe(false);
         expect(await getPages(params.reportID)).toEqual(OLD_PAGES);
     });
 
-    it('does nothing on layout when no scroll is pending', () => {
-        // Given a list that has not requested a deferred scroll
-        const params = buildParams();
-        const {result} = renderHook(() => useReportActionsNewActionLiveTail(params));
+    it('scrolls again once a comment sent from an old message renders after the jump', () => {
+        // Given a comment sent from an old message, whose list already scrolled to the cached newest messages
+        const action = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        const params = buildParams({linkedReportActionID: '2'});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        act(() => newActionHandler?.(true, action));
+        rerender({...params, linkedReportActionID: ''});
+        act(() => result.current.completeScrollToBottom());
 
-        // When the list lays out
-        act(() => result.current.flushPendingScrollToBottom());
+        // When the sent comment renders, which can happen later because the send is announced before its action is stored
+        rerender({...params, linkedReportActionID: '', renderedVisibleReportActions: [action]});
 
-        // Then its position doesn't change
+        // Then the list is asked to scroll to it, because the end of the list moved below the reader
+        expect(result.current.isScrollToBottomEnabled).toBe(true);
+    });
+
+    it('requests one post-render scroll once the sent comment is rendered', () => {
+        // Given a chat at its newest page
+        const action = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {
+            initialProps: buildParams({hasNewerActions: false, hasNewestReportAction: true}),
+        });
+
+        // When the current user sends a comment that the list has not rendered yet
+        act(() => {
+            newActionHandler?.(true, action, 'local');
+        });
+
+        // Then nothing scrolls, because the end of a chronological list doesn't hold the new row yet
+        expect(result.current.isScrollToBottomEnabled).toBe(false);
         expect(reportScrollManager.scrollToBottom).not.toHaveBeenCalled();
-        expect(params.resetScrollOffset).not.toHaveBeenCalled();
+
+        // When the row renders
+        rerender(buildParams({hasNewerActions: false, hasNewestReportAction: true, renderedVisibleReportActions: [action]}));
+
+        // Then the caller is asked to scroll to it
+        expect(result.current.isScrollToBottomEnabled).toBe(true);
+    });
+
+    it('clears a pending sent-comment scroll when switching reports', () => {
+        // Given a sent action that has not entered the rendered page yet
+        const action = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        const params = buildParams({hasNewerActions: false, hasNewestReportAction: true});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {initialProps: params});
+        act(() => newActionHandler?.(true, action, 'local'));
+
+        // When the reader switches reports and returns before the timeout, with the row now loaded
+        rerender({...params, reportID: '2'});
+        rerender({...params, renderedVisibleReportActions: [action]});
+
+        // Then the old send request does not reclaim the viewport
+        expect(result.current.isScrollToBottomEnabled).toBe(false);
+    });
+
+    it('does not scroll for a payload-less realtime echo', () => {
+        // Given a chat at its newest page
+        const {result} = renderHook(() => useReportActionsNewActionLiveTail(buildParams({hasNewerActions: false, hasNewestReportAction: true})));
+
+        // When a realtime event without an action arrives, which can be an edit or a deletion
+        act(() => {
+            newActionHandler?.(true, undefined, 'realtime');
+        });
+
+        // Then the list neither scrolls nor loads the live tail
+        expect(result.current.isScrollToBottomEnabled).toBe(false);
+        expect(mockOpenReport).not.toHaveBeenCalled();
+    });
+
+    it('keeps the live-tail jump for a local action without a report action payload', async () => {
+        // Given a report showing an older page
+        renderHook(() => useReportActionsNewActionLiveTail(buildParams()));
+
+        // When a local money request sends a payload-less notification
+        act(() => {
+            newActionHandler?.(true, undefined, 'local');
+        });
+        await waitForBatchedUpdates();
+
+        // Then the report opens its latest page
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+    });
+
+    it('expires a sent-comment scroll request when the action never enters the list', () => {
+        // Given a sent action that is filtered out or fails to appear
+        jest.useFakeTimers();
+        const action = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {
+            initialProps: buildParams({hasNewerActions: false, hasNewestReportAction: true}),
+        });
+        act(() => {
+            newActionHandler?.(true, action, 'local');
+        });
+
+        // When the action finally appears well after the send attempt
+        act(() => {
+            jest.advanceTimersByTime(10000);
+        });
+        rerender(buildParams({hasNewerActions: false, hasNewestReportAction: true, renderedVisibleReportActions: [action]}));
+
+        // Then the stale request does not pull the reader to the bottom
+        expect(result.current.isScrollToBottomEnabled).toBe(false);
+        jest.useRealTimers();
+    });
+
+    it('does not queue a bottom scroll that would compete with a report-preview target', () => {
+        // Given a chat whose newest rendered row is a report preview
+        const preview = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW});
+        const {result} = renderHook(() => useReportActionsNewActionLiveTail(buildParams({hasNewerActions: false, hasNewestReportAction: true, renderedVisibleReportActions: [preview]})));
+
+        // When the current user creates that report preview
+        act(() => {
+            newActionHandler?.(true, preview, 'local');
+        });
+
+        // Then the list scrolls to the end once, without a second deferred scroll
+        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+        expect(result.current.isScrollToBottomEnabled).toBe(false);
     });
 
     it('reads the openReport inputs from Onyx for the catch-up openReport call', async () => {
@@ -265,7 +373,7 @@ describe('useReportActionsNewActionLiveTail', () => {
 
         // Then the list scrolls and the newest page is requested here, because no link is cleared that would remount the list or change the route
         expect(params.jumpToNewestActions).toHaveBeenCalledTimes(1);
-        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
+        expect(result.current.isScrollToBottomEnabled).toBe(true);
         expect(mockOpenReport).toHaveBeenCalledTimes(1);
         expect(mockNavigationSetParams).not.toHaveBeenCalled();
         expect(mockOpenSidePanel).not.toHaveBeenCalled();
@@ -277,25 +385,25 @@ describe('useReportActionsNewActionLiveTail', () => {
     it('scrolls straight to the bottom when an unread marker is set but the newest actions are already loaded', async () => {
         // Given a report scrolled up with an unread marker from another user's comment, and the newest actions already loaded
         const setIsFloatingMessageCounterVisible = jest.fn();
-        const {result} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {
+        const action = getFakeReportAction(1, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        const {result, rerender} = renderHook((props: HookParams) => useReportActionsNewActionLiveTail(props), {
             initialProps: buildParams({unreadMarkerReportActionID: '2', hasNewerActions: false, hasNewestReportAction: true, setIsFloatingMessageCounterVisible}),
         });
 
         // When the current user sends a comment
-        act(sendComment);
+        act(() => {
+            newActionHandler?.(true, action);
+        });
         await waitForBatchedUpdates();
 
-        // Then the list scrolls to the bottom directly, without an openReport round trip
+        // Then the caller receives a scroll request once the optimistic row renders, without an openReport round trip
         expect(mockOpenReport).not.toHaveBeenCalled();
         expect(setIsFloatingMessageCounterVisible).toHaveBeenCalledWith(false);
-        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(1);
-
-        // When layout and then a content size change both try to flush the pending scroll
-        act(() => result.current.flushPendingScrollToBottom());
-        act(() => result.current.flushPendingScrollToBottom());
-
-        // Then only the first flush scrolls
-        expect(reportScrollManager.scrollToBottom).toHaveBeenCalledTimes(2);
+        expect(result.current.isScrollToBottomEnabled).toBe(false);
+        rerender(
+            buildParams({unreadMarkerReportActionID: '2', hasNewerActions: false, hasNewestReportAction: true, setIsFloatingMessageCounterVisible, renderedVisibleReportActions: [action]}),
+        );
+        expect(result.current.isScrollToBottomEnabled).toBe(true);
     });
 
     it('requests the newest page when an unread marker is set and the newest actions are not loaded', async () => {

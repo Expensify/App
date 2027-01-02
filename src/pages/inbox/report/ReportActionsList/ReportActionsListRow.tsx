@@ -1,5 +1,5 @@
 /**
- * One row of the report actions list. A send shifts every row's index, so renderItem runs for all visible rows.
+ * One row of the report actions list. A new message changes the list's extraData, so renderItem runs for all mounted rows.
  * Building the row inside this component lets React Compiler reuse the elements of rows whose props did not change.
  */
 import type {SystemMessageRun} from '@libs/ReportActionsUtils';
@@ -17,6 +17,9 @@ import React from 'react';
 type ReportActionsListRowProps = Omit<ReportActionsListItemRendererProps, 'onExpandedSystemMessageReady'> & {
     index: number;
 
+    /** Whether this row shows the newest action, which is the last row in the chronological list */
+    isNewest: boolean;
+
     /** Set only when this row anchors a collapsed run of system messages. The row then renders the run instead of the action. */
     collapsedSystemMessageRun?: SystemMessageRun;
 
@@ -31,6 +34,7 @@ type ReportActionsListRowProps = Omit<ReportActionsListItemRendererProps, 'onExp
 
 function ReportActionsListRow({
     index,
+    isNewest,
     collapsedSystemMessageRun,
     collapsedSystemMessageRunUnreadMarkerReportActionID,
     expandSystemMessageRun,
@@ -56,7 +60,8 @@ function ReportActionsListRow({
     return (
         <ReportActionPositionContextProvider
             index={index}
-            isNewest={index === 0}
+            isNewest={isNewest}
+            isRecycling
         >
             {collapsedSystemMessageRun ? (
                 <CollapsedSystemMessages

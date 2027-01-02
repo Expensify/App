@@ -1,6 +1,6 @@
 /**
- * Every automatic scroll to the newest message: on mount, when a message arrives, when a streamed draft appears,
- * when a new errored action appears, and after a new track-expense whisper on Safari.
+ * Every automatic scroll to the newest message: when a message arrives, when a new errored action appears, and after
+ * a new track-expense whisper on Safari. LegendList keeps the list at its end on mount and while a streamed draft grows.
  */
 import usePrevious from '@hooks/usePrevious';
 import type {ReportScrollManagerData} from '@hooks/useReportScrollManager/types';
@@ -20,8 +20,8 @@ import {useEffect, useEffectEvent} from 'react';
 
 import type {UseReportActionsScrollBehaviorParams, UseReportActionsScrollBehaviorResult} from './types';
 
-type UseReportActionsAutoScrollParams = Pick<UseReportActionsScrollBehaviorParams, 'reportID' | 'sortedVisibleReportActions' | 'draftAutoScrollKey'> &
-    Pick<UseReportActionsScrollBehaviorResult, 'initialScrollKey' | 'shouldFocusToTopOnMount'> & {
+type UseReportActionsAutoScrollParams = Pick<UseReportActionsScrollBehaviorParams, 'reportID' | 'sortedVisibleReportActions'> &
+    Pick<UseReportActionsScrollBehaviorResult, 'stopLinkedMessagePositioning'> & {
         linkedReportActionID: string | undefined;
 
         reportScrollManager: ReportScrollManagerData;
@@ -40,9 +40,7 @@ type UseReportActionsAutoScrollParams = Pick<UseReportActionsScrollBehaviorParam
 function useReportActionsAutoScroll({
     reportID,
     sortedVisibleReportActions,
-    draftAutoScrollKey,
-    initialScrollKey,
-    shouldFocusToTopOnMount,
+    stopLinkedMessagePositioning,
     linkedReportActionID,
     reportScrollManager,
     scrollOffsetRef,
@@ -59,54 +57,13 @@ function useReportActionsAutoScroll({
         visibleActionsLength: sortedVisibleReportActions.length,
         hasNewestReportAction,
         setIsFloatingMessageCounterVisible,
-        scrollToEnd: reportScrollManager.scrollToBottom,
+        scrollToEnd: () => {
+            stopLinkedMessagePositioning();
+            reportScrollManager.scrollToBottom();
+        },
         // Include reportID so list-length / last-id baselines reset when the same screen instance shows another report.
         resetKey: `${reportID}:${linkedReportActionID}`,
     });
-
-    const previousDraftAutoScrollKey = usePrevious(draftAutoScrollKey);
-
-    const scheduleDraftScroll = useEffectEvent(() => {
-        if (!draftAutoScrollKey || previousDraftAutoScrollKey === draftAutoScrollKey) {
-            return;
-        }
-
-        if (scrollOffsetRef.current >= CONST.REPORT.ACTIONS.AUTOSCROLL_TO_TOP_THRESHOLD || !hasNewestReportAction) {
-            return;
-        }
-
-        setIsFloatingMessageCounterVisible(false);
-        const frame = requestAnimationFrame(() => {
-            reportScrollManager.scrollToBottom();
-        });
-        return () => cancelAnimationFrame(frame);
-    });
-
-    // Keep the pending scroll through unrelated renders, but cancel it if the draft or newest-page availability changes.
-    useEffect(() => scheduleDraftScroll(), [draftAutoScrollKey, hasNewestReportAction]);
-
-    const scheduleInitialScrollToBottom = useEffectEvent(() => {
-        if (initialScrollKey) {
-            return undefined;
-        }
-
-        return TransitionTracker.runAfterTransitions({
-            callback: () => {
-                if (shouldFocusToTopOnMount) {
-                    return;
-                }
-                setIsFloatingMessageCounterVisible(false);
-                reportScrollManager.scrollToBottom();
-            },
-            waitForUpcomingTransition: true,
-        });
-    });
-
-    // The initial scroll-to-bottom must be scheduled exactly once, on mount; re-running it as deps change would yank the user back down while they read history.
-    useEffect(() => {
-        const handle = scheduleInitialScrollToBottom();
-        return () => handle?.cancel();
-    }, []);
 
     // Fixes Safari-specific issue where the whisper option is not highlighted correctly on hover after adding new transaction.
     // https://github.com/Expensify/App/issues/54520

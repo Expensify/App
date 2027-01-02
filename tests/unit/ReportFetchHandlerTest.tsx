@@ -96,14 +96,14 @@ const pressLatestMessagesPillRef: {current?: () => void} = {};
 function LatestMessagesPill() {
     const {jumpToNewestMessages} = useReportActionsNewActionLiveTail({
         reportID: REPORT_ID,
-        reportScrollManager: {scrollToBottom: jest.fn(), scrollToIndex: jest.fn(), scrollToEnd: jest.fn(), scrollToOffset: jest.fn()},
+        reportScrollManager: {scrollToBottom: jest.fn(), scrollToIndex: jest.fn(), scrollToOffset: jest.fn()},
         resetScrollOffset: jest.fn(),
         setIsFloatingMessageCounterVisible: jest.fn(),
         unreadMarkerReportActionID: null,
         hasNewerActions: true,
         linkedReportActionID: typeof mockRoute.params.reportActionID === 'string' ? mockRoute.params.reportActionID : undefined,
         hasNewestReportAction: false,
-        sortedVisibleReportActions: [],
+        renderedVisibleReportActions: [],
         jumpToNewestActions: jest.fn(),
     });
     useEffect(() => {

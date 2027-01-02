@@ -55,6 +55,7 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
         isLoadingInitialReportActions,
         isLoadingApp,
         reportActionsLength,
+        hasReportActionPages,
         oldestUnreadReportAction,
         isSingleExpenseReport,
         isMissingReportActions,
@@ -99,11 +100,22 @@ function computeReportActionsSkeletonState(readinessSignals: ReportActionsReadin
     // actions that arrives right after the initial load shifts the list and breaks the anchor to the linked action.
     const shouldShowSkeletonForLinkedMessageLoad = !!reportActionIDFromRoute && !isOffline && !hasOnceLoadedReportActions && isReportLoadPending;
 
+    // Actions cached without a loaded page, such as the few that OpenApp returns after a cache clear, are scattered
+    // across the history. Showing them would open the chat at old messages that jump away once OpenReport loads the newest page.
+    // Gate from the first render, before OpenReport is queued: a list that mounts early marks the chat as read and loses its unread marker on remount.
+    const shouldShowSkeletonForUnpagedActions =
+        shouldKeepInitialReportLoadGated && !hasOnceLoadedReportActions && !hasReportActionPages && !report?.pendingFields?.createReport && !isOffline;
+
     // After a jump to the newest messages, the newest page the cache has can be the old one the user just left.
     // Wait for the real one instead of showing the end of that page as if it were the end of the chat.
     const shouldShowSkeletonForNewestPageLoad = isWaitingForNewestPage && !isOffline;
 
-    const shouldShowInitialSkeleton = shouldShowSkeletonForInitialLoad || shouldShowSkeletonForAppLoad || shouldShowSkeletonForLinkedMessageLoad || shouldShowSkeletonForNewestPageLoad;
+    const shouldShowInitialSkeleton =
+        shouldShowSkeletonForInitialLoad ||
+        shouldShowSkeletonForAppLoad ||
+        shouldShowSkeletonForLinkedMessageLoad ||
+        shouldShowSkeletonForUnpagedActions ||
+        shouldShowSkeletonForNewestPageLoad;
 
     // Until the report's actions are loaded, its visibility isn't computed, so an empty list may not mean the report has no visible actions.
     const isWaitingForVisibleReportActions = isMissingReportActions && !hasVisibleReportActionsData;
