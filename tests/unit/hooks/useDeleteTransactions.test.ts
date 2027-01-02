@@ -19,7 +19,7 @@ import Onyx from 'react-native-onyx';
 
 import {createExpenseReport, createSelfDM} from '../../utils/collections/reports';
 import getOnyxValue from '../../utils/getOnyxValue';
-import {expectAPICommandToHaveBeenCalled, expectAPICommandToHaveBeenCalledWith, getCurrencyDecimalsLocal, getGlobalFetchMock} from '../../utils/TestHelper';
+import {expectAPICommandToHaveBeenCalled, expectAPICommandToHaveBeenCalledWith, getCurrencyDecimalsLocal, getFetchMockCalls, getGlobalFetchMock} from '../../utils/TestHelper';
 import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -45,8 +45,15 @@ jest.mock('@src/libs/actions/Report', () => ({
     setDeleteTransactionNavigateBackUrl: jest.fn(),
 }));
 
+let mockIsNetworkOffline = false;
+jest.mock('@libs/NetworkState', () => ({
+    ...jest.requireActual<Record<string, unknown>>('@libs/NetworkState'),
+    getIsOffline: () => mockIsNetworkOffline,
+}));
+
 const RORY_EMAIL = 'rory@expensifail.com';
 const RORY_ACCOUNT_ID = 3;
+const COPILOT_EMAIL = 'copilot@expensifail.com';
 
 beforeAll(() => {
     Onyx.init({keys: ONYXKEYS});
@@ -55,6 +62,7 @@ beforeAll(() => {
 
 beforeEach(async () => {
     global.fetch = getGlobalFetchMock();
+    mockIsNetworkOffline = false;
     await Onyx.clear();
     await Onyx.multiSet({
         [ONYXKEYS.SESSION]: {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL},
@@ -242,8 +250,8 @@ describe('useDeleteTransactions', () => {
         expect(Array.isArray(deletedAction?.message) ? deletedAction?.message.at(0)?.html : undefined).toBe('');
     });
 
-    it('picks each expense its own IOU action when deleting several expenses of one report, preferring a live action from either source', async () => {
-        // Given three expenses on one report: the first has a deleted action in Onyx and a live one only in the passed actions,
+    it('picks each expense its own IOU action when a copilot deletes several expenses of one report, preferring a live action from either source', async () => {
+        // Given a copilot whose details haven't loaded yet and three expenses on one report: the first has a deleted action in Onyx and a live one only in the passed actions,
         // the second has its action only in Onyx, and the third only in the passed actions
         const expenseReport = createExpenseReport(1);
         const buildTransaction = (transactionID: string): Transaction => ({
@@ -275,6 +283,7 @@ describe('useDeleteTransactions', () => {
         const collectionOnlyAction = buildIOUAction('t2', 'collection-action');
         const passedOnlyAction = buildIOUAction('t3', 'passed-action');
 
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: COPILOT_EMAIL}});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
         for (const transactionID of ['t1', 't2', 't3']) {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, buildTransaction(transactionID));
@@ -295,10 +304,96 @@ describe('useDeleteTransactions', () => {
         await waitForBatchedUpdates();
 
         // Then each DeleteMoneyRequest carries the action the single-expense lookup would pick for that expense
+        expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, 0);
         expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 3);
         expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 0, {transactionID: 't1', reportActionID: liveAction.reportActionID});
         expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 1, {transactionID: 't2', reportActionID: collectionOnlyAction.reportActionID});
         expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 2, {transactionID: 't3', reportActionID: passedOnlyAction.reportActionID});
+    });
+
+    describe('several expenses of one report', () => {
+        const expenseReport = createExpenseReport(1);
+        const buildTransaction = (transactionID: string, originalTransactionID?: string): Transaction => ({
+            transactionID,
+            amount: -10000,
+            currency: CONST.CURRENCY.USD,
+            merchant: 'Test Merchant',
+            comment: {comment: 'Test comment', originalTransactionID},
+            created: DateUtils.getDBTime(),
+            reportID: expenseReport.reportID,
+        });
+        const iouAction: ReportAction = {
+            ...buildOptimisticIOUReportAction({
+                type: CONST.IOU.REPORT_ACTION_TYPE.CREATE,
+                amount: 10000,
+                currency: CONST.CURRENCY.USD,
+                comment: '',
+                participants: [{accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL}],
+                transactionID: 't1',
+                iouReportID: expenseReport.reportID,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+            }),
+            reportID: expenseReport.reportID,
+            childReportID: 'thread1',
+        };
+
+        async function deleteExpenses(transactions: Transaction[]) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`, expenseReport);
+            for (const transaction of transactions) {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            }
+            await waitForBatchedUpdates();
+
+            const {result} = renderHook(() => useDeleteTransactions({report: expenseReport, reportActions: [iouAction]}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+            const transactionIDs = transactions.map(({transactionID}) => transactionID);
+            const deleteResult = result.current.deleteTransactions(transactionIDs, {}, {});
+            await waitForBatchedUpdates();
+            return deleteResult;
+        }
+
+        function getBulkDeletedTransactionIDs() {
+            const body = getFetchMockCalls(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES).at(0)?.[1]?.body;
+            return body instanceof FormData ? body.get('transactionIDList') : undefined;
+        }
+
+        it('deletes them in one request', async () => {
+            // Given two expenses
+
+            // When they are deleted together
+            const deleteResult = await deleteExpenses([buildTransaction('t1'), buildTransaction('t2')]);
+
+            // Then one request covers both, and the caller still learns which expense chats are gone
+            expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, 1);
+            expect(getBulkDeletedTransactionIDs()).toBe('t1,t2');
+            expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 0);
+            expect(deleteResult).toEqual({action: 'deleted', deletedTransactionThreadReportIDs: ['thread1']});
+        });
+
+        it('leaves a split out of the request', async () => {
+            // Given two expenses and the last split of another expense
+
+            // When they are deleted together
+            await deleteExpenses([buildTransaction('t1'), buildTransaction('t2'), buildTransaction('split', 'original')]);
+
+            // Then the split is deleted on its own
+            expect(getBulkDeletedTransactionIDs()).toBe('t1,t2');
+            expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 1);
+            expectAPICommandToHaveBeenCalledWith(WRITE_COMMANDS.DELETE_MONEY_REQUEST, 0, {transactionID: 'split'});
+        });
+
+        it('deletes each expense right away when offline', async () => {
+            // Given a user who is offline
+            mockIsNetworkOffline = true;
+
+            // When they delete two expenses together
+            await deleteExpenses([buildTransaction('t1'), buildTransaction('t2')]);
+
+            // Then both expenses show as deleted before any request goes out
+            const transactions = await Promise.all(['t1', 't2'].map((transactionID) => getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`)));
+            expect(transactions.map((transaction) => transaction?.pendingAction)).toEqual([CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE, CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE]);
+            expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_BULK_DELETE_EXPENSES, 0);
+        });
     });
 
     it('keeps only the live split siblings of the deleted split, ignoring deleted siblings and splits of another expense', async () => {

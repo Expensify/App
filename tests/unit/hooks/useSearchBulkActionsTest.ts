@@ -1093,6 +1093,24 @@ describe('useSearchBulkActions - CSV export flow', () => {
             expect(mockShowDecisionModal).not.toHaveBeenCalled();
         });
 
+        it('offers only Export while another action is still running on a selected report', async () => {
+            // Given a held expense the user can unhold, on a report a bulk action is still running on
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}report1`, {isActionLoading: true});
+            mockSelectedTransactions = {tx1: makeSelectedTransaction({canUnhold: true, isHeld: true})};
+
+            // When the user opens the bulk actions menu
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then the user can't start another action until it finishes
+            await waitFor(() => {
+                expect(result.current.headerButtonsOptions.map((option) => option.value)).toEqual([CONST.SEARCH.BULK_ACTION_TYPES.EXPORT]);
+            });
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}report1`, {isActionLoading: false});
+            });
+            expect(result.current.headerButtonsOptions.map((option) => option.value)).toContain(CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD);
+        });
+
         it('starts each unhold from the totals the previous unhold on the same report returned', async () => {
             // Given two held expenses on one report, since the hook reads the report once and then removes the hold from both in one loop
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}report1`, createMock<Report>({reportID: 'report1', unheldTotal: 0, unheldReimbursableTotal: 0}));

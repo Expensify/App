@@ -4,7 +4,8 @@ import BulkActionStatusManager from '@components/BulkActionStatusManager';
 
 import Navigation from '@libs/Navigation/Navigation';
 
-import {clearBulkAction, sendBulkActionSummaryFromConcierge, wasBulkActionInitiatedLocally} from '@userActions/BulkAction';
+import {buildBulkActionOnyxData, clearBulkAction, sendBulkActionSummaryFromConcierge, wasBulkActionInitiatedLocally} from '@userActions/BulkAction';
+import type * as BulkActionActions from '@userActions/BulkAction';
 import type * as Modal from '@userActions/Modal';
 
 import CONST from '@src/CONST';
@@ -13,9 +14,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@userActions/BulkAction', () => ({
+    ...jest.requireActual<typeof BulkActionActions>('@userActions/BulkAction'),
     sendBulkActionSummaryFromConcierge: jest.fn(),
     clearBulkAction: jest.fn(),
     wasBulkActionInitiatedLocally: jest.fn(() => false),
@@ -69,6 +72,28 @@ describe('BulkActionStatusManager', () => {
         await Onyx.clear();
     });
 
+    it.each([
+        {result: 'is done', finishedBulkAction: {state: CONST.BULK_ACTION.STATE.DONE, action: CONST.SEARCH.BULK_ACTION_TYPES.APPROVE, total: 2}},
+        {result: 'failed to start', finishedBulkAction: {state: CONST.BULK_ACTION.STATE.FAILED, action: CONST.SEARCH.BULK_ACTION_TYPES.APPROVE}},
+        {result: 'was messaged by Concierge', finishedBulkAction: null},
+    ])('keeps the reports loading until the bulk action $result', async ({finishedBulkAction}) => {
+        // Given a bulk approval of two reports started in this tab
+        const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.APPROVE, undefined, ['1', '2']);
+        render(<BulkActionStatusManager />);
+        await Onyx.update(onyxData.optimisticData);
+        await waitForBatchedUpdatesWithAct();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1`)).toEqual({isActionLoading: true});
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}2`)).toEqual({isActionLoading: true});
+
+        // When it finishes
+        await Onyx.set(`${ONYXKEYS.COLLECTION.BULK_ACTION}${bulkActionID}`, finishedBulkAction);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user can run another action on them
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1`)).toEqual({isActionLoading: false});
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}2`)).toEqual({isActionLoading: false});
+    });
+
     it('shows the running approval with the option to have Concierge message the result', async () => {
         // Given a bulk approval that is still running
         await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.APPROVE});
@@ -119,6 +144,22 @@ describe('BulkActionStatusManager', () => {
 
         // Then it closes here too
         expect(screen.queryByText('bulkAction.submittedTitle')).toBeNull();
+    });
+
+    it('opens over a report in the RHP, and waits for a menu on top of it to close', async () => {
+        // Given a report open in the RHP, with the menu that starts the bulk action open on top of it
+        await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: true, isModalComponentVisible: true, isPopover: true});
+        await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.APPROVE});
+        render(<BulkActionStatusManager />);
+        await waitForBatchedUpdatesWithAct();
+        expect(screen.queryByText('bulkAction.approvingTitle')).toBeNull();
+
+        // When the menu closes and the report stays open
+        await Onyx.merge(ONYXKEYS.RAM_ONLY_MODAL, {isModalComponentVisible: false});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the modal shows, because the user is still on the report they ran it from
+        expect(screen.getByText('bulkAction.approvingTitle')).toBeTruthy();
     });
 
     it('opens the next bulk action after a failed Concierge request and a clear somewhere else', async () => {
@@ -247,7 +288,7 @@ describe('BulkActionStatusManager', () => {
 
     it('waits for the menu that started the bulk action to close before showing it', async () => {
         // Given a bulk pay that just started while the Pay menu is still closing
-        await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: true, isPopover: true});
+        await Onyx.set(ONYXKEYS.RAM_ONLY_MODAL, {isVisible: true, isModalComponentVisible: true, isPopover: true});
         await Onyx.set(BULK_ACTION_KEY, {state: CONST.BULK_ACTION.STATE.RUNNING, action: CONST.SEARCH.BULK_ACTION_TYPES.PAY});
 
         render(<BulkActionStatusManager />);
