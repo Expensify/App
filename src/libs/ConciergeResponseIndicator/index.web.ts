@@ -164,7 +164,7 @@ function handleDraftEvent(event: ConciergeDraftEvent) {
         return;
     }
     // A draft with no response content is still thinking, not a visible answer.
-    if ((event.bodyMarkdown || event.finalRenderedHTML) && request.status !== 'streaming') {
+    if ((event.bodyHTML || event.bodyMarkdown || event.finalRenderedHTML) && request.status !== 'streaming') {
         request.status = 'streaming';
         request.hasStartedStreaming = true;
         updateIndicator();
