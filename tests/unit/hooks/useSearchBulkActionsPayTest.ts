@@ -1849,7 +1849,6 @@ describe('useSearchBulkActions - Pay for selected reports', () => {
     const WORKSPACE_BANK_ACCOUNT_ID = 111;
     const OTHER_WORKSPACE_BANK_ACCOUNT_ID = 222;
     const PICKED_BANK_ACCOUNT_ID = 999;
-    const COPILOT_ACCOUNT_ID = 77;
     const FIRST_REPORT_ID = '1';
     const SECOND_REPORT_ID = '3';
     const NON_REIMBURSABLE_REPORT_ID = '5';
@@ -1985,16 +1984,14 @@ describe('useSearchBulkActions - Pay for selected reports', () => {
     });
 
     it('pays each report with its own request when a copilot pays them', async () => {
-        // Given a copilot acting for the payer of two selected reports
+        // Given a copilot, whose details haven't loaded yet, acting for the payer of two selected reports
         await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
 
         // When they mark them as paid
         await pay(CONST.IOU.PAYMENT_TYPE.ELSEWHERE);
 
         // Then nothing is queued in bulk, because each report's history has to say that the copilot paid it
         expect(payMoneyRequest).toHaveBeenCalledTimes(2);
-        expect(payMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({delegateAccountID: COPILOT_ACCOUNT_ID}));
         expect(queueBulkPaySelectedReports).not.toHaveBeenCalled();
     });
 

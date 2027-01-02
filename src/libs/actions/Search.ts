@@ -2819,9 +2819,9 @@ function queueBulkPayReports(jsonQuery: string, bankPayment?: {paymentType: Paym
  * With a bank payment it pays through the bank account, otherwise it marks the reports as paid.
  */
 function queueBulkPaySelectedReports(amountsByReportID: Record<string, number>, bankPayment?: {paymentType: PaymentMethodType; bankAccountID?: number}) {
-    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.PAY, bankPayment?.paymentType);
-    const reportIDList = Object.keys(amountsByReportID).join(',');
-    write(WRITE_COMMANDS.QUEUE_BULK_PAY_REPORTS, {reportIDList, amountsByReportID: JSON.stringify(amountsByReportID), bulkActionID, ...bankPayment}, onyxData);
+    const reportIDs = Object.keys(amountsByReportID);
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.PAY, bankPayment?.paymentType, reportIDs);
+    write(WRITE_COMMANDS.QUEUE_BULK_PAY_REPORTS, {reportIDList: reportIDs.join(','), amountsByReportID: JSON.stringify(amountsByReportID), bulkActionID, ...bankPayment}, onyxData);
 }
 
 type BulkExpenseActionType = typeof CONST.SEARCH.BULK_ACTION_TYPES.HOLD | typeof CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD | typeof CONST.SEARCH.BULK_ACTION_TYPES.REJECT;

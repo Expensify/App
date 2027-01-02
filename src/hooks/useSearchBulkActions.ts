@@ -20,6 +20,7 @@ import type {BulkPaySelectionData, PaymentData, SearchColumnType, SearchQueryJSO
 
 import {getAccountingIntegrationDisplayName, getExportLabelForConnection, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {payBill} from '@libs/actions/BillPay';
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {exportReceiptsToZip, exportReportsToPDF} from '@libs/actions/Export';
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
@@ -180,6 +181,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable react-hooks/refs -- Refs in this hook are used inside callbacks that capture stable references; the lint rule flags false positives for these patterns */
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
@@ -371,8 +373,7 @@ function getAmountsForBulkPay(payments: PayMoneyRequestFunctionParams[], pickedB
         amountsByReportID[iouReport.reportID] = Math.abs(getReimbursableTotal(iouReport));
     }
 
-    // A single report is paid right away, without the status modal of a bulk action
-    return Object.keys(amountsByReportID).length > 1 ? amountsByReportID : undefined;
+    return amountsByReportID;
 }
 
 function areIncludedSubmitPolicyTransactions(selectedTransactions: SelectedTransactions, selectedReports: SelectedReports[], allPolicies: OnyxCollection<Policy>): boolean {
@@ -515,6 +516,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {accountID, email, login: currentUserLogin, localCurrencyCode} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const {activePolicyID, activePolicy, defaultWorkspaceName} = usePaymentContext();
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
@@ -2003,8 +2005,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
             // One report with an expense in another currency than the bank account is enough to show every report with its quote before paying
             const shouldConfirmWiseQuotes = expensePayments.some((params) => shouldConfirmWiseQuoteBeforePaying(params));
-            // The bulk action's status modal can't finish offline or list the reports another modal explains, and the job can't record which copilot paid
-            const canUseBulkAction = !getIsOffline() && !delegateAccountID && !shouldConfirmWiseQuotes && !bankAccountFollowedForGlobalReimbursements;
+            // The bulk action's status modal can't list the reports another modal explains
+            const canUseBulkAction = canQueueBulkAction(expensePayments.length, isActingAsDelegate) && !shouldConfirmWiseQuotes && !bankAccountFollowedForGlobalReimbursements;
             const isPayingEveryReport = reportNamesNeedingGlobalReimbursements.size === 0 && bankPaySkippedReportsByID.size === 0;
             const amountsByReportID = canUseBulkAction && isPayingEveryReport ? getAmountsForBulkPay(expensePayments, expenseReportBankAccountID) : undefined;
             if (amountsByReportID) {
@@ -2116,6 +2118,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             currentSearchKey,
             searchResults?.data,
             delegateAccountID,
+            isActingAsDelegate,
             isTrackIntentUser,
             getCurrencyDecimals,
             getCurrencySymbol,
