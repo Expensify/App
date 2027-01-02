@@ -1898,6 +1898,177 @@ describe('ReportActionsUtils', () => {
             );
         });
 
+        it('adds no dropped-fields fragment when droppedFields is absent', () => {
+            // Given a standard NetSuite export with no droppedFields on the original message
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, [], ['https://system.netsuite.com/1']);
+
+            // When the fragments are built
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then no dropped-fields note is appended
+            expect(fragments.every((f) => !f.text.includes('ignored'))).toBe(true);
+        });
+
+        it('maps a well-known NetSuite field name to its display label in the dropped-fields fragment', () => {
+            // Given a NetSuite export where the isBillable field was silently dropped
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, []);
+            Object.assign(action, {
+                originalMessage: {
+                    label: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+                    lastModified: '2026-05-15 10:00:00.000',
+                    nonReimbursableUrls: [],
+                    reimbursableUrls: [],
+                    droppedFields: 'Unknown field name isBillable. The field does not exist on this record instance.',
+                },
+            });
+
+            // When the fragments are built
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the last fragment uses the singular message with the user-friendly display name "Billable"
+            expect(fragments.at(-1)).toEqual({
+                text: `NetSuite ignored this field because it isn't on your transaction form: Billable. To include it in future exports, show it on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the value, add it in NetSuite now.`,
+                url: '',
+                isHtml: true,
+            });
+        });
+
+        it('shows a custom segment field name unchanged in the dropped-fields fragment', () => {
+            // Given a NetSuite export where a custom body segment field was silently dropped
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, []);
+            Object.assign(action, {
+                originalMessage: {
+                    label: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+                    lastModified: '2026-05-15 10:00:00.000',
+                    nonReimbursableUrls: [],
+                    reimbursableUrls: [],
+                    droppedFields: 'Unknown field name custbody_qa_project. The field does not exist on this record instance.',
+                }, // cspell:ignore custbody
+            });
+
+            // When the fragments are built
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the singular message shows the raw NetSuite field ID as-is
+            expect(fragments.at(-1)).toEqual({
+                text: `NetSuite ignored this field because it isn't on your transaction form: custbody_qa_project. To include it in future exports, show it on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the value, add it in NetSuite now.`, // cspell:ignore custbody
+                url: '',
+                isHtml: true,
+            });
+        });
+
+        it('joins multiple dropped field names with a comma', () => {
+            // Given a NetSuite export where two fields were dropped across two Journal Entries
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, []);
+            Object.assign(action, {
+                originalMessage: {
+                    label: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+                    lastModified: '2026-05-15 10:00:00.000',
+                    nonReimbursableUrls: [],
+                    reimbursableUrls: [],
+                    droppedFields:
+                        'Unknown field name isBillable. The field does not exist on this record instance. Unknown field name location. The field does not exist on this record instance.',
+                },
+            });
+
+            // When the fragments are built
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then both display names appear, joined by ", "
+            expect(fragments.at(-1)).toEqual({
+                text: `NetSuite ignored these fields because they aren't on your transaction form: Billable, Location. To include them in future exports, show them on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the values, add them in NetSuite now.`,
+                url: '',
+                isHtml: true,
+            });
+        });
+
+        it('passes an unparseable droppedFields value through as-is', () => {
+            // Given a NetSuite export where the validation header has an unrecognized format
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, []);
+            const rawHeader = 'Some unexpected validation message.';
+            Object.assign(action, {
+                originalMessage: {
+                    label: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+                    lastModified: '2026-05-15 10:00:00.000',
+                    nonReimbursableUrls: [],
+                    reimbursableUrls: [],
+                    droppedFields: rawHeader,
+                },
+            });
+
+            // When the fragments are built
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then the raw header text is used directly in the note
+            expect(fragments.at(-1)).toEqual({
+                text: `NetSuite ignored these fields because they aren't on your transaction form: ${rawHeader}. To include them in future exports, show them on your <a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a> in NetSuite. If this record needs the values, add them in NetSuite now.`,
+                url: '',
+                isHtml: true,
+            });
+        });
+
+        it('adds no dropped-fields fragment when the label is not NetSuite', () => {
+            // Given a non-NetSuite export that happens to have a droppedFields value
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero, []);
+            Object.assign(action, {
+                originalMessage: {
+                    label: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero,
+                    lastModified: '2026-05-15 10:00:00.000',
+                    nonReimbursableUrls: [],
+                    reimbursableUrls: [],
+                    droppedFields: 'Unknown field name isBillable. The field does not exist on this record instance.',
+                },
+            });
+
+            // When the fragments are built
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then no dropped-fields note is appended, because only NetSuite surfaces this
+            expect(fragments.every((f) => !f.text.includes('ignored'))).toBe(true);
+        });
+
+        it('adds no dropped-fields fragment when the action is pending', () => {
+            // Given a pending NetSuite export with droppedFields set
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, []);
+            action.pendingAction = CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD;
+            Object.assign(action, {
+                originalMessage: {
+                    label: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+                    lastModified: '2026-05-15 10:00:00.000',
+                    nonReimbursableUrls: [],
+                    reimbursableUrls: [],
+                    droppedFields: 'Unknown field name isBillable. The field does not exist on this record instance.',
+                },
+            });
+
+            // When the fragments are built
+            const fragments = ReportActionsUtils.getExportIntegrationActionFragments(translateLocal, action);
+
+            // Then only the pending fragment is returned; the dropped-fields note is suppressed
+            expect(fragments).toEqual([{text: `started exporting this report to ${CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite}...`, url: ''}]);
+        });
+
+        it('preserves the preferred-form hyperlink in the dropped-fields HTML output', () => {
+            // Given a NetSuite export where a field was silently dropped
+            const action = buildExportedToIntegrationAction(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite, []);
+            Object.assign(action, {
+                originalMessage: {
+                    label: CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite,
+                    lastModified: '2026-05-15 10:00:00.000',
+                    nonReimbursableUrls: [],
+                    reimbursableUrls: [],
+                    droppedFields: 'Unknown field name isBillable. The field does not exist on this record instance.',
+                },
+            });
+
+            // When the HTML is built
+            const html = ReportActionsUtils.getExportIntegrationMessageHTML(translateLocal, action);
+
+            // Then the preferred-form anchor tag is rendered as a real link, not escaped as literal text
+            expect(html).toContain(`<a href="${CONST.POLICY.CONNECTIONS.NETSUITE.FAQ_URL}">preferred form</a>`);
+            expect(html).not.toContain('&lt;a href');
+        });
+
         it('renders View bill link for a bill report exported with a reimbursable URL', () => {
             // Given a bill report exported to QuickBooks Online with a single bill URL
             const billReport = {reportID: '123', type: CONST.REPORT.TYPE.BILL} as Report;
@@ -1944,6 +2115,50 @@ describe('ReportActionsUtils', () => {
 
             // Then neither out-of-pocket expenses nor an unlinked View bill label is rendered
             expect(fragments).toEqual([{text: `exported to ${CONST.EXPORT_LABELS.SAGE_INTACCT}`, url: ''}]);
+        });
+    });
+
+    describe('parseDroppedFieldNames', () => {
+        it('maps a single well-known field name to its display label', () => {
+            // Given a header with a single well-known NetSuite field name
+            // When the field names are parsed
+            // Then the mapped display label and a count of 1 are returned
+            expect(ReportActionsUtils.parseDroppedFieldNames(translateLocal, 'Unknown field name isBillable. The field does not exist on this record instance.')).toEqual({
+                names: 'Billable',
+                count: 1,
+            });
+        });
+
+        it('returns a custom segment field name unchanged', () => {
+            // Given a header with a custom body segment field name
+            // When the field names are parsed
+            // Then the raw field ID and a count of 1 are returned
+            expect(ReportActionsUtils.parseDroppedFieldNames(translateLocal, 'Unknown field name custbody_qa_project. The field does not exist on this record instance.')).toEqual({
+                // cspell:ignore custbody
+                names: 'custbody_qa_project', // cspell:ignore custbody
+                count: 1,
+            });
+        });
+
+        it('joins two parsed field names with a comma', () => {
+            // Given a header with two dropped field sentences
+            // When the field names are parsed
+            // Then both display names are returned joined by ", " and count is 2
+            expect(
+                ReportActionsUtils.parseDroppedFieldNames(
+                    translateLocal,
+                    'Unknown field name isBillable. The field does not exist on this record instance. Unknown field name location. The field does not exist on this record instance.',
+                ),
+            ).toEqual({names: 'Billable, Location', count: 2});
+        });
+
+        it('returns the raw string when the input does not match the expected pattern', () => {
+            // Given a header value that does not contain the expected NetSuite pattern
+            const raw = 'Some unexpected validation message.';
+
+            // When the field names are parsed
+            // Then the raw string is returned with a count of zero
+            expect(ReportActionsUtils.parseDroppedFieldNames(translateLocal, raw)).toEqual({names: raw, count: 0});
         });
     });
 

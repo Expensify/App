@@ -8,6 +8,7 @@ import {getDisplayNameForParticipant, getReportOrDraftReport} from '@libs/Report
 
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
+import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
@@ -3913,6 +3914,41 @@ function getExportIntegrationLastMessageText(translate: LocalizedTranslate, repo
     return fragments.reduce((acc, fragment) => `${acc} ${fragment.text}`, '');
 }
 
+const NETSUITE_FIELD_TRANSLATION_KEYS = {
+    location: 'common.location',
+    department: 'common.department',
+    class: 'common.class',
+    isBillable: 'common.billable',
+    memo: 'common.description',
+    customer: 'common.customer',
+    subsidiary: 'workspace.netsuite.subsidiary',
+    currency: 'common.currency',
+} as const satisfies Record<string, TranslationPaths>;
+
+/**
+ * Extracts field names from a NetSuite X-NetSuite-PropertyValidation header value.
+ * The header repeats "Unknown field name X. The field does not exist on this record instance."
+ * for each dropped field. Known internal field names are resolved through translate() so labels
+ * are localized. Custom segment names (custbody_*, custcol_*) and any unrecognized name are  // cspell:ignore custbody custcol
+ * shown as-is. Returns the raw string when no names can be parsed, with a count of zero.
+ */
+function parseDroppedFieldNames(translate: LocalizedTranslate, raw: string): {names: string; count: number} {
+    const matches = [...raw.matchAll(/Unknown field name (\S+?)\./g)];
+    if (matches.length === 0) {
+        return {names: raw, count: 0};
+    }
+    return {
+        names: matches
+            .map((m) => {
+                const fieldName = m[1];
+                const entry = Object.entries(NETSUITE_FIELD_TRANSLATION_KEYS).find(([k]) => k === fieldName);
+                return entry ? translate(entry[1]) : fieldName;
+            })
+            .join(', '),
+        count: matches.length,
+    };
+}
+
 function getExportIntegrationMessageHTML(
     translate: LocalizedTranslate,
     reportAction: OnyxEntry<ReportAction>,
@@ -3921,7 +3957,12 @@ function getExportIntegrationMessageHTML(
     report?: OnyxEntry<Report>,
 ): string {
     const fragments = getExportIntegrationActionFragments(translate, reportAction, integrationName, shouldOmitTrailingPeriod, report);
-    const htmlFragments = fragments.map(({text, url}) => (url ? `<a href="${Str.htmlEncode(url)}">${Str.htmlEncode(text)}</a>` : Str.htmlEncode(text)));
+    const htmlFragments = fragments.map(({text, url, isHtml}) => {
+        if (url) {
+            return `<a href="${Str.htmlEncode(url)}">${Str.htmlEncode(text)}</a>`;
+        }
+        return isHtml ? text : Str.htmlEncode(text);
+    });
     return htmlFragments.join(' ');
 }
 
@@ -3931,7 +3972,7 @@ function getExportIntegrationActionFragments(
     integrationName?: string,
     shouldOmitTrailingPeriod = false,
     report?: OnyxEntry<Report>,
-): Array<{text: string; url: string}> {
+): Array<{text: string; url: string; isHtml?: boolean}> {
     if (!isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.EXPORTED_TO_INTEGRATION)) {
         throw Error(`received wrong action type. actionName: ${reportAction?.actionName}`);
     }
@@ -3947,7 +3988,7 @@ function getExportIntegrationActionFragments(
     const wasExportedAfterBase62 = (reportAction?.created ?? '') > '2022-11-14';
     const base62ReportID = getBase62ReportID(Number(reportID));
 
-    const result: Array<{text: string; url: string}> = [];
+    const result: Array<{text: string; url: string; isHtml?: boolean}> = [];
     // A queued Mark as exported is pending too, but nothing is being exported, so it already reads as marked
     if (markedManually) {
         result.push({
@@ -4093,6 +4134,16 @@ function getExportIntegrationActionFragments(
         }
 
         result.push({text, url});
+    }
+
+    const droppedFields = originalMessage?.droppedFields;
+    if (!isPending && droppedFields && label === CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite) {
+        const {names, count} = parseDroppedFieldNames(translate, droppedFields);
+        result.push({
+            text: translate('report.actions.type.exportedToIntegration.droppedFields', {count, fields: names}),
+            url: '',
+            isHtml: true,
+        });
     }
 
     return result;
@@ -7102,6 +7153,7 @@ export {
     getExportIntegrationActionFragments,
     getExportIntegrationLastMessageText,
     getExportIntegrationMessageHTML,
+    parseDroppedFieldNames,
     getUpdateRoomDescriptionMessage,
     getRoomAvatarUpdatedMessage,
     didMessageMentionCurrentUser,
