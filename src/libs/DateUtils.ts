@@ -14,6 +14,7 @@ import {
     addHours,
     addMilliseconds,
     addMinutes,
+    differenceInCalendarDays,
     differenceInDays,
     eachDayOfInterval,
     eachMonthOfInterval,
@@ -1363,8 +1364,9 @@ function formatToNumericDateWithYear(date: Date, dateFnsLocale: DateFnsLocale | 
  * Returns a formatted date range with the number of days in the range.
  * Format: "Jan 10, 2024 to Jan 15, 2024 (6 days)"
  *
- * The dates used to be shown as the raw `yyyy-MM-dd` values, which no language writes that way. They are formatted in
- * UTC because a `yyyy-MM-dd` string is read as UTC midnight, so the shown day matches the picked day in every timezone.
+ * The dates used to be shown as the raw `yyyy-MM-dd` values, which no language writes that way. They are parsed as
+ * local calendar dates via `parseISO` so DST transitions do not skew the day count, and passed through
+ * `toUTCWallClockDate` so the cached UTC formatter always prints the picked calendar day in every timezone.
  */
 function getFormattedSplitDateRange(
     translateParam: LocaleContextProps['translate'],
@@ -1376,15 +1378,15 @@ function getFormattedSplitDateRange(
         return '';
     }
 
-    const start = new Date(startDate);
-    const end = new Date(endDate);
+    const start = parseISO(startDate);
+    const end = parseISO(endDate);
     if (!isValid(start) || !isValid(end)) {
         return '';
     }
-    const daysCount = differenceInDays(end, start) + 1;
+    const daysCount = differenceInCalendarDays(end, start) + 1;
     const formatter = getDateTimeFormatter(dateFnsLocale, {year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC'});
 
-    return translateParam('iou.splitDateRange', formatter.format(start), formatter.format(end), daysCount);
+    return translateParam('iou.splitDateRange', formatter.format(toUTCWallClockDate(start)), formatter.format(toUTCWallClockDate(end)), daysCount);
 }
 
 /**
