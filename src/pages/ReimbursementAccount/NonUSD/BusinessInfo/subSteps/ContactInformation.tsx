@@ -1,6 +1,7 @@
 import FormProvider from '@components/Form/FormProvider';
 import InputWrapper from '@components/Form/InputWrapper';
 import type {FormInputErrors, FormOnyxValues} from '@components/Form/types';
+import getStringParam from '@components/Navigation/NavigationTabBar/getStringParam';
 import Text from '@components/Text';
 import TextInput from '@components/TextInput';
 
@@ -54,7 +55,7 @@ function ContactInformation({onNext, isEditing}: ContactInformationProps) {
         fieldIds: STEP_FIELDS,
         onNext: (values) => {
             setDraftValues(ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM, {
-                [BUSINESS_CONFIRMATION_EMAIL]: (values as FormOnyxValues<typeof ONYXKEYS.FORMS.REIMBURSEMENT_ACCOUNT_FORM>)[BUSINESS_CONFIRMATION_EMAIL],
+                [BUSINESS_CONFIRMATION_EMAIL]: getStringParam(values, BUSINESS_CONFIRMATION_EMAIL),
             });
             onNext();
         },

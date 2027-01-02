@@ -105,7 +105,6 @@ const baseParams = {
     isReadOnly: false,
     shouldShowDate: true,
     isTaxAmountEmpty: false,
-    hasDateValidationError: false,
     shouldShowAttendees: true,
 } satisfies UseConfirmationValidationParams;
 
@@ -280,7 +279,7 @@ describe('useConfirmationValidation', () => {
         expect(result.current.validate()).toEqual({errorKey: 'iou.error.invalidSubrateLength'});
     });
 
-    it('returns fieldRequired for per-diem with no destination', () => {
+    it('flags the destination field for per-diem with no destination', () => {
         // Given a per diem expense submitted from the form before a destination was picked
         const {result} = renderHook(() =>
             useConfirmationValidation({
@@ -291,8 +290,9 @@ describe('useConfirmationValidation', () => {
         );
 
         // When the form is validated
-        // Then it is blocked with the error the destination row shows inline, ahead of the missing subrate
-        expect(result.current.validate()).toEqual({errorKey: 'common.error.fieldRequired'});
+        // Then it is blocked by a field error, ahead of the missing subrate, so the destination row shows it and the footer doesn't repeat it
+        expect(result.current.validate()).toEqual({isFieldError: true});
+        expect(result.current.fieldErrors).toEqual({destination: 'common.error.fieldRequired'});
     });
 
     describe('per diem move guard — moving a tracked per diem expense into a workspace', () => {
@@ -425,48 +425,6 @@ describe('useConfirmationValidation', () => {
     it('returns errorKey: null on successful non-PAY validation', () => {
         const {result} = renderHook(() => useConfirmationValidation(baseParams));
         expect(result.current.validate()).toEqual({errorKey: null});
-    });
-
-    describe('date validation error', () => {
-        it('blocks on the date field when it reports an entry it could not read', () => {
-            // Given a date field holding digits that do not add up to a date, which it therefore never handed over
-            // When confirmation is validated
-            // Then the date field blocks it, since confirming would save the date from before the edit and discard what was typed
-            const {result} = renderHook(() => useConfirmationValidation({...baseParams, hasDateValidationError: true}));
-            expect(result.current.validate()).toEqual({isFieldError: true});
-            expect(result.current.fieldErrors.date).toBe('common.error.dateInvalid');
-        });
-
-        it('ignores the error while the date is not shown', () => {
-            // Given a flow with no date field on screen
-            // When confirmation is validated
-            // Then a stale error from a field the user cannot see does not block them
-            const {result} = renderHook(() => useConfirmationValidation({...baseParams, hasDateValidationError: true, shouldShowDate: false}));
-            expect(result.current.validate()).toEqual({errorKey: null});
-        });
-
-        it('ignores the error while the date is read only', () => {
-            // Given a date the user is not allowed to edit
-            // When confirmation is validated
-            // Then nothing blocks them, since they have no way to correct what is being reported
-            const {result} = renderHook(() => useConfirmationValidation({...baseParams, hasDateValidationError: true, isReadOnly: true}));
-            expect(result.current.validate()).toEqual({errorKey: null});
-        });
-
-        it('reports a missing date ahead of an unreadable one', () => {
-            // Given a date that was cleared outright while the field also reports an unreadable entry
-            // When confirmation is validated
-            // Then the date field's own required error wins, since the more specific thing to tell the user is that nothing is there
-            const {result} = renderHook(() =>
-                useConfirmationValidation({
-                    ...baseParams,
-                    hasDateValidationError: true,
-                    transaction: createManualTransaction([P2P_PARTICIPANT], {created: '', modifiedCreated: ''}),
-                }),
-            );
-            expect(result.current.validate()).toEqual({isFieldError: true});
-            expect(result.current.fieldErrors.date).toBe('common.error.fieldRequired');
-        });
     });
 
     it('returns fieldRequired for manual expense when amount is not set with a policy expense chat participant', () => {

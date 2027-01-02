@@ -3,12 +3,15 @@ import {act, render, screen} from '@testing-library/react-native';
 import FormContext from '@components/Form/FormContext';
 import type {FormProviderProps} from '@components/Form/FormProvider';
 import FormProvider from '@components/Form/FormProvider';
+import type * as IsTabbingToInputModule from '@components/Form/isTabbingToInput.web';
 import type {FormInputErrors, InputComponentBaseProps} from '@components/Form/types';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import Text from '@components/Text';
 
+import {markHadTabNavigation, resetForTests} from '@libs/hadTabNavigation';
 import {isValidNameOnCard} from '@libs/ValidationUtils';
+import Visibility from '@libs/Visibility';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/ReimbursementAccountForm';
@@ -20,6 +23,8 @@ import {View} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../../../utils/waitForBatchedUpdatesWithAct';
+
+jest.mock('@components/Form/isTabbingToInput', () => jest.requireActual<typeof IsTabbingToInputModule>('@components/Form/isTabbingToInput.web'));
 
 jest.mock('@hooks/useResponsiveLayout', () =>
     jest.fn(() => ({
@@ -47,27 +52,27 @@ const PO_BOX_VALUE = 'po box 123';
 const VALID_STREET = '123 Main St';
 const HTML_TAG_VALUE = '<script>';
 
-type CapturedHandlers = Pick<InputComponentBaseProps, 'onInputChange' | 'onTouched'>;
+type CapturedHandlers = Pick<InputComponentBaseProps, 'onBlur' | 'onInputChange' | 'onTouched'>;
 
 /**
  * A tiny consumer that registers a single input with the surrounding FormProvider and hands the
- * `onInputChange`/`onTouched` callbacks it receives back to the test (and renders the resolved
+ * `onInputChange`, `onTouched` and `onBlur` callbacks it receives back to the test (and renders the resolved
  * `errorText`). Exposing them lets the test drive validation directly and — crucially — hold onto a
  * *stale* `onInputChange` reference captured before an error was committed, mirroring the async
  * address-selection flow.
  */
-function CaptureInput({onCapture, inputID = STREET}: {onCapture: (handlers: CapturedHandlers) => void; inputID?: string}) {
+function CaptureInput({onCapture, inputID = STREET, shouldSetTouchedOnBlurOnly}: {onCapture: (handlers: CapturedHandlers) => void; inputID?: string; shouldSetTouchedOnBlurOnly?: boolean}) {
     const {registerInput} = useContext(FormContext);
-    const registeredProps = registerInput(inputID, false, {});
+    const registeredProps = registerInput(inputID, false, {shouldSetTouchedOnBlurOnly});
     const errorText = registeredProps.errorText ?? '';
-    const {onInputChange, onTouched} = registeredProps;
+    const {onBlur, onInputChange, onTouched} = registeredProps;
     useEffect(() => {
-        onCapture({onInputChange, onTouched});
-    }, [onCapture, onInputChange, onTouched]);
+        onCapture({onBlur, onInputChange, onTouched});
+    }, [onBlur, onCapture, onInputChange, onTouched]);
     return <Text testID={`${inputID}-error`}>{errorText}</Text>;
 }
 
-function renderForm(handlers: {current: CapturedHandlers | undefined}, formProviderProps: Partial<FormProviderProps<typeof FORM_ID>> = {}) {
+function renderForm(handlers: {current: CapturedHandlers | undefined}, formProviderProps: Partial<FormProviderProps<typeof FORM_ID>> = {}, shouldSetTouchedOnBlurOnly = false) {
     return render(
         <OnyxListItemProvider>
             <LocaleContextProvider>
@@ -90,6 +95,7 @@ function renderForm(handlers: {current: CapturedHandlers | undefined}, formProvi
                 >
                     <View>
                         <CaptureInput
+                            shouldSetTouchedOnBlurOnly={shouldSetTouchedOnBlurOnly}
                             onCapture={(captured) => {
                                 // eslint-disable-next-line no-param-reassign
                                 handlers.current = captured;
@@ -113,24 +119,69 @@ async function touchAndChange(handlers: {current: CapturedHandlers | undefined},
     });
 }
 
-const INPUT_REPORTED_ERROR = 'That is not a date this field can use';
-
-/**
- * Stands in for an input that refuses to commit what the user entered, such as the date field while its segments do
- * not add up to a date. It reports the error to the form rather than through a value the form could validate.
- */
-function ReportValidationError({error}: {error: string}) {
-    const {setInputValidationError} = useContext(FormContext);
-    useEffect(() => {
-        setInputValidationError(STREET, error);
-    }, [error, setInputValidationError]);
-    return null;
-}
-
 describe('FormProvider validation', () => {
     afterEach(async () => {
         await act(async () => {
             await Onyx.clear();
+        });
+    });
+
+    describe('web blur validation', () => {
+        afterEach(() => {
+            jest.useRealTimers();
+            jest.restoreAllMocks();
+            resetForTests();
+        });
+
+        async function blurInvalidInput(target: HTMLElement) {
+            const handlers: {current: CapturedHandlers | undefined} = {current: undefined};
+            jest.spyOn(Visibility, 'isVisible').mockReturnValue(true);
+            jest.spyOn(Visibility, 'hasFocus').mockReturnValue(true);
+            renderForm(handlers, {}, true);
+            await waitForBatchedUpdatesWithAct();
+            await act(async () => {
+                handlers.current?.onInputChange?.(PO_BOX_VALUE, STREET);
+            });
+            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent(/^$/);
+            jest.useFakeTimers();
+            const onBlur = handlers.current?.onBlur;
+            if (!onBlur) {
+                throw new Error('Missing blur handler');
+            }
+            Reflect.apply(onBlur, undefined, [{nativeEvent: new FocusEvent('blur', {relatedTarget: target})}]);
+            act(() => {
+                jest.advanceTimersByTime(0);
+            });
+        }
+
+        it('shows the validation error on the next task when tabbing to another text field', async () => {
+            // Given keyboard navigation with no pending pointer click
+            markHadTabNavigation();
+
+            // When the invalid field loses focus to the next text field
+            await blurInvalidInput(document.createElement('textarea'));
+
+            // Then the error is visible before the usual click delay expires
+            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent(PO_BOX_ERROR);
+        });
+
+        it.each(['pointer', 'checkbox'])('keeps the layout stable for a %s interaction', async (interaction) => {
+            // Given either a pointer click into another field or keyboard navigation to a checkbox
+            const target = document.createElement('input');
+            if (interaction === 'checkbox') {
+                target.type = 'checkbox';
+                markHadTabNavigation();
+            }
+
+            // When the previous field loses focus
+            await blurInvalidInput(target);
+
+            // Then the error waits for the existing 200 ms click delay
+            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent(/^$/);
+            act(() => {
+                jest.advanceTimersByTime(200);
+            });
+            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent(PO_BOX_ERROR);
         });
     });
 
@@ -211,76 +262,45 @@ describe('FormProvider validation', () => {
         expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent('Invalid character');
     });
 
-    describe('errors reported by an input rather than by the form', () => {
-        function renderFormWithReportedError(handlers: {current: CapturedHandlers | undefined}, error: string) {
-            return render(
-                <OnyxListItemProvider>
-                    <LocaleContextProvider>
-                        <FormProvider
-                            formID={FORM_ID}
-                            submitButtonText="Save"
-                            onSubmit={jest.fn()}
-                            validate={(values) => {
-                                const errors: FormInputErrors<typeof FORM_ID> = {};
-                                const street = values[STREET];
-                                if (typeof street === 'string' && street.toLowerCase().includes('po box')) {
-                                    errors[STREET] = PO_BOX_ERROR;
-                                }
-                                return errors;
-                            }}
-                        >
-                            <View>
-                                <ReportValidationError error={error} />
-                                <CaptureInput
-                                    onCapture={(captured) => {
-                                        // eslint-disable-next-line no-param-reassign
-                                        handlers.current = captured;
-                                    }}
-                                />
-                            </View>
-                        </FormProvider>
-                    </LocaleContextProvider>
-                </OnyxListItemProvider>,
-            );
-        }
-
-        it('surfaces an error the input reported about a value it never handed over', async () => {
-            // Given an input refusing to commit what the user entered, so the form has a valid old value to validate
+    it('skips marking inputs touched and blur validation while shouldSkipBlur returns true', async () => {
+        // Given a FormProvider with an invalid value and a shouldSkipBlur predicate that initially returns true
+        jest.useFakeTimers();
+        try {
+            let isSkippingBlur = true;
             const handlers: {current: CapturedHandlers | undefined} = {current: undefined};
-            renderFormWithReportedError(handlers, INPUT_REPORTED_ERROR);
+            renderForm(handlers, {shouldSkipBlur: () => isSkippingBlur});
             await waitForBatchedUpdatesWithAct();
 
-            // When the form validates that value, which it finds nothing wrong with
-            await touchAndChange(handlers, VALID_STREET);
+            await act(async () => {
+                handlers.current?.onInputChange?.(PO_BOX_VALUE, STREET);
+            });
 
-            // Then the input's own error still reaches the field, which is what stops the form being submitted
-            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent(INPUT_REPORTED_ERROR);
-        });
+            // The FormProvider `onBlur` handler only inspects `nativeEvent.relatedTarget`.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion
+            const blurEvent = {nativeEvent: {}} as Parameters<NonNullable<CapturedHandlers['onBlur']>>[0];
 
-        it('keeps the page rule for a field both of them object to', async () => {
-            // Given an input reporting an error on a field the form also has a rule about
-            const handlers: {current: CapturedHandlers | undefined} = {current: undefined};
-            renderFormWithReportedError(handlers, INPUT_REPORTED_ERROR);
+            // When the input blurs while shouldSkipBlur returns true
+            await act(async () => {
+                handlers.current?.onBlur?.(blurEvent);
+                jest.runOnlyPendingTimers();
+            });
             await waitForBatchedUpdatesWithAct();
 
-            // When a value arrives that breaks that rule
-            await touchAndChange(handlers, PO_BOX_VALUE);
-
-            // Then the page's rule wins, being the more specific thing to say about this particular value
-            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent(PO_BOX_ERROR);
-        });
-
-        it('leaves the field alone once the input stops reporting', async () => {
-            // Given an input that has nothing to report, which is how it says its entry is usable again
-            const handlers: {current: CapturedHandlers | undefined} = {current: undefined};
-            renderFormWithReportedError(handlers, '');
-            await waitForBatchedUpdatesWithAct();
-
-            // When the form validates a value it finds nothing wrong with
-            await touchAndChange(handlers, VALID_STREET);
-
-            // Then no error is shown, so an empty report does not read as an error of its own
+            // Then the field stays untouched and shows no validation error
             expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent('');
-        });
+
+            // When shouldSkipBlur returns false and the input blurs again
+            isSkippingBlur = false;
+            await act(async () => {
+                handlers.current?.onBlur?.(blurEvent);
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then blur validation runs and shows the error
+            expect(screen.getByTestId(`${STREET}-error`)).toHaveTextContent(PO_BOX_ERROR);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });

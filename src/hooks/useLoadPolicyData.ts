@@ -49,10 +49,22 @@ type PolicyDataReadState = {
     retry: () => void;
 };
 
+type PolicyDataReadOptions = {
+    /** Whether the caller currently needs to request the data. */
+    shouldLoad?: boolean;
+
+    /** Changes when a mounted picker reopens and can retry a failed read. */
+    pickerSessionKey?: number;
+};
+
 /** Reads sent before their optimistic `isLoading` reached Onyx, by loading state key, mapped to the caller that sent each */
 const pendingReadOwners = new Map<string, RefObject<string | undefined>>();
 
-function useLoadPolicyData(policyID: string | undefined, {loadingStateCollectionKey, feature, read}: PolicyDataRead): PolicyDataReadState {
+function useLoadPolicyData(
+    policyID: string | undefined,
+    {loadingStateCollectionKey, feature, read}: PolicyDataRead,
+    {shouldLoad = true, pickerSessionKey}: PolicyDataReadOptions = {},
+): PolicyDataReadState {
     const loadingStateKey = `${loadingStateCollectionKey}${getNonEmptyStringOnyxID(policyID)}` as const;
     const [loadingState] = useOnyx(loadingStateKey);
     const canRead = useCanReadPolicyFeature(policyID, feature);
@@ -70,10 +82,14 @@ function useLoadPolicyData(policyID: string | undefined, {loadingStateCollection
     // would otherwise re-satisfy the effect's guard and retry in a tight loop. Scoping the attempt to this instance keeps the retry cadence at
     // "next time a caller mounts" (or the next reconnect below).
     const requestedReadKeyRef = useRef<string>(undefined);
+    const previousSessionKeyRef = useRef(pickerSessionKey);
 
     const {isOffline} = useNetwork({
         onReconnect: () => {
             if (!policyID || !canRead || hasOnceLoaded) {
+                return;
+            }
+            if (!shouldLoad && requestedReadKeyRef.current !== loadingStateKey) {
                 return;
             }
 
@@ -93,6 +109,8 @@ function useLoadPolicyData(policyID: string | undefined, {loadingStateCollection
     };
 
     useEffect(() => {
+        const didPickerSessionChange = previousSessionKeyRef.current !== pickerSessionKey;
+        previousSessionKeyRef.current = pickerSessionKey;
         // Release the entry this caller owns for a policy it moved off, before any early return below, so a failed read for
         // that policy does not block later callers. Only the owner releases it, since another caller may have sent that read.
         const previousReadKey = requestedReadKeyRef.current;
@@ -108,11 +126,16 @@ function useLoadPolicyData(policyID: string | undefined, {loadingStateCollection
             pendingReadOwners.delete(loadingStateKey);
             return;
         }
-        if (!canRead || isOffline || requestedReadKeyRef.current === loadingStateKey || pendingReadOwners.has(loadingStateKey)) {
+        const hasPendingRead = pendingReadOwners.has(loadingStateKey);
+        // Reopening can retry a failed read without duplicating a read whose loading state has not landed yet.
+        if (didPickerSessionChange && !hasPendingRead) {
+            requestedReadKeyRef.current = undefined;
+        }
+        if (!shouldLoad || !canRead || isOffline || requestedReadKeyRef.current === loadingStateKey || hasPendingRead) {
             return;
         }
         sendRead(policyID);
-    }, [policyID, loadingStateKey, canRead, isOffline, isLoading, hasOnceLoaded, sendRead]);
+    }, [policyID, pickerSessionKey, shouldLoad, loadingStateKey, canRead, isOffline, isLoading, hasOnceLoaded, sendRead]);
 
     // A caller that unmounts before its read's loading state lands releases the entry, so it cannot block later callers
     useEffect(() => {
@@ -126,9 +149,9 @@ function useLoadPolicyData(policyID: string | undefined, {loadingStateCollection
         };
     }, []);
 
-    const canSendRead = canRead && !isOffline;
+    const canSendRead = shouldLoad && canRead && !isOffline;
     const retry = () => {
-        if (!policyID || !canSendRead || isLoading || hasOnceLoaded) {
+        if (!policyID || !canSendRead || isLoading || hasOnceLoaded || pendingReadOwners.has(loadingStateKey)) {
             return;
         }
         sendRead(policyID);
@@ -137,7 +160,7 @@ function useLoadPolicyData(policyID: string | undefined, {loadingStateCollection
     return {
         // The `policyID` and `canRead` checks mirror the effect's guard: when no read is ever dispatched, the absent loading state would otherwise
         // keep callers waiting forever
-        isLoading: !!policyID && canRead && !isOffline && !hasOnceLoaded && loadingState?.isLoading !== false,
+        isLoading: !!policyID && canSendRead && !hasOnceLoaded && loadingState?.isLoading !== false,
         hasLoaded: hasOnceLoaded,
         hasFailed: canSendRead && hasSeenReadInFlight && loadingState?.isLoading === false && !hasOnceLoaded,
         retry,

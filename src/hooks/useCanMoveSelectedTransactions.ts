@@ -8,18 +8,20 @@ import {isManualDistanceRequest, isOdometerDistanceRequest, isPerDiemRequest} fr
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Transaction} from '@src/types/onyx';
+import type {ReportNameValuePairs, Transaction} from '@src/types/onyx';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
 import useLoadSearchCardData from './useLoadSearchCardData';
 import useNonPersonalAndWorkspaceCardList from './useNonPersonalAndWorkspaceCardList';
 import useOnyx from './useOnyx';
+import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 
 /** Whether the selected expenses can be moved to another report together. */
 function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactions, allTransactions: OnyxCollection<Transaction>): boolean {
     const {currentSearchResults} = useSearchResultsContext();
-    const [outstandingReportsByPolicyID] = useOnyx(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+    const outstandingReportsByPolicyID = useOutstandingReportsByPolicyID();
     const [reportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
@@ -30,6 +32,19 @@ function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactio
     const {areCardsLoaded: isSearchCardListComplete} = useLoadSearchCardData();
 
     const selectedTransactionsKeys = Object.keys(selectedTransactions);
+
+    // The bulk actions render outside SearchScopeProvider, so live Onyx can miss name-value pairs only the snapshot has,
+    // like the card statement ID that blocks the move. Live values still win where both have a field.
+    const snapshotReportNameValuePairs: Record<string, ReportNameValuePairs> = {};
+    for (const id of selectedTransactionsKeys) {
+        const key = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${selectedTransactions[id]?.transaction?.reportID}` as const;
+        const snapshotEntry = currentSearchResults?.data?.[key];
+        if (snapshotEntry) {
+            snapshotReportNameValuePairs[key] = {...snapshotEntry, ...reportNameValuePairs?.[key]};
+        }
+    }
+    const moveReportNameValuePairs = isEmptyObject(snapshotReportNameValuePairs) ? reportNameValuePairs : {...reportNameValuePairs, ...snapshotReportNameValuePairs};
+
     // `every` returns true for an empty selection, so check the length too. The destination page has nothing to move.
     const canAllTransactionsBeMoved =
         selectedTransactionsKeys.length > 0 &&
@@ -51,7 +66,7 @@ function useCanMoveSelectedTransactions(selectedTransactions: SelectedTransactio
                 transaction: entry.transaction,
                 report: entry.report,
                 policy: currentSearchResults?.data?.[policyKey] ?? policies?.[policyKey],
-                reportNameValuePairs,
+                reportNameValuePairs: moveReportNameValuePairs,
                 rules,
             });
         });

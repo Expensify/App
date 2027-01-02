@@ -1,8 +1,6 @@
-import type {RefObject} from 'react';
-
 import React, {useContext} from 'react';
 
-import type {AnchorType, PopoverContextProps} from './types';
+import type {PopoverContextProps} from './types';
 
 type PopoverStateContextType = {
     isOpen: boolean;
@@ -13,7 +11,7 @@ type PopoverStateContextType = {
 type PopoverActionsContextType = {
     onOpen: () => void;
     close: () => void;
-    setActivePopoverExtraAnchorRef: (ref?: RefObject<AnchorType>) => void;
+    setActivePopoverExtraAnchorRef: () => void;
 };
 
 const defaultPopoverActionsContext: PopoverActionsContextType = {
@@ -32,7 +30,7 @@ const PopoverActionsContext = React.createContext<PopoverActionsContextType>(def
 
 function PopoverContextProvider(props: PopoverContextProps) {
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const actionsContextValue: PopoverActionsContextType = {
         onOpen: () => {},
         close: () => {},
@@ -40,7 +38,7 @@ function PopoverContextProvider(props: PopoverContextProps) {
     };
 
     // Because of the React Compiler we don't need to memoize it manually
-    // eslint-disable-next-line react/jsx-no-constructed-context-values
+    // eslint-disable-next-line hosted/jsx-no-constructed-context-values
     const stateContextValue: PopoverStateContextType = {
         isOpen: false,
         popover: null,

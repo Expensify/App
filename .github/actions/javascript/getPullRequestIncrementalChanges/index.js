@@ -26922,7 +26922,7 @@ var Git = class _Git {
     try {
       console.log(`\u{1F504} Fetching missing ref: ${ref}`);
       const depthArg = IS_CI ? "--depth=1" : "";
-      await exec(`git fetch ${remote} ${ref} --no-tags --quiet ${depthArg}`);
+      await exec(`git -c core.alternateRefsCommand=true fetch ${remote} ${ref} --no-tags --quiet ${depthArg}`);
       if (!this.isValidRef(ref)) {
         throw new Error(`Reference ${ref} is still not valid after fetching from remote ${remote}`);
       }
@@ -26934,7 +26934,7 @@ var Git = class _Git {
     const baseRefName = GITHUB_BASE_REF ?? "main";
     if (IS_CI || remote) {
       const depthArg = IS_CI ? "--depth=1" : "";
-      await exec(`git fetch ${remote ?? "origin"} ${baseRefName} --no-tags ${depthArg}`);
+      await exec(`git -c core.alternateRefsCommand=true fetch ${remote ?? "origin"} ${baseRefName} --no-tags ${depthArg}`);
     }
     if (IS_CI) {
       const mainBaseRef2 = remote ? `${remote}/${baseRefName}` : `origin/${baseRefName}`;
@@ -26986,7 +26986,7 @@ var Git = class _Git {
   }
   /**
    * Get changed files with their status (added, modified, removed, renamed).
-   * In CI, uses the GitHub API with pagination for accuracy.
+   * In CI, uses the GitHub API with pagination for accuracy, which can also return copied, changed or unchanged.
    * Locally, uses git diff against the provided ref.
    */
   static async getChangedFilesWithStatus(fromRef, toRef, shouldIncludeUntrackedFiles = false, untrackedFileExtensions) {
@@ -26994,9 +26994,9 @@ var Git = class _Git {
       const files = await GithubUtils_default.paginate(GithubUtils_default.octokit.pulls.listFiles, {
         owner: CONST_default.GITHUB_OWNER,
         repo: CONST_default.APP_REPO,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         pull_number: context2.payload.pull_request?.number ?? 0,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         per_page: 100
       });
       return files.map((file) => ({
@@ -27127,9 +27127,9 @@ async function run() {
     changedFiles = (await GithubUtils_default.paginate(GithubUtils_default.octokit.pulls.listFiles, {
       owner: CONST_default.GITHUB_OWNER,
       repo: CONST_default.APP_REPO,
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       pull_number: prNumber,
-      // eslint-disable-next-line @typescript-eslint/naming-convention
+      // eslint-disable-next-line hosted/naming-convention
       per_page: 100
     })).map((file) => file.filename);
     if (filePathsInput) {

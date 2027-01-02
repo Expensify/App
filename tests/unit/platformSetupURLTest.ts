@@ -1,6 +1,12 @@
-/** Verify the URL passed to the app at web startup, where dotlottie loads its WASM binary from, and that the service worker is registered only where it belongs. */
+/* eslint-disable hosted/naming-convention -- Google Tag Manager sets the names used in its dataLayer */
+/** Verify the URL passed to the app at web startup, where dotlottie loads its WASM binary from, that clicked elements saved by Google's tag script are released, and that the service worker is registered only where it belongs. */
 import {APP_UPDATE_QUERY_PARAM} from '@libs/AppUpdateURL';
+import checkForUpdates from '@libs/checkForUpdates';
 import {isSharedProductHost, readExperienceCookie} from '@libs/ExperienceCookie';
+import type GoogleTagManagerModule from '@libs/GoogleTagManager/types';
+import Visibility from '@libs/Visibility';
+
+import updateApp from '@userActions/AppUpdate/updateApp';
 
 import CONST from '@src/CONST';
 
@@ -9,11 +15,14 @@ import {AppRegistry} from 'react-native';
 
 import type platformSetupImpl from '../../src/setup/platformSetup/index';
 
+import pkg from '../../package.json';
+
 jest.mock('@lottiefiles/dotlottie-react', () => ({setWasmUrl: jest.fn()}));
 jest.mock('@libs/CacheAPI', () => ({__esModule: true, default: {init: jest.fn()}}));
 jest.mock('@libs/checkForUpdates', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/DateUtils', () => ({__esModule: true, default: {startCurrentDateUpdater: jest.fn()}}));
 jest.mock('@libs/Visibility', () => ({__esModule: true, default: {isVisible: jest.fn()}}));
+jest.mock('@userActions/AppUpdate/updateApp', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@libs/ExperienceCookie', () => ({isSharedProductHost: jest.fn(() => false), readExperienceCookie: jest.fn(() => undefined)}));
 
 let mockIsInProduction = false;
@@ -28,6 +37,9 @@ jest.mock('@src/CONFIG', () => ({
 }));
 
 const {default: platformSetup} = jest.requireActual<{default: typeof platformSetupImpl}>('../../src/setup/platformSetup/index.web.ts');
+
+// Jest resolves the native variant by default, and only the web one writes to the dataLayer
+const {default: GoogleTagManager} = jest.requireActual<{default: GoogleTagManagerModule}>('@libs/GoogleTagManager/index.ts');
 
 const root = document.createElement('div');
 root.id = 'root';
@@ -128,6 +140,169 @@ describe('dotlottie WASM binary', () => {
         expect(setWasmUrl).toHaveBeenCalledTimes(1);
         expect(setWasmUrl).toHaveBeenCalledWith(CONST.DOTLOTTIE_WASM_URL);
         expect(jest.mocked(setWasmUrl).mock.invocationCallOrder.at(0)).toBeLessThan(runApplication.mock.invocationCallOrder.at(0) ?? 0);
+    });
+});
+
+describe('web version check', () => {
+    beforeEach(() => {
+        mockIsInProduction = true;
+        jest.spyOn(AppRegistry, 'runApplication').mockImplementation(() => {});
+        jest.mocked(checkForUpdates).mockClear();
+        jest.mocked(updateApp).mockClear();
+    });
+
+    afterEach(() => {
+        mockIsInProduction = false;
+        jest.restoreAllMocks();
+        Reflect.deleteProperty(globalThis, 'fetch');
+    });
+
+    it.each([
+        ['refreshes a hidden page without asking', '0.0.0-new', false, false, 0, 1],
+        ['refreshes a visible page when the user accepts', '0.0.0-new', true, true, 1, 1],
+        ['keeps a visible page when the user declines', '0.0.0-new', true, false, 1, 0],
+        ['does nothing when the version is the same', pkg.version, true, true, 0, 0],
+    ])('%s', async (_, serverVersion, isVisible, accepts, expectedPrompts, expectedRefreshes) => {
+        // Given an open page and the version the server has now
+        Object.defineProperty(globalThis, 'fetch', {configurable: true, value: jest.fn(async () => ({json: async () => ({version: serverVersion})}))});
+        jest.mocked(Visibility.isVisible).mockReturnValue(isVisible);
+        const confirm = jest.spyOn(window, 'confirm').mockReturnValue(accepts);
+        const addEventListener = jest.spyOn(window, 'addEventListener').mockImplementation(() => {});
+        platformSetup();
+        jest.mocked(checkForUpdates).mock.calls.at(0)?.[0].init?.();
+        const changeVisibility = addEventListener.mock.calls.find(([type]) => type === 'visibilitychange')?.[1];
+
+        // When the user leaves the page or comes back to it
+        if (typeof changeVisibility === 'function') {
+            changeVisibility(new Event('visibilitychange'));
+        }
+        await new Promise<void>((resolve) => {
+            process.nextTick(resolve);
+        });
+
+        // Then only a new version the user did not decline is loaded, through updateApp, which skips the app saved by the service worker
+        expect(confirm).toHaveBeenCalledTimes(expectedPrompts);
+        expect(updateApp).toHaveBeenCalledTimes(expectedRefreshes);
+    });
+});
+
+describe('clicked elements saved by Google Tag Manager', () => {
+    type ClickEntry = {event: string; 'gtm.element'?: Element; 'gtm.elementId'?: string};
+    const testWindow: Window & {dataLayer?: Array<ClickEntry | undefined>} = window;
+    let openScreen: HTMLElement;
+    let closedScreen: HTMLElement;
+
+    /** Builds the entry Google's tag script pushes when a button is clicked */
+    function saveClickOnButton(screen: HTMLElement): ClickEntry {
+        const button = document.createElement('button');
+        screen.append(button);
+        return {event: 'gtm.click-v2', 'gtm.element': button, 'gtm.elementId': button.id};
+    }
+
+    beforeEach(() => {
+        jest.spyOn(AppRegistry, 'runApplication').mockImplementation(() => {});
+        openScreen = document.createElement('div');
+        closedScreen = document.createElement('div');
+        root.append(openScreen, closedScreen);
+        platformSetup();
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        delete testWindow.dataLayer;
+        root.replaceChildren();
+    });
+
+    it('releases the button of a closed screen on the next click', () => {
+        // Given a saved click on a button whose screen has since closed, so the entry alone keeps that whole screen in memory
+        const entry = saveClickOnButton(closedScreen);
+        testWindow.dataLayer = [entry];
+        closedScreen.remove();
+
+        // When the user clicks anywhere
+        openScreen.click();
+
+        // Then only the element is dropped, because the rest of the entry is plain text that holds no screen
+        expect(entry).toEqual({event: 'gtm.click-v2', 'gtm.elementId': ''});
+        expect(entry).not.toHaveProperty(['gtm.element']);
+    });
+
+    it('releases the button even when the clicked element stops the event', () => {
+        // Given a closed screen's saved button, and an element that stops its clicks from bubbling, as many buttons in the app do
+        const entry = saveClickOnButton(closedScreen);
+        testWindow.dataLayer = [entry];
+        closedScreen.remove();
+        openScreen.addEventListener('click', (event) => event.stopPropagation());
+
+        // When the user clicks that element
+        openScreen.click();
+
+        // Then the button is still released, so closed screens can't pile up behind such clicks
+        expect(entry).not.toHaveProperty(['gtm.element']);
+    });
+
+    it('still releases the button when the list holds an entry that is not an event', () => {
+        // Given a list that another script has put an empty entry into, ahead of a closed screen's saved button
+        const entry = saveClickOnButton(closedScreen);
+        testWindow.dataLayer = [undefined, entry];
+        closedScreen.remove();
+
+        // When the user clicks anywhere
+        openScreen.click();
+
+        // Then the empty entry is skipped and the button is released, because one odd entry must not stop the clean-up on every later click
+        expect(entry).not.toHaveProperty(['gtm.element']);
+        expect(testWindow.dataLayer).toEqual([undefined, entry]);
+    });
+
+    it('keeps the button of a screen that is still open', () => {
+        // Given a saved click on a button that is still on the page
+        const entry = saveClickOnButton(openScreen);
+        const button = entry['gtm.element'];
+        testWindow.dataLayer = [entry];
+
+        // When the user clicks again
+        openScreen.click();
+
+        // Then the entry is untouched, because Google may still read a button that is on screen
+        expect(entry['gtm.element']).toBe(button);
+    });
+
+    it('leaves app events and the order of the dataLayer alone', () => {
+        // Given an event published by the app between a click on a closed screen and one on an open screen
+        const closedEntry = saveClickOnButton(closedScreen);
+        const openEntry = saveClickOnButton(openScreen);
+        const dataLayer = [closedEntry];
+        testWindow.dataLayer = dataLayer;
+        GoogleTagManager.publishEvent(CONST.ANALYTICS.EVENT.SIGN_UP.NAME, 123456, 'test@test.com');
+        dataLayer.push(openEntry);
+        const appEntry = dataLayer.at(1);
+        closedScreen.remove();
+
+        // When the user clicks
+        openScreen.click();
+
+        // Then the same entries stay in the same order and the app event keeps its data, because Google owns this list
+        expect(testWindow.dataLayer).toBe(dataLayer);
+        expect(dataLayer).toHaveLength(3);
+        expect(dataLayer.at(0)).toBe(closedEntry);
+        expect(dataLayer.at(1)).toBe(appEntry);
+        expect(dataLayer.at(2)).toBe(openEntry);
+        expect(appEntry).toEqual({event: CONST.ANALYTICS.EVENT.SIGN_UP.NAME, user_id: 123456, user_data: {email: 'test@test.com'}});
+    });
+
+    it('does nothing when the tag script is not loaded', () => {
+        // Given a page without a dataLayer, as in development builds
+        const onError = jest.fn((event: ErrorEvent) => event.preventDefault());
+        window.addEventListener('error', onError);
+
+        // When the user clicks
+        openScreen.click();
+        window.removeEventListener('error', onError);
+
+        // Then no error is thrown and no dataLayer is created, because publishEvent uses its absence to skip events
+        expect(onError).not.toHaveBeenCalled();
+        expect(testWindow.dataLayer).toBeUndefined();
     });
 });
 

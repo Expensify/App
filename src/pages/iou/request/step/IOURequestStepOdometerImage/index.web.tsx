@@ -103,7 +103,7 @@ function IOURequestStepOdometerImage({
     };
 
     const handleImageSelected = (file: FileObject) => {
-        setMoneyRequestOdometerImage(transaction, imageType, file as File, isTransactionDraft, isEditingConfirmation !== 'true');
+        setMoneyRequestOdometerImage(transaction, imageType, file, isTransactionDraft, isEditingConfirmation !== 'true');
         if (isTransactionDraft) {
             setDraftHasUserEdits(transactionID);
         }

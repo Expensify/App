@@ -11,10 +11,12 @@ import useConfirmModal from '@hooks/useConfirmModal';
 import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     updateNetSuiteAutoCreateEntities,
+    updateNetSuiteCanCreateVendors,
     updateNetSuiteCustomFormIDOptionsEnabled,
     updateNetSuiteEnableNewCategories,
     updateNetSuiteSyncPeople,
@@ -25,7 +27,7 @@ import {getLatestErrorField} from '@libs/ErrorUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import {doesNetSuiteApprovalModeSetApprovers, getFilteredApprovalAccountOptions, getFilteredCollectionAccountOptions, getFilteredReimbursableAccountOptions} from '@libs/NetSuiteUtils';
-import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
+import {areSettingsInErrorFields, isNetSuiteVendorMatchingActive, settingsPendingAction} from '@libs/PolicyUtils';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
 import {hasApprovalWorkflowRules} from '@libs/WorkflowUtils';
 
@@ -58,6 +60,8 @@ import {useSharedValue} from 'react-native-reanimated';
 function NetSuiteAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
+    const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const styles = useThemeStyles();
     const {showConfirmModal} = useConfirmModal();
     const canConfigureCurrencyConversionFees = useCanConfigureCurrencyConversionFees(policy);
@@ -235,13 +239,29 @@ function NetSuiteAdvancedPage({policy}: WithPolicyConnectionsProps) {
         {
             type: 'toggle',
             title: translate('workspace.netsuite.advancedConfig.autoCreateEntities'),
+            subtitle: translate('workspace.netsuite.advancedConfig.autoCreateEntitiesDescription'),
             isActive: !!config?.autoCreateEntities,
-            switchAccessibilityLabel: translate('workspace.netsuite.advancedConfig.autoCreateEntities'),
+            switchAccessibilityLabel: translate('workspace.netsuite.advancedConfig.autoCreateEntitiesDescription'),
             switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.AUTO_CREATE_ENTITIES_SWITCH,
+            shouldPlaceSubtitleBelowSwitch: true,
             onCloseError: () => clearNetSuiteErrorField(policyID, CONST.NETSUITE_CONFIG.AUTO_CREATE_ENTITIES),
             onToggle: (isEnabled) => updateNetSuiteAutoCreateEntities(policyID, isEnabled),
             pendingAction: settingsPendingAction([CONST.NETSUITE_CONFIG.AUTO_CREATE_ENTITIES], config?.pendingFields),
             errors: getLatestErrorField(config, CONST.NETSUITE_CONFIG.AUTO_CREATE_ENTITIES),
+        },
+        {
+            type: 'toggle',
+            title: translate('workspace.accounting.createVendors', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite),
+            subtitle: translate('workspace.accounting.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite),
+            isActive: !!config?.canCreateVendors,
+            switchAccessibilityLabel: translate('workspace.accounting.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.netsuite),
+            switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.NETSUITE.CAN_CREATE_VENDORS_SWITCH,
+            shouldPlaceSubtitleBelowSwitch: true,
+            onCloseError: () => clearNetSuiteErrorField(policyID, CONST.NETSUITE_CONFIG.CAN_CREATE_VENDORS),
+            onToggle: (isEnabled) => updateNetSuiteCanCreateVendors(policyID, isEnabled),
+            pendingAction: settingsPendingAction([CONST.NETSUITE_CONFIG.CAN_CREATE_VENDORS], config?.pendingFields),
+            errors: getLatestErrorField(config, CONST.NETSUITE_CONFIG.CAN_CREATE_VENDORS),
+            shouldHide: !isVendorMatchingBetaEnabled || !isNetSuiteVendorMatchingActive(policy),
         },
         {
             type: 'divider',

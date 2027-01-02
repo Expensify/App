@@ -1,18 +1,17 @@
 import {getRHPRouteWidth, subscribeToRHPRouteKeys, WideRHPStateContext} from '@components/WideRHPContextProvider';
 
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
-import type ResponsiveLayoutResult from '@hooks/useResponsiveLayout/types';
 import useRouteFromContext from '@hooks/useRouteFromContext';
 
 import {useRoute} from '@react-navigation/native';
 import {use, useSyncExternalStore} from 'react';
 
-import type ResponsiveLayoutOnWideRHPResult from './types';
+import type {UseIsDisplayedInWideRHP, UseResponsiveLayoutOnWideRHP} from './types';
 
 /**
  * Reads the Wide RHP state only inside the RHP, so screens outside it don't re-render when that state changes.
  */
-function useIsDisplayedInWideRHP({isSmallScreenWidth, isInNarrowPaneModal}: Pick<ResponsiveLayoutResult, 'isSmallScreenWidth' | 'isInNarrowPaneModal'>): boolean {
+const useIsDisplayedInWideRHP: UseIsDisplayedInWideRHP = ({isSmallScreenWidth, isInNarrowPaneModal}) => {
     const route = useRoute();
 
     if (isSmallScreenWidth || !isInNarrowPaneModal) {
@@ -22,13 +21,13 @@ function useIsDisplayedInWideRHP({isSmallScreenWidth, isInNarrowPaneModal}: Pick
     const {superWideRHPRouteKeys, wideRHPRouteKeys} = use(WideRHPStateContext);
 
     return wideRHPRouteKeys.includes(route?.key) || superWideRHPRouteKeys.includes(route?.key);
-}
+};
 
 /**
  * useResponsiveLayoutOnWideRHP is a wrapper on useResponsiveLayout. shouldUseNarrowLayout on a wide screen is true when the screen is displayed in RHP.
  * In this hook this value is modified when the screen is displayed in Wide/Super Wide RHP, then in wide screen this value is false.
  */
-export default function useResponsiveLayoutOnWideRHP(): ResponsiveLayoutOnWideRHPResult {
+const useResponsiveLayoutOnWideRHP: UseResponsiveLayoutOnWideRHP = () => {
     const route = useRouteFromContext();
 
     const responsiveLayoutValues = useResponsiveLayout();
@@ -50,6 +49,8 @@ export default function useResponsiveLayoutOnWideRHP(): ResponsiveLayoutOnWideRH
         isWideRHPDisplayedOnWideLayout,
         isSuperWideRHPDisplayedOnWideLayout,
     };
-}
+};
+
+export default useResponsiveLayoutOnWideRHP;
 
 export {useIsDisplayedInWideRHP};

@@ -1,7 +1,6 @@
 import {convertAmountToDisplayString} from '@libs/CurrencyUtils';
 import {buildOptimisticIOUReport, buildOptimisticIOUReportAction} from '@libs/ReportUtils';
 import {
-    compareByRBR,
     createTransactionPreviewConditionals,
     getReviewNavigationRoute,
     getTransactionPreviewParticipantIDs,
@@ -1039,11 +1038,11 @@ describe('TransactionPreviewUtils', () => {
 
         test('returns unique error messages from report actions', () => {
             const actions = createMock<ReportActions>({
-                /* eslint-disable @typescript-eslint/naming-convention */
+                /* eslint-disable hosted/naming-convention */
                 1: {errors: {a: 'Error A', b: 'Error B'}},
                 2: {errors: {c: 'Error C', a: 'Error A2'}},
                 3: {errors: {a: 'Error A', d: 'Error D'}},
-                /* eslint-enable @typescript-eslint/naming-convention */
+                /* eslint-enable hosted/naming-convention */
             });
 
             const expectedErrors = ['Error B', 'Error C', 'Error D'];
@@ -1052,9 +1051,9 @@ describe('TransactionPreviewUtils', () => {
 
         test('returns the latest error message if multiple errors exist under a single action', () => {
             const actions = createMock<ReportActions>({
-                /* eslint-disable @typescript-eslint/naming-convention */
+                /* eslint-disable hosted/naming-convention */
                 1: {errors: {z: 'Error Z2', a: 'Error A', f: 'Error Z'}},
-                /* eslint-enable @typescript-eslint/naming-convention */
+                /* eslint-enable hosted/naming-convention */
             });
 
             expect(getUniqueActionErrorsForTransaction(actions, undefined)).toEqual(['Error Z2']);
@@ -1062,13 +1061,13 @@ describe('TransactionPreviewUtils', () => {
 
         test('filters out non-string error messages', () => {
             const actions = createMock<ReportActions>({
-                /* eslint-disable @typescript-eslint/naming-convention */
+                /* eslint-disable hosted/naming-convention */
                 1: {
                     // @ts-expect-error - This deliberately malformed error value tests filtering non-string messages.
                     errors: {a: 404, b: 'Error B'},
                 },
                 2: {errors: {c: null, d: 'Error D'}},
-                /* eslint-enable @typescript-eslint/naming-convention */
+                /* eslint-enable hosted/naming-convention */
             });
 
             expect(getUniqueActionErrorsForTransaction(actions, undefined)).toEqual(['Error B', 'Error D']);
@@ -1317,34 +1316,6 @@ describe('TransactionPreviewUtils', () => {
             };
             const expenseReport = {...basicProps.iouReport, type: CONST.REPORT.TYPE.EXPENSE};
             expect(transactionHasRBR(scanningTransaction, [], rbrEmail, rbrAccountID, expenseReport, undefined, rbrPolicy)).toBe(false);
-        });
-    });
-
-    describe('compareByRBR', () => {
-        const cbrEmail = basicProps.currentUserEmail;
-        const cbrAccountID = basicProps.currentUserAccountID;
-        const cbrReport = basicProps.iouReport;
-        const cbrPolicy = basicProps.policy;
-
-        const cleanTransaction = basicProps.transaction;
-        const rbrTransaction = {...basicProps.transaction, transactionID: 'rbr_txn', comment: {hold: 'true'}};
-
-        it('should return 0 when both transactions have RBR', () => {
-            const secondRbrTransaction = {...basicProps.transaction, transactionID: 'rbr_txn_2', comment: {hold: 'true'}};
-            expect(compareByRBR(rbrTransaction, secondRbrTransaction, undefined, cbrEmail, cbrAccountID, cbrReport, undefined, cbrPolicy)).toBe(0);
-        });
-
-        it('should return 0 when neither transaction has RBR', () => {
-            const secondCleanTransaction = {...basicProps.transaction, transactionID: 'clean_txn_2'};
-            expect(compareByRBR(cleanTransaction, secondCleanTransaction, undefined, cbrEmail, cbrAccountID, cbrReport, undefined, cbrPolicy)).toBe(0);
-        });
-
-        it('should return -1 when only the first transaction has RBR', () => {
-            expect(compareByRBR(rbrTransaction, cleanTransaction, undefined, cbrEmail, cbrAccountID, cbrReport, undefined, cbrPolicy)).toBe(-1);
-        });
-
-        it('should return 1 when only the second transaction has RBR', () => {
-            expect(compareByRBR(cleanTransaction, rbrTransaction, undefined, cbrEmail, cbrAccountID, cbrReport, undefined, cbrPolicy)).toBe(1);
         });
     });
 
