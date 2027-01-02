@@ -106,7 +106,7 @@ describe('BulkAction actions', () => {
     test('queueBulkUnholdSelectedExpenses sends every expense in one request', async () => {
         // Given two expenses to be unheld
         // When they are queued
-        queueBulkUnholdSelectedExpenses(['1', '2']);
+        queueBulkUnholdSelectedExpenses(['1', '2'], ['3']);
         await waitForBatchedUpdates();
 
         // Then one request lists both expenses
