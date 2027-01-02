@@ -247,7 +247,8 @@ function MenuItemRoot({
                             accessibilityLabel={rowAccessibility.accessibilityLabel}
                             accessibilityHint={rowAccessibility.accessibilityHint}
                             aria-describedby={rowAccessibility.accessibilityDescribedBy}
-                            accessibilityState={accessibilityState}
+                            // A focused tab is the selected one
+                            accessibilityState={accessibilityState ?? (role === CONST.ROLE.TAB ? {selected: isFocused} : undefined)}
                             // Masked leaves report themselves after the first render, so a preset that names the row up front passes its mask here
                             forwardedFSClass={pressableFSClass}
                             accessible={shouldBeAccessible}
