@@ -11,7 +11,12 @@ import useReportIsArchived from '@hooks/useReportIsArchived';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
-import {canIOUBePaid as canIOUBePaidAction, getNextApproverAccountID, hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils, isReportOwner} from '@libs/ReportUtils';
+import {
+    canIOUBePaid as canIOUBePaidAction,
+    getNextApproverAccountID,
+    hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils,
+    isCurrentUserEffectiveSubmitter,
+} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -48,7 +53,8 @@ function ApprovePrimaryAction({reportID, chatReportID, isDisabled}: ApprovePrima
     );
 
     const nextApproverAccountID = getNextApproverAccountID(iouReport, policyApprovalRules, personalDetailsByLogins);
-    const isSubmitterSameAsNextApprover = isReportOwner(iouReport) && (nextApproverAccountID === iouReport?.ownerAccountID || iouReport?.managerID === iouReport?.ownerAccountID);
+    const isSubmitterSameAsNextApprover =
+        isCurrentUserEffectiveSubmitter(iouReport, currentUserAccountID) && (nextApproverAccountID === currentUserAccountID || iouReport?.managerID === currentUserAccountID);
     const isBlockSubmitDueToPreventSelfApproval = isSubmitterSameAsNextApprover && expenseReportPolicy?.preventSelfApproval;
 
     const {transactions: reportTransactions} = useTransactionsAndViolationsForReport(reportID);

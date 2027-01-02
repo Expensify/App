@@ -46,7 +46,6 @@ import {
     isPreferredExporter,
     isSubmitAndClose,
     isSubmitPolicy,
-    isSubmitterApproveBlockedOnSubmitWorkspace,
     isWorkflowApprover,
 } from './PolicyUtils';
 import {
@@ -79,10 +78,12 @@ import {
     hasReportBeenRetracted as hasReportBeenRetractedUtils,
     isActionCreator,
     isAllowedToApproveExpenseReport,
+    isApproverAllowedToApprove,
     isArchivedReport,
     isAwaitingFirstLevelApproval,
     isBillPayer,
     isClosedReport as isClosedReportUtils,
+    isCurrentUserEffectiveSubmitter,
     isCurrentUserSubmitter,
     isExpenseOrBillReport as isExpenseOrBillReportUtils,
     isExpenseReport as isExpenseReportUtils,
@@ -372,7 +373,7 @@ function isApproveAction(
         return false;
     }
 
-    if (isSubmitterApproveBlockedOnSubmitWorkspace(policy, report.ownerAccountID, currentUserAccountID)) {
+    if (!isApproverAllowedToApprove(policy, isCurrentUserEffectiveSubmitter(report, currentUserAccountID))) {
         return false;
     }
 
@@ -394,13 +395,6 @@ function isApproveAction(
     }
     const isProcessingReport = isProcessingReportUtils(report);
     if (!isProcessingReport) {
-        return false;
-    }
-
-    const isPreventSelfApprovalEnabled = policy?.preventSelfApproval;
-    const isReportSubmitter = isCurrentUserSubmitter(report);
-
-    if (isPreventSelfApprovalEnabled && isReportSubmitter) {
         return false;
     }
 

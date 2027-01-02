@@ -6,6 +6,7 @@ import {getSecondaryReportActions, getSecondaryTransactionThreadActions} from '@
 import {
     canAddTransaction,
     canApproveBill,
+    canApproveExpenseReport,
     canDeleteMoneyRequestReport,
     canDeleteTransaction,
     canEditFieldOfMoneyRequest,
@@ -14,12 +15,18 @@ import {
     canPayBill,
     canRejectReportAction,
     canEditReportTitle,
+    getApprovalChain,
+    getEffectiveSubmitter,
     getMoneyRequestSpendBreakdown,
+    getNextApproverAccountID,
+    isAllowedToApproveExpenseReport,
+    isCurrentUserEffectiveSubmitter,
     isExpenseOrBillReport,
     isGroupPolicyExpenseOrBillReport,
     isExpenseReport,
     isMoneyRequestReport,
     isReportOutstanding,
+    shouldBlockSubmitDueToPreventSelfApproval,
 } from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -741,5 +748,166 @@ describe('Bill Pay', () => {
             expect(billExpenseActions).not.toContain(action);
         }
         expect(canHoldUnholdReportAction(bill, createIOUAction(bill), undefined, billTransaction, policy, accountID, undefined, email, undefined).canHoldRequest).toBe(false);
+    });
+
+    describe('preventSelfApproval on bill reports', () => {
+        const vendorAccountID = 456;
+        const vendorEmail = 'vendor@supplier.com';
+        const preventSelfApprovalPolicy: Policy = {
+            ...policy,
+            preventSelfApproval: true,
+        };
+
+        it('allows the bill receiver to approve when preventSelfApproval is enabled and the vendor is another user', async () => {
+            // Given a submitted bill where the bill receiver is also the approver, and the vendor is another user, on a policy with preventSelfApproval enabled
+            const billFromVendor: Report = {...bill, billSenderAccountID: vendorAccountID};
+            const billWithoutSender: Report = {...bill, billSenderAccountID: undefined};
+            const transactions = [createTransaction(billFromVendor)];
+            const receiverPersonalDetails = {accountID, login: email};
+
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, preventSelfApprovalPolicy);
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [accountID]: receiverPersonalDetails,
+                [vendorAccountID]: {accountID: vendorAccountID, login: vendorEmail},
+            });
+            await waitForBatchedUpdates();
+
+            // When the app runs approval permission, next step, and approval chain checks for the bill receiver
+            // Then approval is allowed, the submitting to self next step is not triggered, and the receiver stays in the approval chain
+            expect(canApproveBill(billFromVendor, preventSelfApprovalPolicy, undefined, accountID, transactions)).toBe(true);
+            expect(isAllowedToApproveExpenseReport(billFromVendor, accountID, preventSelfApprovalPolicy)).toBe(true);
+            expect(shouldBlockSubmitDueToPreventSelfApproval(billFromVendor, preventSelfApprovalPolicy, undefined, receiverPersonalDetails)).toBe(false);
+            expect(getApprovalChain(preventSelfApprovalPolicy, billFromVendor, email, undefined)).toEqual([email]);
+            expect(getNextApproverAccountID(billFromVendor, undefined, {[email]: receiverPersonalDetails}, false, email)).toBeUndefined();
+
+            // And a bill without billSenderAccountID also never falsely blocks the receiver
+            expect(canApproveBill(billWithoutSender, preventSelfApprovalPolicy, undefined, accountID, transactions)).toBe(true);
+            expect(isAllowedToApproveExpenseReport(billWithoutSender, accountID, preventSelfApprovalPolicy)).toBe(true);
+            expect(shouldBlockSubmitDueToPreventSelfApproval(billWithoutSender, preventSelfApprovalPolicy, undefined, receiverPersonalDetails)).toBe(false);
+
+            // While a normal expense report owned by the approver stays blocked under preventSelfApproval
+            expect(isAllowedToApproveExpenseReport(expenseReport, accountID, preventSelfApprovalPolicy)).toBe(false);
+            expect(shouldBlockSubmitDueToPreventSelfApproval(expenseReport, preventSelfApprovalPolicy, undefined, receiverPersonalDetails)).toBe(true);
+            expect(getApprovalChain(preventSelfApprovalPolicy, expenseReport, email, undefined)).toEqual([]);
+        });
+
+        it('blocks approval when the approver is the bill vendor and preventSelfApproval is enabled', async () => {
+            // Given a submitted bill routed to its own vendor on a policy with preventSelfApproval enabled
+            const vendorApprovedPolicy: Policy = {
+                ...preventSelfApprovalPolicy,
+                approver: vendorEmail,
+            };
+            const billManagedByVendor: Report = {
+                ...bill,
+                managerID: vendorAccountID,
+                billSenderAccountID: vendorAccountID,
+            };
+            const transactions = [createTransaction(billManagedByVendor)];
+
+            await Onyx.set(ONYXKEYS.SESSION, {accountID: vendorAccountID, email: vendorEmail});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, vendorApprovedPolicy);
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [accountID]: {accountID, login: email},
+                [vendorAccountID]: {accountID: vendorAccountID, login: vendorEmail},
+            });
+            await waitForBatchedUpdates();
+
+            // When the app runs approval permission, next step, and approval chain checks for the vendor
+            // Then every check blocks self-approval
+            expect(canApproveBill(billManagedByVendor, vendorApprovedPolicy, undefined, vendorAccountID, transactions)).toBe(false);
+            expect(isAllowedToApproveExpenseReport(billManagedByVendor, vendorAccountID, vendorApprovedPolicy)).toBe(false);
+            expect(shouldBlockSubmitDueToPreventSelfApproval(billManagedByVendor, vendorApprovedPolicy, undefined, {accountID, login: email})).toBe(true);
+            expect(getApprovalChain(vendorApprovedPolicy, billManagedByVendor, email, undefined)).toEqual([]);
+
+            // And when the bill is currently managed by the receiver while the next approver in the workflow is the vendor, next step still blocks self-approval for the vendor
+            const billManagedByReceiverNextVendor: Report = {
+                ...bill,
+                managerID: accountID,
+                billSenderAccountID: vendorAccountID,
+            };
+            expect(shouldBlockSubmitDueToPreventSelfApproval(billManagedByReceiverNextVendor, vendorApprovedPolicy, undefined, {accountID, login: email})).toBe(true);
+        });
+
+        it('uses billSenderAccountID on a Submit policy when checking whether approval is blocked', () => {
+            // Given a Submit policy and bills where the receiver or the vendor is the manager
+            const submitPolicy: Policy = {
+                ...policy,
+                type: CONST.POLICY.TYPE.SUBMIT,
+                preventSelfApproval: false,
+            };
+            const billFromVendor: Report = {...bill, billSenderAccountID: vendorAccountID};
+            const billManagedByVendor: Report = {...bill, managerID: vendorAccountID, billSenderAccountID: vendorAccountID};
+            const transactions = [createTransaction(billFromVendor)];
+
+            // When the app checks whether the bill receiver or the bill vendor can approve on the Submit policy
+            // Then the bill receiver is allowed and the bill vendor is blocked
+            expect(canApproveExpenseReport(billFromVendor, transactions, accountID, undefined, submitPolicy)).toBe(true);
+            expect(canApproveExpenseReport(billManagedByVendor, transactions, vendorAccountID, undefined, submitPolicy)).toBe(false);
+        });
+
+        it('keeps the bill receiver as a rule approver while excluding the vendor', async () => {
+            // Given a policy with a category approval rule naming the bill receiver and another rule naming the vendor
+            const secondApproverEmail = 'manager@example.com';
+            const rulePolicy: Policy = {
+                ...preventSelfApprovalPolicy,
+                approver: secondApproverEmail,
+                rules: {
+                    approvalRules: [
+                        createMock<NonNullable<NonNullable<Policy['rules']>['approvalRules']>[number]>({
+                            id: 'rule-receiver',
+                            applyWhen: [{field: CONST.POLICY.FIELDS.CATEGORY, condition: CONST.POLICY.RULE_CONDITIONS.MATCHES, value: 'Office'}],
+                            approver: email,
+                        }),
+                        createMock<NonNullable<NonNullable<Policy['rules']>['approvalRules']>[number]>({
+                            id: 'rule-vendor',
+                            applyWhen: [{field: CONST.POLICY.FIELDS.CATEGORY, condition: CONST.POLICY.RULE_CONDITIONS.MATCHES, value: 'Travel'}],
+                            approver: vendorEmail,
+                        }),
+                    ],
+                },
+            };
+            const billFromVendor: Report = {...bill, billSenderAccountID: vendorAccountID};
+            const officeTransaction = {...createTransaction(billFromVendor), category: 'Office'};
+            const travelTransaction = {...createTransaction(billFromVendor), transactionID: '1002', category: 'Travel'};
+
+            await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                [accountID]: {accountID, login: email},
+                [vendorAccountID]: {accountID: vendorAccountID, login: vendorEmail},
+            });
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${officeTransaction.transactionID}`, officeTransaction);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${travelTransaction.transactionID}`, travelTransaction);
+            await waitForBatchedUpdates();
+
+            // When the app builds the approval chain for the bill
+            const chain = getApprovalChain(rulePolicy, billFromVendor, email, undefined);
+
+            // Then the bill receiver stays in the chain as a rule approver, and the vendor is excluded
+            expect(chain).toEqual([email, secondApproverEmail]);
+        });
+
+        it('resolves the effective submitter as billSenderAccountID for bills and ownerAccountID for expense reports', () => {
+            // Given a bill sent by a vendor and a normal expense report
+            const billFromVendor: Report = {...bill, billSenderAccountID: vendorAccountID};
+
+            // When the app resolves the effective submitter for each report
+            // Then the bill checks the vendor and the expense report checks its owner
+            expect(getEffectiveSubmitter(billFromVendor)).toBe(vendorAccountID);
+            expect(isCurrentUserEffectiveSubmitter(billFromVendor, accountID)).toBe(false);
+            expect(isCurrentUserEffectiveSubmitter(billFromVendor, vendorAccountID)).toBe(true);
+            expect(getEffectiveSubmitter(expenseReport)).toBe(accountID);
+            expect(isCurrentUserEffectiveSubmitter(expenseReport, accountID)).toBe(true);
+            expect(isCurrentUserEffectiveSubmitter(expenseReport, vendorAccountID)).toBe(false);
+        });
+
+        it.each([undefined, 0, CONST.DEFAULT_NUMBER_ID])('returns undefined and matches no user when billSenderAccountID is %s', (billSenderAccountID) => {
+            // Given a bill without a valid billSenderAccountID
+            const billWithoutValidSender: Report = {...bill, billSenderAccountID};
+
+            // When the app resolves the effective submitter for the bill
+            // Then no effective submitter is returned and neither the receiver nor an invalid ID matches
+            expect(getEffectiveSubmitter(billWithoutValidSender)).toBeUndefined();
+            expect(isCurrentUserEffectiveSubmitter(billWithoutValidSender, accountID)).toBe(false);
+            expect(isCurrentUserEffectiveSubmitter(billWithoutValidSender, billSenderAccountID)).toBe(false);
+        });
     });
 });
