@@ -103,6 +103,8 @@ function RemoveHoldPrimaryAction({reportID, chatReportID, isDisabled}: SimpleAct
             sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_PRIMARY_ACTION.REMOVE_HOLD}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             isDisabled={isDisabled}
+            // A copilot without access only gets the no-access dialog, so there is no slow work to show a spinner for
+            shouldShowLoadingImmediatelyOnPress={!isDelegateAccessRestricted}
             onPress={removeHold}
         >
             <Button.Text>{translate('iou.unhold')}</Button.Text>

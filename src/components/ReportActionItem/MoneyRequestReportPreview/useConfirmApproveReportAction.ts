@@ -12,8 +12,10 @@ import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails'
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 
 import {filterRulesForPolicy} from '@libs/RuleUtils';
+import runWithLoading from '@libs/runWithLoading';
 
 import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
 
@@ -45,13 +47,13 @@ function useConfirmApproveReportAction(actionButtonData: ReturnType<typeof useRe
     const {iouReport, policy, ownerLogin, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, delegateAccountID} = actionButtonData;
     const confirmApproveReportViolations = useConfirmApproveReportViolations({report: iouReport, policy});
 
-    return (full = true) => {
+    return (full = true, _menuHidden?: Promise<void>, startWithLoading?: StartWithLoading) => {
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
         } else if (isAccountLocked) {
             showLockedAccountModal();
         } else {
-            confirmApproveReportViolations(() => {
+            const approve = () => {
                 approveMoneyRequest({
                     personalDetailsByLogins: getPersonalDetailsByLogin(),
                     getCurrencyDecimals,
@@ -74,7 +76,8 @@ function useConfirmApproveReportAction(actionButtonData: ReturnType<typeof useRe
                     allTransactionViolations,
                     isChatReportArchived,
                 });
-            }, full);
+            };
+            confirmApproveReportViolations(() => runWithLoading(approve, startWithLoading), full);
         }
     };
 }

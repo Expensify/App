@@ -19,6 +19,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
@@ -37,6 +38,7 @@ import {
     shouldBlockSubmitDueToStrictPolicyRules,
     shouldShowMarkAsDone,
 } from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 import {getSubmitBlockReason} from '@libs/TransactionUtils';
 import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 
@@ -157,7 +159,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
 
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Send', 'Document']);
 
-    const submitExpenseReport = async (shouldExportToPDF = false, shouldDeferForPopoverDismiss = false, menuHidden?: Promise<void>) => {
+    const submitExpenseReport = async (shouldExportToPDF = false, shouldDeferForPopoverDismiss = false, menuHidden?: Promise<void>, startWithLoading?: StartWithLoading) => {
         if (!moneyRequestReport || shouldBlockSubmit) {
             return;
         }
@@ -192,78 +194,78 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
             return;
         }
 
-        confirmSubmitReportViolations(
-            (shouldResolveAcknowledgedViolations) => {
-                submitReport({
-                    getCurrencyDecimals,
-                    expenseReport: moneyRequestReport,
-                    expenseReportTransactions: transactions,
-                    policy,
-                    rules,
-                    currentUserAccountIDParam: accountID,
-                    currentUserEmailParam: email ?? '',
-                    hasViolations,
-                    isASAPSubmitBetaEnabled,
-                    userBillingGracePeriodEnds,
-                    amountOwed,
-                    shouldResolveAcknowledgedViolations,
-                    // Open the PDF download modal only once submitReport commits to running (it fires onSubmitted after its
-                    // billing-restriction guard), so a restricted account that bails out early doesn't leave the modal stuck.
-                    onSubmitted: (attempt) => {
-                        const cancelAnimation = startSubmittedAnimation(attempt);
-                        if (shouldExportToPDF) {
-                            const submittedReportID = moneyRequestReport.reportID;
-                            // A Home to-do review would otherwise move on before the user can cancel the PDF.
-                            pauseHomeTodoReview(submittedReportID);
-                            // If the user cancels while the PDF is still generating, discard the submission (retract it back
-                            // to draft) so they can resubmit — matching the pre-submit-via-PDF behavior.
-                            openPDFDownload().then((result) => {
-                                if (result?.action !== ModalActions.CLOSE) {
-                                    resumeHomeTodoReview(submittedReportID);
-                                    return;
-                                }
+        const submit = (shouldResolveAcknowledgedViolations?: boolean) => {
+            submitReport({
+                getCurrencyDecimals,
+                expenseReport: moneyRequestReport,
+                expenseReportTransactions: transactions,
+                policy,
+                rules,
+                currentUserAccountIDParam: accountID,
+                currentUserEmailParam: email ?? '',
+                hasViolations,
+                isASAPSubmitBetaEnabled,
+                userBillingGracePeriodEnds,
+                amountOwed,
+                shouldResolveAcknowledgedViolations,
+                // Open the PDF download modal only once submitReport commits to running (it fires onSubmitted after its
+                // billing-restriction guard), so a restricted account that bails out early doesn't leave the modal stuck.
+                onSubmitted: (attempt) => {
+                    const cancelAnimation = startSubmittedAnimation(attempt);
+                    if (shouldExportToPDF) {
+                        const submittedReportID = moneyRequestReport.reportID;
+                        // A Home to-do review would otherwise move on before the user can cancel the PDF.
+                        pauseHomeTodoReview(submittedReportID);
+                        // If the user cancels while the PDF is still generating, discard the submission (retract it back
+                        // to draft) so they can resubmit — matching the pre-submit-via-PDF behavior.
+                        openPDFDownload().then((result) => {
+                            if (result?.action !== ModalActions.CLOSE) {
+                                resumeHomeTodoReview(submittedReportID);
+                                return;
+                            }
 
-                                // Stop the "Submitted" animation in lockstep with the retract so the header goes straight
-                                // back to the Submit button instead of finishing the animation on a report that is open again.
-                                cancelAnimation();
-                                retractReport(
-                                    moneyRequestReport,
-                                    chatReport,
-                                    policy,
-                                    accountID,
-                                    email ?? '',
-                                    hasViolations,
-                                    isASAPSubmitBetaEnabled,
-                                    delegateAccountID,
-                                    isTrackIntentUser,
-                                    rules,
-                                );
-                                markHomeTodoReviewActionUndone(submittedReportID);
-                            });
-                        }
-                    },
-                    ownerBillingGracePeriodEnd,
-                    delegateAccountID,
-                    shouldExportToPDF,
-                    submitterLogin,
-                    personalDetailsByLogins: getPersonalDetailsByLogin(),
-                    // Submit via PDF submits the report to the submitter (self); the backend keys off this to generate the PDF.
-                    managerEmail: shouldExportToPDF ? email : undefined,
-                    isTrackIntentUser,
+                            // Stop the "Submitted" animation in lockstep with the retract so the header goes straight
+                            // back to the Submit button instead of finishing the animation on a report that is open again.
+                            cancelAnimation();
+                            retractReport(
+                                moneyRequestReport,
+                                chatReport,
+                                policy,
+                                accountID,
+                                email ?? '',
+                                hasViolations,
+                                isASAPSubmitBetaEnabled,
+                                delegateAccountID,
+                                isTrackIntentUser,
+                                rules,
+                            );
+                            markHomeTodoReviewActionUndone(submittedReportID);
+                        });
+                    }
+                },
+                ownerBillingGracePeriodEnd,
+                delegateAccountID,
+                shouldExportToPDF,
+                submitterLogin,
+                personalDetailsByLogins: getPersonalDetailsByLogin(),
+                // Submit via PDF submits the report to the submitter (self); the backend keys off this to generate the PDF.
+                managerEmail: shouldExportToPDF ? email : undefined,
+                isTrackIntentUser,
+            });
+            if (currentSearchQueryJSON && !isOffline) {
+                search({
+                    searchKey: currentSearchKey,
+                    shouldCalculateTotals,
+                    offset: 0,
+                    queryJSON: currentSearchQueryJSON,
+                    isLoading: !!currentSearchResults?.search?.isLoading,
+                    shouldReturnTripRooms,
                 });
-                if (currentSearchQueryJSON && !isOffline) {
-                    search({
-                        searchKey: currentSearchKey,
-                        shouldCalculateTotals,
-                        offset: 0,
-                        queryJSON: currentSearchQueryJSON,
-                        isLoading: !!currentSearchResults?.search?.isLoading,
-                        shouldReturnTripRooms,
-                    });
-                }
-            },
-            {shouldDeferForPopoverDismiss},
-        );
+            }
+        };
+        confirmSubmitReportViolations((shouldResolveAcknowledgedViolations) => runWithLoading(() => submit(shouldResolveAcknowledgedViolations), startWithLoading), {
+            shouldDeferForPopoverDismiss,
+        });
     };
 
     if (canSubmitViaPDF) {
@@ -302,9 +304,9 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
                 isDisabled={shouldBlockSubmit || isDisabled}
                 options={submitOptions}
                 defaultSelectedIndex={defaultSelectedIndex}
-                onPress={(event, value) => {
+                onPress={(event, value, startWithLoading) => {
                     setPreferredReportSubmissionMethod(moneyRequestReport?.policyID, value);
-                    submitExpenseReport(value === CONST.REPORT.SUBMISSION_METHOD.SUBMIT_VIA_PDF);
+                    submitExpenseReport(value === CONST.REPORT.SUBMISSION_METHOD.SUBMIT_VIA_PDF, false, undefined, startWithLoading);
                 }}
             />
         );
@@ -314,7 +316,7 @@ function SubmitPrimaryActionContent({reportID, isDisabled}: SubmitPrimaryActionP
         <Button
             sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_PRIMARY_ACTION.SUBMIT}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
-            onPress={() => submitExpenseReport()}
+            onPress={(_event, startWithLoading) => submitExpenseReport(false, false, undefined, startWithLoading)}
             isDisabled={shouldBlockSubmit || isDisabled}
         >
             <Button.Text>{shouldShowMarkAsDoneCopy ? translate('common.markAsDone') : translate('common.submit')}</Button.Text>

@@ -9,10 +9,12 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useReportApprovalWarningData from '@hooks/useReportApprovalWarningData';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils, hasViolations as hasViolationsReportUtils} from '@libs/ReportUtils';
+import runWithLoading from '@libs/runWithLoading';
 
 import {approveMoneyRequest} from '@userActions/IOU/ReportWorkflow';
 import type AdditionalPayOnyxData from '@userActions/IOU/types/AdditionalPayOnyxData';
@@ -73,7 +75,7 @@ function useConfirmApproval(
         violationsCollection: warningViolations,
     });
 
-    const approveExpenseReport = async (full: boolean, menuHidden?: Promise<void>) => {
+    const approveExpenseReport = async (full: boolean, menuHidden?: Promise<void>, startWithLoading?: StartWithLoading) => {
         // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the violations replace a useOnyx imported from react-native-onyx, which never read a Search snapshot
         const [rules, userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd, allViolations] = await Onyx.multiGet([
             ONYXKEYS.COLLECTION.RULE,
@@ -93,7 +95,7 @@ function useConfirmApproval(
         }
         // Approving also recomputes the chat's hasOutstandingChildRequest, which checks sibling reports' transactions for auto-reported rejected expenses.
         const autoReportedRejectedExpenseViolations = autoReportedRejectedExpenseViolationsSelector(allViolations);
-        confirmApproveReportViolations(() => {
+        const approve = () => {
             approveMoneyRequest({
                 personalDetailsByLogins: getPersonalDetailsByLogin(),
                 getCurrencyDecimals,
@@ -117,7 +119,8 @@ function useConfirmApproval(
                 additionalOnyxData: getAdditionalOnyxData?.(),
                 isChatReportArchived,
             });
-        }, full);
+        };
+        confirmApproveReportViolations(() => runWithLoading(approve, startWithLoading), full);
     };
 
     // When there are held expenses the partial/full choice is surfaced up front via the settlement button's approve

@@ -110,6 +110,8 @@ function MoneyRequestHeaderPrimaryAction({reportID}: MoneyRequestHeaderPrimaryAc
                 <Button
                     sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REQUEST_HEADER_PRIMARY_ACTION.REMOVE_HOLD}
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
+                    // A copilot without access only gets the no-access dialog, so there is no slow work to show a spinner for
+                    shouldShowLoadingImmediatelyOnPress={!isDelegateAccessRestricted}
                     onPress={() => {
                         if (isDelegateAccessRestricted) {
                             showDelegateNoAccessModal();

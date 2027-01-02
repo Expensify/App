@@ -1,6 +1,8 @@
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import type {SwitchProps} from '@components/Switch';
 
+import type {StartWithLoading} from '@hooks/usePressLoading';
+
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 
 import type {ButtonVariant} from '@styles/utils/types';
@@ -107,8 +109,8 @@ type ButtonWithDropdownMenuProps<TValueType> = WithRequiredSentryLabel & {
 
     menuHeaderText?: string;
 
-    /** Callback to execute when the main button is pressed */
-    onPress: (event: PressEvent | undefined, value: TValueType) => void;
+    /** Callback to execute when the main button is pressed. A split button passes `startWithLoading`, which shows the spinner before the work wrapped in it runs. */
+    onPress: (event: PressEvent | undefined, value: TValueType, startWithLoading?: StartWithLoading) => void;
 
     onOptionSelected?: (option: DropdownOption<TValueType>) => void;
 

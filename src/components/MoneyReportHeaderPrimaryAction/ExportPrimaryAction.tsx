@@ -40,6 +40,8 @@ function ExportPrimaryAction({reportID, onExportModalOpen, isDisabled}: ExportPr
             sentryLabel={CONST.SENTRY_LABEL.REPORT.MONEY_REPORT_HEADER_PRIMARY_ACTION.EXPORT}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             isDisabled={isDisabled}
+            // A report that was exported before only opens the dialog about exporting again, so there is no slow work to show a spinner for
+            shouldShowLoadingImmediatelyOnPress={!isExported}
             onPress={() => {
                 if (!connectedIntegration || !moneyRequestReport) {
                     return;
