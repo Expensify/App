@@ -415,6 +415,7 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
 
     const {
         hasVerifiedBlobs,
+        isCheckingReceipt,
         isReady: isOdometerReady,
         isStitching: isStitchingReceipt,
         error: stitchError,
@@ -652,7 +653,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
             receiptPath,
             receiptFilename,
             shouldDisplayReceipt: !isMovingTransactionFromTrackExpense && (!isDistanceRequest || isManualDistanceRequest || isOdometerDistanceRequest) && !isPerDiemRequest,
-            isLoadingReceipt: isStitchingReceipt || (isOdometerDistanceRequest && !hasVerifiedBlobs),
+            isLoadingReceipt: isStitchingReceipt || (isOdometerDistanceRequest && !hasVerifiedBlobs && !isCheckingReceipt),
+            isCheckingReceipt,
             isReceiptEditable: true,
         },
         iouType,

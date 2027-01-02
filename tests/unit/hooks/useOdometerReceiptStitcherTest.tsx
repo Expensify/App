@@ -3,6 +3,7 @@ import {act, renderHook} from '@testing-library/react-native';
 import type useOdometerReceiptStitcherType from '@hooks/useOdometerReceiptStitcher';
 import type {UseOdometerReceiptStitcherArgs} from '@hooks/useOdometerReceiptStitcher';
 
+import type validateReceiptFile from '@libs/fileDownload/validateReceiptFile';
 import type * as DeriveOdometerReceiptModule from '@libs/OdometerReceipt/deriveOdometerReceipt';
 import type stitchTask from '@libs/OdometerReceipt/stitchTask';
 
@@ -40,6 +41,12 @@ jest.mock('@hooks/useLocalize', () => {
         default: () => stableLocalize,
     };
 });
+
+const mockValidateReceiptFile = jest.fn<ReturnType<typeof validateReceiptFile>, Parameters<typeof validateReceiptFile>>();
+jest.mock('@libs/fileDownload/validateReceiptFile', () => ({
+    __esModule: true,
+    default: (...args: Parameters<typeof validateReceiptFile>) => mockValidateReceiptFile(...args),
+}));
 
 const mockSetMoneyRequestReceipt = jest.fn<void, unknown[]>();
 jest.mock('@userActions/IOU/Receipt', () => ({
@@ -128,6 +135,7 @@ const stitchedBlob: StitchedResult = {uri: 'blob:stitched', name: 'stitched.jpg'
 beforeEach(() => {
     mockUseRestartOnOdometerImagesFailure.mockReset();
     mockIsFocused.mockReturnValue(true);
+    mockValidateReceiptFile.mockReset();
     mockSetMoneyRequestReceipt.mockReset();
     mockStitchTask.mockReset();
     setVerifierResult();
@@ -244,7 +252,10 @@ describe('useOdometerReceiptStitcher (web FSM, composes verifier)', () => {
             });
             expect(result.current.state.kind).toBe('ready');
             expect(result.current.isReady).toBe(true);
-            expect(mockSetMoneyRequestReceipt).toHaveBeenCalledWith(TX_ID, 'blob:stitched', 'stitched.jpg', true, 'image/jpeg');
+            expect(mockSetMoneyRequestReceipt).toHaveBeenCalledWith(TX_ID, 'blob:stitched', 'stitched.jpg', true, 'image/jpeg', false, false, undefined, undefined, {
+                start: 'blob:start',
+                end: 'blob:end',
+            });
         });
 
         it('transitions stitching → error when stitchTask rejects (non-abort)', async () => {
@@ -257,6 +268,89 @@ describe('useOdometerReceiptStitcher (web FSM, composes verifier)', () => {
             });
             expect(result.current.state.kind).toBe('error');
             expect(result.current.error).toBe('iou.error.stitchOdometerImagesFailed');
+        });
+    });
+
+    describe('reopening a draft', () => {
+        const comment = {odometerStartImage: startBlob, odometerEndImage: endBlob};
+        const receipt = {source: 'blob:stitched', filename: 'stitched.jpg', type: 'image/jpeg', odometerSources: {start: 'blob:start', end: 'blob:end'}};
+
+        it.each(['blob:', 'file:///'])('reuses a readable %s receipt without stitching or rewriting the draft', async (prefix) => {
+            const start = `${prefix}start`;
+            const end = `${prefix}end`;
+            const source = `${prefix}stitched`;
+            const transaction = buildTx({
+                comment: {odometerStartImage: start, odometerEndImage: end},
+                receipt: {...receipt, source, odometerSources: {start, end}},
+            });
+            mockValidateReceiptFile.mockImplementation(async (name, path, type, onSuccess) => onSuccess({uri: source}));
+            const {result} = renderHook(() => useOdometerReceiptStitcher(buildArgs({transaction})));
+            expect(result.current.isCheckingReceipt).toBe(true);
+            expect(result.current.isStitching).toBe(false);
+            expect(result.current.isReady).toBe(false);
+            await act(async () => {
+                await Promise.resolve();
+            });
+            expect(result.current.isReady).toBe(true);
+            expect(result.current.isCheckingReceipt).toBe(false);
+            expect(mockValidateReceiptFile).toHaveBeenCalledWith(receipt.filename, source, receipt.type, expect.any(Function), expect.any(Function));
+            expect(mockStitchTask).not.toHaveBeenCalled();
+            expect(mockSetMoneyRequestReceipt).not.toHaveBeenCalled();
+        });
+
+        it('rebuilds an unreadable receipt from the original photos', async () => {
+            mockValidateReceiptFile.mockImplementation(async (name, path, type, onSuccess, onFailure) => onFailure());
+            mockStitchTask.mockResolvedValue(stitchedBlob);
+            const {result} = renderHook(() => useOdometerReceiptStitcher(buildArgs({transaction: buildTx({comment, receipt})})));
+            await act(async () => {
+                await Promise.resolve();
+            });
+            expect(mockStitchTask).toHaveBeenCalledTimes(1);
+            expect(result.current.isReady).toBe(true);
+        });
+
+        it('rebuilds when the same photos are reversed', async () => {
+            mockStitchTask.mockResolvedValue(stitchedBlob);
+            const transaction = buildTx({comment: {odometerStartImage: endBlob, odometerEndImage: startBlob}, receipt});
+            renderHook(() => useOdometerReceiptStitcher(buildArgs({transaction})));
+            await act(async () => {
+                await Promise.resolve();
+            });
+            expect(mockValidateReceiptFile).not.toHaveBeenCalled();
+            expect(mockStitchTask).toHaveBeenCalledTimes(1);
+        });
+
+        it('waits for source verification without showing a stitch or enabling submission', () => {
+            setVerifierResult({hasVerifiedBlobs: false});
+            const {result} = renderHook(() => useOdometerReceiptStitcher(buildArgs({transaction: buildTx({comment, receipt})})));
+            expect(result.current.isCheckingReceipt).toBe(true);
+            expect(result.current.isReady).toBe(false);
+            expect(result.current.isStitching).toBe(false);
+            expect(mockValidateReceiptFile).not.toHaveBeenCalled();
+        });
+
+        it.each([
+            ['photos change', {comment: {...comment, odometerEndImage: 'blob:new'}, receipt}],
+            ['receipt is removed', {comment}],
+        ] as const)('ignores a late receipt check when the %s', async (description, updated) => {
+            let finish = () => {};
+            mockValidateReceiptFile.mockImplementation(
+                (name, path, type, onSuccess) =>
+                    new Promise<void>((resolve) => {
+                        finish = () => {
+                            onSuccess({uri: receipt.source});
+                            resolve();
+                        };
+                    }),
+            );
+            mockStitchTask.mockReturnValue(new Promise(() => {}));
+            const {result, rerender} = renderHook(useOdometerReceiptStitcher, {initialProps: buildArgs({transaction: buildTx({comment, receipt})})});
+            rerender(buildArgs({transaction: buildTx(updated)}));
+            await act(async () => {
+                finish();
+            });
+            expect(result.current.isStitching).toBe(true);
+            expect(result.current.isReady).toBe(false);
         });
     });
 

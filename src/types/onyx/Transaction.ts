@@ -280,6 +280,9 @@ type ReceiptPage = {
 
 /** Model of receipt */
 type Receipt = {
+    /** Ordered source URIs for a stitched odometer receipt on a draft. */
+    odometerSources?: {start: string; end: string};
+
     /** Name of receipt file */
     name?: string;
 

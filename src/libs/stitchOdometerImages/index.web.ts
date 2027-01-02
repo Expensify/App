@@ -5,16 +5,19 @@ import type {FileObject} from '@src/types/utils/Attachment';
 import STITCHED_ODOMETER_FILENAME_PREFIX from './constants';
 import calculateStitchLayout from './stitchLayout';
 
-// Tracks the single active stitched blob URL so that we can revoke it on the next call so at most one blob URL exists at a time
+// Keep the previous URL only to revoke it when a new JPEG replaces it.
 let previousBlobUrl: string | null = null;
+let latestRequest = 0;
 
-function stitchOdometerImages(image1: FileObject | string | undefined, image2: FileObject | string | undefined): Promise<FileObject | null> {
+function stitchOdometerImages(image1: FileObject | string | undefined, image2: FileObject | string | undefined, signal?: AbortSignal): Promise<FileObject | null> {
     const source1 = getOdometerImageUri(image1);
     const source2 = getOdometerImageUri(image2);
 
     if (!source1 || !source2) {
         return Promise.resolve(null);
     }
+
+    const request = ++latestRequest;
 
     const loadImage = (src: string): Promise<HTMLImageElement> =>
         new Promise((resolve, reject) => {
@@ -25,6 +28,10 @@ function stitchOdometerImages(image1: FileObject | string | undefined, image2: F
         });
 
     return Promise.all([loadImage(source1), loadImage(source2)]).then(([img1, img2]) => {
+        if (signal?.aborted || request !== latestRequest) {
+            return null;
+        }
+
         const {width, height, img1Dest, img2Dest} = calculateStitchLayout(img1.width, img1.height, img2.width, img2.height);
 
         const offscreenCanvas = document.createElement('canvas');
@@ -40,6 +47,11 @@ function stitchOdometerImages(image1: FileObject | string | undefined, image2: F
 
         return new Promise<FileObject | null>((resolve, reject) => {
             offscreenCanvas.toBlob((blob) => {
+                // An older encode can finish after the user has already returned to a different pair.
+                if (signal?.aborted || request !== latestRequest) {
+                    resolve(null);
+                    return;
+                }
                 if (!blob) {
                     reject(new Error('Canvas toBlob returned null'));
                     return;

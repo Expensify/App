@@ -675,6 +675,7 @@ function setMoneyRequestReceipt(
     isTestDriveReceipt = false,
     thumbnail?: string,
     receiptTraceId?: string,
+    odometerSources?: Receipt['odometerSources'],
 ) {
     ReceiptStorage.retain(source);
     Onyx.merge(`${isDraft ? ONYXKEYS.COLLECTION.TRANSACTION_DRAFT : ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
@@ -691,6 +692,7 @@ function setMoneyRequestReceipt(
             pageCount: null,
             pages: null,
             cameraMode: null,
+            odometerSources: isDraft && odometerSources ? odometerSources : null,
         },
     });
 }

@@ -20,8 +20,7 @@ type StitchTaskResult = {uri: string; name: string; type: string | undefined};
  * Span contract: starts once on entry, ends exactly once on success, cancels exactly once on any
  * other path (abort, empty result, underlying rejection). Callers don't manage the span.
  *
- * Cancellation contract: `stitchOdometerImages` doesn't accept a signal, so an in-flight canvas
- * op runs to completion before this function observes the abort. Callers should treat a rejection
+ * A canvas operation can finish after cancellation. Callers should treat a rejection
  * with `signal.aborted === true` as a cancellation, not a real failure.
  */
 async function stitchTask({startImage, endImage, signal}: StitchTaskArgs): Promise<StitchTaskResult> {
@@ -35,7 +34,7 @@ async function stitchTask({startImage, endImage, signal}: StitchTaskArgs): Promi
         if (signal?.aborted) {
             throw new Error('stitchTask aborted before start');
         }
-        const stitchedImage = await stitchOdometerImages(startImage, endImage);
+        const stitchedImage = await stitchOdometerImages(startImage, endImage, signal);
         if (signal?.aborted) {
             throw new Error('stitchTask aborted after stitchOdometerImages resolved');
         }

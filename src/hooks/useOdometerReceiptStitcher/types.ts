@@ -50,6 +50,9 @@ type UseOdometerReceiptStitcherResult = {
     /** True while a canvas stitch is in flight. */
     isStitching: boolean;
 
+    /** Keep the existing preview visible while checking a matching draft receipt. */
+    isCheckingReceipt: boolean;
+
     /** Translated error message when the stitch fails; null otherwise. */
     error: string | null;
 
