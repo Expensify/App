@@ -4602,8 +4602,8 @@ type Policy = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether this policy was loaded from a policy summary, or loaded completely with all of its values */
         isFromFullPolicy?: boolean;
 
-        /** When this policy was last modified */
-        lastModified?: string;
+        /** When this policy was last modified, as a Unix time in microseconds */
+        lastModified?: number;
 
         /** When this policy was created */
         created?: string;

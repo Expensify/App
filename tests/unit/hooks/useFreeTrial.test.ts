@@ -26,6 +26,8 @@ jest.mock('@hooks/useSubscriptionPlan', () => ({
     default: jest.fn(() => 'corporate'),
 }));
 
+jest.mock('@hooks/useHasServerReachedTrialStart', () => () => true);
+
 jest.mock('@libs/PolicyUtils', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/PolicyUtils'),
     getOwnedPaidPolicies: jest.fn(() => [{id: 'policyID'}]),
@@ -203,7 +205,8 @@ describe('useFreeTrial', () => {
     });
 
     describe('hook dependencies', () => {
-        it('should call isUserOnFreeTrial with correct trial dates from Onyx', async () => {
+        it('should call isUserOnFreeTrial with correct trial dates from Onyx and whether the server has reached the start', async () => {
+            // Given a user on a free trial that the server has started
             const firstDayFreeTrial = '2026-03-01 00:00:00';
             const lastDayFreeTrial = '2026-03-31 00:00:00';
 
@@ -215,9 +218,11 @@ describe('useFreeTrial', () => {
             mockedDoesUserHavePaymentCardAdded.mockReturnValue(false);
             mockedCalculateRemainingFreeTrialDays.mockReturnValue(20);
 
+            // When the hook renders
             renderHook(() => useFreeTrial());
 
-            expect(mockedIsUserOnFreeTrial).toHaveBeenCalledWith(firstDayFreeTrial, lastDayFreeTrial);
+            // Then the server's answer is passed too, because the card would stay hidden on a device clock that is behind without it
+            expect(mockedIsUserOnFreeTrial).toHaveBeenCalledWith(firstDayFreeTrial, lastDayFreeTrial, true);
         });
 
         it('should call doesUserHavePaymentCardAdded with billing fund ID from Onyx', async () => {
@@ -235,6 +240,7 @@ describe('useFreeTrial', () => {
         });
 
         it('should call shouldShowDiscountBanner with correct parameters', async () => {
+            // Given a user with a billing fund ID and a free trial that the server has started
             const firstDayFreeTrial = '2026-03-01 00:00:00';
             const lastDayFreeTrial = '2026-03-31 00:00:00';
             const userBillingFundID = 12345;
@@ -248,14 +254,19 @@ describe('useFreeTrial', () => {
             mockedUseSubscriptionPlan.mockReturnValue('team');
             mockedIsUserOnFreeTrial.mockReturnValue(false);
 
+            // When the hook renders
             renderHook(() => useFreeTrial());
 
-            expect(mockedShouldShowDiscountBanner).toHaveBeenCalledWith(true, true, 'team', firstDayFreeTrial, lastDayFreeTrial, userBillingFundID);
+            // Then the server's answer is passed too, because the discount depends on whether the trial has started
+            expect(mockedShouldShowDiscountBanner).toHaveBeenCalledWith(true, true, 'team', firstDayFreeTrial, lastDayFreeTrial, userBillingFundID, true);
         });
 
-        it('should call calculateRemainingFreeTrialDays with lastDayFreeTrial', async () => {
+        it('should call calculateRemainingFreeTrialDays with correct trial dates from Onyx', async () => {
+            // Given a user on a free trial without a payment card
+            const firstDayFreeTrial = '2026-03-01 00:00:00';
             const lastDayFreeTrial = '2026-03-31 00:00:00';
 
+            await Onyx.merge(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, firstDayFreeTrial);
             await Onyx.merge(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, lastDayFreeTrial);
             await waitForBatchedUpdates();
 
@@ -263,9 +274,11 @@ describe('useFreeTrial', () => {
             mockedDoesUserHavePaymentCardAdded.mockReturnValue(false);
             mockedCalculateRemainingFreeTrialDays.mockReturnValue(20);
 
+            // When the hook renders
             renderHook(() => useFreeTrial());
 
-            expect(mockedCalculateRemainingFreeTrialDays).toHaveBeenCalledWith(lastDayFreeTrial);
+            // Then both dates are passed, because the days left can't be capped without the trial start
+            expect(mockedCalculateRemainingFreeTrialDays).toHaveBeenCalledWith(firstDayFreeTrial, lastDayFreeTrial);
         });
     });
 

@@ -34,7 +34,7 @@ export default function createRandomPolicy(index: number, type?: ValueOf<typeof 
         ownerAccountID: index,
         avatarURL: randAvatar(),
         isFromFullPolicy: randBoolean(),
-        lastModified: randPastDate().toISOString(),
+        lastModified: randPastDate().getTime() * CONST.MICROSECONDS_PER_MS,
         // Exclude DELETE from the random default: a policy pending deletion blocks report state transitions.
         pendingAction: rand(Object.values(CONST.RED_BRICK_ROAD_PENDING_ACTION).filter((action) => action !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE)),
         errors: {},

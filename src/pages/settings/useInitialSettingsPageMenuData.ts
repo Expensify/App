@@ -6,6 +6,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
 import useHasPaymentMethodError from '@hooks/useHasPaymentMethodError';
+import useHasServerReachedTrialStart from '@hooks/useHasServerReachedTrialStart';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNonPersonalCardList from '@hooks/useNonPersonalCardList';
@@ -70,6 +71,7 @@ function useInitialSettingsPageMenuData(): {accountMenuItemsData: MenuSection; g
     const [vacationDelegate] = useOnyx(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
     const allCards = useNonPersonalCardList();
     const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
+    const hasServerReachedTrialStart = useHasServerReachedTrialStart();
     const [stripeCustomerId] = useOnyx(ONYXKEYS.NVP_PRIVATE_STRIPE_CUSTOMER_ID);
     const [session] = useOnyx(ONYXKEYS.SESSION);
     const hasPaymentMethodErrorValue = useHasPaymentMethodError(bankAccountList, fundList, allCards, session?.email);
@@ -102,7 +104,7 @@ function useInitialSettingsPageMenuData(): {accountMenuItemsData: MenuSection; g
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
     const isLoadingTryNewDot = isTryNewDotLoading(tryNewDot, false, isLoadingApp);
 
-    const freeTrialText = getFreeTrialText(hasOwnedPaidPolicy, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription);
+    const freeTrialText = getFreeTrialText(hasOwnedPaidPolicy, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription, hasServerReachedTrialStart);
 
     const {
         personalCard: {shouldShowRBR: shouldShowRBRForPersonalCard},

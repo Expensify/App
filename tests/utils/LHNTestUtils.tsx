@@ -252,7 +252,7 @@ function getFakePolicy(id = '1', name = 'Workspace-Test-001'): Policy {
         outputCurrency: 'BRL',
         avatarURL: '',
         employeeList: {},
-        lastModified: '1697323926777105',
+        lastModified: 1697323926777105,
         autoReporting: true,
         autoReportingFrequency: 'immediate',
         harvesting: {

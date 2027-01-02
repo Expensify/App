@@ -12,6 +12,7 @@ import useNetwork from '@hooks/useNetwork';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 
 import initOnyxDerivedValues from '@libs/actions/OnyxDerived';
+import DateUtils from '@libs/DateUtils';
 import type Navigation from '@libs/Navigation/Navigation';
 import NavigationActions from '@libs/Navigation/Navigation';
 import {buildOptimisticCreatedReportForUnapprovedAction} from '@libs/ReportUtils';
@@ -28,6 +29,7 @@ import type {Report, ReportAction} from '@src/types/onyx';
 
 import type {KeyValueMapping} from 'react-native-onyx';
 
+import {addDays, addMinutes} from 'date-fns';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -47,6 +49,8 @@ jest.mock('@react-navigation/native', () => {
 
 const mockOpenSupportTicketOrConcierge = jest.fn();
 
+// The title of the early discount banner is HTML, and the test only needs the button next to it
+jest.mock('@components/RenderHTML', () => () => null);
 jest.mock('@hooks/useCurrentUserPersonalDetails');
 jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn());
@@ -620,6 +624,31 @@ describe('HeaderView', () => {
         } else {
             expect(trialButton).toBeOnTheScreen();
         }
+    });
+
+    it('should show the early discount in the onboarding chat when the device clock is behind the trial start', async () => {
+        // Given the onboarding chat of an owner whose Control workspace and trial have just started, seen from a device clock that is 5 minutes behind
+        const policyID = 'trial-policy';
+        const report = createRandomReport(502, CONST.REPORT.CHAT_TYPE.POLICY_ADMINS);
+        const trialStart = addMinutes(new Date(), 5);
+        const created = DateUtils.getDBTime(trialStart.getTime());
+        await act(async () => {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
+            await Onyx.merge(ONYXKEYS.USER_METADATA, {accountID: currentUserAccountID});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, personalDetailsList);
+            await Onyx.set(ONYXKEYS.NVP_ONBOARDING, {chatReportID: report.reportID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, type: CONST.POLICY.TYPE.CORPORATE, ownerAccountID: currentUserAccountID, created});
+            await Onyx.set(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL, created);
+            await Onyx.set(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL, DateUtils.getDBTime(addDays(trialStart, CONST.TRIAL_DURATION_DAYS).getTime()));
+        });
+
+        // When the onboarding chat header renders
+        renderHeader(report.reportID);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the offer shows right away, because its 24 hours are already running on the server
+        expect(screen.getByText(translateLocal('subscription.billingBanner.earlyDiscount.claimOffer'))).toBeOnTheScreen();
     });
 
     it('should request a support ticket when Talk to a human is pressed', async () => {

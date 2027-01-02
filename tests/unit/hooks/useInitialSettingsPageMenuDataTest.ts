@@ -20,9 +20,12 @@ import type {OnyxCollection} from 'react-native-onyx';
 import createRandomPolicy from '../../utils/collections/policies';
 import createMock from '../../utils/createMock';
 
+const mockHasServerReachedTrialStart = true;
+
 jest.mock('@hooks/useCardFeedErrors', () => () => ({personalCard: {shouldShowRBR: false}}));
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => () => ({accountID: 1}));
 jest.mock('@hooks/useCurrencyList', () => ({useCurrencyListActions: () => ({convertToDisplayString: jest.fn()})}));
+jest.mock('@hooks/useHasServerReachedTrialStart', () => () => mockHasServerReachedTrialStart);
 jest.mock('@hooks/useLazyAsset', () => ({useMemoizedLazyExpensifyIcons: () => ({})}));
 jest.mock('@hooks/useHasPaymentMethodError', () => () => false);
 jest.mock('@hooks/useLocalize', () => () => ({translate: (key: string) => key}));
@@ -219,7 +222,7 @@ describe('Account settings policy subscriptions', () => {
         // When Settings builds its menu
         renderHook(() => useInitialSettingsPageMenuData());
 
-        // Then the badge text only considers the trial for an owner
-        expect(getFreeTrialText).toHaveBeenLastCalledWith(expected, expect.anything(), undefined, undefined, undefined, undefined);
+        // Then the badge text only considers the trial for an owner, and is told whether the server has reached the trial start, because the device clock can be behind
+        expect(getFreeTrialText).toHaveBeenLastCalledWith(expected, expect.anything(), undefined, undefined, undefined, undefined, mockHasServerReachedTrialStart);
     });
 });

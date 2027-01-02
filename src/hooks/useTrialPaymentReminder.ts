@@ -15,6 +15,7 @@ import type {ValueOf} from 'type-fest';
 
 import {useEffect, useState} from 'react';
 
+import useHasServerReachedTrialStart from './useHasServerReachedTrialStart';
 import useIsTrialReminderFirstSession from './useIsTrialReminderFirstSession';
 import useOnyx from './useOnyx';
 
@@ -94,8 +95,8 @@ function getVariationWindowStart(variationId: string, firstDayFreeTrial: string 
     return new Date(`${firstDayFreeTrial}Z`).getTime() + (variation.dayOfTrial - 1) * TWENTY_FOUR_HOURS_IN_SECONDS * 1000;
 }
 
-function computeCurrentVariation(firstDayFreeTrial: string | undefined, lastDayFreeTrial: string | undefined): TrialReminderVariation | null {
-    if (!isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial)) {
+function computeCurrentVariation(firstDayFreeTrial: string | undefined, lastDayFreeTrial: string | undefined, hasServerReachedTrialStart: boolean): TrialReminderVariation | null {
+    if (!isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial, hasServerReachedTrialStart)) {
         return null;
     }
 
@@ -155,6 +156,7 @@ function useTrialPaymentReminder() {
     const [hasActiveOwnedPaidPolicy] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: (policies) => getOwnedPaidPolicies(policies, currentUserAccountID).some((policy) => !isArchivedOrPendingDeletePolicy(policy)),
     });
+    const hasServerReachedTrialStart = useHasServerReachedTrialStart();
     const [hasLoadedApp] = useOnyx(ONYXKEYS.HAS_LOADED_APP);
     const isFirstSession = useIsTrialReminderFirstSession(currentUserAccountID);
 
@@ -201,23 +203,23 @@ function useTrialPaymentReminder() {
     useEffect(() => {
         const recompute = () =>
             setCurrentVariation((prev) => {
-                const next = computeCurrentVariation(firstDayFreeTrial, lastDayFreeTrial);
+                const next = computeCurrentVariation(firstDayFreeTrial, lastDayFreeTrial, hasServerReachedTrialStart);
                 return isSameVariation(prev, next) ? prev : next;
             });
 
-        if (!isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial) || doesUserHavePaymentCardAdded(billingFundID)) {
+        if (!isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial, hasServerReachedTrialStart) || doesUserHavePaymentCardAdded(billingFundID)) {
             return;
         }
 
         recompute();
         const interval = setInterval(recompute, ONE_MINUTE_MS);
         return () => clearInterval(interval);
-    }, [firstDayFreeTrial, lastDayFreeTrial, billingFundID]);
+    }, [firstDayFreeTrial, lastDayFreeTrial, hasServerReachedTrialStart, billingFundID]);
 
     let isEligibleToShow =
         hasLoadedApp &&
         !isFirstSession &&
-        isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial) &&
+        isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial, hasServerReachedTrialStart) &&
         !doesUserHavePaymentCardAdded(billingFundID) &&
         readinessState === READINESS_STATE.READY &&
         !!hasActiveOwnedPaidPolicy &&

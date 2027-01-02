@@ -37,6 +37,9 @@ const PAYMENT_STATUS = {
     GENERIC_API_ERROR: 'generic_api_error',
 } as const;
 
+/** How much earlier than its trial a workspace can be stamped, because the server may read its clock separately for each of the two */
+const TRIAL_START_TOLERANCE_MS = CONST.DATE.SECONDS_PER_MINUTE * CONST.MILLISECONDS_PER_SECOND;
+
 type DiscountInfo = {
     days: number;
     hours: number;
@@ -89,12 +92,17 @@ function hasInsufficientFundsError(billingStatus: OnyxEntry<BillingStatus>, amou
     return billingStatus?.declineReason === 'insufficient_funds' && amountOwed !== 0;
 }
 
-function shouldShowPreTrialBillingBanner(introSelected: OnyxEntry<IntroSelected>, firstDayFreeTrial: string | undefined, lastDayFreeTrial: string | undefined): boolean {
+function shouldShowPreTrialBillingBanner(
+    introSelected: OnyxEntry<IntroSelected>,
+    firstDayFreeTrial: string | undefined,
+    lastDayFreeTrial: string | undefined,
+    hasServerReachedTrialStart: boolean,
+): boolean {
     // We don't want to show the Pre Trial banner if the user was a Test Drive Receiver that created their workspace
     // with the promo code.
     const wasUserTestDriveReceiver = introSelected?.previousChoices?.some((choice) => choice === CONST.ONBOARDING_CHOICES.TEST_DRIVE_RECEIVER);
 
-    return !isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial) && !hasUserFreeTrialEnded(lastDayFreeTrial) && !wasUserTestDriveReceiver;
+    return !isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial, hasServerReachedTrialStart) && !hasUserFreeTrialEnded(lastDayFreeTrial) && !wasUserTestDriveReceiver;
 }
 /**
  * @returns The card to be used for subscription billing.
@@ -136,12 +144,13 @@ function shouldShowDiscountBanner(
     firstDayFreeTrial: string | undefined,
     lastDayFreeTrial: string | undefined,
     userBillingFundID: number | undefined,
+    hasServerReachedTrialStart: boolean,
 ): boolean {
     if (!hasOwnedPaidPolicy) {
         return false;
     }
 
-    if (!isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial)) {
+    if (!isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial, hasServerReachedTrialStart)) {
         return false;
     }
 
@@ -171,7 +180,8 @@ function getEarlyDiscountInfo(firstDayFreeTrial: string | undefined): DiscountIn
     const firstDayTimestamp = fromZonedTime(`${firstDayFreeTrial}`, 'UTC').getTime() / 1000;
 
     let timeLeftInSeconds;
-    const timeLeft24 = CONST.DATE.SECONDS_PER_DAY - (dateNow - firstDayTimestamp);
+    // Home shows only the hours, minutes and seconds, so the time left has to stay under a day when the device clock is behind
+    const timeLeft24 = Math.min(CONST.DATE.SECONDS_PER_DAY - (dateNow - firstDayTimestamp), CONST.DATE.SECONDS_PER_DAY - 1);
     if (timeLeft24 > 0) {
         timeLeftInSeconds = timeLeft24;
     } else {
@@ -389,14 +399,17 @@ function hasSubscriptionGreenDotInfo(
 /**
  * Calculates the remaining number of days of the workspace owner's free trial before it ends.
  */
-function calculateRemainingFreeTrialDays(lastDayFreeTrial: string | undefined): number {
-    if (!lastDayFreeTrial) {
+function calculateRemainingFreeTrialDays(firstDayFreeTrial: string | undefined, lastDayFreeTrial: string | undefined): number {
+    if (!firstDayFreeTrial || !lastDayFreeTrial) {
         return 0;
     }
 
     const currentDate = new Date();
+    const firstDayFreeTrialDate = new Date(`${firstDayFreeTrial}Z`);
+    // A device clock behind the trial start would otherwise count a day more than the trial has
+    const countFrom = isBefore(currentDate, firstDayFreeTrialDate) ? firstDayFreeTrialDate : currentDate;
     const lastDayFreeTrialDate = new Date(`${lastDayFreeTrial}Z`);
-    const diffInSeconds = differenceInSeconds(lastDayFreeTrialDate, currentDate);
+    const diffInSeconds = differenceInSeconds(lastDayFreeTrialDate, countFrom);
     const diffInDays = Math.ceil(diffInSeconds / 86400);
 
     return diffInDays < 0 ? 0 : diffInDays;
@@ -413,6 +426,7 @@ function getFreeTrialText(
     firstDayFreeTrial: string | undefined,
     lastDayFreeTrial: string | undefined,
     privateSubscription: OnyxEntry<PrivateSubscription>,
+    hasServerReachedTrialStart: boolean,
 ): string | undefined {
     if (!hasOwnedPaidPolicy) {
         return undefined;
@@ -423,32 +437,69 @@ function getFreeTrialText(
         return undefined;
     }
 
-    if (shouldShowPreTrialBillingBanner(introSelected, firstDayFreeTrial, lastDayFreeTrial)) {
+    if (shouldShowPreTrialBillingBanner(introSelected, firstDayFreeTrial, lastDayFreeTrial, hasServerReachedTrialStart)) {
         return translate('subscription.billingBanner.preTrial.title');
     }
-    if (isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial)) {
+    if (isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial, hasServerReachedTrialStart)) {
         // Badges have less room than the billing banner, so they drop the "Trial:" prefix and show only the remaining days.
-        return translate('subscription.billingBanner.trialStarted.badgeTitle', {count: calculateRemainingFreeTrialDays(lastDayFreeTrial)});
+        return translate('subscription.billingBanner.trialStarted.badgeTitle', {count: calculateRemainingFreeTrialDays(firstDayFreeTrial, lastDayFreeTrial)});
     }
 
     return undefined;
 }
 
+/** The earliest server time that shows that the trial has started. */
+function getEarliestTrialStartMs(firstDayFreeTrial: string): number {
+    return fromZonedTime(firstDayFreeTrial, 'UTC').getTime() - TRIAL_START_TOLERANCE_MS;
+}
+
 /**
- * Whether the workspace's owner is on its free trial period.
+ * Whether the server created the user's first workspace since the trial start. The server uses its own clock for both times, so if it did,
+ * the trial has started, even if the device clock is behind. The server keeps this date after the workspace is deleted.
  */
-function isUserOnFreeTrial(firstDayFreeTrial: string | undefined, lastDayFreeTrial: string | undefined): boolean {
-    if (!firstDayFreeTrial || !lastDayFreeTrial) {
+function wasFirstPolicyCreatedSinceTrialStart(firstDayFreeTrial: string, firstPolicyCreatedDate: string | undefined): boolean {
+    return !!firstPolicyCreatedDate && fromZonedTime(firstPolicyCreatedDate, 'UTC').getTime() >= getEarliestTrialStartMs(firstDayFreeTrial);
+}
+
+/**
+ * Whether the server created or changed one of the user's own paid workspaces since the trial start, which also shows that the trial has
+ * started. This covers a workspace upgraded from Submit, because the user's first workspace can be older than the trial.
+ */
+function hasPaidPolicyUpdateSinceTrialStart(firstDayFreeTrial: string, policies: OnyxCollection<Policy>, currentUserAccountID: number | undefined): boolean {
+    const earliestUpdateMs = getEarliestTrialStartMs(firstDayFreeTrial);
+    return getOwnedPaidPolicies(policies, currentUserAccountID).some(
+        // The reply to creating a workspace has no `lastModified`, and a workspace upgraded from Submit was created before its trial
+        ({created, lastModified}) =>
+            (!!created && fromZonedTime(created, 'UTC').getTime() >= earliestUpdateMs) || (!!lastModified && lastModified / CONST.MICROSECONDS_PER_MS >= earliestUpdateMs),
+    );
+}
+
+/**
+ * Whether the free trial has started. The device clock can be behind the server's, so the trial also counts as started when the
+ * server's own times show that it has.
+ *
+ * @param hasServerReachedTrialStart - The result of `useHasServerReachedTrialStart`.
+ */
+function hasTrialStarted(firstDayFreeTrial: string | undefined, hasServerReachedTrialStart: boolean): boolean {
+    if (!firstDayFreeTrial) {
         return false;
     }
 
-    const currentDate = new Date();
+    return hasServerReachedTrialStart || Date.now() >= fromZonedTime(firstDayFreeTrial, 'UTC').getTime();
+}
+
+/**
+ * Whether the workspace's owner is on its free trial period.
+ */
+function isUserOnFreeTrial(firstDayFreeTrial: string | undefined, lastDayFreeTrial: string | undefined, hasServerReachedTrialStart: boolean): boolean {
+    if (!lastDayFreeTrial) {
+        return false;
+    }
 
     // Free Trials are stored in UTC so the below code will convert the provided UTC datetime to local time
-    const firstDayFreeTrialDate = new Date(`${firstDayFreeTrial}Z`);
     const lastDayFreeTrialDate = new Date(`${lastDayFreeTrial}Z`);
 
-    return isAfter(currentDate, firstDayFreeTrialDate) && isBefore(currentDate, lastDayFreeTrialDate);
+    return hasTrialStarted(firstDayFreeTrial, hasServerReachedTrialStart) && isBefore(new Date(), lastDayFreeTrialDate);
 }
 
 /**
@@ -488,12 +539,7 @@ function canCancelSubscription(
         return false;
     }
 
-    // User is currently on a free trial
-    if (isUserOnFreeTrial(firstDayFreeTrial, lastDayFreeTrial)) {
-        return false;
-    }
-
-    // User is in pre-trial state (trial dates exist but trial hasn't started yet)
+    // User is on a free trial, or has trial dates for one that hasn't started yet
     if (firstDayFreeTrial && !hasUserFreeTrialEnded(lastDayFreeTrial)) {
         return false;
     }
@@ -733,6 +779,9 @@ export {
     hasGracePeriodOverdue,
     hasSubscriptionGreenDotInfo,
     hasSubscriptionRedDotError,
+    hasPaidPolicyUpdateSinceTrialStart,
+    wasFirstPolicyCreatedSinceTrialStart,
+    hasTrialStarted,
     hasUserFreeTrialEnded,
     isUserOnFreeTrial,
     PAYMENT_STATUS,

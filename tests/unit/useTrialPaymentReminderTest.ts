@@ -85,6 +85,10 @@ describe('useTrialPaymentReminder', () => {
         });
     });
 
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
     afterAll(async () => {
         await act(async () => {
             await Onyx.clear();
@@ -373,5 +377,25 @@ describe('useTrialPaymentReminder', () => {
 
         // Then the reminder no longer shows, since they have no workspace left to pay for
         expect(result.current.isEligibleToShow).toBe(false);
+    });
+
+    it('shows once a device clock that was behind reaches the trial start', async () => {
+        // Given an owner whose workspace and trial have just started, seen from a device clock that is a minute behind the server
+        const ownedPolicy = await setUpTrialUser(ACCOUNT_ID, -MINUTE_MS, {hasCompletedGuidedSetupFlow: true});
+        const trialStart = await Onyx.get(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${ownedPolicy.id}`, {created: trialStart});
+        await waitForBatchedUpdatesWithAct();
+        jest.useFakeTimers();
+        const {result} = renderHook(() => useTrialPaymentReminder());
+        expect(result.current.isEligibleToShow).toBe(false);
+
+        // When the clock passes the trial start and the 5 minute grace window, with nothing else changing
+        act(() => {
+            jest.advanceTimersByTime(8 * MINUTE_MS);
+        });
+
+        // Then the reminder shows, because the trial counted as started from the beginning and the hook kept checking the clock
+        expect(result.current.isEligibleToShow).toBe(true);
+        expect(result.current.currentVariation?.id).toBe('day1');
     });
 });

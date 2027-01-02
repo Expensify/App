@@ -2,6 +2,7 @@ import Badge from '@components/Badge';
 import Button from '@components/Button';
 
 import useHasOwnedPaidPolicy from '@hooks/useHasOwnedPaidPolicy';
+import useHasServerReachedTrialStart from '@hooks/useHasServerReachedTrialStart';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
@@ -33,6 +34,7 @@ type FreeTrialProps = {
 function FreeTrial({badgeStyles, pressable = false, addSpacing = false, success = true, inARow = false}: FreeTrialProps) {
     const styles = useThemeStyles();
     const hasOwnedPaidPolicy = useHasOwnedPaidPolicy();
+    const hasServerReachedTrialStart = useHasServerReachedTrialStart();
     const [firstDayFreeTrial] = useOnyx(ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL);
     const [lastDayFreeTrial] = useOnyx(ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
@@ -44,7 +46,9 @@ function FreeTrial({badgeStyles, pressable = false, addSpacing = false, success 
     const stackedRowBottomPadding = useStackedHeaderRowPadding();
 
     const freeTrialText =
-        privateSubscription || isOffline ? getFreeTrialText(hasOwnedPaidPolicy, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription) : undefined;
+        privateSubscription || isOffline
+            ? getFreeTrialText(hasOwnedPaidPolicy, translate, introSelected, firstDayFreeTrial, lastDayFreeTrial, privateSubscription, hasServerReachedTrialStart)
+            : undefined;
 
     if (!freeTrialText) {
         return null;

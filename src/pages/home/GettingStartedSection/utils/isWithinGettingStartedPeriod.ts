@@ -5,9 +5,8 @@ import {fromZonedTime} from 'date-fns-tz';
 const SIXTY_DAYS_MS = 60 * CONST.DATE.SECONDS_PER_DAY * CONST.MILLISECONDS_PER_SECOND;
 
 /**
- * Checks if the current date is within 60 days of the onboarding start date. Paid plans pass their trial start date.
- * Free plans such as Submit never start a trial, so they pass their workspace creation time instead.
- * Returns false if no start date is provided.
+ * Whether no more than 60 days have passed since the trial start, or since the workspace was created on free plans, which have no trial.
+ * A start date in the future also counts, because the device clock can be behind. `hasTrialStarted` decides whether a trial has started.
  */
 function isWithinGettingStartedPeriod(onboardingStartDate: string | undefined): boolean {
     if (!onboardingStartDate) {
@@ -20,8 +19,7 @@ function isWithinGettingStartedPeriod(onboardingStartDate: string | undefined): 
         return false;
     }
 
-    const elapsed = Date.now() - startMs;
-    return elapsed >= 0 && elapsed <= SIXTY_DAYS_MS;
+    return Date.now() - startMs <= SIXTY_DAYS_MS;
 }
 
 export default isWithinGettingStartedPeriod;

@@ -4,6 +4,8 @@ import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import DateUtils from '@libs/DateUtils';
+
 import CardSection from '@pages/settings/Subscription/CardSection/CardSection';
 
 import CONST from '@src/CONST';
@@ -12,10 +14,11 @@ import type SCREENS from '@src/SCREENS';
 
 import type * as NativeNavigation from '@react-navigation/native';
 
-import {addDays, format} from 'date-fns';
+import {addDays, addYears, format} from 'date-fns';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import createRandomPolicy from '../utils/collections/policies';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@libs/Navigation/Navigation', () => ({
@@ -59,6 +62,11 @@ jest.mock('@pages/settings/Subscription/CardSection/BillingBanner/EarlyRenewalBi
     // eslint-disable-next-line @typescript-eslint/consistent-type-imports
     const {Text: MockText} = jest.requireActual<typeof import('react-native')>('react-native');
     return () => <MockText>EarlyRenewalBillingBanner</MockText>;
+});
+jest.mock('@pages/settings/Subscription/CardSection/BillingBanner/EarlyDiscountBanner', () => {
+    // eslint-disable-next-line @typescript-eslint/consistent-type-imports
+    const {Text: MockText} = jest.requireActual<typeof import('react-native')>('react-native');
+    return () => <MockText>EarlyDiscountBanner</MockText>;
 });
 jest.mock('@pages/settings/Subscription/CardSection/CardSectionDataEmpty', () => () => null);
 
@@ -120,5 +128,53 @@ describe('CardSection billing banner', () => {
         // Then the owner sees the early renewal offer, not the expiring soon warning
         expect(screen.getByText('EarlyRenewalBillingBanner')).toBeOnTheScreen();
         expect(screen.queryByText('SubscriptionExpiringSoonBanner')).not.toBeOnTheScreen();
+    });
+
+    // The server stamps a workspace and its trial with the same time
+    const twoDaysFromNow = DateUtils.getDBTime(addDays(new Date(), 2).getTime());
+    const threeYearsFromNow = addYears(new Date(), 3);
+
+    it.each([
+        {
+            description: 'the trial banner when a Collect workspace and its trial just started and the device clock is 2 days behind',
+            policyType: CONST.POLICY.TYPE.TEAM,
+            created: twoDaysFromNow,
+            firstDayFreeTrial: twoDaysFromNow,
+            expectedBanner: 'TrialStartedBillingBanner',
+        },
+        {
+            description: 'the early discount when a Control workspace and its trial just started and the device clock is 2 days behind',
+            policyType: CONST.POLICY.TYPE.CORPORATE,
+            created: twoDaysFromNow,
+            firstDayFreeTrial: twoDaysFromNow,
+            expectedBanner: 'EarlyDiscountBanner',
+        },
+        {
+            description: 'the pre-trial banner when the trial starts years after the workspace was created',
+            policyType: CONST.POLICY.TYPE.TEAM,
+            created: DateUtils.getDBTime(),
+            firstDayFreeTrial: DateUtils.getDBTime(threeYearsFromNow.getTime()),
+            expectedBanner: 'PreTrialBillingBanner',
+        },
+    ])('shows $description', async ({policyType, created, firstDayFreeTrial, expectedBanner}) => {
+        // Given the owner of a workspace on the current pricing, where only a Control workspace gets the early discount that replaces the trial banner
+        const accountID = 1;
+        const policy = {...createRandomPolicy(1, policyType), ownerAccountID: accountID, created, lastModified: Date.now() * CONST.MICROSECONDS_PER_MS};
+        await Onyx.multiSet({
+            [ONYXKEYS.SESSION]: {accountID},
+            [ONYXKEYS.USER_METADATA]: {accountID},
+            [ONYXKEYS.NVP_PRIVATE_FIRST_POLICY_CREATED_DATE]: created,
+            [ONYXKEYS.NVP_FIRST_DAY_FREE_TRIAL]: firstDayFreeTrial,
+            [ONYXKEYS.NVP_LAST_DAY_FREE_TRIAL]: DateUtils.getDBTime(addDays(threeYearsFromNow, 9).getTime()),
+        });
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+        await waitForBatchedUpdatesWithAct();
+
+        // When the Subscription page card section renders
+        renderCardSection();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the workspace's own creation time tells a trial that has started from one that is planned for later
+        expect(screen.getByText(expectedBanner)).toBeOnTheScreen();
     });
 });
