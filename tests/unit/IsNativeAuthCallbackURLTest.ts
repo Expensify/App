@@ -57,4 +57,26 @@ describe('isNativeAuthCallbackURL', () => {
         // Then parsing fails safely
         expect(result).toBe(false);
     });
+
+    it('matches the Gmail redirect to the app, with or without a query string', () => {
+        // Given the redirect that ends a mobile Gmail sign-in, which Android hands to the app as a deep link
+        const urls = [CONST.OAUTH_CONNECTIONS.NATIVE_REDIRECT_URL, `${CONST.OAUTH_CONNECTIONS.NATIVE_REDIRECT_URL}?error=access_denied`];
+
+        // When each URL is checked
+        const results = urls.map(isNativeAuthCallbackURL);
+
+        // Then both are kept away from routing so the Connect to Gmail page stays open
+        expect(results).toEqual([true, true]);
+    });
+
+    it('does not match the web Connection complete page', () => {
+        // Given the web route that other partner sign-ins land on in a browser tab
+        const url = 'https://new.expensify.com/connection-complete';
+
+        // When the URL is checked
+        const result = isNativeAuthCallbackURL(url);
+
+        // Then it is left for normal routing
+        expect(result).toBe(false);
+    });
 });

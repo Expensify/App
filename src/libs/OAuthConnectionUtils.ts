@@ -21,6 +21,13 @@ function hasGmailConnectionErrorSelector(oauthConnections: OnyxEntry<OAuthConnec
     return getGmailConnections(oauthConnections).some((connection) => !!connection.error);
 }
 
+/** IDs of the Gmail connections that currently work, so the connect page can spot one that Google's sign-in just added or fixed */
+function getWorkingGmailConnectionIDs(oauthConnections: OnyxEntry<OAuthConnections>): string[] {
+    return getGmailConnections(oauthConnections)
+        .filter((connection) => !connection.error)
+        .map((connection) => connection.connectionID);
+}
+
 /** Converts the Unix timestamp in seconds from the backend into the datetime format the date helpers expect */
 function getLastSearchedDatetime(lastSearchedAt: number | null | undefined): string | undefined {
     if (!lastSearchedAt) {
@@ -29,5 +36,5 @@ function getLastSearchedDatetime(lastSearchedAt: number | null | undefined): str
     return DateUtils.getDBTime(lastSearchedAt * CONST.MILLISECONDS_PER_SECOND);
 }
 
-export {getGmailConnections, getLastSearchedDatetime, hasGmailConnectionErrorSelector};
+export {getGmailConnections, getLastSearchedDatetime, getWorkingGmailConnectionIDs, hasGmailConnectionErrorSelector};
 export type {GmailConnection};
