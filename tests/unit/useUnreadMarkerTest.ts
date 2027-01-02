@@ -72,6 +72,25 @@ function renderUnreadMarker(params: Partial<Parameters<typeof useUnreadMarker>[0
     );
 }
 
+function renderCachedDraftMarker() {
+    mockLastReadTime = '';
+    const created = makeAction('expense', {actionName: CONST.REPORT.ACTIONS.TYPE.CREATED, actorAccountID: CURRENT_USER_ACCOUNT_ID, created: LAST_READ_TIME});
+    const view = renderHook(
+        ({actions, pending}: {actions: OnyxTypes.ReportAction[]; pending: boolean}) =>
+            useUnreadMarker({
+                reportID: REPORT_ID,
+                sortedVisibleReportActions: actions,
+                sortedReportActions: actions,
+                oldestUnreadReportActionID: undefined,
+                isScrolledOverThreshold: false,
+                hasOnceLoadedReportActions: !pending || actions.length > 1,
+                shouldDeferDraftRead: pending,
+            }),
+        {initialProps: {actions: [created], pending: true}},
+    );
+    return {created, result: view.result, rerender: view.rerender};
+}
+
 describe('useUnreadMarker', () => {
     beforeEach(() => {
         jest.restoreAllMocks();
@@ -295,6 +314,42 @@ describe('useUnreadMarker', () => {
         });
 
         // Then the marker does not come back
+        expect(result.current.unreadMarkerReportActionID).toBeNull();
+    });
+
+    it.each([
+        {duringLoad: true, alreadyRead: false},
+        {duringLoad: false, alreadyRead: false},
+        {duringLoad: false, alreadyRead: true},
+    ])('uses the first draft history for the divider (duringLoad=$duringLoad, alreadyRead=$alreadyRead)', ({duringLoad, alreadyRead}) => {
+        // Given the cached expense is visible before the server returns its comments
+        const {created, result, rerender} = renderCachedDraftMarker();
+        const comment = makeAction('comment', {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        expect(result.current.unreadMarkerReportActionID).toBeNull();
+
+        // When a comment made before opening appears, the thread may still be loading
+        mockLastReadTime = alreadyRead ? comment.created : '';
+        const actions = [comment, created];
+        rerender({actions, pending: duringLoad});
+
+        // Then only an unread comment gets the divider, which survives the automatic read
+        const expected = alreadyRead ? null : comment.reportActionID;
+        expect(result.current.unreadMarkerReportActionID).toBe(expected);
+        mockLastReadTime = comment.created;
+        rerender({actions, pending: false});
+        expect(result.current.unreadMarkerReportActionID).toBe(expected);
+    });
+
+    it('treats a reply after an empty draft finishes loading as a live message', () => {
+        // Given the expense was the only action when the initial load finished
+        const {created, result, rerender} = renderCachedDraftMarker();
+        rerender({actions: [created], pending: false});
+
+        // When a new reply arrives while the user is still caught up
+        const reply = makeAction('reply', {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT});
+        rerender({actions: [reply, created], pending: false});
+
+        // Then the earlier draft load cannot bring back the divider
         expect(result.current.unreadMarkerReportActionID).toBeNull();
     });
 

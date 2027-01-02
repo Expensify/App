@@ -3,8 +3,8 @@ import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigation/types';
-import {isCurrentActionUnread, isReportPreviewAction} from '@libs/ReportActionsUtils';
-import {getReportNotificationPreference, isArchivedNonExpenseReport, isUnread} from '@libs/ReportUtils';
+import {isCreatedAction, isCurrentActionUnread, isReportPreviewAction} from '@libs/ReportActionsUtils';
+import {getReportLastVisibleActionCreated, getReportNotificationPreference, isArchivedNonExpenseReport, isUnread} from '@libs/ReportUtils';
 import {getLHNUnreadState} from '@libs/SidebarUtils';
 import Visibility from '@libs/Visibility';
 
@@ -25,6 +25,7 @@ import {DeviceEventEmitter} from 'react-native';
 
 import useAppFocusEvent from './useAppFocusEvent';
 import useCurrentUserPersonalDetails from './useCurrentUserPersonalDetails';
+import useInitial from './useInitial';
 import useIsAnonymousUser from './useIsAnonymousUser';
 import useIsHiddenWideTabPreMount from './useIsHiddenWideTabPreMount';
 import useIsReportActionsLoaded from './useIsReportActionsLoaded';
@@ -100,6 +101,9 @@ type UseMarkAsReadParams = {
     /** Whether OpenReport has finished since the report was opened, even if it finished before this list mounted */
     hasReportLoadFinished?: boolean;
 
+    /** An expense was displayed before OpenReport could load its comments. */
+    shouldDeferDraftRead?: boolean;
+
     /** Identifies the list surface consuming the hook, so unrelated surfaces don't share previous-report tracking. */
     scopeKey?: string;
 
@@ -124,6 +128,7 @@ function useMarkAsRead({
     hasNewerActions,
     oldestUnreadReportActionID,
     hasReportLoadFinished = false,
+    shouldDeferDraftRead = false,
     scopeKey = 'default',
     shouldRequireScreenFocus = false,
 }: UseMarkAsReadParams): UseMarkAsReadResult {
@@ -153,7 +158,19 @@ function useMarkAsRead({
     if (isWaitingForUnreadPage && (!isOldestUnreadActionOutsidePages || hasReportLoadFinished)) {
         setIsWaitingForUnreadPage(false);
     }
-    const hasUnloadedNewerActions = hasNewerActions || isWaitingForUnreadPage;
+    const [openedCachedDraft] = useState(shouldDeferDraftRead);
+    // Protect a manual unread choice through the first response, including a retry on refocus.
+    // Once a newer comment arrives, the existing marker must not block reading it.
+    const manualDraftUnreadTime =
+        openedCachedDraft && (report?.manuallyMarkedUnreadReportActionID || transactionThreadReport?.manuallyMarkedUnreadReportActionID)
+            ? getReportLastVisibleActionCreated(report, transactionThreadReport)
+            : null;
+    const initialManualUnreadTime = useInitial(shouldDeferDraftRead ? undefined : manualDraftUnreadTime);
+    const hasManualDraftUnread = manualDraftUnreadTime !== null && (shouldDeferDraftRead || manualDraftUnreadTime === initialManualUnreadTime);
+    // A response may arrive after another screen covered this draft. Let the normal skipped-read
+    // path retry once that first screen is visible again.
+    const isDraftReadPending = shouldDeferDraftRead || (openedCachedDraft && !report?.lastReadTime && !isFocused);
+    const hasUnloadedNewerActions = hasNewerActions || isWaitingForUnreadPage || isDraftReadPending;
 
     const [isVisible, setIsVisible] = useState(Visibility.isVisible);
     useEffect(() => {
@@ -174,6 +191,10 @@ function useMarkAsRead({
     const didMarkReportAsReadInitially = useRef(false);
 
     const lastAction = sortedVisibleReportActions.at(0);
+    const isFirstDraftRead = openedCachedDraft && hasReportLoadFinished && isReportActionsLoaded && !report?.lastReadTime;
+    // On short screens the expense form alone can put the list past the scroll threshold.
+    // Only finish the deferred read there if both loads left no comment to scroll to.
+    const canReadDraftWithoutScrolling = isFirstDraftRead && !oldestUnreadReportActionID && sortedVisibleReportActions.length === 1 && isCreatedAction(lastAction);
     const isReportUnreadValue = isUnread(report, transactionThreadReport, isReportArchived, derivedIsEmptyReport) || (!!lastAction && isCurrentActionUnread(report, lastAction));
 
     const [instanceID] = useState(() => {
@@ -259,7 +280,7 @@ function useMarkAsRead({
             return;
         }
 
-        if (!isReportUnreadValue || didMarkReportAsReadInitially.current) {
+        if (hasManualDraftUnread || !isReportUnreadValue || didMarkReportAsReadInitially.current) {
             didMarkReportAsReadInitially.current = true;
             return;
         }
@@ -298,12 +319,17 @@ function useMarkAsRead({
             return;
         }
 
+        if (hasManualDraftUnread) {
+            readActionSkippedRef.current = false;
+            return;
+        }
         const isLastActionUnread = !!lastAction && isCurrentActionUnread(report, lastAction, sortedVisibleReportActions);
         if (!isUnread(report, transactionThreadReport, isReportArchived, derivedIsEmptyReport) && !isLastActionUnread) {
             return;
         }
         const isFromNotification = route?.params?.referrer === CONST.REFERRER.NOTIFICATION;
-        const shouldReadOnReportChange = ((isVisible && Visibility.hasFocus()) || isFromNotification) && !hasUnloadedNewerActions && isScrolledToEnd;
+        const canReadCurrentPage = isScrolledToEnd || (readActionSkippedRef.current && canReadDraftWithoutScrolling);
+        const shouldReadOnReportChange = ((isVisible && Visibility.hasFocus()) || isFromNotification) && !hasUnloadedNewerActions && canReadCurrentPage;
 
         if (shouldReadOnReportChange) {
             readActionSkippedRef.current = false;
@@ -355,7 +381,13 @@ function useMarkAsRead({
 
         // readNewestAction marks everything up to now as read, so newer actions outside the loaded slice would be
         // consumed without ever being seen. Mirrors the !hasNewerActions guard on the report-change path.
-        if (hasUnloadedNewerActions) {
+        if (hasUnloadedNewerActions || hasManualDraftUnread) {
+            return;
+        }
+
+        // A first draft has no timestamp to compare below. Only retry its deferred read on refocus.
+        if (isFirstDraftRead && readActionSkippedRef.current) {
+            handleReportChangeMarkAsRead();
             return;
         }
 
@@ -386,6 +418,9 @@ function useMarkAsRead({
     }, [isVisible, isFocused, appFocusCount]);
 
     const markNewestActionAsRead = () => {
+        if (isDraftReadPending) {
+            return;
+        }
         readActionSkippedRef.current = false;
         cancelPendingRead();
         readNewestAction(reportID, true);
@@ -394,6 +429,10 @@ function useMarkAsRead({
     const completeSkippedMarkAsRead = () => {
         // markNewestActionAsRead marks everything up to now as read, so complete the skipped read only once the
         // newer pages are loaded; otherwise unloaded newer actions would be marked read without being seen.
+        if (hasManualDraftUnread) {
+            readActionSkippedRef.current = false;
+            return;
+        }
         if (!readActionSkippedRef.current || hasUnloadedNewerActions || !Visibility.hasFocus()) {
             return;
         }
@@ -403,7 +442,7 @@ function useMarkAsRead({
     // The last newer page can land without changing anything on screen, for example when it only has messages that are already
     // shown, and then nothing else would finish a read skipped while newer pages were loading.
     const completeSkippedReadOnceNewestLoaded = useEffectEvent(() => {
-        if (!isScrolledToEnd || !isVisible || !isFocused || isHiddenFromUser) {
+        if ((!isScrolledToEnd && !canReadDraftWithoutScrolling) || !isVisible || !isFocused || isHiddenFromUser) {
             return;
         }
         completeSkippedMarkAsRead();

@@ -67,6 +67,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         hasOnceLoadedReportActions,
         isWaitingForOlderActions,
         hasReportLoadFinished,
+        shouldDeferDraftRead,
         hasNewerActions,
         oldestUnreadReportAction,
         transactionThreadReport,
@@ -110,6 +111,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         isScrolledOverThreshold: hasScrolledOverThreshold,
         hasOnceLoadedReportActions: !!hasOnceLoadedReportActions,
+        shouldDeferDraftRead,
     });
 
     const {markNewestActionAsRead, completeSkippedMarkAsRead} = useMarkAsRead({
@@ -122,6 +124,7 @@ function ReportActionsListContent({reportID, onLayout}: ReportActionsListProps) 
         shouldRequireScreenFocus: isInNarrowPaneModal,
         oldestUnreadReportActionID: oldestUnreadReportAction?.reportActionID,
         hasReportLoadFinished,
+        shouldDeferDraftRead,
     });
 
     const reportActionsListData = useReportActionsListData({

@@ -1,12 +1,15 @@
 import useBackfillWhenNoVisibleActions from '@hooks/useBackfillWhenNoVisibleActions';
 import useCopySelectionEvent from '@hooks/useCopySelectionEvent';
 import {useIsReportLoadPending} from '@hooks/useInFlightRequests';
+import useOnyx from '@hooks/useOnyx';
 import usePendingConciergeResponse from '@hooks/usePendingConciergeResponse';
 import useReportActionsListModel from '@hooks/useReportActionsListModel';
 
 import {useConciergeChatHistoryActions} from '@pages/inbox/ConciergeChatHistoryContext';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
+import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
 
 import type {ReactNode} from 'react';
 
@@ -22,6 +25,9 @@ type ReportActionsSkeletonGuardProps = {
 
     /** The report-actions list content, rendered only once content is ready */
     children: ReactNode;
+
+    /** Whether the expense view can render a cached draft during its first load. */
+    canShowCachedExpense?: boolean;
 };
 
 /**
@@ -32,16 +38,23 @@ type ReportActionsSkeletonGuardProps = {
  * list's UI-close hooks live in `children`, so they can't run while the skeleton shows.
  *
  */
-function ReportActionsSkeletonGuard({reportID, children}: ReportActionsSkeletonGuardProps) {
+function ReportActionsSkeletonGuard({reportID, children, canShowCachedExpense}: ReportActionsSkeletonGuardProps) {
     const isReportLoadPending = useIsReportLoadPending(reportID);
     const {readinessSignals, state, actions} = useReportActionsListModel(reportID, isReportLoadPending);
-    const [hasDisplayedReportActions, setHasDisplayedReportActions] = useState(false);
-    const {shouldShowLoadingSkeleton, shouldShowDerivedTimingSkeleton} = computeReportActionsSkeletonState(readinessSignals, hasDisplayedReportActions);
+    const [initialDisplay, setInitialDisplay] = useState<'loaded' | {draftThreadID: string}>();
+    const draftThreadID = initialDisplay === 'loaded' ? undefined : initialDisplay?.draftThreadID;
+    const [isLoadingDraftThread] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${draftThreadID}`, {selector: isLoadingInitialReportActionsSelector});
+    const {shouldShowLoadingSkeleton, shouldShowDerivedTimingSkeleton, isShowingPendingDraft} = computeReportActionsSkeletonState(readinessSignals, !!initialDisplay, canShowCachedExpense);
     const isListDisplayed = !shouldShowLoadingSkeleton && !shouldShowDerivedTimingSkeleton;
     // Remember for this mount that the list is on screen, so a load that resumes on reconnect doesn't remount it and lose the scroll position.
-    if (isListDisplayed && !hasDisplayedReportActions) {
-        setHasDisplayedReportActions(true);
+    if (isListDisplayed && !initialDisplay) {
+        // Keep the original thread ID because the draft stops qualifying as soon as either load finishes.
+        const threadID = state.transactionThreadReport?.reportID;
+        setInitialDisplay(isShowingPendingDraft && threadID ? {draftThreadID: threadID} : 'loaded');
+    } else if (draftThreadID && state.hasReportLoadFinished && readinessSignals.hasLoadedFromServer && isLoadingDraftThread === false) {
+        setInitialDisplay('loaded');
     }
+    const shouldDeferDraftRead = !!draftThreadID;
 
     const {isMissingReportActions, hasOlderActions, hasNewerActions, isOffline, isLoadingOlderReportActions, hasLoadingOlderReportActionsError, oldestReportActionID} = readinessSignals;
 
@@ -102,7 +115,7 @@ function ReportActionsSkeletonGuard({reportID, children}: ReportActionsSkeletonG
 
     return (
         <ReportActionsListActionsContext.Provider value={actions}>
-            <ReportActionsListStateContext.Provider value={state}>{children}</ReportActionsListStateContext.Provider>
+            <ReportActionsListStateContext.Provider value={{...state, shouldDeferDraftRead}}>{children}</ReportActionsListStateContext.Provider>
         </ReportActionsListActionsContext.Provider>
     );
 }

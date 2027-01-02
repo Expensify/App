@@ -43,7 +43,7 @@ import useScrollToEditingReportAction from '@pages/inbox/report/useScrollToEditi
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import {canLoadNewerReportActionsSelector, reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
+import {canLoadNewerReportActionsSelector, isLoadingInitialReportActionsSelector, reportActionsListLoadingStateSelector} from '@src/selectors/ReportMetaData';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type * as ReactNavigation from '@react-navigation/native';
@@ -1251,6 +1251,121 @@ describe('ReportActionsList (body)', () => {
     });
 
     describe('Skeleton Loading States', () => {
+        const setupCachedDraft = async () => {
+            const draft = {...mockReport, type: CONST.REPORT.TYPE.EXPENSE, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN, transactionCount: 1};
+            const thread = {reportID: '789', parentReportID: draft.reportID, parentReportActionID: 'expense'};
+            const [created] = mockReportActions;
+            const expense = createMock<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU>>({
+                reportID: draft.reportID,
+                reportActionID: thread.parentReportActionID,
+                childReportID: thread.reportID,
+                actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+                created: '2023-01-02',
+                message: [{type: 'COMMENT', html: 'Taxi', text: 'Taxi'}],
+                originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: 'transaction', IOUReportID: draft.reportID, amount: 1000, currency: CONST.CURRENCY.USD},
+            });
+            const preview = {actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, childMoneyRequestCount: 1, originalMessage: {linkedReportID: draft.reportID}};
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${draft.reportID}`, draft);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${draft.reportID}`, {[expense.reportActionID]: expense, [created.reportActionID]: created});
+            mockUseReportTransactionsCollection.mockReturnValue({
+                [`${ONYXKEYS.COLLECTION.TRANSACTION}transaction`]: createMock<OnyxTypes.Transaction>({transactionID: 'transaction', reportID: draft.reportID}),
+            });
+            mockUsePaginatedReportActions.mockReturnValue({...defaultPaginatedReportActionsResult, reportActions: [expense, created]});
+            const loading = {hasLoadedReport: false, isLoadingThread: true};
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            mockUseIsReportLoadPending.mockReturnValue(true);
+            mockUseOnyx.mockImplementation((key, options) => {
+                if (key === `${ONYXKEYS.COLLECTION.REPORT}${draft.reportID}`) {
+                    return [draft, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.REPORT}${thread.reportID}`) {
+                    return [thread, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${draft.chatReportID}`) {
+                    return [{preview}, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${thread.reportID}` && options?.selector === isLoadingInitialReportActionsSelector) {
+                    return [loading.isLoadingThread, {status: 'loaded'}];
+                }
+                if (key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${draft.reportID}`) {
+                    return [getMockReportLoadingState(options?.selector, loading.hasLoadedReport), {status: 'loaded'}];
+                }
+                return getMockOnyxValue(key, options);
+            });
+            return {draft, created, loading};
+        };
+
+        it('shows the cached draft through ReportActionsList while the report and thread are still loading', async () => {
+            // Given the draft is cached but the opening transition is still in progress
+            const {draft, created} = await setupCachedDraft();
+            const view = render(<ReportActionsList reportID={draft.reportID} />);
+            expect(screen.getByTestId('ReportActionsSkeletonView')).toBeTruthy();
+            expect(mockUseMarkAsRead).not.toHaveBeenCalled();
+
+            // When the transition ends and the expense view allows the list to show the cached draft
+            view.rerender(
+                <ReportActionsList
+                    reportID={draft.reportID}
+                    canShowCachedExpense
+                />,
+            );
+
+            // Then the list shows the expense while its comments are still loading
+            expect(screen.queryByTestId('ReportActionsSkeletonView')).toBeNull();
+            expect(getCapturedVisibleActions()).toEqual([created]);
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
+        });
+
+        it.each(['report', 'thread'])('holds an early draft read until both loads finish when the %s finishes first', async (firstLoad) => {
+            // Given a cached expense whose report and transaction thread are both loading for the first time
+            const {draft, loading} = await setupCachedDraft();
+            const renderList = () => (
+                <ReportActionsSkeletonGuard
+                    reportID={draft.reportID}
+                    canShowCachedExpense={!loading.hasLoadedReport && loading.isLoadingThread}
+                >
+                    <ReportActionsListContent reportID={draft.reportID} />
+                </ReportActionsSkeletonGuard>
+            );
+            const view = render(renderList());
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true, hasNewerActions: false}));
+            expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
+
+            // When the parent load fails, the thread may already have finished
+            loading.isLoadingThread = firstLoad !== 'thread';
+            mockUseNetwork.mockReturnValue({isOffline: true});
+            view.rerender(renderList());
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
+            mockUseIsReportLoadPending.mockReturnValue(false);
+            view.rerender(renderList());
+
+            // Then neither the disconnect nor a failed load can release the read
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
+
+            // When the user reconnects, only one of the two loads has succeeded so far
+            mockUseNetwork.mockReturnValue({isOffline: false});
+            mockUseIsReportLoadPending.mockReturnValue(true);
+            view.rerender(renderList());
+            loading.hasLoadedReport = firstLoad === 'report';
+            mockUseIsReportLoadPending.mockReturnValue(!loading.hasLoadedReport);
+            view.rerender(renderList());
+
+            // Then comments may still be missing, so the read must wait for the other request
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: true}));
+            loading.hasLoadedReport = true;
+            loading.isLoadingThread = false;
+            mockUseIsReportLoadPending.mockReturnValue(false);
+            view.rerender(renderList());
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false, hasNewerActions: false}));
+            expect(mockUseUnreadMarker).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false}));
+
+            // A later refresh must not defer reads again
+            loading.isLoadingThread = true;
+            mockUseIsReportLoadPending.mockReturnValue(true);
+            view.rerender(renderList());
+            expect(mockUseMarkAsRead).toHaveBeenLastCalledWith(expect.objectContaining({shouldDeferDraftRead: false}));
+        });
+
         it('keeps cached offline actions visible while queued app and report loads resume', () => {
             // Given cached actions are visible before the report has loaded during this app session.
             let isOffline = true;

@@ -15,6 +15,9 @@ type ReportActionsListProps = {
     /** The ID of the report to display actions for */
     reportID: string;
 
+    /** Whether the expense view has the owner's complete, linked draft available locally. */
+    canShowCachedExpense?: boolean;
+
     onLayout?: (event: LayoutChangeEvent) => void;
 };
 
