@@ -1,3 +1,5 @@
+import type {LocalizedTranslate} from '@components/LocaleContextProvider';
+
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type {CompanyAddress, Unit} from '@src/types/onyx/Policy';
@@ -33,4 +35,15 @@ function getUnitTranslationKey(unit: Unit): TranslationPaths {
     return unitTranslationKeysStrategy[unit];
 }
 
-export {getUnitTranslationKey, getWorkspaceAddressStreetLines};
+/**
+ * Returns a commuter exclusion's distance and unit the way its messages show them, such as "1.00" and "miles".
+ */
+function getCommuterDistanceForMessage(translate: LocalizedTranslate, distance: string | undefined, unit: string | undefined): {distance: string; unit: string} {
+    const unitValue = unit === CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS ? CONST.CUSTOM_UNITS.DISTANCE_UNIT_KILOMETERS : CONST.CUSTOM_UNITS.DISTANCE_UNIT_MILES;
+    return {
+        distance: Number(distance ?? 0).toFixed(CONST.DISTANCE_DECIMAL_PLACES),
+        unit: translate(getUnitTranslationKey(unitValue)),
+    };
+}
+
+export {getCommuterDistanceForMessage, getUnitTranslationKey, getWorkspaceAddressStreetLines};

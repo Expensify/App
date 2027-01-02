@@ -1,4 +1,4 @@
-import {setPolicyCommuterExclusions, setPolicyWorkArrangement} from '@libs/actions/Policy/DistanceRate';
+import {setPolicyCommuterExclusions, setPolicyCommuterExclusionsWeekdaysOnly, setPolicyWorkArrangement} from '@libs/actions/Policy/DistanceRate';
 import {WRITE_COMMANDS} from '@libs/API/types';
 
 import CONST from '@src/CONST';
@@ -168,6 +168,85 @@ describe('actions/Policy/DistanceRate', () => {
             const policy = await getPolicy(fakePolicy.id);
             expect(policy?.commuterExclusions?.method).toBe(CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE);
             expect(policy?.commuterExclusions?.isOfficeWorkArrangement).toBeUndefined();
+            expect(policy?.errorFields?.commuterExclusions).toBeTruthy();
+        });
+    });
+
+    describe('setPolicyCommuterExclusionsWeekdaysOnly', () => {
+        it('turns weekdays only on optimistically and sends it in its own request', async () => {
+            // Given a workspace on the home and office method that excludes commutes every day
+            const fakePolicy = buildHomeAndOfficePolicy(true);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // When the admin turns on weekdays only and the request is still in flight
+            mockFetch?.pause?.();
+            setPolicyCommuterExclusionsWeekdaysOnly(fakePolicy.id, true, undefined);
+            await waitForBatchedUpdates();
+
+            // Then the toggle shows on immediately, marked pending, without disturbing the rest of the setting
+            const optimisticPolicy = await getPolicy(fakePolicy.id);
+            expect(optimisticPolicy?.commuterExclusions?.isWeekdaysOnly).toBe(true);
+            expect(optimisticPolicy?.commuterExclusions?.method).toBe(CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE);
+            expect(optimisticPolicy?.commuterExclusions?.isOfficeWorkArrangement).toBe(true);
+            expect(optimisticPolicy?.pendingFields?.commuterExclusions).toBe(CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE);
+
+            // And once the request lands the server got the new value and the pending state is cleared
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+            TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.SET_POLICY_COMMUTER_EXCLUSIONS_WEEKDAYS_ONLY, 1);
+
+            const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.SET_POLICY_COMMUTER_EXCLUSIONS_WEEKDAYS_ONLY).at(0)?.[1]?.body;
+            if (!(body instanceof FormData)) {
+                throw new Error('Expected SetPolicyCommuterExclusionsWeekdaysOnly request body to be FormData');
+            }
+            const params = Object.fromEntries(body);
+            expect(params.policyID).toBe(fakePolicy.id);
+            expect(params.isWeekdaysOnly).toBe('true');
+
+            const settledPolicy = await getPolicy(fakePolicy.id);
+            expect(settledPolicy?.commuterExclusions?.isWeekdaysOnly).toBe(true);
+            expect(settledPolicy?.pendingFields?.commuterExclusions).toBeFalsy();
+        });
+
+        it('removes the value on failure when the workspace never had one', async () => {
+            // Given a workspace that never set weekdays only, so there is no value to roll back to
+            const fakePolicy = buildHomeAndOfficePolicy();
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // When turning it on fails
+            mockFetch?.pause?.();
+            setPolicyCommuterExclusionsWeekdaysOnly(fakePolicy.id, true, undefined);
+            await waitForBatchedUpdates();
+            mockFetch?.fail?.();
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the workspace is left without the value rather than keeping the one that never saved
+            const policy = await getPolicy(fakePolicy.id);
+            expect(policy?.commuterExclusions?.isWeekdaysOnly).toBeUndefined();
+            expect(policy?.pendingFields?.commuterExclusions).toBeFalsy();
+            expect(policy?.errorFields?.commuterExclusions).toBeTruthy();
+        });
+
+        it('restores the previous value on failure', async () => {
+            // Given a workspace that only excludes commutes on weekdays
+            const fakePolicy: Policy = {
+                ...createRandomPolicy(0),
+                commuterExclusions: {method: CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE, isWeekdaysOnly: true},
+            };
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
+
+            // When turning it off fails
+            mockFetch?.pause?.();
+            setPolicyCommuterExclusionsWeekdaysOnly(fakePolicy.id, false, true);
+            await waitForBatchedUpdates();
+            mockFetch?.fail?.();
+            await mockFetch?.resume?.();
+            await waitForBatchedUpdates();
+
+            // Then the toggle is back on, with the error shown
+            const policy = await getPolicy(fakePolicy.id);
+            expect(policy?.commuterExclusions?.isWeekdaysOnly).toBe(true);
             expect(policy?.errorFields?.commuterExclusions).toBeTruthy();
         });
     });
