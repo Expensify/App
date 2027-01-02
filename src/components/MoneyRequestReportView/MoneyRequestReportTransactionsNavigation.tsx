@@ -1,4 +1,5 @@
 import {useExpenseSwipeControlsRef} from '@components/ExpenseSwipe/ExpenseSwipeContext';
+import type {SiblingExpense} from '@components/ExpenseSwipe/types';
 import {usePersonalDetails} from '@components/OnyxListItemProvider';
 import PrevNextButtons from '@components/PrevNextButtons';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
@@ -499,28 +500,40 @@ function MoneyRequestReportTransactionsNavigation({currentTransactionID, shouldD
     const canNavigateToPrevious = canResolveSibling(prevTransactionID, prevTransaction, prevParentReportAction);
     const canNavigateToNext = canResolveSibling(nextTransactionID, nextTransaction, nextParentReportAction);
 
+    const getSwipeExpense = (
+        siblingTransactionID: string | undefined,
+        siblingTransaction: OnyxTypes.Transaction | undefined,
+        siblingParentReportAction: OnyxTypes.ReportAction | undefined,
+        siblingParentReport: OnyxEntry<OnyxTypes.Report>,
+        open: () => void,
+    ): SiblingExpense | undefined => {
+        if (!siblingTransactionID || !canResolveSibling(siblingTransactionID, siblingTransaction, siblingParentReportAction)) {
+            return undefined;
+        }
+        // A swipe shows one expense, so a sibling whose report opens as a table is left to its arrow.
+        const descriptor = siblingDescriptorsByTransactionID?.[siblingTransactionID];
+        if (shouldUseSingleExpenseTableView && shouldOpenSiblingReport(siblingTransaction ?? descriptor?.transaction, siblingParentReport ?? descriptor?.report)) {
+            return undefined;
+        }
+        return {
+            transactionID: siblingTransactionID,
+            reportID: siblingParentReportAction?.reportID ?? siblingTransaction?.reportID,
+            reportActionID: siblingParentReportAction?.reportActionID,
+            threadReportID: siblingParentReportAction?.childReportID,
+            open,
+        };
+    };
+
+    const cancelOpen = () => {
+        pendingSiblingRef.current = null;
+    };
+
     const swipeControlsRef = useExpenseSwipeControlsRef();
+    // No dependency list, because the handlers are rebuilt on every render.
     useImperativeHandle(swipeControlsRef, () => ({
-        previousExpense:
-            canNavigateToPrevious && prevTransactionID
-                ? {
-                      transactionID: prevTransactionID,
-                      reportID: prevParentReportID,
-                      reportActionID: prevParentReportAction?.reportActionID,
-                      threadReportID: prevParentReportAction?.childReportID,
-                  }
-                : undefined,
-        nextExpense:
-            canNavigateToNext && nextTransactionID
-                ? {
-                      transactionID: nextTransactionID,
-                      reportID: nextParentReportID,
-                      reportActionID: nextParentReportAction?.reportActionID,
-                      threadReportID: nextParentReportAction?.childReportID,
-                  }
-                : undefined,
-        openPreviousExpense: () => onPrevious(undefined),
-        openNextExpense: () => onNext(undefined),
+        previousExpense: getSwipeExpense(prevTransactionID, prevTransaction, prevParentReportAction, prevTransactionParentReport, () => onPrevious(undefined)),
+        nextExpense: getSwipeExpense(nextTransactionID, nextTransaction, nextParentReportAction, nextTransactionParentReport, () => onNext(undefined)),
+        cancelOpen,
     }));
 
     const isArrowKeyNavigationActive = isWeb && isFocused && !isModalOpenOnTop && transactionIDsList.length > 1 && currentTransactionIndex !== -1;

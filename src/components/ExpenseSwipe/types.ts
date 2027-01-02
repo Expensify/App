@@ -1,8 +1,7 @@
-import type {ReactNode} from 'react';
-
+/** 1 brings in the next expense, -1 the previous one */
 type SwipeDirection = 1 | -1;
 
-/** An expense next to the open one. It holds only IDs, because its data is read when the swipe starts to show it. */
+/** It holds only IDs, because the data of the expense is read when a swipe starts to show it */
 type SiblingExpense = {
     transactionID: string;
 
@@ -14,23 +13,21 @@ type SiblingExpense = {
 
     /** The expense's own thread, if it has one already */
     threadReportID: string | undefined;
+
+    /** Opens the expense the way its arrow does */
+    open: () => void;
 };
 
-/** What the previous and next arrows in the header share with the swipe, so both open the same expense in the same way */
+/** What the previous and next arrows in the header share with the swipe */
 type ExpenseSwipeControls = {
-    /** Undefined when the previous arrow is disabled */
+    /** Undefined when a swipe can't open it, for example because its arrow is disabled */
     previousExpense: SiblingExpense | undefined;
 
-    /** Undefined when the next arrow is disabled */
+    /** Undefined when a swipe can't open it, for example because its arrow is disabled */
     nextExpense: SiblingExpense | undefined;
 
-    openPreviousExpense: () => void;
-    openNextExpense: () => void;
+    /** Drops an open that still waits for its data, so the expense can't open after the swipe has given up on it */
+    cancelOpen: () => void;
 };
 
-type ExpenseSwipeProps = {
-    /** The content of the open expense. The component has to get a new key with each expense, so every swipe starts from rest. */
-    children: ReactNode;
-};
-
-export type {ExpenseSwipeControls, ExpenseSwipeProps, SiblingExpense, SwipeDirection};
+export type {ExpenseSwipeControls, SiblingExpense, SwipeDirection};

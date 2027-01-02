@@ -1,6 +1,6 @@
 // Connects the expense arrows in a report's header with the swipe over the content below it. The arrows know which expenses
 // are next to the open one and how to open them, and they are not an ancestor of the content.
-import type {ReactNode} from 'react';
+import type ChildrenProps from '@src/types/utils/ChildrenProps';
 
 import React, {createContext, useContext, useState} from 'react';
 
@@ -9,12 +9,7 @@ import type {ExpenseSwipeControls} from './types';
 const ExpenseSwipeControlsContext = createContext<ExpenseSwipeControls | null>(null);
 const ExpenseSwipeControlsRefContext = createContext<(controls: ExpenseSwipeControls | null) => void>(() => {});
 
-type ExpenseSwipeProviderProps = {
-    /** The screen that holds both the arrows and the expense */
-    children: ReactNode;
-};
-
-function ExpenseSwipeProvider({children}: ExpenseSwipeProviderProps) {
+function ExpenseSwipeProvider({children}: ChildrenProps) {
     const [controls, setControls] = useState<ExpenseSwipeControls | null>(null);
 
     return (
@@ -24,7 +19,7 @@ function ExpenseSwipeProvider({children}: ExpenseSwipeProviderProps) {
     );
 }
 
-/** The controls of the arrows on this screen, or null while the screen shows no arrows */
+/** Null while the arrows are not mounted. When they are mounted but hidden, both expenses are undefined. */
 function useExpenseSwipeControls() {
     return useContext(ExpenseSwipeControlsContext);
 }

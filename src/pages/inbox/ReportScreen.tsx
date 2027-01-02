@@ -174,11 +174,7 @@ function ReportScreen({route, navigation, shouldDeferReportActions = false}: Rep
                                                             testID="report-actions-view-wrapper"
                                                         >
                                                             {/* Only this route shows the expense arrows, so a chat in the Inbox is left as it is. */}
-                                                            {route.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT ? (
-                                                                <ExpenseSwipe key={reportIDFromRoute}>{reportActions}</ExpenseSwipe>
-                                                            ) : (
-                                                                reportActions
-                                                            )}
+                                                            {route.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT ? <ExpenseSwipe>{reportActions}</ExpenseSwipe> : reportActions}
                                                             <ReportNonEssentialsDeferredMount
                                                                 reportID={reportIDFromRoute}
                                                                 placeholder={<ReportActionCompose.Placeholder />}

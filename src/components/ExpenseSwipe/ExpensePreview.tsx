@@ -1,11 +1,13 @@
-// The expense a swipe brings in, drawn from what is already on the device. It requests nothing and creates no thread,
-// because the swipe can still be cancelled. The arrows' own handler does that once the swipe lands.
+// The expense a swipe brings in, drawn from data already in Onyx. It opens no report and creates no thread, because the
+// swipe can still be cancelled. The arrows' own handler does that once the swipe lands.
+import MoneyReportView from '@components/ReportActionItem/MoneyReportView';
 import MoneyRequestView from '@components/ReportActionItem/MoneyRequestView';
 
 import useCarouselTransactionIDs from '@hooks/useCarouselTransactionIDs';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 
+import {isOneTransactionReport} from '@libs/ReportUtils';
 import type {TransactionThreadNavigationDescriptor} from '@libs/TransactionThreadNavigationUtils';
 import {getMerchant} from '@libs/TransactionUtils';
 
@@ -39,14 +41,27 @@ function ExpensePreview({expense}: ExpensePreviewProps) {
     const policy = usePolicy(report?.policyID);
 
     return (
-        <MoneyRequestView
-            // An expense nobody opened yet has no thread. The view only needs one to find the action that created the expense.
-            transactionThreadReport={threadReport ?? {reportID: CONST.FAKE_REPORT_ID, parentReportID: reportID, parentReportActionID: reportActionID}}
-            parentReportID={reportID}
-            expensePolicy={policy}
-            // The view reads only the modified merchant of a transaction it is given, and that is empty until someone edits it.
-            updatedTransaction={transaction && {...transaction, modifiedMerchant: getMerchant(transaction)}}
-        />
+        <>
+            {/* A report with one expense opens as that expense, with the report's own fields above it. */}
+            {isOneTransactionReport(report) && (
+                <MoneyReportView
+                    report={report}
+                    policy={policy}
+                    isCombinedReport
+                    shouldShowTotal={false}
+                    shouldHideThreadDividerLine={false}
+                    shouldShowAnimatedBackground={false}
+                />
+            )}
+            <MoneyRequestView
+                // A thread that is missing or not loaded gets a placeholder, because the view shows a skeleton without one.
+                transactionThreadReport={threadReport ?? {reportID: CONST.FAKE_REPORT_ID, parentReportID: reportID, parentReportActionID: reportActionID}}
+                parentReportID={reportID}
+                expensePolicy={policy}
+                // The view reads only the modified merchant of a transaction it is given, and that is empty until someone edits it.
+                updatedTransaction={transaction && {...transaction, modifiedMerchant: getMerchant(transaction)}}
+            />
+        </>
     );
 }
 
