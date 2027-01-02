@@ -6,6 +6,7 @@ import type {PersonalDetailsByLogin} from '@components/PersonalDetailsByLoginPro
 import {buildPersonalDetailsByLogin} from '@components/PersonalDetailsByLoginProvider';
 import type {SearchGroupBy} from '@components/Search/types';
 
+import * as IOU from '@libs/actions/IOU';
 import {putOnHold} from '@libs/actions/IOU/Hold';
 import {getReportPreviewReportAction} from '@libs/actions/IOU/MoneyRequestBuilder';
 import {requestMoney} from '@libs/actions/IOU/TrackExpense';
@@ -13868,6 +13869,43 @@ describe('planDistanceRequest and commitDistanceRequest', () => {
             rules: undefined,
         };
     }
+
+    it('keeps the form destination when planning distance with a cold-cache report collection', async () => {
+        // Given an existing expense report and an IOU collection whose first callback has not arrived
+        const policy = {...createRandomPolicy(91, CONST.POLICY.TYPE.TEAM), role: CONST.POLICY.ROLE.USER};
+        const chat: Report = {reportID: 'cold-distance-chat', type: CONST.REPORT.TYPE.CHAT, chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT, policyID: policy.id};
+        const report: Report = {
+            reportID: 'cold-distance-report',
+            type: CONST.REPORT.TYPE.EXPENSE,
+            chatReportID: chat.reportID,
+            policyID: policy.id,
+            ownerAccountID: RORY_ACCOUNT_ID,
+            managerID: RORY_ACCOUNT_ID,
+            currency: 'USD',
+            total: -1000,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        };
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, policy);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chat.reportID}`, chat);
+        await waitForBatchedUpdates();
+        const reportsSpy = jest.spyOn(IOU, 'getAllReports').mockReturnValue(undefined);
+        try {
+            // When a distance expense is planned from that form
+            const plan = planDistanceRequest({...getDefaultDistanceRequestParams(report), participants: [{reportID: chat.reportID, isPolicyExpenseChat: true}], policyParams: {policy}});
+
+            // Then its API and optimistic destination are the existing report, not a newly generated one
+            expect(plan.parameters.iouReportID).toBe(report.reportID);
+            expect(plan.onyxData.optimisticData).toEqual(
+                expect.arrayContaining([
+                    expect.objectContaining({key: `${ONYXKEYS.COLLECTION.TRANSACTION}${plan.transactionID}`, value: expect.objectContaining({reportID: report.reportID})}),
+                ]),
+            );
+        } finally {
+            reportsSpy.mockRestore();
+        }
+    });
 
     /** Plans and writes a distance request the way its callers do, and returns the plan so a test can read its IDs. */
     function planAndCommitDistanceRequest(distanceRequestInformation: CreateDistanceRequestInformation) {

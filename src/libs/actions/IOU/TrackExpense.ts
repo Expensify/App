@@ -136,6 +136,7 @@ import {getAllReports, getAllTransactions, getAllTransactionViolations} from './
 import {
     buildMinimalTransactionForFormula,
     getMoneyRequestInformation,
+    getMoneyRequestReportFallback,
     getReceiptError,
     getReportPreviewReportAction,
     getTransactionWithPreservedLocalReceiptSource,
@@ -199,6 +200,8 @@ type GetTrackExpenseInformationParams = {
     existingIOUReport?: OnyxEntry<OnyxTypes.Report>;
     existingReportPreviewAction?: OnyxEntry<OnyxTypes.ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>;
     moneyRequestReportID?: string;
+    /** Caller-loaded destination used only before the IOU report collection initializes, not carried batch state. */
+    moneyRequestReport?: OnyxEntry<OnyxTypes.Report>;
     action?: IOUAction;
     shouldDeferAutoSubmit?: boolean;
     existingTransaction?: OnyxEntry<OnyxTypes.Transaction>;
@@ -917,6 +920,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
         existingIOUReport,
         existingReportPreviewAction,
         moneyRequestReportID = '',
+        moneyRequestReport,
         action,
         shouldDeferAutoSubmit,
         existingTransaction,
@@ -1116,12 +1120,14 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
     const optimisticExpenseReportID = generateReportID();
 
     if (shouldUseMoneyReport) {
+        const allReports = getAllReports();
+        const fallbackMoneyRequestReport = getMoneyRequestReportFallback(allReports, moneyRequestReportID, moneyRequestReport);
         if (existingIOUReport) {
             iouReport = existingIOUReport;
         } else if (moneyRequestReportID) {
-            iouReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReportID}`] ?? null;
+            iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReportID}`] ?? fallbackMoneyRequestReport ?? null;
         } else {
-            iouReport = getAllReports()?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
+            iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
         }
         const isScanRequest = isScanRequestTransactionUtils(existingTransaction);
         shouldCreateNewMoneyRequestReport = shouldCreateNewMoneyRequestReportReportUtils(
@@ -1883,6 +1889,8 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
     const currentChatReport = getChatReportFromMoneyRequestReport(report);
     const moneyRequestReportID = isMoneyRequestReport ? report?.reportID : '';
     const isMovingTransactionFromTrackExpense = isMovingTransactionFromTrackExpenseIOUUtils(action);
+    // A move can start from its source chat, but an explicit expense report already identifies the destination chat.
+    const isExplicitDestinationChat = isMoneyRequestReport && currentChatReport?.reportID === participantParams.participant.reportID;
     const existingTransactionID = existingTransactionDraft?.transactionID;
     const existingTransaction =
         explicitExistingTransaction ?? (action === CONST.IOU.ACTION.SUBMIT ? existingTransactionDraft : getAllTransactions()[`${ONYXKEYS.COLLECTION.TRANSACTION}${existingTransactionID}`]);
@@ -1932,7 +1940,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         shouldFlagNewTransactionForReportTable: true,
         newTransactionFlagScope,
         isVendorMatchingBetaEnabled,
-        parentChatReport: isMovingTransactionFromTrackExpense ? undefined : currentChatReport,
+        parentChatReport: isMovingTransactionFromTrackExpense && !isExplicitDestinationChat ? undefined : currentChatReport,
         existingIOUReport,
         existingReportPreviewAction,
         participantParams,
@@ -1943,6 +1951,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         newNonReimbursableTotal,
         newUnheldReimbursableTotal,
         moneyRequestReportID,
+        moneyRequestReport: isMoneyRequestReport ? report : undefined,
         existingTransactionID,
         optimisticTransactionID: requestMoneyInformation.optimisticTransactionID,
         currentReportActionID: requestMoneyInformation.currentReportActionID,
@@ -2336,6 +2345,7 @@ function convertBulkTrackedExpensesToIOU({
             participantParams,
             transactionParams,
             moneyRequestReportID: iouReportID,
+            moneyRequestReport: iouReport,
             existingTransactionID: transactionID,
             existingTransaction: transaction,
             isASAPSubmitBetaEnabled,
@@ -2768,6 +2778,7 @@ function planTrackExpense(params: CreateTrackExpenseParams): TrackExpensePlan | 
         existingIOUReport,
         existingReportPreviewAction,
         moneyRequestReportID,
+        moneyRequestReport: isMoneyRequestReport ? report : undefined,
         action,
         shouldDeferAutoSubmit,
         existingTransaction,

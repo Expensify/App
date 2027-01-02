@@ -2409,6 +2409,7 @@ function planDistanceRequest(distanceRequestInformation: CreateDistanceRequestIn
             newNonReimbursableTotal,
             newUnheldReimbursableTotal,
             moneyRequestReportID,
+            moneyRequestReport: isMoneyRequestReport ? report : undefined,
             participantParams: {
                 participant,
                 payeeAccountID: currentUserAccountID,

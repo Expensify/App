@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import type {RenderAPI} from '@testing-library/react-native';
 
+import * as IOU from '@libs/actions/IOU';
 import {
     commitTrackExpense,
     convertBulkTrackedExpensesToIOU,
@@ -2702,6 +2703,92 @@ describe('actions/IOU/TrackExpense', () => {
                 await waitForBatchedUpdates();
             });
 
+            it('keeps the form destination when planning track with a cold-cache report collection', async () => {
+                // Given an eligible report held by the form before the IOU subscription initializes
+                const report: Report = {
+                    reportID: 'cold-track-report',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    chatReportID: policyExpenseChat.reportID,
+                    policyID: policy.id,
+                    ownerAccountID: RORY_ACCOUNT_ID,
+                    managerID: RORY_ACCOUNT_ID,
+                    currency: 'USD',
+                    total: -1000,
+                    nonReimbursableTotal: -1000,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                };
+                await Onyx.set(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.USER});
+                await waitForBatchedUpdates();
+                const reportsSpy = jest.spyOn(IOU, 'getAllReports').mockReturnValue(undefined);
+                try {
+                    // When a tracked expense is planned into that report
+                    const plan = planTrackExpense({
+                        ...getDefaultTrackExpenseParams(report),
+                        participantParams: {payeeEmail: RORY_EMAIL, payeeAccountID: RORY_ACCOUNT_ID, participant: {reportID: policyExpenseChat.reportID, isPolicyExpenseChat: true}},
+                        policyParams: {policy},
+                    });
+
+                    // Then its optimistic transaction is written to the explicit destination report
+                    expect(plan?.write.onyxData.optimisticData).toEqual(
+                        expect.arrayContaining([
+                            expect.objectContaining({key: `${ONYXKEYS.COLLECTION.TRANSACTION}${plan?.transactionID}`, value: expect.objectContaining({reportID: report.reportID})}),
+                        ]),
+                    );
+                } finally {
+                    reportsSpy.mockRestore();
+                }
+            });
+
+            it.each(['missing report', 'undefined report', 'different ID'] as const)('does not reuse the form report when tracking with %s', async (scenario) => {
+                // Given a stale form report or a caller snapshot that does not match the requested destination
+                const report: Report = {
+                    reportID: 'stale-track-report',
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    chatReportID: policyExpenseChat.reportID,
+                    policyID: policy.id,
+                    ownerAccountID: RORY_ACCOUNT_ID,
+                    managerID: RORY_ACCOUNT_ID,
+                    currency: 'USD',
+                    total: -1000,
+                    nonReimbursableTotal: -1000,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                };
+                await Onyx.set(ONYXKEYS.SESSION, {accountID: RORY_ACCOUNT_ID, email: RORY_EMAIL});
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.USER});
+                await waitForBatchedUpdates();
+                let collection: ReturnType<typeof IOU.getAllReports>;
+                if (scenario === 'missing report') {
+                    collection = {};
+                } else if (scenario === 'undefined report') {
+                    collection = {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: undefined};
+                }
+                const reportsSpy = jest.spyOn(IOU, 'getAllReports').mockReturnValue(collection);
+                try {
+                    // When tracking into a missing destination, the form snapshot must not override the collection or ID check
+                    const result = getTrackExpenseInformation({
+                        ...getDefaultTrackExpenseParams(report),
+                        parentChatReport: policyExpenseChat,
+                        transactionParams: {amount: 10000, currency: 'USD', created: '2024-10-30', merchant: 'Test Merchant', comment: '', receipt: undefined},
+                        participantParams: {payeeEmail: RORY_EMAIL, payeeAccountID: RORY_ACCOUNT_ID, participant: {reportID: policyExpenseChat.reportID, isPolicyExpenseChat: true}},
+                        policyParams: {policy},
+                        currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                        currentUserEmailParam: RORY_EMAIL,
+                        moneyRequestReportID: scenario === 'different ID' ? 'another-track-report' : report.reportID,
+                        moneyRequestReport: report,
+                    });
+
+                    // Then a new report receives the transaction instead of the stale or unrelated form report
+                    expect(result.transaction.reportID).toBe(result.iouReport?.reportID);
+                    expect(result.transaction.reportID).not.toBe(report.reportID);
+                    expect(result.transaction.reportID).not.toBe('another-track-report');
+                } finally {
+                    reportsSpy.mockRestore();
+                }
+            });
+
             it('writes nothing while planning, and writes the expense at the planned transaction ID once the plan is committed', async () => {
                 // Given an expense tracked in the self DM
                 const trackExpenseParams = getDefaultTrackExpenseParams(selfDMReport);
@@ -3883,7 +3970,7 @@ describe('actions/IOU/TrackExpense', () => {
             }).not.toThrow();
         });
 
-        it('should reuse the report preview action passed via chatReportActions', async () => {
+        it.each([false, true])('reuses the supplied IOU and report preview action during bulk conversion (cold cache: %s)', async (isColdCache) => {
             // Given a tracked expense in the self DM and a target IOU report whose REPORT_PREVIEW action is supplied
             // only through the chatReportActions param. It is deliberately never written to Onyx, so the deprecated
             // report actions fallback inside getReportPreviewReportAction cannot be its source.
@@ -3963,38 +4050,51 @@ describe('actions/IOU/TrackExpense', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
             await waitForBatchedUpdates();
 
-            // When the tracked expense is moved to the IOU report.
-            convertBulkTrackedExpensesToIOU({
-                isVendorMatchingBetaEnabled: false,
-                getCurrencyDecimals: getCurrencyDecimalsLocal,
-                transactions: [transaction],
-                iouReport,
-                chatReport,
-                isASAPSubmitBetaEnabled: false,
-                currentUserAccountIDParam: currentUserAccountID,
-                currentUserEmailParam: currentUserEmail,
-                transactionViolations: {},
-                policyRecentlyUsedCurrencies: [],
-                quickAction: undefined,
-                personalDetails: {[payerAccountID]: {accountID: payerAccountID, login: payerEmail}},
-                policyTagList: undefined,
-                selfDMReportActions,
-                delegateAccountID: undefined,
-                isTrackIntentUser: false,
-                formatPhoneNumber,
-                rules: undefined,
-                chatReportActions,
-                currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
-            });
+            const reportsSpy = isColdCache ? jest.spyOn(IOU, 'getAllReports').mockReturnValue(undefined) : undefined;
+            const writeSpy = watchWriteWhenReady();
+            try {
+                // When the tracked expense is moved to the IOU report, even before its subscription initializes
+                convertBulkTrackedExpensesToIOU({
+                    isVendorMatchingBetaEnabled: false,
+                    getCurrencyDecimals: getCurrencyDecimalsLocal,
+                    transactions: [transaction],
+                    iouReport,
+                    chatReport,
+                    isASAPSubmitBetaEnabled: false,
+                    currentUserAccountIDParam: currentUserAccountID,
+                    currentUserEmailParam: currentUserEmail,
+                    transactionViolations: {},
+                    policyRecentlyUsedCurrencies: [],
+                    quickAction: undefined,
+                    personalDetails: {[payerAccountID]: {accountID: payerAccountID, login: payerEmail}},
+                    policyTagList: undefined,
+                    selfDMReportActions,
+                    delegateAccountID: undefined,
+                    isTrackIntentUser: false,
+                    formatPhoneNumber,
+                    rules: undefined,
+                    chatReportActions,
+                    currentUserPersonalDetails: {accountID: currentUserAccountID, login: currentUserEmail},
+                });
 
-            await waitForBatchedUpdates();
+                await waitForBatchedUpdates();
 
-            // Then the chat report ends up with a single preview action, the supplied one, instead of a new optimistic one,
-            // proving chatReportActions reaches getMoneyRequestInformation as the actions of the chat report it resolves.
-            const updatedChatReportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`);
-            const reportPreviewActions = Object.values(updatedChatReportActions ?? {}).filter((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW);
-            expect(reportPreviewActions).toHaveLength(1);
-            expect(reportPreviewActions.at(0)?.reportActionID).toBe(reportPreviewActionID);
+                // Then the conversion retains the destination, does not delete it on failure, and reuses its supplied preview
+                const [command, parameters, onyxData] = TestHelper.getRequiredWriteCall(writeSpy.mock.calls);
+                expect(command).toBe(WRITE_COMMANDS.CONVERT_TRACKED_EXPENSE_TO_REQUEST);
+                expect(parameters.moneyRequestReportID).toBe(targetReportID);
+                expect((await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`))?.reportID).toBe(targetReportID);
+                expect(TestHelper.getRequiredOnyxUpdates(onyxData, 'failureData')).not.toContainEqual(
+                    expect.objectContaining({key: `${ONYXKEYS.COLLECTION.REPORT}${targetReportID}`, onyxMethod: Onyx.METHOD.SET, value: null}),
+                );
+                const updatedChatReportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReportID}`);
+                const reportPreviewActions = Object.values(updatedChatReportActions ?? {}).filter((action) => action?.actionName === CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW);
+                expect(reportPreviewActions).toHaveLength(1);
+                expect(reportPreviewActions.at(0)?.reportActionID).toBe(reportPreviewActionID);
+            } finally {
+                reportsSpy?.mockRestore();
+                writeSpy.mockRestore();
+            }
         });
 
         it('writes the given current user details as the sender of the moved expense in the expense search snapshot', async () => {
