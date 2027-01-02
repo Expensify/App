@@ -143,6 +143,11 @@ type ApprovalWorkflow = OnyxValueWithOfflineFeedback<{
     isDefault: boolean;
 
     /**
+     * Whether approval workflow rules route the members, rather than `employeeList`. Only set on workflows built from rules
+     */
+    isRuleBased?: boolean;
+
+    /**
      * Errors of a failed save of the approval workflow rules that route its members
      */
     errors?: Errors;

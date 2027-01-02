@@ -26,6 +26,7 @@ import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/Rul
 import {
     convertApprovalWorkflowRulesToWorkflows,
     convertPolicyEmployeesToApprovalWorkflows,
+    getEnforcedApprovalWorkflows,
     getWorkflowMemberEmails,
     hasApprovalWorkflowForks,
     includesEveryWorkspaceMember,
@@ -107,17 +108,18 @@ function WorkspaceWorkflowsApprovalsEditPageContent({policy, isLoadingReportData
             hasLoadedMembers,
         };
         const result = shouldUseApprovalWorkflowRules ? convertApprovalWorkflowRulesToWorkflows(conversionParams) : convertPolicyEmployeesToApprovalWorkflows(conversionParams);
+        const approvalWorkflows = getEnforcedApprovalWorkflows(result.approvalWorkflows, policy, shouldUseApprovalWorkflowRules);
 
         const memberEmail = route.params.memberEmail;
         const currentApprovalWorkflow =
-            (memberEmail ? result.approvalWorkflows.find((workflow) => workflow.members.some((member) => member.email === memberEmail)) : undefined) ??
-            result.approvalWorkflows.find((workflow) => workflow.approvers.at(0)?.email === firstApprover);
+            (memberEmail ? approvalWorkflows.find((workflow) => workflow.members.some((member) => member.email === memberEmail)) : undefined) ??
+            approvalWorkflows.find((workflow) => workflow.approvers.at(0)?.email === firstApprover);
 
         return {
             defaultWorkflowMembers: result.availableMembers,
             usedApproverEmails: result.usedApproverEmails,
             currentApprovalWorkflow,
-            defaultApprovalWorkflow: result.approvalWorkflows.find((workflow) => workflow.isDefault),
+            defaultApprovalWorkflow: approvalWorkflows.find((workflow) => workflow.isDefault),
         };
     };
 
