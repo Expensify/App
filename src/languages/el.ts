@@ -783,6 +783,12 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Ακυρώσαμε την κάρτα σας για να διατηρήσουμε τον λογαριασμό σας ασφαλή. Μπορείτε να ζητήσετε αντικατάσταση ανά πάσα στιγμή ή να <concierge-link>επικοινωνήσετε με το Concierge</concierge-link> αν πιστεύετε ότι πρόκειται για απάτη.',
             goToCardDetails: 'Μεταβείτε στα στοιχεία της κάρτας',
         },
+        unconfirmed: {
+            retrying: 'Μια στιγμή… Διαρκεί λίγο περισσότερο από το αναμενόμενο.',
+            title: 'Δεν μπορέσαμε να επιβεβαιώσουμε το αίτημα',
+            retrySubtitle: 'Η σύνδεση διακόπηκε πριν λάβουμε απάντηση. Δοκιμάστε ξανά για να βεβαιωθείτε ότι όλα λειτούργησαν όπως αναμενόταν.',
+            checkSubtitle: 'Η σύνδεση διακόπηκε πριν λάβουμε απάντηση. Ελέγξτε ότι όλα λειτούργησαν όπως αναμενόταν.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Μη υποστηριζόμενη συσκευή',
             pleaseDownloadMobileApp: `Αυτή η ενέργεια δεν υποστηρίζεται στη συσκευή σας. Παρακαλούμε κατεβάστε την εφαρμογή Expensify από το <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> ή το <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> και δοκιμάστε ξανά.`,
@@ -2958,6 +2964,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Ακύρωση με καθυστέρηση',
             leftHandNavCache: 'μνήμη προσωρινής αποθήκευσης αριστερού πλαϊνού μενού',
             clearleftHandNavCache: 'Εκκαθάριση',
+            xstateInspector: 'Επιθεωρητής XState',
+            openXstateInspector: 'Άνοιγμα',
             softKillTheApp: 'Κλείσιμο της εφαρμογής (soft kill)',
             testBusinessBankAccount: 'Δοκιμαστικός επαγγελματικός τραπεζικός λογαριασμός USD',
             testPersonalBankAccount: 'Δοκιμαστικός προσωπικός τραπεζικός λογαριασμός σε USD',

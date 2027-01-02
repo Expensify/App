@@ -872,6 +872,12 @@ const translations = {
                 "We've terminated your card to keep your account safe. You can request a replacement anytime, or <concierge-link>reach out to Concierge</concierge-link> if you think this was fraud.",
             goToCardDetails: 'Go to card details',
         },
+        unconfirmed: {
+            retrying: "Hang on... It's taking a bit longer than expected.",
+            title: "We couldn't confirm the request",
+            retrySubtitle: 'The connection dropped before we heard back. Try again to make sure it worked as expected.',
+            checkSubtitle: 'The connection dropped before we heard back. Please check to ensure it worked as expected.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Unsupported device',
             pleaseDownloadMobileApp: `This action is not supported on your device. Please download the Expensify app from the <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> or <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> and try again.`,
@@ -3084,6 +3090,8 @@ const translations = {
             invalidateWithDelay: 'Invalidate with delay',
             leftHandNavCache: 'Left Hand Nav cache',
             clearleftHandNavCache: 'Clear',
+            xstateInspector: 'XState inspector',
+            openXstateInspector: 'Open',
             softKillTheApp: 'Soft kill the app',
             testBusinessBankAccount: 'Test USD business bank account',
             testPersonalBankAccount: 'Test USD personal bank account',

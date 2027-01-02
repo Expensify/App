@@ -82,13 +82,19 @@ function parseHttpResponse(
 } {
     const httpStatusCode = Number(jsonCode ?? 0);
     const category = categorizeHttpStatus(httpStatusCode);
-    const reason = resolveReason(responseMap, category, message) ?? getFallbackReason(category);
+    const sharedReason = category === VALUES.HTTP_STATUS.CLIENT_ERROR && message ? findReasonByBackendMessage(VALUES.SIGNED_CHALLENGE_CLIENT_ERRORS, message) : undefined;
+    const reason = resolveReason(responseMap, category, message) ?? sharedReason ?? getFallbackReason(category);
 
     return {httpStatusCode, reason, message};
 }
 
 function isHttpSuccess(httpStatusCode: number | undefined): boolean {
     return httpStatusCode !== undefined && categorizeHttpStatus(httpStatusCode) === VALUES.HTTP_STATUS.SUCCESS;
+}
+
+/** Whether the server answered at all: a request that got no response parses to status 0, and a local error has none. */
+function isHttpResponse(httpStatusCode: number | undefined): boolean {
+    return httpStatusCode !== undefined && categorizeHttpStatus(httpStatusCode) !== undefined;
 }
 
 /** True when the backend rejected the signed challenge itself, as opposed to the work the MFA command does after it */
@@ -105,7 +111,7 @@ function isRegistrationChallenge(challenge: unknown): challenge is RegistrationC
 }
 
 function isAuthenticationChallenge(challenge: unknown): challenge is AuthenticationChallenge {
-    return typeof challenge === 'object' && challenge !== null && 'allowCredentials' in challenge && 'rpId' in challenge;
+    return typeof challenge === 'object' && challenge !== null && 'allowCredentials' in challenge && Array.isArray(challenge.allowCredentials) && 'rpId' in challenge;
 }
 
-export {parseHttpResponse, isHttpSuccess, isSignedChallengeFailure, isRegistrationChallenge, isAuthenticationChallenge};
+export {parseHttpResponse, isHttpSuccess, isHttpResponse, isSignedChallengeFailure, isRegistrationChallenge, isAuthenticationChallenge};

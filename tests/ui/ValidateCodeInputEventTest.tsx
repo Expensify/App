@@ -250,6 +250,34 @@ describe('ValidateCodeInput production events', () => {
         expect(onFulfill).toHaveBeenCalledWith('123');
     });
 
+    it('submits offline on completing the code and on Enter for a form that holds the code itself', () => {
+        // Given an offline field of a form that accepts a code offline
+        mockOffline = true;
+        const onFulfill = jest.fn<ReturnType<NonNullable<ValidateCodeInputProps['onFulfill']>>, Parameters<NonNullable<ValidateCodeInputProps['onFulfill']>>>();
+        const {rerender} = render(
+            <ValidateCodeInput
+                autoComplete="one-time-code"
+                value="12345"
+                shouldSubmitWhenOffline
+                onFulfill={onFulfill}
+            />,
+        );
+        // When the code is completed and Enter is pressed
+        rerender(
+            <ValidateCodeInput
+                autoComplete="one-time-code"
+                value="123456"
+                shouldSubmitWhenOffline
+                onFulfill={onFulfill}
+            />,
+        );
+        expect(onFulfill).toHaveBeenCalledTimes(1);
+        pressCodeKey('Enter');
+        // Then both reach the submission callback
+        expect(onFulfill).toHaveBeenCalledTimes(2);
+        expect(onFulfill).toHaveBeenLastCalledWith('123456');
+    });
+
     it('submits a completed code once and blurs the backing input', () => {
         // Given an incomplete code and a real backing focus handle
         const onFulfill = jest.fn<ReturnType<NonNullable<ValidateCodeInputProps['onFulfill']>>, Parameters<NonNullable<ValidateCodeInputProps['onFulfill']>>>();

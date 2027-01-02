@@ -1,5 +1,5 @@
 import ActivityIndicator from '@components/ActivityIndicator';
-import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationMainContext';
+import {useMultifactorAuthentication} from '@components/MultifactorAuthentication/Context';
 
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';

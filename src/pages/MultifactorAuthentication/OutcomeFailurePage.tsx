@@ -1,5 +1,5 @@
 import {DefaultClientFailureScreen} from '@components/MultifactorAuthentication/components/OutcomeScreen';
-import {useMultifactorAuthenticationState} from '@components/MultifactorAuthentication/Context';
+import {useMultifactorAuthenticationInternal} from '@components/MultifactorAuthentication/Context/MultifactorAuthenticationInternalApiContext';
 
 import type {MFAError} from '@libs/MultifactorAuthentication/shared/MFAResult';
 
@@ -10,21 +10,23 @@ import React from 'react';
 const SERVER_FAILURE_REASONS = new Set<string>([
     ...Object.values(CONST.MULTIFACTOR_AUTHENTICATION.REASON.SERVER_ERRORS),
     CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.UNHANDLED_API_RESPONSE,
+    CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.NO_RESPONSE,
 ]);
 
 function shouldShowServerFailureScreen(error: MFAError): boolean {
     return SERVER_FAILURE_REASONS.has(error.reason);
 }
 
-function MultifactorAuthenticationOutcomePage() {
-    const {scenario, error} = useMultifactorAuthenticationState();
+function MultifactorAuthenticationOutcomeFailurePage() {
+    const {state} = useMultifactorAuthenticationInternal();
+    const {scenario, error} = state;
 
     if (!scenario) {
         return <DefaultClientFailureScreen />;
     }
 
     if (!error) {
-        return scenario.successScreen;
+        return scenario.defaultClientFailureScreen;
     }
 
     const reasonScreen = scenario.failureScreens?.[error.reason];
@@ -39,6 +41,6 @@ function MultifactorAuthenticationOutcomePage() {
     return scenario.defaultClientFailureScreen;
 }
 
-MultifactorAuthenticationOutcomePage.displayName = 'MultifactorAuthenticationOutcomePage';
+MultifactorAuthenticationOutcomeFailurePage.displayName = 'MultifactorAuthenticationOutcomeFailurePage';
 
-export default MultifactorAuthenticationOutcomePage;
+export default MultifactorAuthenticationOutcomeFailurePage;

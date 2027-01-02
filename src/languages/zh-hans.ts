@@ -828,6 +828,12 @@ const translations: TranslationDeepObject<typeof en> = {
             weTerminatedYourCard: '我们已注销您的卡片，以保障您的账户安全。您可以随时申请补发卡片，或在怀疑遭遇欺诈时<concierge-link>联系 Concierge</concierge-link>。',
             goToCardDetails: '前往卡片详情',
         },
+        unconfirmed: {
+            retrying: '请稍候… 所需时间比预期稍长。',
+            title: '我们无法确认该请求',
+            retrySubtitle: '在收到回复之前连接已断开。请重试以确保操作已按预期完成。',
+            checkSubtitle: '在收到回复之前连接已断开。请检查操作是否已按预期完成。',
+        },
         unsupportedDevice: {
             unsupportedDevice: '不支持的设备',
             pleaseDownloadMobileApp: `您的设备不支持此操作。请从<a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a>或<a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play 商店</a>下载 Expensify 应用，然后重试。`,
@@ -2793,6 +2799,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: '延迟失效',
             leftHandNavCache: '左侧导航缓存',
             clearleftHandNavCache: '清除',
+            xstateInspector: 'XState 检查器',
+            openXstateInspector: '打开',
             softKillTheApp: '软关闭应用程序',
             testBusinessBankAccount: '测试美元企业银行账户',
             testPersonalBankAccount: '测试美元个人银行账户',

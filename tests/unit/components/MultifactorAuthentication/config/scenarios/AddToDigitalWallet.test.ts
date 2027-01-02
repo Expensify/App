@@ -99,7 +99,7 @@ describe('AddToDigitalWallet scenario', () => {
         jest.mocked(getPlatform).mockReturnValue(platform);
 
         // When the provider invokes the scenario completion callback.
-        const result = await AddToDigitalWallet.callback(true, {httpStatusCode: 200}, params);
+        const result = await AddToDigitalWallet.callback(true, {httpStatusCode: 200, isCancelConfirmed: false}, params);
 
         // Then cards and the wallet status refresh once and only iOS retains the added-card navigation.
         expect(getPaymentMethods).toHaveBeenCalledTimes(1);
@@ -117,7 +117,7 @@ describe('AddToDigitalWallet scenario', () => {
         // When the provider completes the failed scenario.
         const result = await AddToDigitalWallet.callback(
             false,
-            {httpStatusCode: undefined, message: CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.WALLET_PROVISIONING_FAILED},
+            {httpStatusCode: undefined, reason: CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.WALLET_PROVISIONING_FAILED, isCancelConfirmed: false},
             params,
         );
 
@@ -133,7 +133,7 @@ describe('AddToDigitalWallet scenario', () => {
         // When the provider completes the canceled scenario.
         const result = await AddToDigitalWallet.callback(
             false,
-            {httpStatusCode: undefined, message: CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.WALLET_PROVISIONING_CANCELED},
+            {httpStatusCode: undefined, reason: CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.WALLET_PROVISIONING_CANCELED, isCancelConfirmed: false},
             params,
         );
 
@@ -145,7 +145,11 @@ describe('AddToDigitalWallet scenario', () => {
     it('shows the outcome screen when the user cancels the MFA flow', async () => {
         // Given the user closed the MFA modal, which the provider reports as a generic cancel.
         // When the provider completes the canceled scenario.
-        const result = await AddToDigitalWallet.callback(false, {httpStatusCode: undefined, message: CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.CANCELED}, params);
+        const result = await AddToDigitalWallet.callback(
+            false,
+            {httpStatusCode: undefined, reason: CONST.MULTIFACTOR_AUTHENTICATION.REASON.LOCAL_ERRORS.CANCELED, isCancelConfirmed: false},
+            params,
+        );
 
         // Then the default failure screen is shown like in other scenarios.
         expect(result).toBe(CONST.MULTIFACTOR_AUTHENTICATION.CALLBACK_RESPONSE.SHOW_OUTCOME_SCREEN);

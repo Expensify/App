@@ -36,6 +36,9 @@ type ConfirmModalProps = {
     /** Cancel button text */
     cancelText?: string;
 
+    confirmButtonTestID?: string;
+    cancelButtonTestID?: string;
+
     /** Modal content text/element */
     prompt?: string | ReactNode;
 
@@ -119,6 +122,8 @@ type ConfirmModalProps = {
 function ConfirmModal({
     confirmText = '',
     cancelText = '',
+    confirmButtonTestID,
+    cancelButtonTestID,
     prompt = '',
     subtitle,
     subtitleStyles,
@@ -196,6 +201,8 @@ function ConfirmModal({
                 onCancel={onCancel}
                 confirmText={confirmText}
                 cancelText={cancelText}
+                confirmButtonTestID={confirmButtonTestID}
+                cancelButtonTestID={cancelButtonTestID}
                 prompt={prompt}
                 subtitle={subtitle}
                 subtitleStyles={subtitleStyles}

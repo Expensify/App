@@ -861,6 +861,12 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Anulowaliśmy Twoją kartę, aby chronić Twoje konto. W każdej chwili możesz zamówić nową kartę lub <concierge-link>skontaktować się z Concierge</concierge-link>, jeśli podejrzewasz oszustwo.',
             goToCardDetails: 'Przejdź do szczegółów karty',
         },
+        unconfirmed: {
+            retrying: 'Chwileczkę… Trwa to nieco dłużej, niż oczekiwano.',
+            title: 'Nie udało się potwierdzić żądania',
+            retrySubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź. Spróbuj ponownie, aby mieć pewność, że wszystko zadziałało zgodnie z oczekiwaniami.',
+            checkSubtitle: 'Połączenie zostało przerwane, zanim otrzymaliśmy odpowiedź. Sprawdź, czy wszystko zadziałało zgodnie z oczekiwaniami.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Nieobsługiwane urządzenie',
             pleaseDownloadMobileApp: `Ta akcja nie jest obsługiwana na Twoim urządzeniu. Pobierz aplikację Expensify z <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> lub <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Sklepu Google Play</a> i spróbuj ponownie.`,
@@ -2987,6 +2993,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Unieważnij z opóźnieniem',
             leftHandNavCache: 'Pamięć podręczna lewego panelu nawigacji',
             clearleftHandNavCache: 'Wyczyść',
+            xstateInspector: 'Inspektor XState',
+            openXstateInspector: 'Otwórz',
             softKillTheApp: 'Miękko zamknij aplikację',
             testBusinessBankAccount: 'Przetestuj firmowe konto bankowe w USD',
             testPersonalBankAccount: 'Testowe osobiste konto bankowe w USD',

@@ -840,6 +840,12 @@ const translations: TranslationDeepObject<typeof en> = {
                 'アカウントを保護するため、カードを解約しました。再発行はいつでも申請できます。不正利用と思われる場合は、<concierge-link>Conciergeにお問い合わせください</concierge-link>。',
             goToCardDetails: 'カードの詳細へ移動',
         },
+        unconfirmed: {
+            retrying: 'お待ちください… 予想より少し時間がかかっています。',
+            title: 'リクエストを確認できませんでした',
+            retrySubtitle: '応答を受け取る前に接続が切断されました。正常に処理されたことを確認するために、もう一度お試しください。',
+            checkSubtitle: '応答を受け取る前に接続が切断されました。正常に処理されたかどうかをご確認ください。',
+        },
         unsupportedDevice: {
             unsupportedDevice: '未対応のデバイス',
             pleaseDownloadMobileApp: `この操作はお使いのデバイスではサポートされていません。<a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> または <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Playストア</a> からExpensifyアプリをダウンロードして、もう一度お試しください。`,
@@ -2870,6 +2876,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: '遅延して無効化',
             leftHandNavCache: '左側ナビキャッシュ',
             clearleftHandNavCache: 'クリア',
+            xstateInspector: 'XStateインスペクター',
+            openXstateInspector: '開く',
             softKillTheApp: 'アプリをソフトキルする',
             testBusinessBankAccount: 'USD ビジネス銀行口座をテスト',
             testPersonalBankAccount: 'テスト用 USD 個人口座',

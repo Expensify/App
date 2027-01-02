@@ -850,6 +850,12 @@ const translations: TranslationDeepObject<typeof en> = {
                 "Nous avons résilié votre carte pour protéger votre compte. Vous pouvez demander une carte de remplacement à tout moment ou <concierge-link>contacter Concierge</concierge-link> si vous pensez qu'il s'agit d'une fraude.",
             goToCardDetails: 'Accéder aux détails de la carte',
         },
+        unconfirmed: {
+            retrying: 'Un instant… Cela prend un peu plus de temps que prévu.',
+            title: "Nous n'avons pas pu confirmer la demande",
+            retrySubtitle: 'La connexion a été interrompue avant que nous recevions une réponse. Réessayez pour vous assurer que tout a fonctionné comme prévu.',
+            checkSubtitle: 'La connexion a été interrompue avant que nous recevions une réponse. Veuillez vérifier que tout a fonctionné comme prévu.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Appareil non pris en charge',
             pleaseDownloadMobileApp: `Cette action n'est pas prise en charge sur votre appareil. Veuillez télécharger l'application Expensify depuis l'<a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> ou le <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> et réessayer.`,
@@ -2911,6 +2917,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Invalider avec délai',
             leftHandNavCache: 'Cache de la navigation de gauche',
             clearleftHandNavCache: 'Effacer',
+            xstateInspector: 'Inspecteur XState',
+            openXstateInspector: 'Ouvrir',
             softKillTheApp: 'Arrêter l’application en douceur',
             testBusinessBankAccount: 'Tester le compte bancaire professionnel en USD',
             testPersonalBankAccount: 'Tester le compte bancaire personnel en USD',

@@ -30,6 +30,9 @@ type ActionButtonProps = {
     onPress: () => void;
     sentryLabel: SentryLabel;
     style?: StyleProp<ViewStyle>;
+
+    /** Disables the decision, e.g. offline, where it could not reach the server. */
+    isDisabled?: boolean;
 };
 
 /** Footer of the transaction review screens, each screen passes its own buttons and arranges them */
@@ -49,7 +52,7 @@ function MultifactorAuthenticationAuthorizeTransactionActions({isLoading, style,
     );
 }
 
-function AuthorizeButton({text, onPress, sentryLabel, style}: ActionButtonProps) {
+function AuthorizeButton({text, onPress, sentryLabel, style, isDisabled}: ActionButtonProps) {
     return (
         <Button
             sentryLabel={sentryLabel}
@@ -57,13 +60,14 @@ function AuthorizeButton({text, onPress, sentryLabel, style}: ActionButtonProps)
             size={CONST.BUTTON_SIZE.LARGE}
             style={style}
             onPress={onPress}
+            isDisabled={isDisabled}
         >
             <Button.Text>{text}</Button.Text>
         </Button>
     );
 }
 
-function DenyButton({text, onPress, sentryLabel, style}: ActionButtonProps) {
+function DenyButton({text, onPress, sentryLabel, style, isDisabled}: ActionButtonProps) {
     return (
         <Button
             sentryLabel={sentryLabel}
@@ -71,6 +75,7 @@ function DenyButton({text, onPress, sentryLabel, style}: ActionButtonProps) {
             size={CONST.BUTTON_SIZE.LARGE}
             style={style}
             onPress={onPress}
+            isDisabled={isDisabled}
         >
             <Button.Text>{text}</Button.Text>
         </Button>

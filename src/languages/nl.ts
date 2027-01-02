@@ -848,6 +848,12 @@ const translations: TranslationDeepObject<typeof en> = {
                 'We hebben je kaart opgezegd om je account te beschermen. Je kunt op elk moment een vervangende kaart aanvragen of <concierge-link>contact opnemen met Concierge</concierge-link> als je denkt dat er sprake was van fraude.',
             goToCardDetails: 'Ga naar kaartgegevens',
         },
+        unconfirmed: {
+            retrying: 'Even geduld... Het duurt iets langer dan verwacht.',
+            title: 'We konden het verzoek niet bevestigen',
+            retrySubtitle: 'De verbinding werd verbroken voordat we een antwoord kregen. Probeer het opnieuw om zeker te weten dat alles naar verwachting is gelukt.',
+            checkSubtitle: 'De verbinding werd verbroken voordat we een antwoord kregen. Controleer of alles naar verwachting is gelukt.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Niet-ondersteund apparaat',
             pleaseDownloadMobileApp: `Deze actie wordt niet ondersteund op jouw apparaat. Download de Expensify-app uit de <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> of de <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> en probeer het opnieuw.`,
@@ -2893,6 +2899,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Ongeldig maken met vertraging',
             leftHandNavCache: 'Cache linkernavigatie',
             clearleftHandNavCache: 'Wissen',
+            xstateInspector: 'XState-inspector',
+            openXstateInspector: 'Openen',
             softKillTheApp: 'App zacht afsluiten',
             testBusinessBankAccount: 'Test zakelijke USD-bankrekening',
             testPersonalBankAccount: 'USD persoonlijke bankrekening testen',

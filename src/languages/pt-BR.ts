@@ -848,6 +848,12 @@ const translations: TranslationDeepObject<typeof en> = {
                 'Cancelamos seu cartão para proteger sua conta. Você pode solicitar uma segunda via a qualquer momento ou <concierge-link>entrar em contato com o Concierge</concierge-link> se achar que houve fraude.',
             goToCardDetails: 'Ir para os detalhes do cartão',
         },
+        unconfirmed: {
+            retrying: 'Aguarde... Está demorando um pouco mais do que o esperado.',
+            title: 'Não conseguimos confirmar a solicitação',
+            retrySubtitle: 'A conexão caiu antes de recebermos uma resposta. Tente novamente para garantir que tudo funcionou como esperado.',
+            checkSubtitle: 'A conexão caiu antes de recebermos uma resposta. Verifique se tudo funcionou como esperado.',
+        },
         unsupportedDevice: {
             unsupportedDevice: 'Dispositivo não compatível',
             pleaseDownloadMobileApp: `Esta ação não é compatível com seu dispositivo. Baixe o app do Expensify na <a href="${CONST.APP_DOWNLOAD_LINKS.IOS}">App Store</a> ou na <a href="${CONST.APP_DOWNLOAD_LINKS.ANDROID}">Google Play Store</a> e tente novamente.`,
@@ -2892,6 +2898,8 @@ const translations: TranslationDeepObject<typeof en> = {
             invalidateWithDelay: 'Invalidar com atraso',
             leftHandNavCache: 'Cache da navegação à esquerda',
             clearleftHandNavCache: 'Limpar',
+            xstateInspector: 'Inspetor XState',
+            openXstateInspector: 'Abrir',
             softKillTheApp: 'Encerrar o app suavemente',
             testBusinessBankAccount: 'Testar conta bancária empresarial em USD',
             testPersonalBankAccount: 'Testar conta bancária pessoal em USD',
