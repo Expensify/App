@@ -233,7 +233,7 @@ function getMergeableDataAndConflictFields(
 ) {
     const conflictFields: MergeFieldKey[] = [];
     const mergeableData: Record<string, unknown> = {};
-    // The same object, typed for the field builders that read the values merged so far
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Field builders read the same object as the merge fills it, including nested nulls that clear commuter exclusions.
     const mergedSoFar = mergeableData as MergeTransaction;
 
     // Attendees are compared as stored, without the report-owner display fallback. The owner can only be resolved for
@@ -315,7 +315,9 @@ function getMergeableDataAndConflictFields(
             // Guests use their normalized name as identity, separately from members even when a name matches an email.
             const getAttendeeKey = (attendee: Attendee) => (isNameOnlyAttendee(attendee) ? `name:${normalizeAttendeeName(attendee.displayName).toLowerCase()}` : `email:${attendee.email}`);
             // Compare exact identities, since locale collation can consider distinct names such as "Guest 1" and "Guest 01" equal.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- A missing expense returns an empty string. Treating it as an empty list would let Continue proceed on native.
             const targetAttendeeKeys = ((targetValue as Attendee[] | undefined)?.map(getAttendeeKey) ?? []).sort();
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- A missing expense returns an empty string. Treating it as an empty list would let Continue proceed on native.
             const sourceAttendeeKeys = ((sourceValue as Attendee[] | undefined)?.map(getAttendeeKey) ?? []).sort();
 
             // An expense with no attendees has nothing to choose between, so the other side's attendees are kept
@@ -334,6 +336,7 @@ function getMergeableDataAndConflictFields(
             const updatedValues = getMergeFieldUpdatedValues({
                 transaction: selectedTransaction,
                 field,
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The value comes from the selected expense for this field, but narrowing the field does not narrow the values read earlier.
                 fieldValue: selectedFieldValue as MergeTransaction[typeof field],
                 getCurrencyDecimals,
                 translate,
@@ -857,7 +860,7 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
     }
 
     if (field === 'merchant' && isDistanceRequest(transaction)) {
-        const transactionDetails = getTransactionDetails(transaction);
+        const amount = getTransactionDetails(transaction)?.amount;
         updatedValues.currency = getCurrency(transaction);
         const selectedCustomUnit = transaction?.comment?.customUnit;
         const commuterExclusionUpdate = DistanceRequestUtils.getCommuterExclusionCustomUnitUpdate(
@@ -872,11 +875,13 @@ function getMergeFieldUpdatedValues<K extends MergeFieldKey>({
         };
         // The selected expense's amount pays for the distance its own workspace reimbursed, so it is re-scaled to the
         // distance the destination workspace reimburses
-        updatedValues.amount = getAmountForBilledDistance(
-            getMergeFieldValue(transactionDetails, transaction, 'amount') as number,
-            getBilledDistance(selectedCustomUnit?.quantity, selectedCustomUnit?.reimbursableDistance),
-            getBilledDistance(selectedCustomUnit?.quantity, commuterExclusionUpdate.reimbursableDistance),
-        );
+        updatedValues.amount =
+            amount &&
+            getAmountForBilledDistance(
+                amount,
+                getBilledDistance(selectedCustomUnit?.quantity, selectedCustomUnit?.reimbursableDistance),
+                getBilledDistance(selectedCustomUnit?.quantity, commuterExclusionUpdate.reimbursableDistance),
+            );
         updatedValues.iouRequestType = transaction?.iouRequestType;
         // For manual distance requests, set waypoints/routes and receipt to null to clear any existing values
         updatedValues.receipt = transaction?.receipt ?? null;
