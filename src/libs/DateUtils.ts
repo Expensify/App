@@ -64,6 +64,7 @@ type MachineDateFormat =
 type WeekDay = 0 | 1 | 2 | 3 | 4 | 5 | 6;
 
 const TIMEZONE_UPDATE_THROTTLE_MINUTES = 5;
+const DATE_ONLY_ISO_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 
 function isDate(arg: unknown): arg is Date {
     return Object.prototype.toString.call(arg) === '[object Date]';
@@ -1252,8 +1253,11 @@ function formatCountdownTimer(translateParam: LocaleContextProps['translate'], h
 }
 
 function doesDateBelongToAPastYear(date: string): boolean {
-    const transactionYear = new Date(date).getFullYear();
-    return transactionYear !== new Date().getFullYear();
+    const currentYear = new Date().getFullYear();
+    // Date-only ISO strings (YYYY-MM-DD) are calendar dates parsed as UTC midnight by `new Date()`,
+    // so reading `.getFullYear()` shifts Jan 1 into the previous year in timezones behind UTC.
+    const transactionYear = DATE_ONLY_ISO_REGEX.test(date) ? toDate(date, {timeZone: 'UTC'}).getUTCFullYear() : new Date(date).getFullYear();
+    return transactionYear !== currentYear;
 }
 
 /**

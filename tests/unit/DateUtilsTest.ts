@@ -1696,6 +1696,24 @@ describe('DateUtils', () => {
                 expect(DateUtils.formatToMonthDayWithOptionalYearInUTC('', undefined)).toBe('');
             });
         });
+
+        describe('doesDateBelongToAPastYear', () => {
+            it('returns false for January 1 of the current year in every timezone', () => {
+                // Given a calendar date on January 1 of the current year, evaluated at midday on January 1 UTC
+                // (so it is January 1 on every device, including UTC-negative timezones like America/Los_Angeles)
+                jest.useFakeTimers();
+                jest.setSystemTime(new Date('2026-01-01T12:00:00Z'));
+
+                try {
+                    // When checking whether the date belongs to a past year
+                    // Then January 1 of the current year must NOT be treated as a past year, while Dec 31 of the previous year must be
+                    expect(DateUtils.doesDateBelongToAPastYear('2026-01-01')).toBe(false);
+                    expect(DateUtils.doesDateBelongToAPastYear('2025-12-31')).toBe(true);
+                } finally {
+                    jest.useRealTimers();
+                }
+            });
+        });
     });
 
     describe('local long date', () => {
