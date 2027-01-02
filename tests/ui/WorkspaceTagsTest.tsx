@@ -516,7 +516,7 @@ describe('WorkspaceTags', () => {
         pressFirstTagCheckbox();
         await waitForBatchedUpdatesWithAct();
 
-        // Then the row itself takes the edit control away, so a press can't rename a tag during selection
+        // Then the name cell takes the edit control away, so a press can't rename a tag during selection
         expect(countEditControls()).toBe(0);
 
         // When the selection is cleared

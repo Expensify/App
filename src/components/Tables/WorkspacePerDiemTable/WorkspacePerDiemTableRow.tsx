@@ -2,7 +2,6 @@ import {InlineTextEditCell} from '@components/EditableCell';
 import Icon from '@components/Icon';
 import Table from '@components/Table';
 import {getCellAccessibilityProps, shouldUseTableSemantics} from '@components/Table/tableAccessibility';
-import useIsTableSelectionModeActive from '@components/Table/useIsTableSelectionModeActive';
 import TextWithTooltip from '@components/TextWithTooltip';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
@@ -34,9 +33,6 @@ function WorkspacePerDiemTableRow({item, rowIndex, shouldUseNarrowTableLayout}: 
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const icons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
-    // Checked here instead of in the row data, so toggling selection mode doesn't rebuild every row.
-    const isSelectionModeActive = useIsTableSelectionModeActive();
-
     const isTableSemanticsEnabled = shouldUseTableSemantics(shouldUseNarrowTableLayout);
 
     const accessibilityLabel = [item.destination, item.subRateName, item.formattedAmount].filter(Boolean).join(', ');
@@ -83,7 +79,7 @@ function WorkspacePerDiemTableRow({item, rowIndex, shouldUseNarrowTableLayout}: 
                             <InlineTextEditCell
                                 value={item.destination}
                                 accessibilityLabel={translate('common.destination')}
-                                canEdit={item.canEditDestination && !item.disabled && !isSelectionModeActive}
+                                canEdit={item.canEditDestination && !item.disabled}
                                 onSave={item.onRenameDestination}
                                 displayTextStyle={[styles.lh16, styles.optionDisplayName, styles.pre]}
                             />
@@ -98,7 +94,7 @@ function WorkspacePerDiemTableRow({item, rowIndex, shouldUseNarrowTableLayout}: 
                             <InlineTextEditCell
                                 value={item.subRateName}
                                 accessibilityLabel={translate('common.subrate')}
-                                canEdit={item.canEditSubrate && !item.disabled && !isSelectionModeActive}
+                                canEdit={item.canEditSubrate && !item.disabled}
                                 onSave={item.onRenameSubrate}
                                 displayTextStyle={[styles.lh16, styles.optionDisplayName, styles.pre]}
                             />
@@ -114,7 +110,7 @@ function WorkspacePerDiemTableRow({item, rowIndex, shouldUseNarrowTableLayout}: 
                                 rate={item.rate}
                                 currency={item.currency}
                                 displayText={item.formattedAmount}
-                                canEdit={item.canEditAmount && !item.disabled && !isSelectionModeActive}
+                                canEdit={item.canEditAmount && !item.disabled}
                                 onSave={item.onChangeAmount}
                             />
                         </View>
