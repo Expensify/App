@@ -51,6 +51,8 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         hasNewerActions,
         sortedAllReportActions,
         oldestUnreadReportAction,
+        isMissingUnreadState,
+        isLocallyCreatedReport,
         transactionThreadReportID,
         transactionThreadReport,
         parentReportActionForTransactionThread,
@@ -122,6 +124,10 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
     const isMissingReportActions = sortedVisibleReportActions.length === 0;
     const isSingleExpenseReport = reportPreviewAction?.childMoneyRequestCount === 1;
 
+    // Expense pages open from stored data before the first load, which can bring comments this device doesn't know about. The loading
+    // state is read directly, because a failed load and the actions cached offline don't bring them.
+    const shouldWaitForFirstLoad = (isReportTransactionThread || !shouldWaitForUnreadAnchor) && !reportLoadingState?.hasOnceLoadedReportActions && !isLocallyCreatedReport;
+
     // Opening a link drops the marker of the cached newest page, so compare its newest message with the report's last one instead.
     // That message has to be on a page, because one that was just sent or received can sit on top of a gap.
     const hasCachedNewestPage = () => {
@@ -175,6 +181,8 @@ function useReportActionsListModel(reportID: string, isReportLoadPending: boolea
         hasNewerActions,
         sortedAllReportActions,
         oldestUnreadReportAction,
+        shouldWaitForFirstLoad,
+        isMissingUnreadState,
         hasJumpedToNewestActions: isUnreadAnchorReleased,
         transactionThreadReport,
         parentReportActionForTransactionThread,
