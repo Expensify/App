@@ -35,3 +35,5 @@ The option only appears if the workspace you're submitting the expense on has Pe
 ## Can I create per diem expenses for multiple days?
 Yes! Just set your Start and End dates across the full period and add one or more sub-rates for each day or meal.
 
+## Can I change a per diem expense after I create it?
+You can edit fields like description, category, and tag. The amount, merchant, destination, start and end date and time, and sub-rates and quantities can't be changed after creation. To change any of these, delete the expense and create a new one.
