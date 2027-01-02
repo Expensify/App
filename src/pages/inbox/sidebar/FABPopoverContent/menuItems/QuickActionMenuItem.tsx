@@ -1,5 +1,6 @@
 import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 
+import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
@@ -48,7 +49,8 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
     const styles = useThemeStyles();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {translate, formatPhoneNumber} = useLocalize();
-    const icons = useMemoizedLazyExpensifyIcons(['CalendarSolid', 'ReceiptScan', 'Car', 'Task', 'Clock', 'MoneyCircle', 'Coins', 'Receipt', 'Cash', 'Transfer']);
+    const icons = useMemoizedLazyExpensifyIcons(['CalendarSolid', 'ReceiptScan', 'Car', 'Task', 'Clock', 'MoneyCircle', 'Coins', 'Receipt', 'Cash', 'Transfer', 'Paycheck']);
+    const canCreateBill = !!useBillReceiverEmail();
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [activePolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const workspaceChatsSelector = (reports: OnyxCollection<OnyxTypes.Report>) => getWorkspaceChats(activePolicyID, [currentUserPersonalDetails.accountID], reports);
@@ -83,9 +85,12 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
         selector: pendingDeleteMemberAccountIDsSelector,
     });
 
+    const isCreateBillQuickAction = quickAction?.action === CONST.QUICK_ACTIONS.CREATE_BILL;
+    const hasQuickActionTarget = !!quickActionReport || isCreateBillQuickAction;
+
     const isVisible =
-        (quickAction?.action && quickActionReport
-            ? isQuickActionAllowed(quickAction, quickActionReport, quickActionPolicy, isReportArchived, rules, isRestrictedToPreferredPolicy)
+        (quickAction?.action && hasQuickActionTarget
+            ? isQuickActionAllowed(quickAction, quickActionReport, quickActionPolicy, isReportArchived, rules, isRestrictedToPreferredPolicy, canCreateBill)
             : false) ||
         (!quickAction?.action &&
             !isEmptyObject(policyChatForActivePolicy) &&
@@ -103,12 +108,12 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
             conciergeReportID,
         });
         quickActionAvatars = avatars.length <= 1 || isPolicyExpenseChat(quickActionReport) ? avatars : avatars.filter((avatar) => avatar.id !== currentUserPersonalDetails.accountID);
-    } else if (!isEmptyObject(policyChatForActivePolicy)) {
+    } else if (!isCreateBillQuickAction && !isEmptyObject(policyChatForActivePolicy)) {
         quickActionAvatars = getIcons({report: policyChatForActivePolicy, formatPhoneNumber, translate, personalDetails, isReportArchived, conciergeReportID});
     }
 
     let quickActionTitle = '';
-    if (!isEmptyObject(quickActionReport) && quickAction?.action) {
+    if (quickAction?.action && (isCreateBillQuickAction || !isEmptyObject(quickActionReport))) {
         if (quickAction?.action === CONST.QUICK_ACTIONS.SEND_MONEY && quickActionAvatars.length > 0) {
             const accountID = quickActionAvatars.at(0)?.id ?? CONST.DEFAULT_NUMBER_ID;
             const name = getDisplayNameForParticipant({accountID: Number(accountID), shouldUseShortForm: true, formatPhoneNumber, hiddenTranslation: translate('common.hidden')}) ?? '';
@@ -151,7 +156,7 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
         onSelected();
     };
 
-    if (quickAction?.action && quickActionReport) {
+    if (quickAction?.action && hasQuickActionTarget) {
         return (
             <FABFocusableMenuItem
                 sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.QUICK_ACTION}
@@ -170,7 +175,7 @@ function QuickActionMenuItem({reportID}: QuickActionMenuItemProps) {
                 icon={getQuickActionIcon(icons, quickAction?.action)}
                 quickActionName={quickAction.action}
                 title={quickActionTitle}
-                rightIconAccountID={quickActionAvatars.at(0)?.id ?? CONST.DEFAULT_NUMBER_ID}
+                rightIconAccountID={isCreateBillQuickAction ? undefined : (quickActionAvatars.at(0)?.id ?? CONST.DEFAULT_NUMBER_ID)}
                 description={quickActionSubtitle}
                 rightIconReportID={quickActionReport?.reportID}
                 onPress={async (menuHidden) => {

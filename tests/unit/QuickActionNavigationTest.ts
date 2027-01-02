@@ -1,9 +1,11 @@
 import {startDistanceRequest, startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import {navigateToQuickAction} from '@libs/actions/QuickActionNavigation';
 import {startOutCreateTaskQuickAction} from '@libs/actions/Task';
+import Navigation from '@libs/Navigation/Navigation';
 import {generateReportID} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
 
 import createPersonalDetails from '../utils/collections/personalDetails';
 
@@ -217,6 +219,32 @@ describe('Non IOU quickActions test:', () => {
                 draftTransactionIDs: [],
             });
             expect(startOutCreateTaskQuickAction).toHaveBeenCalled();
+        });
+
+        it('opens the Create bill flow for "createBill" quick action', () => {
+            // Given a Create bill quick action with no destination report
+            const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+            const selectOption = jest.fn((onSelected: () => void) => {
+                onSelected();
+            });
+
+            try {
+                // When navigateToQuickAction runs for CREATE_BILL
+                navigateToQuickAction({
+                    isValidReport: false,
+                    quickAction: {action: CONST.QUICK_ACTIONS.CREATE_BILL},
+                    selectOption,
+                    targetAccountPersonalDetails: createPersonalDetails(1),
+                    currentUserAccountID: CONST.DEFAULT_NUMBER_ID,
+                    draftTransactionIDs: [],
+                });
+
+                // Then it opens Create bill without restricting on policy billable actions
+                expect(selectOption).toHaveBeenCalledWith(expect.any(Function), false);
+                expect(navigateSpy).toHaveBeenCalledWith(ROUTES.CREATE_BILL);
+            } finally {
+                navigateSpy.mockRestore();
+            }
         });
     });
 });

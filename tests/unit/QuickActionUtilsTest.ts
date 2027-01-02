@@ -1,11 +1,12 @@
 import * as PolicyUtils from '@libs/PolicyUtils';
-import {isQuickActionAllowed} from '@libs/QuickActionUtils';
+import {getQuickActionIcon, getQuickActionTitle, isQuickActionAllowed} from '@libs/QuickActionUtils';
 import * as ReportUtils from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report} from '@src/types/onyx';
 import type {Participant} from '@src/types/onyx/Report';
+import type IconAsset from '@src/types/utils/IconAsset';
 
 import Onyx from 'react-native-onyx';
 
@@ -252,6 +253,50 @@ describe('QuickActionUtils', () => {
                     ),
                 ).toBe(false);
             });
+        });
+
+        describe('Create bill quick action', () => {
+            it('allows createBill without a report when the user can create bills and hides it otherwise', () => {
+                // Given a Create bill quick action with no associated chat report
+                const createBillAction = {action: CONST.QUICK_ACTIONS.CREATE_BILL};
+
+                // When checking if the quick action is allowed with and without bill creation eligibility
+                const allowed = isQuickActionAllowed(createBillAction, undefined, undefined, undefined, undefined, false, true);
+                const disallowed = isQuickActionAllowed(createBillAction, undefined, undefined, undefined, undefined, false, false);
+
+                // Then it is allowed only for users who can create bills
+                expect(allowed).toBe(true);
+                expect(disallowed).toBe(false);
+            });
+        });
+    });
+
+    describe('getQuickActionIcon and getQuickActionTitle', () => {
+        it('returns the Paycheck icon and billPay.createBill title for createBill', () => {
+            // Given the icon map passed by QuickActionMenuItem
+            const defaultIcon: IconAsset = () => null;
+            const paycheckIcon: IconAsset = () => null;
+            const icons = {
+                CalendarSolid: defaultIcon,
+                Car: defaultIcon,
+                Task: defaultIcon,
+                Coins: defaultIcon,
+                Receipt: defaultIcon,
+                Cash: defaultIcon,
+                Transfer: defaultIcon,
+                ReceiptScan: defaultIcon,
+                MoneyCircle: defaultIcon,
+                Clock: defaultIcon,
+                Paycheck: paycheckIcon,
+            };
+
+            // When resolving the icon and title for the Create bill quick action
+            const icon = getQuickActionIcon(icons, CONST.QUICK_ACTIONS.CREATE_BILL);
+            const title = getQuickActionTitle(CONST.QUICK_ACTIONS.CREATE_BILL);
+
+            // Then they match the Create bill menu item
+            expect(icon).toBe(paycheckIcon);
+            expect(title).toBe('billPay.createBill');
         });
     });
 });

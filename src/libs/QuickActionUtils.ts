@@ -13,7 +13,7 @@ import {getPerDiemCustomUnit, isControlPolicy, isPerDiemEnabled, isTimeTrackingE
 import {canCreateRequest, isSupportTicket} from './ReportUtils';
 
 const getQuickActionIcon = (
-    icons: Record<'CalendarSolid' | 'Car' | 'Task' | 'Coins' | 'Receipt' | 'Cash' | 'Transfer' | 'ReceiptScan' | 'MoneyCircle' | 'Clock', IconAsset>,
+    icons: Record<'CalendarSolid' | 'Car' | 'Task' | 'Coins' | 'Receipt' | 'Cash' | 'Transfer' | 'ReceiptScan' | 'MoneyCircle' | 'Clock' | 'Paycheck', IconAsset>,
     action: QuickActionName,
 ): IconAsset => {
     switch (action) {
@@ -42,6 +42,8 @@ const getQuickActionIcon = (
             return icons.ReceiptScan;
         case CONST.QUICK_ACTIONS.REQUEST_TIME:
             return icons.Clock;
+        case CONST.QUICK_ACTIONS.CREATE_BILL:
+            return icons.Paycheck;
         default:
             return icons.MoneyCircle;
     }
@@ -85,6 +87,7 @@ const QUICK_ACTION_TITLES: Record<QuickActionName, TranslationPaths> = {
     [CONST.QUICK_ACTIONS.SEND_MONEY]: 'quickAction.paySomeone',
     [CONST.QUICK_ACTIONS.ASSIGN_TASK]: 'quickAction.assignTask',
     [CONST.QUICK_ACTIONS.REQUEST_TIME]: 'quickAction.createTimeExpense',
+    [CONST.QUICK_ACTIONS.CREATE_BILL]: 'billPay.createBill',
 };
 
 const getQuickActionTitle = (action: QuickActionName): TranslationPaths => QUICK_ACTION_TITLES[action];
@@ -95,7 +98,11 @@ const isQuickActionAllowed = (
     isReportArchived: boolean | undefined,
     rules: OnyxCollection<Rule>,
     isRestrictedToPreferredPolicy = false,
+    canCreateBill = false,
 ) => {
+    if (quickAction?.action === CONST.QUICK_ACTIONS.CREATE_BILL) {
+        return canCreateBill;
+    }
     if (isSupportTicket(quickActionReport)) {
         return false;
     }

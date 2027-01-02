@@ -15,9 +15,10 @@ import playSound, {SOUNDS} from '@libs/Sound';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Report, Rule} from '@src/types/onyx';
+import type {QuickAction, Report, Rule} from '@src/types/onyx';
 import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 import type {OnyxData} from '@src/types/onyx/Request';
+import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
@@ -62,15 +63,18 @@ type PayBillParams = {
 type CreateBillInput = Omit<CreateBillParams, 'reportID' | 'invoiceReportID'> & {
     /** Account of the technical contact who receives the bill, when the app knows it */
     receiverAccountID: number | undefined;
+
+    /** Previous global quick action, so a failed request can restore it */
+    quickAction?: OnyxEntry<QuickAction>;
 };
 
 /** Creates a bill for the vendor's invoice. Returns the ID of the new bill, so the caller can open it. */
-function createBill({receiverAccountID, file, ...params}: CreateBillInput): string {
+function createBill({receiverAccountID, file, quickAction, ...params}: CreateBillInput): string {
     const reportID = generateReportID();
     const invoiceReportID = generateReportID();
     const created = DateUtils.getDBTime();
     const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
-    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT> = {
+    const onyxData: OnyxData<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE> = {
         optimisticData: [
             {
                 onyxMethod: Onyx.METHOD.MERGE,
@@ -96,6 +100,14 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
                     },
                 },
             },
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+                value: {
+                    action: CONST.QUICK_ACTIONS.CREATE_BILL,
+                    isFirstQuickAction: isEmptyObject(quickAction),
+                },
+            },
         ],
         successData: [
             {
@@ -114,6 +126,11 @@ function createBill({receiverAccountID, file, ...params}: CreateBillInput): stri
                         createReport: getMicroSecondOnyxErrorWithTranslationKey('billPay.createFailed'),
                     },
                 },
+            },
+            {
+                onyxMethod: Onyx.METHOD.SET,
+                key: ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
+                value: quickAction ?? null,
             },
         ],
     };

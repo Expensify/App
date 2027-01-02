@@ -2,9 +2,11 @@ import {act, render} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
+import useBillReceiverEmail from '@hooks/useBillReceiverEmail';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 
 import {startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
+import Navigation from '@libs/Navigation/Navigation';
 import {getDisplayNameForParticipant, getIcons} from '@libs/ReportUtils';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
@@ -12,6 +14,7 @@ import QuickActionMenuItem from '@pages/inbox/sidebar/FABPopoverContent/menuItem
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 
 import type {ValueOf} from 'type-fest';
 
@@ -27,6 +30,7 @@ const mockFormatPhoneNumber = jest.fn((value: string) => value);
 
 jest.mock('@hooks/useLocalize', () => () => ({translate: mockTranslate, formatPhoneNumber: mockFormatPhoneNumber}));
 jest.mock('@hooks/useCurrentUserPersonalDetails');
+jest.mock('@hooks/useBillReceiverEmail');
 
 jest.mock('@libs/actions/IOU/MoneyRequest', () => ({
     startMoneyRequest: jest.fn(),
@@ -56,6 +60,7 @@ jest.mock('@libs/ReportUtils', () => {
 const mockGetDisplayNameForParticipant = jest.mocked(getDisplayNameForParticipant);
 const mockGetIcons = jest.mocked(getIcons);
 const mockUseCurrentUserPersonalDetails = jest.mocked(useCurrentUserPersonalDetails);
+const mockUseBillReceiverEmail = jest.mocked(useBillReceiverEmail);
 const mockStartMoneyRequest = jest.mocked(startMoneyRequest);
 const mockFABFocusableMenuItem = jest.mocked(FABFocusableMenuItem);
 
@@ -72,6 +77,7 @@ describe('QuickActionMenuItem', () => {
 
     beforeEach(() => {
         mockUseCurrentUserPersonalDetails.mockReturnValue({accountID: 1});
+        mockUseBillReceiverEmail.mockReturnValue(undefined);
         mockFABFocusableMenuItem.mockClear();
         mockTranslate.mockClear();
         mockFormatPhoneNumber.mockClear();
@@ -212,5 +218,65 @@ describe('QuickActionMenuItem', () => {
 
         // getIcons only returns the Concierge icon for a thread when it knows which report is the Concierge DM, so it has to be passed in.
         expect(mockGetIcons).toHaveBeenLastCalledWith(expect.objectContaining({conciergeReportID: CONCIERGE_REPORT_ID}));
+    });
+
+    it('renders the Create bill quick action without a report when the user can create bills and navigates to Create bill on press', async () => {
+        // Given a user who can create bills and whose last quick action is Create bill with no chat report
+        mockUseBillReceiverEmail.mockReturnValue('receiver@receiver.com');
+        const navigateSpy = jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        await Onyx.set(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, {action: CONST.QUICK_ACTIONS.CREATE_BILL});
+        await waitForBatchedUpdates();
+
+        try {
+            // When QuickActionMenuItem renders and is pressed
+            render(
+                <OnyxListItemProvider>
+                    <QuickActionMenuItem reportID={QUICK_ACTION_REPORT_ID} />
+                </OnyxListItemProvider>,
+            );
+            await waitForBatchedUpdates();
+
+            const props = mockFABFocusableMenuItem.mock.calls.at(-1)?.[0];
+
+            // Then it shows Create bill with the Paycheck icon, no subtitle, and no right avatar
+            expect(props).toEqual(
+                expect.objectContaining({
+                    isVisible: true,
+                    icon: 'Paycheck',
+                    quickActionName: CONST.QUICK_ACTIONS.CREATE_BILL,
+                    title: 'billPay.createBill',
+                    description: '',
+                    rightIconAccountID: undefined,
+                    rightIconReportID: undefined,
+                }),
+            );
+
+            await act(async () => {
+                await props?.onPress?.();
+            });
+
+            // And pressing it opens the Create bill page
+            expect(navigateSpy).toHaveBeenCalledWith(ROUTES.CREATE_BILL);
+        } finally {
+            navigateSpy.mockRestore();
+        }
+    });
+
+    it('hides the Create bill quick action when the user cannot create bills', async () => {
+        // Given a user who cannot create bills and has Create bill stored as their quick action
+        mockUseBillReceiverEmail.mockReturnValue(undefined);
+        await Onyx.set(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE, {action: CONST.QUICK_ACTIONS.CREATE_BILL});
+        await waitForBatchedUpdates();
+
+        // When QuickActionMenuItem renders
+        render(
+            <OnyxListItemProvider>
+                <QuickActionMenuItem reportID={QUICK_ACTION_REPORT_ID} />
+            </OnyxListItemProvider>,
+        );
+        await waitForBatchedUpdates();
+
+        // Then the quick action row stays hidden
+        expect(mockFABFocusableMenuItem.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({isVisible: false}));
     });
 });

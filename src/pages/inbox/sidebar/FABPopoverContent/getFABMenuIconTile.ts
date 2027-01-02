@@ -41,6 +41,7 @@ type FABMenuTileColors = Pick<FABMenuIconTile, 'tileColor' | 'iconColor'>;
 const EXPENSE_TILE_COLORS: FABMenuTileColors = {tileColor: colors.green700, iconColor: colors.green200};
 const TRACK_DISTANCE_TILE_COLORS: FABMenuTileColors = {tileColor: colors.pink700, iconColor: colors.pink200};
 const NEW_CHAT_TILE_COLORS: FABMenuTileColors = {tileColor: colors.yellow600, iconColor: colors.yellow100};
+const INVOICE_TILE_COLORS: FABMenuTileColors = {tileColor: colors.ice700, iconColor: colors.ice200};
 
 function getQuickActionTileColors(quickAction: QuickActionName | undefined): FABMenuTileColors {
     switch (quickAction) {
@@ -51,6 +52,8 @@ function getQuickActionTileColors(quickAction: QuickActionName | undefined): FAB
         // There is no task row, and a task is assigned in a chat
         case CONST.QUICK_ACTIONS.ASSIGN_TASK:
             return NEW_CHAT_TILE_COLORS;
+        case CONST.QUICK_ACTIONS.CREATE_BILL:
+            return INVOICE_TILE_COLORS;
         default:
             return EXPENSE_TILE_COLORS;
     }
@@ -69,9 +72,9 @@ function getFABMenuIconTile(itemID: string, quickAction?: QuickActionName): FABM
         case CONST.FAB_MENU_ITEM_IDS.NEW_CHAT:
             return {...NEW_CHAT_TILE_COLORS, iconName: 'CommentBubbles'};
         case CONST.FAB_MENU_ITEM_IDS.INVOICE:
-            return {tileColor: colors.ice700, iconColor: colors.ice200, iconName: 'InvoiceGeneric'};
+            return {...INVOICE_TILE_COLORS, iconName: 'InvoiceGeneric'};
         case CONST.FAB_MENU_ITEM_IDS.CREATE_BILL:
-            return {tileColor: colors.ice700, iconColor: colors.ice200, iconName: 'Paycheck'};
+            return {...INVOICE_TILE_COLORS, iconName: 'Paycheck'};
         case CONST.FAB_MENU_ITEM_IDS.TRAVEL:
             return {tileColor: colors.tangerine700, iconColor: colors.tangerine200, iconName: 'LuggageWithLines'};
         case CONST.FAB_MENU_ITEM_IDS.NEW_WORKSPACE:

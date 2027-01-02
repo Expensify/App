@@ -58,6 +58,7 @@ import {format} from 'date-fns';
 import {Str} from 'expensify-common';
 import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
+import Onyx from 'react-native-onyx';
 
 import useBillPDFAttachment from './useBillPDFAttachment';
 
@@ -139,11 +140,12 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
         return errors;
     };
 
-    const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM>) => {
+    const submit = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.CREATE_BILL_FORM>) => {
         // FormProvider only disables the submit button, so submitting from a text input or before the next render still calls onSubmit.
         if (!canSubmitAttachment()) {
             return;
         }
+        const quickAction = await Onyx.get(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
         markAttachmentSubmitted();
         suppressDiscardPrompt();
         const reportID = createBill({
@@ -156,6 +158,7 @@ function CreateBillPageContent({receiverEmail}: CreateBillPageContentProps) {
             date: values.date,
             receiverAccountID,
             file: attachment,
+            quickAction,
         });
 
         // Opening the bill report would switch to Inbox, so a bill created from Spend keeps the user on Spend.
