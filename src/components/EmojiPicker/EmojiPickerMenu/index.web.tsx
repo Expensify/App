@@ -27,14 +27,13 @@ import CONST from '@src/CONST';
 import type {ListRenderItem} from '@shopify/flash-list';
 import type {ComponentRef} from 'react';
 
-import throttle from 'lodash/throttle';
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type EmojiPickerMenuProps from './types';
 
 import BaseEmojiPickerMenu from './BaseEmojiPickerMenu';
-import useEmojiPickerMenu from './useEmojiPickerMenu';
+import useEmojiPickerMenu, {useEmojiSearch} from './useEmojiPickerMenu';
 
 const throttleTime = isMobile() ? 200 : 50;
 
@@ -50,34 +49,20 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     const {shouldUseNarrowLayout, isSmallScreenWidth} = useResponsiveLayout();
     const {translate} = useLocalize();
     const {singleExecution} = useSingleExecution();
-    const {
-        allEmojis,
-        headerEmojis,
-        headerRowIndices,
-        filteredEmojis,
-        headerIndices,
-        setFilteredEmojis,
-        setHeaderIndices,
-        isListFiltered,
-        suggestEmojis,
-        preferredSkinTone,
-        listStyle,
-        emojiListRef,
-        spacersIndexes,
-    } = useEmojiPickerMenu();
+    const {catalogSize, headerEmojis, filteredEmojis, headerIndices, setSearchResults, isListFiltered, preferredSkinTone, listStyle, emojiListRef, spacersIndexes} = useEmojiPickerMenu();
 
     const headerRefs = useRef<Record<number, React.RefObject<ComponentRef<typeof View> | null>>>({});
     const pendingHeaderFocusIndexRef = useRef<number | null>(null);
     const [selectedHeaderIndex, setSelectedHeaderIndex] = useState<number | null>(null);
 
-    const getHeaderRef = useCallback((index: number) => {
+    const getHeaderRef = (index: number) => {
         if (!headerRefs.current[index]) {
             headerRefs.current[index] = React.createRef<ComponentRef<typeof View>>();
         }
         return headerRefs.current[index];
-    }, []);
+    };
 
-    const focusHeaderAtIndex = useCallback((headerIndex: number) => {
+    const focusHeaderAtIndex = (headerIndex: number) => {
         const headerRef = headerRefs.current[headerIndex];
         if (!headerRef?.current) {
             return false;
@@ -86,33 +71,27 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
 
         headerRef.current.focus();
         return true;
-    }, []);
+    };
 
-    const scheduleHeaderFocus = useCallback(
-        function schedule(headerIndex: number, attempt = 0) {
-            if (pendingHeaderFocusIndexRef.current !== headerIndex) {
-                return;
-            }
-            if (focusHeaderAtIndex(headerIndex)) {
-                return;
-            }
-            if (attempt >= 2) {
-                return;
-            }
-            setTimeout(() => schedule(headerIndex, attempt + 1), CONST.ANIMATED_TRANSITION);
-        },
-        [focusHeaderAtIndex],
-    );
+    const scheduleHeaderFocus = function schedule(headerIndex: number, attempt = 0) {
+        if (pendingHeaderFocusIndexRef.current !== headerIndex) {
+            return;
+        }
+        if (focusHeaderAtIndex(headerIndex)) {
+            return;
+        }
+        if (attempt >= 2) {
+            return;
+        }
+        setTimeout(() => schedule(headerIndex, attempt + 1), CONST.ANIMATED_TRANSITION);
+    };
 
-    const handleHeaderLayout = useCallback(
-        (index: number) => {
-            if (pendingHeaderFocusIndexRef.current !== index) {
-                return;
-            }
-            focusHeaderAtIndex(index);
-        },
-        [focusHeaderAtIndex],
-    );
+    const handleHeaderLayout = (index: number) => {
+        if (pendingHeaderFocusIndexRef.current !== index) {
+            return;
+        }
+        focusHeaderAtIndex(index);
+    };
 
     // Ref for the emoji search input
     const searchInputRef = useRef<BaseTextInputRef>(null);
@@ -123,43 +102,39 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     // prevent auto focus when open picker for mobile device
     const shouldFocusInputOnScreenFocus = canFocusInputOnScreenFocus();
 
-    const [searchText, setSearchText] = useState('');
     const [arePointerEventsDisabled, setArePointerEventsDisabled] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
     const [isUsingKeyboardMovement, setIsUsingKeyboardMovement] = useState(false);
     const [highlightEmoji, setHighlightEmoji] = useState(false);
     const [highlightFirstEmoji, setHighlightFirstEmoji] = useState(false);
 
-    const mouseMoveHandler = useCallback(() => {
+    const mouseMoveHandler = () => {
         if (!arePointerEventsDisabled) {
             return;
         }
         setArePointerEventsDisabled(false);
-    }, [arePointerEventsDisabled]);
+    };
 
-    const onFocusedIndexChange = useCallback(
-        (newIndex: number) => {
-            if (filteredEmojis.length === 0) {
-                return;
-            }
+    const onFocusedIndexChange = (newIndex: number) => {
+        if (filteredEmojis.length === 0) {
+            return;
+        }
 
-            if (highlightFirstEmoji) {
-                setHighlightFirstEmoji(false);
-            }
+        if (highlightFirstEmoji) {
+            setHighlightFirstEmoji(false);
+        }
 
-            if (!isUsingKeyboardMovement) {
-                setIsUsingKeyboardMovement(true);
-            }
+        if (!isUsingKeyboardMovement) {
+            setIsUsingKeyboardMovement(true);
+        }
 
-            // If the input is not focused and the new index is out of range, focus the input
-            if (newIndex < 0 && !isTextInputFocused(searchInputRef) && shouldFocusInputOnScreenFocus) {
-                searchInputRef.current?.focus();
-            }
-        },
-        [filteredEmojis.length, highlightFirstEmoji, isUsingKeyboardMovement, shouldFocusInputOnScreenFocus],
-    );
+        // If the input is not focused and the new index is out of range, focus the input
+        if (newIndex < 0 && !isTextInputFocused(searchInputRef) && shouldFocusInputOnScreenFocus) {
+            searchInputRef.current?.focus();
+        }
+    };
 
-    const disabledIndexes = useMemo(() => (isListFiltered ? [] : [...headerIndices, ...spacersIndexes]), [headerIndices, isListFiltered, spacersIndexes]);
+    const disabledIndexes = isListFiltered ? [] : [...headerIndices, ...spacersIndexes];
 
     const [focusedIndex, setFocusedIndex] = useArrowKeyFocusManager({
         maxIndex: filteredEmojis.length - 1,
@@ -175,61 +150,55 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
         allowNegativeIndexes: true,
     });
 
-    const filterCallbackRef = useRef<(searchTerm: string) => void>(undefined);
-    filterCallbackRef.current = (searchTerm: string) => {
-        const [normalizedSearchTerm, newFilteredEmojiList] = suggestEmojis(searchTerm);
-
-        emojiListRef.current?.scrollToOffset({offset: 0, animated: false});
-        if (normalizedSearchTerm === '') {
-            // There are no headers when searching, so we need to re-make them sticky when there is no search term
-            setFilteredEmojis(allEmojis);
-            setHeaderIndices(headerRowIndices);
-            setFocusedIndex(-1);
-            setHighlightFirstEmoji(false);
-            setHighlightEmoji(false);
-            return;
-        }
-        // Remove sticky header indices. There are no headers while searching and we don't want to make emojis sticky
-        setFilteredEmojis(newFilteredEmojiList ?? []);
-        setHeaderIndices([]);
-        setHighlightFirstEmoji(true);
-        setIsUsingKeyboardMovement(false);
-    };
-
-    // Stable throttled function that delegates to the latest callback via ref,
-    // preventing re-renders from recreating the throttle timer.
-
-    const filterEmojis = useMemo(() => throttle((text: string) => filterCallbackRef.current?.(text), throttleTime), []);
-
-    const keyDownHandler = useCallback(
-        (keyBoardEvent: KeyboardEvent) => {
-            if (keyBoardEvent.key.startsWith('Arrow')) {
-                if (!isFocused || keyBoardEvent.key === 'ArrowUp' || keyBoardEvent.key === 'ArrowDown') {
-                    keyBoardEvent.preventDefault();
-                }
-
+    const {searchText, updateSearch, isLoadingEmojiNames} = useEmojiSearch({
+        catalogSize,
+        delay: throttleTime,
+        debounceOptions: {leading: true, maxWait: throttleTime},
+        onResults: (results) => {
+            setSearchResults(results);
+            emojiListRef.current?.scrollToOffset({offset: 0, animated: false});
+            if (!results) {
+                setFocusedIndex(-1);
+                setHighlightFirstEmoji(false);
+                setHighlightEmoji(false);
                 return;
             }
-
-            // Enable keyboard movement if tab or enter is pressed or if shift is pressed while the input
-            // is not focused, so that the navigation and tab cycling can be done using the keyboard without
-            // interfering with the input behaviour.
-            if (keyBoardEvent.key === 'Tab' || keyBoardEvent.key === 'Enter' || (keyBoardEvent.key === 'Shift' && searchInputRef.current && !isTextInputFocused(searchInputRef))) {
-                setIsUsingKeyboardMovement(true);
-            }
-
-            // We allow typing in the search box if any key is pressed apart from Arrow keys.
-            if (searchInputRef.current && !isTextInputFocused(searchInputRef) && shouldAutoFocusOnKeyPress(keyBoardEvent)) {
-                searchInputRef.current.focus();
-            }
+            setHighlightFirstEmoji(true);
+            setIsUsingKeyboardMovement(false);
         },
-        [isFocused],
-    );
+    });
+
+    const keyDownHandler = (keyBoardEvent: KeyboardEvent) => {
+        if (keyBoardEvent.key.startsWith('Arrow')) {
+            if (!isFocused || keyBoardEvent.key === 'ArrowUp' || keyBoardEvent.key === 'ArrowDown') {
+                keyBoardEvent.preventDefault();
+            }
+
+            return;
+        }
+
+        // Enable keyboard movement if tab or enter is pressed or if shift is pressed while the input
+        // is not focused, so that the navigation and tab cycling can be done using the keyboard without
+        // interfering with the input behaviour.
+        if (keyBoardEvent.key === 'Tab' || keyBoardEvent.key === 'Enter' || (keyBoardEvent.key === 'Shift' && searchInputRef.current && !isTextInputFocused(searchInputRef))) {
+            setIsUsingKeyboardMovement(true);
+        }
+
+        // We allow typing in the search box if any key is pressed apart from Arrow keys.
+        if (searchInputRef.current && !isTextInputFocused(searchInputRef) && shouldAutoFocusOnKeyPress(keyBoardEvent)) {
+            searchInputRef.current.focus();
+        }
+    };
 
     useKeyboardShortcut(
         CONST.KEYBOARD_SHORTCUTS.ENTER,
         (keyBoardEvent) => {
-            if (!(keyBoardEvent instanceof KeyboardEvent) || isEnterWhileComposition(keyBoardEvent) || keyBoardEvent.key !== CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey) {
+            if (
+                isLoadingEmojiNames ||
+                !(keyBoardEvent instanceof KeyboardEvent) ||
+                isEnterWhileComposition(keyBoardEvent) ||
+                keyBoardEvent.key !== CONST.KEYBOARD_SHORTCUTS.ENTER.shortcutKey
+            ) {
                 return;
             }
 
@@ -258,7 +227,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
     /**
      * Setup and attach keypress/mouse handlers for highlight navigation.
      */
-    const setupEventHandlers = useCallback(() => {
+    const setupEventHandlers = () => {
         if (!document) {
             return;
         }
@@ -269,19 +238,19 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
 
         // Re-enable pointer events and hovering over EmojiPickerItems when the mouse moves
         document.addEventListener('mousemove', mouseMoveHandler);
-    }, [keyDownHandler, mouseMoveHandler]);
+    };
 
     /**
      * Cleanup all mouse/keydown event listeners that we've set up
      */
-    const cleanupEventHandlers = useCallback(() => {
+    const cleanupEventHandlers = () => {
         if (!document) {
             return;
         }
 
         document.removeEventListener('keydown', keyDownHandler, true);
         document.removeEventListener('mousemove', mouseMoveHandler);
-    }, [keyDownHandler, mouseMoveHandler]);
+    };
 
     useEffect(() => {
         // This callback prop is used by the parent component using the constructor to
@@ -299,23 +268,20 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
         };
     }, [ref, shouldFocusInputOnScreenFocus, cleanupEventHandlers, setupEventHandlers]);
 
-    const scrollToHeader = useCallback(
-        (headerIndex: number) => {
-            if (!emojiListRef.current) {
-                return;
-            }
+    const scrollToHeader = (headerIndex: number) => {
+        if (!emojiListRef.current) {
+            return;
+        }
 
-            const calculatedOffset = Math.floor(headerIndex / CONST.EMOJI_NUM_PER_ROW) * CONST.EMOJI_PICKER_HEADER_HEIGHT;
-            setSelectedHeaderIndex(headerIndex);
-            pendingHeaderFocusIndexRef.current = headerIndex;
-            emojiListRef.current?.scrollToOffset({offset: calculatedOffset, animated: true});
-            setFocusedIndex(headerIndex);
-            setTimeout(() => {
-                scheduleHeaderFocus(headerIndex);
-            }, CONST.ANIMATED_TRANSITION);
-        },
-        [emojiListRef, setFocusedIndex, scheduleHeaderFocus],
-    );
+        const calculatedOffset = Math.floor(headerIndex / CONST.EMOJI_NUM_PER_ROW) * CONST.EMOJI_PICKER_HEADER_HEIGHT;
+        setSelectedHeaderIndex(headerIndex);
+        pendingHeaderFocusIndexRef.current = headerIndex;
+        emojiListRef.current?.scrollToOffset({offset: calculatedOffset, animated: true});
+        setFocusedIndex(headerIndex);
+        setTimeout(() => {
+            scheduleHeaderFocus(headerIndex);
+        }, CONST.ANIMATED_TRANSITION);
+    };
 
     /**
      * Given an emoji item object, render a component based on its type.
@@ -323,80 +289,61 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
      * so that the sticky headers function properly.
      *
      */
-    const renderItem: ListRenderItem<EmojiPickerListItem> = useCallback(
-        ({item, index, target}) => {
-            const code = item.code;
-            const types = 'types' in item ? item.types : undefined;
+    const renderItem: ListRenderItem<EmojiPickerListItem> = ({item, index, target}) => {
+        const code = item.code;
+        const types = 'types' in item ? item.types : undefined;
 
-            if ('spacer' in item && item.spacer) {
-                return null;
-            }
+        if ('spacer' in item && item.spacer) {
+            return null;
+        }
 
-            if ('header' in item && item.header) {
-                return (
-                    <View
-                        ref={getHeaderRef(index)}
-                        tabIndex={-1}
-                        role={CONST.ROLE.HEADING}
-                        onLayout={() => handleHeaderLayout(index)}
-                        style={[
-                            styles.emojiHeaderContainer,
-                            styles.emojiHeaderContainerWidth(shouldUseNarrowLayout, windowWidth),
-                            target === 'StickyHeader' ? styles.stickyHeaderEmoji : undefined,
-                        ]}
-                    >
-                        <Text style={styles.textLabelSupporting}>{translate(`emojiPicker.headers.${item.code}`)}</Text>
-                    </View>
-                );
-            }
-
-            const emojiCode = typeof preferredSkinTone === 'number' && types?.at(preferredSkinTone) && preferredSkinTone !== -1 ? types.at(preferredSkinTone) : code;
-
-            const isEmojiFocused = index === focusedIndex && isUsingKeyboardMovement;
-            const shouldEmojiBeHighlighted = (index === focusedIndex && highlightEmoji) || (!!activeEmoji && getRemovedSkinToneEmoji(emojiCode) === getRemovedSkinToneEmoji(activeEmoji));
-            const shouldFirstEmojiBeHighlighted = index === 0 && highlightFirstEmoji;
-
+        if ('header' in item && item.header) {
             return (
-                <EmojiPickerMenuItem
-                    onPress={singleExecution((emoji) => {
-                        if (!('name' in item)) {
-                            return;
-                        }
-                        onEmojiSelected(emoji, item, preferredSkinTone);
-                    })}
-                    onHoverIn={() => {
-                        setHighlightEmoji(false);
-                        setHighlightFirstEmoji(false);
-                        if (!isUsingKeyboardMovement) {
-                            return;
-                        }
-                        setIsUsingKeyboardMovement(false);
-                    }}
-                    emoji={emojiCode ?? ''}
-                    onFocus={() => setFocusedIndex(index)}
-                    isFocused={isEmojiFocused}
-                    isHighlighted={shouldFirstEmojiBeHighlighted || shouldEmojiBeHighlighted}
-                />
+                <View
+                    ref={getHeaderRef(index)}
+                    tabIndex={-1}
+                    role={CONST.ROLE.HEADING}
+                    onLayout={() => handleHeaderLayout(index)}
+                    style={[
+                        styles.emojiHeaderContainer,
+                        styles.emojiHeaderContainerWidth(shouldUseNarrowLayout, windowWidth),
+                        target === 'StickyHeader' ? styles.stickyHeaderEmoji : undefined,
+                    ]}
+                >
+                    <Text style={styles.textLabelSupporting}>{translate(`emojiPicker.headers.${item.code}`)}</Text>
+                </View>
             );
-        },
-        [
-            preferredSkinTone,
-            focusedIndex,
-            isUsingKeyboardMovement,
-            highlightEmoji,
-            highlightFirstEmoji,
-            singleExecution,
-            styles,
-            shouldUseNarrowLayout,
-            windowWidth,
-            translate,
-            onEmojiSelected,
-            setFocusedIndex,
-            activeEmoji,
-            getHeaderRef,
-            handleHeaderLayout,
-        ],
-    );
+        }
+
+        const emojiCode = typeof preferredSkinTone === 'number' && types?.at(preferredSkinTone) && preferredSkinTone !== -1 ? types.at(preferredSkinTone) : code;
+
+        const isEmojiFocused = index === focusedIndex && isUsingKeyboardMovement;
+        const shouldEmojiBeHighlighted = (index === focusedIndex && highlightEmoji) || (!!activeEmoji && getRemovedSkinToneEmoji(emojiCode) === getRemovedSkinToneEmoji(activeEmoji));
+        const shouldFirstEmojiBeHighlighted = index === 0 && highlightFirstEmoji;
+
+        return (
+            <EmojiPickerMenuItem
+                onPress={singleExecution((emoji) => {
+                    if (!('name' in item)) {
+                        return;
+                    }
+                    onEmojiSelected(emoji, item, preferredSkinTone);
+                })}
+                onHoverIn={() => {
+                    setHighlightEmoji(false);
+                    setHighlightFirstEmoji(false);
+                    if (!isUsingKeyboardMovement) {
+                        return;
+                    }
+                    setIsUsingKeyboardMovement(false);
+                }}
+                emoji={emojiCode ?? ''}
+                onFocus={() => setFocusedIndex(index)}
+                isFocused={isEmojiFocused}
+                isHighlighted={shouldFirstEmojiBeHighlighted || shouldEmojiBeHighlighted}
+            />
+        );
+    };
 
     return (
         <View
@@ -418,10 +365,7 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                     touchableInputWrapperStyle={isSmallScreenWidth ? styles.listSearchInputNarrowWrapper : styles.listSearchInputWideWrapper}
                     textInputContainerStyles={[styles.pb0, isSmallScreenWidth ? styles.ph3 : styles.ph2]}
                     inputStyle={[styles.w100, styles.lineHeightUndefined, isSmallScreenWidth ? undefined : styles.fontSizeLabel]}
-                    onChangeText={(text: string) => {
-                        setSearchText(text);
-                        filterEmojis(text);
-                    }}
+                    onChangeText={updateSearch}
                     value={searchText}
                     shouldHideClearButton={false}
                     ref={searchInputRef}
@@ -433,22 +377,22 @@ function EmojiPickerMenu({onEmojiSelected, activeEmoji, ref}: EmojiPickerMenuPro
                     }}
                     onBlur={() => setIsFocused(false)}
                     autoCorrect={false}
-                    submitBehavior={filteredEmojis.length > 0 ? 'blurAndSubmit' : 'submit'}
+                    submitBehavior={!isLoadingEmojiNames && filteredEmojis.length > 0 ? 'blurAndSubmit' : 'submit'}
                     sentryLabel={CONST.SENTRY_LABEL.EMOJI_PICKER.SEARCH_INPUT}
                     clearButtonSentryLabel={CONST.SENTRY_LABEL.EMOJI_PICKER.SEARCH_INPUT_CLEAR_BUTTON}
                 />
             </View>
             <BaseEmojiPickerMenu
-                isFiltered={isListFiltered}
+                isFiltered={isLoadingEmojiNames || isListFiltered}
                 headerEmojis={headerEmojis}
                 selectedHeaderIndex={selectedHeaderIndex}
                 scrollToHeader={scrollToHeader}
                 listWrapperStyle={[listStyle, styles.flexShrink1]}
                 ref={emojiListRef}
-                data={filteredEmojis}
+                data={isLoadingEmojiNames ? undefined : filteredEmojis}
                 renderItem={renderItem}
                 extraData={[focusedIndex, preferredSkinTone]}
-                stickyHeaderIndices={headerIndices}
+                stickyHeaderIndices={isLoadingEmojiNames ? [] : headerIndices}
                 searchValue={searchText}
             />
         </View>

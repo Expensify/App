@@ -5,8 +5,9 @@ import CONST from '@src/CONST';
 import {FULLY_SUPPORTED_LOCALES} from '@src/CONST/LOCALES';
 import type {FullySupportedLocale} from '@src/CONST/LOCALES';
 
+import Log from './Log';
 import StringUtils from './StringUtils';
-import {endSpan, startSpan} from './telemetry/activeSpans';
+import {cancelSpan, endSpan, startSpan} from './telemetry/activeSpans';
 import Trie from './Trie';
 
 type EmojiMetaData = {
@@ -134,22 +135,38 @@ const emojiTrieForLocale: EmojiTrieForLocale = Object.values(FULLY_SUPPORTED_LOC
     return acc;
 }, {} as EmojiTrieForLocale);
 
-/**
- * Starts loading the locale's emoji names without building the trie. Returns true when they are already loaded.
- */
-const loadEmojiLocale = (locale: FullySupportedLocale): boolean => {
-    if (localeEmojis[locale]) {
-        return true;
-    }
-    startSpan(CONST.TELEMETRY.SPAN_LOCALE.EMOJI_IMPORT, {
+const pendingImports: Partial<Record<FullySupportedLocale, Promise<boolean>>> = {};
+
+async function loadEmojiNames(locale: FullySupportedLocale): Promise<boolean> {
+    const spanID = `${CONST.TELEMETRY.SPAN_LOCALE.EMOJI_IMPORT}-${locale}`;
+    startSpan(spanID, {
         name: CONST.TELEMETRY.SPAN_LOCALE.EMOJI_IMPORT,
         op: CONST.TELEMETRY.SPAN_LOCALE.EMOJI_IMPORT,
     });
-    importEmojiLocale(locale).then(() => {
-        endSpan(CONST.TELEMETRY.SPAN_LOCALE.EMOJI_IMPORT);
-    });
-    return false;
-};
+    try {
+        await importEmojiLocale(locale);
+        endSpan(spanID);
+        return true;
+    } catch {
+        cancelSpan(spanID);
+        Log.warn('Unable to load emoji names', {locale});
+        return false;
+    } finally {
+        delete pendingImports[locale];
+    }
+}
+
+/** Share the import across searches, keeping lookups synchronous once the names are available. */
+function getPendingEmojiLocale(locale: FullySupportedLocale): Promise<boolean> | undefined {
+    if (localeEmojis[locale]) {
+        return;
+    }
+    pendingImports[locale] ??= loadEmojiNames(locale);
+    return pendingImports[locale];
+}
+
+/** Synchronous callers start the import and can only search once it has finished. */
+const loadEmojiLocale = (locale: FullySupportedLocale): boolean => !getPendingEmojiLocale(locale);
 
 const buildEmojisTrie = (locale: FullySupportedLocale) => {
     if (emojiTrieForLocale[locale]) {
@@ -177,4 +194,4 @@ const getEmojiTrie = (locale: FullySupportedLocale): Trie<EmojiMetaData> | undef
 };
 
 export default emojiTrieForLocale;
-export {buildEmojisTrie, getEmojiTrie, loadEmojiLocale};
+export {buildEmojisTrie, getEmojiTrie, getPendingEmojiLocale, loadEmojiLocale};
