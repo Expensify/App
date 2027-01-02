@@ -36,7 +36,7 @@ function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
     const [moneyRequestReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(moneyRequestReport?.chatReportID)}`);
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
-    const {iouTransactionID, requestParentReportAction} = useMoneyReportTransactionThread();
+    const {iouTransactionID, requestParentReportAction, moneyRequestReportActions} = useMoneyReportTransactionThread();
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION}${getNonEmptyStringOnyxID(iouTransactionID)}`);
     const [transactionReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`);
     const [requestParentReportActionChildReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(requestParentReportAction?.childReportID)}`);
@@ -49,6 +49,7 @@ function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
                 reportAction: requestParentReportAction,
                 iouTransaction: transaction,
                 iouTransactionReport: transactionReport,
+                iouTransactionReportActions: moneyRequestReportActions,
                 reportActionChildReport: requestParentReportActionChildReport,
                 policy,
                 isOffline,
@@ -70,6 +71,7 @@ function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
                     reportAction: requestParentReportAction,
                     iouTransaction: transaction,
                     iouTransactionReport: transactionReport,
+                    iouTransactionReportActions: moneyRequestReportActions,
                     reportActionChildReport: requestParentReportActionChildReport,
                     policy,
                     isOffline,

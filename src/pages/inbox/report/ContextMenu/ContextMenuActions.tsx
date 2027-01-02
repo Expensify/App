@@ -442,6 +442,7 @@ type ContextMenuActionPayload = {
     iouTransaction: OnyxEntry<Transaction>;
     iouTransactionViolations: OnyxEntry<TransactionViolations>;
     iouTransactionReport: OnyxEntry<ReportType>;
+    moneyRequestReportActions: OnyxEntry<ReportActions>;
     moneyRequestActionChildReport: OnyxEntry<ReportType>;
     moneyRequestChatReport: OnyxEntry<ReportType>;
     bankAccountList: OnyxEntry<BankAccountList>;
@@ -879,6 +880,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 moneyRequestPolicy,
                 iouTransactionViolations,
                 iouTransactionReport,
+                moneyRequestReportActions,
                 moneyRequestActionChildReport,
                 isDelegateAccessRestricted,
                 showDelegateNoAccessModal,
@@ -900,6 +902,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                         reportAction: moneyRequestAction,
                         iouTransaction,
                         iouTransactionReport,
+                        iouTransactionReportActions: moneyRequestReportActions,
                         reportActionChildReport: moneyRequestActionChildReport,
                         policy: moneyRequestPolicy,
                         isOffline,
@@ -919,6 +922,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 reportAction: moneyRequestAction,
                 iouTransaction,
                 iouTransactionReport,
+                iouTransactionReportActions: moneyRequestReportActions,
                 reportActionChildReport: moneyRequestActionChildReport,
                 policy: moneyRequestPolicy,
                 isOffline,
@@ -974,6 +978,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 moneyRequestPolicy,
                 iouTransactionViolations,
                 iouTransactionReport,
+                moneyRequestReportActions,
                 moneyRequestActionChildReport,
                 moneyRequestChatReport,
                 isDelegateAccessRestricted,
@@ -995,6 +1000,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     reportAction: moneyRequestAction,
                     iouTransaction,
                     iouTransactionReport,
+                    iouTransactionReportActions: moneyRequestReportActions,
                     reportActionChildReport: moneyRequestActionChildReport,
                     policy: moneyRequestPolicy,
                     isOffline,

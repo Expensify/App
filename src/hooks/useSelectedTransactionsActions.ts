@@ -416,6 +416,7 @@ function useSelectedTransactionsActions({
                             transaction,
                             reportID: action.childReportID,
                             transactionReport: updatedReports.get(transactionReportKey) ?? allReports?.[transactionReportKey],
+                            transactionReportActions: allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction?.reportID}`],
                             report: allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${action.childReportID}`],
                             policy,
                             isOffline,

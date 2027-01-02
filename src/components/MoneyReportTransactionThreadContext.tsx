@@ -9,6 +9,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type * as OnyxTypes from '@src/types/onyx';
 
 import type {ReactNode} from 'react';
+import type {OnyxEntry} from 'react-native-onyx';
 
 import React, {createContext, useContext} from 'react';
 
@@ -23,6 +24,8 @@ type MoneyReportTransactionThreadContextValue = {
     isSingleExpenseTableView: boolean;
     /** Filtered report actions for the transaction thread */
     reportActions: OnyxTypes.ReportAction[];
+    /** All loaded actions of the money request report, without the filtering and pagination of `reportActions` */
+    moneyRequestReportActions: OnyxEntry<OnyxTypes.ReportActions>;
 };
 
 const defaultValue: MoneyReportTransactionThreadContextValue = {
@@ -32,6 +35,7 @@ const defaultValue: MoneyReportTransactionThreadContextValue = {
     transactionThreadReport: undefined,
     isSingleExpenseTableView: false,
     reportActions: [],
+    moneyRequestReportActions: undefined,
 };
 
 const MoneyReportTransactionThreadContext = createContext<MoneyReportTransactionThreadContextValue>(defaultValue);
@@ -44,11 +48,11 @@ type MoneyReportTransactionThreadProviderProps = {
 
 function MoneyReportTransactionThreadProvider({reportID, children}: MoneyReportTransactionThreadProviderProps) {
     const {transactionThreadReportID, transactionThreadReport, isSingleExpenseTableView, reportActions} = useTransactionThreadReport(reportID);
-    const [reportActionsForParent] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`);
+    const [moneyRequestReportActions] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${getNonEmptyStringOnyxID(reportID)}`);
 
     // Parent lookup uses the raw Onyx collection so Hold/Unhold still work when the parent IOU is
     // filtered from the report view (e.g. deleted money request) or outside the paginated window.
-    const parentReportAction = transactionThreadReport?.parentReportActionID ? reportActionsForParent?.[transactionThreadReport.parentReportActionID] : undefined;
+    const parentReportAction = transactionThreadReport?.parentReportActionID ? moneyRequestReportActions?.[transactionThreadReport.parentReportActionID] : undefined;
     const requestParentReportAction = isMoneyRequestAction(parentReportAction) ? parentReportAction : null;
 
     const iouTransactionID = isMoneyRequestAction(requestParentReportAction) ? getOriginalMessage(requestParentReportAction)?.IOUTransactionID : undefined;
@@ -60,6 +64,7 @@ function MoneyReportTransactionThreadProvider({reportID, children}: MoneyReportT
         transactionThreadReport,
         isSingleExpenseTableView,
         reportActions: reportActions ?? [],
+        moneyRequestReportActions,
     };
 
     return <MoneyReportTransactionThreadContext.Provider value={value}>{children}</MoneyReportTransactionThreadContext.Provider>;

@@ -206,6 +206,7 @@ describe('MoneyReportHeader selection mode header', () => {
             transactionThreadReport: undefined,
             isSingleExpenseTableView: false,
             reportActions: [],
+            moneyRequestReportActions: undefined,
         });
 
         mockUseNetwork.mockReturnValue({isOffline: false});

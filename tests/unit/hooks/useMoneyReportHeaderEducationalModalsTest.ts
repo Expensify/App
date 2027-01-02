@@ -68,6 +68,7 @@ function renderForExpense() {
         transactionThreadReportID: undefined,
         transactionThreadReport: undefined,
         reportActions: [],
+        moneyRequestReportActions: undefined,
     });
     return renderHook(() => useMoneyReportHeaderEducationalModals(TEST_REPORT_ID));
 }

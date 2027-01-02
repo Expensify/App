@@ -744,6 +744,8 @@ describe('useSelectedTransactionsActions', () => {
         mockSelectedTransactionIDs.push(transactionID);
 
         await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, transaction);
+        const onyxReportActions = {action1: reportActions.at(0) ?? null};
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transaction.reportID}`, onyxReportActions);
 
         jest.spyOn(require('@libs/ReportUtils'), 'isMoneyRequestReport').mockReturnValue(true);
         jest.spyOn(require('@libs/ReportUtils'), 'canHoldUnholdReportAction').mockReturnValue({
@@ -771,9 +773,12 @@ describe('useSelectedTransactionsActions', () => {
 
         unholdOption?.onSelected?.();
 
+        // Then the unhold gets the report's actions from Onyx alone. The list combined with the `reportActions` prop repeats the
+        // IOU action, which would make a report with one expense look like it has two.
         expect(unholdRequest).toHaveBeenCalledWith({
             transactionID,
             transaction,
+            transactionReportActions: onyxReportActions,
             reportID: 'child123',
             policy: undefined,
             isOffline: false,

@@ -448,6 +448,7 @@ function unholdRequest({
     transactionID,
     reportID,
     transactionReport: iouReport,
+    transactionReportActions,
     report,
     transaction,
     policy,
@@ -463,6 +464,8 @@ function unholdRequest({
     /** The transaction thread report ID the unhold action belongs to. Always set, so optimistic updates never target an undefined key. */
     reportID: string;
     transactionReport: OnyxEntry<OnyxTypes.Report>;
+    /** All actions of `transactionReport`. Its expenses are counted from them, so a missing or repeated one announces the unhold on the wrong report. */
+    transactionReportActions: OnyxEntry<OnyxTypes.ReportActions>;
     /** Only used to roll back lastVisibleActionCreated on API failure. */
     report: OnyxEntry<OnyxTypes.Report>;
     transaction: OnyxEntry<OnyxTypes.Transaction>;
@@ -641,7 +644,7 @@ function unholdRequest({
         {optimisticData, successData, failureData},
     );
 
-    const currentReportID = getDisplayedReportID(reportID, isOffline);
+    const currentReportID = getDisplayedReportID(reportID, isOffline, transactionReportActions);
     notifyNewAction(currentReportID, undefined, true);
     return updatedTransactionReport;
 }
@@ -1168,6 +1171,7 @@ function changeMoneyRequestHoldStatus({
     reportAction,
     iouTransaction,
     iouTransactionReport,
+    iouTransactionReportActions,
     reportActionChildReport,
     policy,
     isOffline,
@@ -1181,6 +1185,7 @@ function changeMoneyRequestHoldStatus({
     reportAction: OnyxEntry<OnyxTypes.ReportAction>;
     iouTransaction: OnyxEntry<OnyxTypes.Transaction>;
     iouTransactionReport: OnyxEntry<OnyxTypes.Report>;
+    iouTransactionReportActions: OnyxEntry<OnyxTypes.ReportActions>;
     reportActionChildReport: OnyxEntry<OnyxTypes.Report>;
     policy: OnyxEntry<OnyxTypes.Policy>;
     isOffline: boolean;
@@ -1215,6 +1220,7 @@ function changeMoneyRequestHoldStatus({
                 transaction: iouTransaction,
                 reportID: reportAction.childReportID,
                 transactionReport: iouTransactionReport,
+                transactionReportActions: iouTransactionReportActions,
                 report: reportActionChildReport,
                 policy,
                 isOffline,

@@ -511,8 +511,11 @@ describe('BaseReportActionContextMenu hold/unhold action', () => {
     });
 
     it('calls changeMoneyRequestHoldStatus with the money request policy when pressing the unhold action', async () => {
-        // Given an on-hold expense whose money request report belongs to policyID
+        // Given an on-hold expense whose money request report belongs to policyID and has its own report actions
         await seedOnyxData({isOnHold: true});
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`, {
+            submittedAction: {reportActionID: 'submittedAction', reportID: iouReportID, actionName: CONST.REPORT.ACTIONS.TYPE.SUBMITTED, created: '2024-01-01 00:00:00.000'},
+        });
         mockChangeMoneyRequestHoldStatus.mockImplementationOnce(() => undefined);
 
         render(
@@ -531,14 +534,17 @@ describe('BaseReportActionContextMenu hold/unhold action', () => {
         });
 
         const transactionReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`);
+        const transactionReportActions = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReportID}`);
         const reportActionChildReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`);
 
-        // Then changeMoneyRequestHoldStatus receives the money request report's policy
+        // Then changeMoneyRequestHoldStatus receives the money request report's policy and actions
+        expect(transactionReportActions).toBeDefined();
         expect(mockChangeMoneyRequestHoldStatus).toHaveBeenCalledTimes(1);
         expect(mockChangeMoneyRequestHoldStatus).toHaveBeenCalledWith({
             reportAction: expect.objectContaining({actionName: CONST.REPORT.ACTIONS.TYPE.IOU, childReportID}),
             iouTransaction: expect.objectContaining({transactionID}),
             iouTransactionReport: transactionReport,
+            iouTransactionReportActions: transactionReportActions,
             reportActionChildReport,
             policy: expect.objectContaining({id: policyID}),
             isOffline: false,

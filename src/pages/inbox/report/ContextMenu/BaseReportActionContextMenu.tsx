@@ -489,6 +489,7 @@ function BaseReportActionContextMenu({
                                 iouTransaction,
                                 iouTransactionViolations,
                                 iouTransactionReport,
+                                moneyRequestReportActions,
                                 moneyRequestActionChildReport,
                                 moneyRequestChatReport,
                                 bankAccountList,
