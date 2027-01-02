@@ -14,12 +14,13 @@ import useOnyx from '@hooks/useOnyx';
 import usePrevious from '@hooks/usePrevious';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import {exportTravelBillingStatementCSV, getTravelBillingStatementPDF} from '@libs/actions/TravelBilling';
+import {clearTravelBillingStatementErrors, exportTravelBillingStatementCSV, getTravelBillingStatementPDF} from '@libs/actions/TravelBilling';
+import {getLatestErrorMessage} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getDateRangeForPreset, getRangeBoundariesFromFormValue, isSearchDatePreset} from '@libs/SearchQueryUtils';
-import {downloadTravelBillingStatementPDF} from '@libs/TravelBillingUtils';
+import {downloadTravelBillingStatementPDF, getTravelBillingStatementCacheKey} from '@libs/TravelBillingUtils';
 
 import CONFIG from '@src/CONFIG';
 import CONST from '@src/CONST';
@@ -43,6 +44,7 @@ function WorkspaceTravelBillingExportPage({route}: WorkspaceTravelBillingExportP
     const prevIsGenerating = usePrevious(isGenerating);
     const [isDownloading, setIsDownloading] = useState(isGenerating);
     const [dateError, setDateError] = useState('');
+    const errorMessage = dateError || getLatestErrorMessage(travelBillingStatement);
     const [isDateModifierOpen, setIsDateModifierOpen] = useState(false);
 
     const baseURL = CONFIG.EXPENSIFY.DEFAULT_API_ROOT;
@@ -100,6 +102,7 @@ function WorkspaceTravelBillingExportPage({route}: WorkspaceTravelBillingExportP
      * avoiding the need to wait for a re-render to read from the ref.
      */
     const handleDateValuesChange = (newValues: SearchDateValues) => {
+        clearTravelBillingStatementErrors();
         if (!hasDateSelected(newValues)) {
             setDateError(translate('workspace.moreFeatures.travel.travelBilling.selectDateRangeError'));
         } else if (isDateRangeInvalid(newValues)) {
@@ -140,6 +143,11 @@ function WorkspaceTravelBillingExportPage({route}: WorkspaceTravelBillingExportP
         };
     };
 
+    // The error is saved in Onyx for every workspace, so one from an earlier visit must not show here
+    useEffect(() => {
+        clearTravelBillingStatementErrors();
+    }, []);
+
     /**
      * Handles PDF export — always requests fresh generation from the backend.
      * The useEffect below auto-downloads the file once generation completes.
@@ -172,8 +180,7 @@ function WorkspaceTravelBillingExportPage({route}: WorkspaceTravelBillingExportP
 
         // Generation just completed — download the file
         const {startDate, endDate} = getDateRange();
-        const cacheKey = `${policyID}_${startDate}_${endDate}`;
-        const fileName = travelBillingStatement?.[cacheKey];
+        const fileName = travelBillingStatement?.[getTravelBillingStatementCacheKey(policyID, startDate, endDate)];
         if (typeof fileName === 'string') {
             downloadTravelBillingStatementPDF(translate, baseURL, fileName, startDate, endDate, currentUserPersonalDetails?.login ?? '', session?.encryptedAuthToken ?? '').finally(() =>
                 setIsDownloading(false),
@@ -235,10 +242,10 @@ function WorkspaceTravelBillingExportPage({route}: WorkspaceTravelBillingExportP
                 />
                 {!isDateModifierOpen && (
                     <>
-                        {!!dateError && (
+                        {!!errorMessage && (
                             <FormHelpMessage
                                 style={[styles.mh4, styles.mt2, styles.mb0]}
-                                message={dateError}
+                                message={errorMessage}
                                 isError
                             />
                         )}

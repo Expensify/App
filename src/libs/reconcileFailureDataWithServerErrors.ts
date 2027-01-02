@@ -1,12 +1,12 @@
 /**
- * Reconciles expense creation and edit failureData against server-provided transaction and report action errors so the server rejection message shows without duplicating generic errors or losing receipt retry metadata.
+ * Reconciles failureData against the errors the server returned, so the server rejection message shows without duplicating generic errors or losing receipt retry metadata.
  */
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import type {OnyxKey, OnyxUpdate} from 'react-native-onyx';
 
-import {WRITE_COMMANDS} from './API/types';
-import {getLatestStringErrorMessage, isReceiptError} from './ErrorUtils';
+import {READ_COMMANDS, WRITE_COMMANDS} from './API/types';
+import {getLatestStringErrorMessage, getUserFacingServerMessage, isReceiptError} from './ErrorUtils';
 import {isRecord} from './ObjectUtils';
 
 const EXPENSE_CREATION_COMMANDS = new Set<string>([
@@ -95,6 +95,18 @@ function replaceVendorCreationErrorsWithServerMessage<TKey extends OnyxKey>(fail
     });
 }
 
+function replaceTravelBillingStatementErrorsWithServerMessage<TKey extends OnyxKey>(failureData: Array<OnyxUpdate<TKey>>, serverMessage: string): Array<OnyxUpdate<TKey>> {
+    return failureData.map((update) => {
+        const value: unknown = update.value;
+        if (update.key !== ONYXKEYS.TRAVEL_BILLING_STATEMENT || !isRecord(value) || !isRecord(value.errors)) {
+            return update;
+        }
+        const errors = Object.fromEntries(Object.keys(value.errors).map((errorKey) => [errorKey, serverMessage]));
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Only the error messages change, so the travelBillingStatement update shape stays intact.
+        return {...update, value: {...value, errors}} as OnyxUpdate<TKey>;
+    });
+}
+
 function replaceEditActionErrorsWithServerError<TKey extends OnyxKey>(failureData: Array<OnyxUpdate<TKey>>, responseOnyxData: Array<OnyxUpdate<TKey>>): Array<OnyxUpdate<TKey>> {
     const serverError = responseOnyxData
         .map((update) => {
@@ -130,6 +142,7 @@ function reconcileFailureDataWithServerErrors<TKey extends OnyxKey>(
     failureData: Array<OnyxUpdate<TKey>>,
     responseOnyxData: Array<OnyxUpdate<TKey>> | undefined,
     responseMessage?: string,
+    responseUUID?: string,
 ): Array<OnyxUpdate<TKey>> {
     if (!command) {
         return failureData;
@@ -138,6 +151,11 @@ function reconcileFailureDataWithServerErrors<TKey extends OnyxKey>(
     if (command === WRITE_COMMANDS.CREATE_POLICY_VENDOR) {
         const trimmedMessage = responseMessage?.trim();
         return trimmedMessage ? replaceVendorCreationErrorsWithServerMessage(failureData, trimmedMessage) : failureData;
+    }
+
+    if (command === READ_COMMANDS.GET_TRAVEL_BILLING_STATEMENT_PDF) {
+        const serverMessage = getUserFacingServerMessage({message: responseMessage, UUID: responseUUID});
+        return serverMessage ? replaceTravelBillingStatementErrorsWithServerMessage(failureData, serverMessage) : failureData;
     }
 
     if (!responseOnyxData?.length) {

@@ -3,6 +3,8 @@ import {
     clearTravelBillingSettlementFrequencyErrors,
     configureTravelBillingForPolicy,
     deactivateTravelBilling,
+    exportTravelBillingStatementCSV,
+    getTravelBillingStatementPDF,
     retryTravelCardsProvisioning,
     setTravelBillingReconciliationBankAccount,
     setTravelBillingSettlementAccount,
@@ -10,14 +12,24 @@ import {
     updateTravelBillingSettlementFrequency,
 } from '@libs/actions/TravelBilling';
 import * as API from '@libs/API';
+import {READ_COMMANDS} from '@libs/API/types';
 // We need to import API because it is used in the tests
-import {getLatestErrorField, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
-import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
+import {getLatestErrorField, getLatestErrorMessage, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
+import localFileDownload from '@libs/localFileDownload';
+import {getTravelBillingCardSettingsKey, getTravelBillingStatementCacheKey} from '@libs/TravelBillingUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import Onyx from 'react-native-onyx';
+
+import type {MockFetch} from '../utils/TestHelper';
+
+import getOnyxValue from '../utils/getOnyxValue';
+import {getGlobalFetchMock, translateLocal} from '../utils/TestHelper';
+import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+jest.mock('@libs/localFileDownload', () => jest.fn());
 
 describe('TravelBilling', () => {
     let spyAPIWrite: jest.SpyInstance;
@@ -593,5 +605,112 @@ describe('TravelBilling', () => {
                 ]),
             }),
         );
+    });
+});
+
+describe('TravelBilling statement exports', () => {
+    const policyID = '123';
+    const startDate = '2026-12-01';
+    const endDate = '2026-12-31';
+    const refusedMessage = "You don't have access to this Consolidated Travel Billing statement. Ask a domain admin to export it.";
+    const refusedResponse = {jsonCode: 403, message: refusedMessage, UUID: 'refused-statement'};
+    const originalFetch = global.fetch;
+    let mockFetch: MockFetch;
+
+    const exportCSV = async () => {
+        exportTravelBillingStatementCSV(policyID, startDate, endDate, translateLocal);
+        await waitForBatchedUpdates();
+    };
+
+    const exportPDF = async () => {
+        getTravelBillingStatementPDF(policyID, startDate, endDate);
+        await waitForBatchedUpdates();
+    };
+
+    const getErrorMessage = async () => getLatestErrorMessage(await getOnyxValue(ONYXKEYS.TRAVEL_BILLING_STATEMENT));
+
+    beforeAll(() => {
+        Onyx.init({keys: ONYXKEYS});
+    });
+
+    beforeEach(async () => {
+        await Onyx.clear();
+        jest.mocked(localFileDownload).mockClear();
+        mockFetch = getGlobalFetchMock({headers: new Headers([['content-type', 'application/json']])});
+        global.fetch = mockFetch;
+    });
+
+    afterAll(() => {
+        global.fetch = originalFetch;
+    });
+
+    it('saves the server message and downloads nothing when the CSV export is refused', async () => {
+        // Given a user who can't access the statement
+        mockFetch.mockAPICommand(READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV, () => refusedResponse);
+
+        // When they export it as CSV
+        await exportCSV();
+
+        // Then they are told why, because an empty file would look like there was no spend
+        expect(await getErrorMessage()).toBe(refusedMessage);
+        expect(localFileDownload).not.toHaveBeenCalled();
+    });
+
+    it('downloads an empty CSV without an error when the period has no spend', async () => {
+        // Given a period without spend, which the server answers with a 404
+        mockFetch.mockAPICommand(READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV, () => ({jsonCode: 404, message: 'No results found to be exported.', UUID: 'no-results'}));
+
+        // When the user exports it as CSV
+        await exportCSV();
+
+        // Then the file itself says that there are no results, since nothing went wrong
+        expect(localFileDownload).toHaveBeenCalledTimes(1);
+        expect(jest.mocked(localFileDownload).mock.calls.at(0)?.[1]).toBe(translateLocal('common.noResultsFound'));
+        expect(await getErrorMessage()).toBe('');
+    });
+
+    it.each([
+        ['CSV', READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV, exportCSV],
+        ['PDF', READ_COMMANDS.GET_TRAVEL_BILLING_STATEMENT_PDF, exportPDF],
+    ] as const)('saves the generic error when the %s export fails without a message for the user', async (_format, command, exportStatement) => {
+        // Given an internal server error, which has no UUID because its message wasn't written for users
+        mockFetch.mockAPICommand(command, () => ({jsonCode: 401, message: 'Auth GetTravelBillingPayments returned an error'}));
+
+        // When the user exports the statement
+        await exportStatement();
+
+        // Then they see that it failed without the internal details
+        expect(await getErrorMessage()).toBe(translateLocal('common.genericErrorMessage'));
+        expect(localFileDownload).not.toHaveBeenCalled();
+    });
+
+    it('clears the error when the next CSV export starts', async () => {
+        // Given an export that was refused
+        mockFetch.mockAPICommand(READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV, () => refusedResponse);
+        await exportCSV();
+        expect(await getErrorMessage()).toBe(refusedMessage);
+
+        // When the user tries again and the server hasn't answered yet
+        mockFetch.pause();
+        await exportCSV();
+
+        // Then the old error is gone, so it can't be mistaken for the new export's result
+        expect(await getErrorMessage()).toBe('');
+    });
+
+    it('saves the server message and drops the earlier file when the PDF export is refused', async () => {
+        // Given a user who exported these dates before, and can't access the statement anymore
+        const cacheKey = getTravelBillingStatementCacheKey(policyID, startDate, endDate);
+        await Onyx.merge(ONYXKEYS.TRAVEL_BILLING_STATEMENT, {[cacheKey]: 'earlier.pdf'});
+        mockFetch.mockAPICommand(READ_COMMANDS.GET_TRAVEL_BILLING_STATEMENT_PDF, () => refusedResponse);
+
+        // When they export it as PDF
+        await exportPDF();
+
+        // Then they are told why, and there is no file name left that the page would download
+        const statement = await getOnyxValue(ONYXKEYS.TRAVEL_BILLING_STATEMENT);
+        expect(getLatestErrorMessage(statement)).toBe(refusedMessage);
+        expect(statement?.isGenerating).toBe(false);
+        expect(statement?.[cacheKey]).toBeUndefined();
     });
 });
