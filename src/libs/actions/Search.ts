@@ -2863,7 +2863,7 @@ function queueBulkApproveReports(jsonQuery: string) {
 
 /** Queues an approval for each of the given reports in one request. The ones the user can't approve are listed as failed. */
 function queueBulkApproveSelectedReports(reportIDs: string[]) {
-    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.APPROVE);
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.APPROVE, undefined, reportIDs);
     write(WRITE_COMMANDS.QUEUE_BULK_APPROVE_REPORTS, {reportIDList: reportIDs.join(','), bulkActionID}, onyxData);
 }
 
