@@ -11,6 +11,9 @@ type LocationPermissionModalProps = {
 
     /** Called when the flow ends without a decision (e.g. backdrop press or opening OS settings). */
     resetPermissionFlow: () => void;
+
+    /** Skip the explainer when submission can ask the browser for location directly. Defaults to false. */
+    shouldSkipUnavailablePermission?: boolean;
 };
 
 export default LocationPermissionModalProps;

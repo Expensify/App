@@ -25,7 +25,7 @@ const GeolocationErrorCode = {
     NOT_SUPPORTED: -1,
 };
 
-type GetCurrentPosition = (success: GeolocationSuccessCallback, error: GeolocationErrorCallback, options?: LocationOptions) => Promise<void>;
+type GetCurrentPosition = (success: GeolocationSuccessCallback, error: GeolocationErrorCallback, options?: LocationOptions, shouldSkipPermissionRequest?: boolean) => Promise<void>;
 
 export {GeolocationErrorCode};
 

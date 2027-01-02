@@ -20,7 +20,7 @@ import {buildCannedSearchQuery, getCurrentSearchQueryJSON} from '@libs/SearchQue
 import getSubmitExpenseScenario from '@libs/telemetry/getSubmitExpenseScenario';
 import {setFastPath, setPendingSubmitFollowUpAction, startTracking} from '@libs/telemetry/submitFollowUpAction';
 
-import hasLocationPermission from '@pages/iou/request/step/IOURequestStepScan/LocationPermission/hasLocationPermission';
+import {getLocationPermission} from '@pages/iou/request/step/IOURequestStepScan/LocationPermission';
 
 import {IMMEDIATE, markBarrierAsImmediate} from '@userActions/IOU/resolveWriteBarrier';
 
@@ -32,8 +32,10 @@ import ROUTES from '@src/ROUTES';
 import type {Receipt} from '@src/types/onyx/Transaction';
 
 import type React from 'react';
+import type {PermissionStatus} from 'react-native-permissions';
 
 import {useEffect, useRef, useState} from 'react';
+import {RESULTS} from 'react-native-permissions';
 
 import type {SubmitHandler, SubmitNavigationSnapshot} from './getSubmitHandler';
 import type {CreateTransactionParams} from './submission/types';
@@ -225,19 +227,19 @@ function SubmitExpenseOrchestrator({
     // Fast-path handlers defer createTransaction until after the dismiss animation completes
     // via dismissModal's afterTransition callback (backed by TransitionTracker). This prevents
     // heavy optimistic Onyx writes from blocking the JS thread during the RHP slide-out animation.
-    const handleSearchPreInsert = (locationPermissionGranted: boolean) => {
+    const handleSearchPreInsert = (locationPermissionStatus: PermissionStatus) => {
         setFastPath(CONST.TELEMETRY.FAST_PATH_HANDLER.SEARCH_PRE_INSERT, CONST.TELEMETRY.SUBMIT_OPTIMIZATION.PRE_INSERT, CONST.TELEMETRY.SUBMIT_OPTIMIZATION.DISMISS_FIRST);
         setPendingSubmitFollowUpAction(CONST.TELEMETRY.SUBMIT_FOLLOW_UP_ACTION.NAVIGATE_TO_SEARCH);
         markPendingSearchWrite();
         revealPreMountDestination(() => {
             // The Search screen was pre-inserted before the modal opened, so the nav stack is already correct and
             // createTransaction's post-create cleanup (navigateAfterExpenseCreate) finishes the flow.
-            createTransaction({locationPermissionGranted, shouldHandleNavigation: true});
+            createTransaction({locationPermissionStatus, shouldHandleNavigation: true});
             setIsConfirming(false);
         });
     };
 
-    const handleReportPreInsert = (locationPermissionGranted: boolean) => {
+    const handleReportPreInsert = (locationPermissionStatus: PermissionStatus) => {
         setFastPath(CONST.TELEMETRY.FAST_PATH_HANDLER.REPORT_PRE_INSERT, CONST.TELEMETRY.SUBMIT_OPTIMIZATION.PRE_INSERT, CONST.TELEMETRY.SUBMIT_OPTIMIZATION.DISMISS_FIRST);
         setPendingSubmitFollowUpAction(CONST.TELEMETRY.SUBMIT_FOLLOW_UP_ACTION.DISMISS_MODAL_AND_OPEN_REPORT, destinationReportID);
         // Armed before the reveal, so the barrier attaches to the transition that reveal starts. The pending-write
@@ -246,7 +248,7 @@ function SubmitExpenseOrchestrator({
         const pendingWrite = trackPendingSubmitWriteForReport(destinationReportID, armedBarrier.barrier, armedBarrier.cancel);
 
         const afterTransition = () => {
-            const isWriteStillComing = createTransaction({locationPermissionGranted, shouldHandleNavigation: false, writeBarrier: pendingWrite.barrier});
+            const isWriteStillComing = createTransaction({locationPermissionStatus, shouldHandleNavigation: false, writeBarrier: pendingWrite.barrier});
             pendingWrite.settleAfterSubmit(isWriteStillComing);
             setIsConfirming(false);
         };
@@ -257,7 +259,7 @@ function SubmitExpenseOrchestrator({
         revealPreMountDestination(afterTransition);
     };
 
-    const handleDismissModalFastPath = (locationPermissionGranted: boolean) => {
+    const handleDismissModalFastPath = (locationPermissionStatus: PermissionStatus) => {
         setFastPath(CONST.TELEMETRY.FAST_PATH_HANDLER.DISMISS_MODAL, CONST.TELEMETRY.SUBMIT_OPTIMIZATION.DISMISS_FIRST);
         const shouldPreserveSearchWithPlaceholder = (iouType === CONST.IOU.TYPE.SPLIT || iouType === CONST.IOU.TYPE.TRACK) && isSearchTopmostFullScreenRoute();
 
@@ -278,7 +280,7 @@ function SubmitExpenseOrchestrator({
         }
 
         const runAfterDismiss = () => {
-            const isWriteStillComing = createTransaction({locationPermissionGranted, shouldHandleNavigation: false, writeBarrier: pendingWrite?.barrier});
+            const isWriteStillComing = createTransaction({locationPermissionStatus, shouldHandleNavigation: false, writeBarrier: pendingWrite?.barrier});
             pendingWrite?.settleAfterSubmit(isWriteStillComing);
             setIsConfirming(false);
         };
@@ -297,7 +299,7 @@ function SubmitExpenseOrchestrator({
     // Wide: always the handler
     // Narrow: only runs if the user submitted before the pre-insert timer (300ms)
     // elapsed - SEARCH_PRE_INSERT is the primary narrow handler.
-    const handleSearchDismiss = (locationPermissionGranted: boolean) => {
+    const handleSearchDismiss = (locationPermissionStatus: PermissionStatus) => {
         setFastPath(CONST.TELEMETRY.FAST_PATH_HANDLER.SEARCH_DISMISS, CONST.TELEMETRY.SUBMIT_OPTIMIZATION.DISMISS_FIRST);
         const searchType = getSubmitExpenseSearchType(iouType);
         const isSameType = getCurrentSearchQueryJSON()?.type === searchType;
@@ -313,7 +315,7 @@ function SubmitExpenseOrchestrator({
         markPendingSearchWrite();
 
         const runAfterDismiss = () => {
-            createTransaction({locationPermissionGranted, shouldHandleNavigation: false});
+            createTransaction({locationPermissionStatus, shouldHandleNavigation: false});
             setIsConfirming(false);
         };
 
@@ -360,7 +362,7 @@ function SubmitExpenseOrchestrator({
         });
     };
 
-    const handleDismissToReport = (locationPermissionGranted: boolean) => {
+    const handleDismissToReport = (locationPermissionStatus: PermissionStatus) => {
         if (!destinationReportID) {
             // Tracking already started in onSubmit; just override the fast path label.
             Log.warn('[SubmitExpenseOrchestrator] handleDismissToReport reached without destinationReportID - falling back to default submit');
@@ -372,7 +374,7 @@ function SubmitExpenseOrchestrator({
             // is intentionally the same approach used in handleDefaultSubmit so
             // this fallback behaves identically to the standard submit path.
             requestAnimationFrame(() => {
-                createTransaction({locationPermissionGranted, shouldHandleNavigation: true});
+                createTransaction({locationPermissionStatus, shouldHandleNavigation: true});
                 requestAnimationFrame(() => {
                     setIsConfirming(false);
                 });
@@ -394,18 +396,18 @@ function SubmitExpenseOrchestrator({
 
         Navigation.revealRouteBeforeDismissingModal(ROUTES.REPORT_WITH_ID.getRoute(destinationReportID), {
             afterTransition: () => {
-                const isWriteStillComing = createTransaction({locationPermissionGranted, shouldHandleNavigation: false, writeBarrier: pendingWrite?.barrier});
+                const isWriteStillComing = createTransaction({locationPermissionStatus, shouldHandleNavigation: false, writeBarrier: pendingWrite?.barrier});
                 pendingWrite?.settleAfterSubmit(isWriteStillComing);
                 setIsConfirming(false);
             },
         });
     };
 
-    const handleDefaultSubmit = (locationPermissionGranted: boolean) => {
+    const handleDefaultSubmit = (locationPermissionStatus: PermissionStatus) => {
         setFastPath(CONST.TELEMETRY.FAST_PATH_HANDLER.DEFAULT);
         markPendingWriteForSearchPage(isFromGlobalCreateForNavigation);
         requestAnimationFrame(() => {
-            createTransaction({locationPermissionGranted, shouldHandleNavigation: true});
+            createTransaction({locationPermissionStatus, shouldHandleNavigation: true});
             requestAnimationFrame(() => {
                 setIsConfirming(false);
             });
@@ -419,7 +421,7 @@ function SubmitExpenseOrchestrator({
     //
     // Deliberately no transition barrier here: this handler's write executes immediately, so gating it
     // on a transition would only delay it.
-    const handleReportInRHPDismiss = (locationPermissionGranted: boolean) => {
+    const handleReportInRHPDismiss = (locationPermissionStatus: PermissionStatus) => {
         setFastPath(CONST.TELEMETRY.FAST_PATH_HANDLER.REPORT_IN_RHP_DISMISS, CONST.TELEMETRY.SUBMIT_OPTIMIZATION.DISMISS_FIRST);
         const rootState = navigationRef.getRootState();
 
@@ -433,7 +435,7 @@ function SubmitExpenseOrchestrator({
         }
 
         const runAfterDismiss = () => {
-            const isWriteStillComing = createTransaction({locationPermissionGranted, shouldHandleNavigation: false, writeBarrier: pendingWrite?.barrier});
+            const isWriteStillComing = createTransaction({locationPermissionStatus, shouldHandleNavigation: false, writeBarrier: pendingWrite?.barrier});
             pendingWrite?.settleAfterSubmit(isWriteStillComing);
             setIsConfirming(false);
         };
@@ -449,23 +451,23 @@ function SubmitExpenseOrchestrator({
         }
 
         Log.warn('[SubmitExpenseOrchestrator] handleReportInRHPDismiss reached without destinationReportID - falling back to default submit');
-        handleDefaultSubmit(locationPermissionGranted);
+        handleDefaultSubmit(locationPermissionStatus);
     };
 
-    const dispatchSubmitHandler = (locationPermissionGranted: boolean) => {
+    const dispatchSubmitHandler = (locationPermissionStatus: PermissionStatus) => {
         startSubmitSpans();
         const rootState = navigationRef.getRootState();
         const snapshot = buildNavigationSnapshot(rootState);
         const handler = getSubmitHandler(snapshot);
 
         const handlers: Record<SubmitHandler, () => void> = {
-            [SUBMIT_HANDLER.SEARCH_PRE_INSERT]: () => handleSearchPreInsert(locationPermissionGranted),
-            [SUBMIT_HANDLER.REPORT_PRE_INSERT]: () => handleReportPreInsert(locationPermissionGranted),
-            [SUBMIT_HANDLER.DISMISS_MODAL]: () => handleDismissModalFastPath(locationPermissionGranted),
-            [SUBMIT_HANDLER.DISMISS_TO_REPORT]: () => handleDismissToReport(locationPermissionGranted),
-            [SUBMIT_HANDLER.REPORT_IN_RHP_DISMISS]: () => handleReportInRHPDismiss(locationPermissionGranted),
-            [SUBMIT_HANDLER.SEARCH_DISMISS]: () => handleSearchDismiss(locationPermissionGranted),
-            [SUBMIT_HANDLER.DEFAULT]: () => handleDefaultSubmit(locationPermissionGranted),
+            [SUBMIT_HANDLER.SEARCH_PRE_INSERT]: () => handleSearchPreInsert(locationPermissionStatus),
+            [SUBMIT_HANDLER.REPORT_PRE_INSERT]: () => handleReportPreInsert(locationPermissionStatus),
+            [SUBMIT_HANDLER.DISMISS_MODAL]: () => handleDismissModalFastPath(locationPermissionStatus),
+            [SUBMIT_HANDLER.DISMISS_TO_REPORT]: () => handleDismissToReport(locationPermissionStatus),
+            [SUBMIT_HANDLER.REPORT_IN_RHP_DISMISS]: () => handleReportInRHPDismiss(locationPermissionStatus),
+            [SUBMIT_HANDLER.SEARCH_DISMISS]: () => handleSearchDismiss(locationPermissionStatus),
+            [SUBMIT_HANDLER.DEFAULT]: () => handleDefaultSubmit(locationPermissionStatus),
         };
 
         handlers[handler]();
@@ -475,13 +477,18 @@ function SubmitExpenseOrchestrator({
     // matches the pre-existing pattern in IOURequestStepConfirmation. The parent re-renders
     // frequently from Onyx subscriptions anyway, and wrapping this properly would require
     // memoizing every handler + all their captured props for no measurable gain.
+    const submitWithLocation = async () => {
+        const status = await getLocationPermission().catch(() => RESULTS.UNAVAILABLE);
+        dispatchSubmitHandler(status);
+    };
+
     const onConfirm = () => {
         setIsConfirming(true);
         if (!gpsRequired) {
-            dispatchSubmitHandler(false);
+            dispatchSubmitHandler(RESULTS.DENIED);
             return;
         }
-        hasLocationPermission().then((isGranted) => dispatchSubmitHandler(isGranted));
+        submitWithLocation();
     };
 
     return children({onConfirm, isConfirming});

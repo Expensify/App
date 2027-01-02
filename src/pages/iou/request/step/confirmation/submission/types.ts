@@ -3,10 +3,11 @@ import type {WriteReadyBarrier} from '@libs/API';
 import type {QuickAction} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
+import type {PermissionStatus} from 'react-native-permissions';
 
 type CreateTransactionParams = {
-    /** Whether the user granted the location permission, which decides if GPS coordinates are attached to a scan. */
-    locationPermissionGranted: boolean;
+    /** Retain unavailable status so web submission can let the browser handle consent directly. */
+    locationPermissionStatus: PermissionStatus;
 
     /** Whether the submission handler should handle its own post-submit navigation. */
     shouldHandleNavigation: boolean;

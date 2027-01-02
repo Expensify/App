@@ -17,6 +17,7 @@ import DistanceRequestUtils from '@libs/DistanceRequestUtils';
 import {getExistingTransactionID, getReusableP2PReportID, resolveOptimisticChatReportID, shouldDeferAutoSubmitForBatchItem} from '@libs/IOUUtils';
 import {rand64, roundToTwoDecimalPlaces} from '@libs/NumberUtils';
 import {isMoneyRequestReport as isMoneyRequestReportReportUtils} from '@libs/ReportUtils';
+import shouldReadLocationDirectly from '@libs/shouldReadLocationDirectly';
 import {
     getIsFromGlobalCreate,
     getRateID,
@@ -42,6 +43,7 @@ import type DeepValueOf from '@src/types/utils/DeepValueOf';
 import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import {hasSeenTourSelector} from '@selectors/Onboarding';
+import {RESULTS} from 'react-native-permissions';
 
 import type {CreateTransactionParams, SubmissionHandle} from './types';
 import type {TransactionTaxValues} from './utils/getTransactionTaxValues';
@@ -363,7 +365,9 @@ function useRequestMoneySubmission({
         });
     }
 
-    function createTransaction({locationPermissionGranted, shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
+    function createTransaction({locationPermissionStatus, shouldHandleNavigation, writeBarrier}: CreateTransactionParams) {
+        const shouldReadDirectly = shouldReadLocationDirectly(locationPermissionStatus);
+        const canCaptureLocation = locationPermissionStatus === RESULTS.GRANTED || locationPermissionStatus === RESULTS.LIMITED || shouldReadDirectly;
         const hasAnyReceiptFile = Object.values(receiptFiles).some((receipt) => !!receipt);
         // A zero amount means the expense came through the "Scan" flow, which needs GPS coordinates attached.
         // Tracked Submit conversions do not send receipt GPS points, so they must not wait for a location read.
@@ -374,9 +378,9 @@ function useRequestMoneySubmission({
             action !== CONST.IOU.ACTION.SUBMIT &&
             !isSharingTrackExpense &&
             !isCategorizingTrackExpense &&
-            locationPermissionGranted;
+            canCaptureLocation;
 
-        return submitWithGpsPoint({shouldCaptureGpsPoint, shouldHandleNavigation, writeBarrier, write: requestMoney});
+        return submitWithGpsPoint({shouldCaptureGpsPoint, shouldReadDirectly, shouldHandleNavigation, writeBarrier, write: requestMoney});
     }
 
     return {createTransaction};

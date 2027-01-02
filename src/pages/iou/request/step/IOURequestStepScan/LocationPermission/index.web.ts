@@ -21,24 +21,21 @@ function requestLocationPermission(): Promise<PermissionStatus> {
     });
 }
 
-function getLocationPermission(): Promise<PermissionStatus> {
-    return new Promise((resolve) => {
-        if (navigator.geolocation) {
-            navigator.permissions
-                .query({name: 'geolocation'})
-                .then((result) => {
-                    if (result.state === 'prompt') {
-                        resolve(RESULTS.DENIED);
-                        return;
-                    }
-                    resolve(result.state === 'granted' ? RESULTS.GRANTED : RESULTS.BLOCKED);
-                })
-                // Some browsers reject a geolocation query, and the scan submit waits on this result
-                .catch(() => resolve(RESULTS.UNAVAILABLE));
-        } else {
-            resolve(RESULTS.UNAVAILABLE);
+async function getLocationPermission(): Promise<PermissionStatus> {
+    try {
+        if (typeof navigator === 'undefined' || !navigator.geolocation || typeof navigator.permissions?.query !== 'function') {
+            return RESULTS.UNAVAILABLE;
         }
-    });
+
+        const result = await navigator.permissions.query({name: 'geolocation'});
+        if (result.state === 'prompt') {
+            return RESULTS.DENIED;
+        }
+        return result.state === 'granted' ? RESULTS.GRANTED : RESULTS.BLOCKED;
+    } catch {
+        // Query support is separate from Geolocation support; submission can still attempt a browser location read.
+        return RESULTS.UNAVAILABLE;
+    }
 }
 
 export {requestLocationPermission, getLocationPermission};

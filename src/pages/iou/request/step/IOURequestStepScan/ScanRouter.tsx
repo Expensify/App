@@ -164,6 +164,7 @@ function ScanLocationPrompt({gpsRequired}: {gpsRequired: boolean}) {
 
     return (
         <LocationPermissionModal
+            shouldSkipUnavailablePermission
             startPermissionFlow={isFocused && gpsRequired && !!shouldStartLocationPermissionFlow}
             resetPermissionFlow={() => {}}
             onGrant={snapshotUserLocation}

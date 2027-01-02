@@ -16,6 +16,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type {Policy, Report} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
+import {RESULTS} from 'react-native-permissions';
 
 import createMock from '../../utils/createMock';
 import {buildChatReport, buildPerDiemTransaction, CURRENT_USER_PERSONAL_DETAILS, OTHER_USER_PARTICIPANT, renderAndSubmit, REPORT_ID} from '../../utils/expenseSubmissionTestUtils';
@@ -168,7 +169,7 @@ describe('usePerDiemSubmission', () => {
 
             // When it is submitted with that barrier
             await act(async () => {
-                result.current.createTransaction({locationPermissionGranted: false, shouldHandleNavigation: false, writeBarrier});
+                result.current.createTransaction({locationPermissionStatus: RESULTS.DENIED, shouldHandleNavigation: false, writeBarrier});
             });
 
             // Then the plan is written as built and the write waits on the barrier, so it doesn't land in the middle of the transition
