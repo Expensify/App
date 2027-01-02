@@ -772,7 +772,7 @@ describe('mergeTransactionRequest', () => {
             merchant: 'Original Merchant',
             category: 'Original Category',
             reportID: 'target-report-456',
-            receipt: {source: 'target-receipt.jpg', filename: 'target-receipt.jpg'},
+            receipt: {source: 'target-receipt.jpg', filename: 'target-receipt.jpg', localSource: 'file:///target-photo.jpg'},
         };
         const sourceTransaction = {
             ...createRandomTransaction(2),
@@ -844,6 +844,11 @@ describe('mergeTransactionRequest', () => {
 
         await waitForBatchedUpdates();
 
+        // Then: The target no longer points at the photo of the receipt the merge replaced, which lists would show over the chosen one
+        const optimisticTargetTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}`);
+        expect(optimisticTargetTransaction?.receipt?.source).toBe('source-receipt.jpg');
+        expect(optimisticTargetTransaction?.receipt?.localSource).toBeUndefined();
+
         // Resume fetch to process the failed API response
         await mockFetch?.resume?.();
         await waitForBatchedUpdates();
@@ -884,6 +889,7 @@ describe('mergeTransactionRequest', () => {
         expect(restoredTargetTransaction?.category).toBe('Original Category');
         expect(restoredTargetTransaction?.receipt?.source).toBe('target-receipt.jpg');
         expect(restoredTargetTransaction?.receipt?.filename).toBe('target-receipt.jpg');
+        expect(restoredTargetTransaction?.receipt?.localSource).toBe('file:///target-photo.jpg');
 
         // Verify source transaction is restored (not deleted)
         expect(restoredSourceTransaction?.transactionID).toBe('source456');
@@ -2649,6 +2655,21 @@ describe('setupMergeTransactionData', () => {
 describe('setMergeTransactionKey', () => {
     beforeEach(() => {
         return Onyx.clear().then(waitForBatchedUpdates);
+    });
+
+    it('should not carry the device photo of one receipt over to the next chosen one', async () => {
+        // Given a chosen receipt whose photo is on this device
+        const transactionID = 'test-transaction-receipt';
+        setMergeTransactionKey(transactionID, {receipt: {receiptID: 1, source: 'first-receipt.jpg', localSource: 'file:///first-photo.jpg'}});
+        await waitForBatchedUpdates();
+
+        // When the choice changes to a receipt without a photo on this device
+        setMergeTransactionKey(transactionID, {receipt: {receiptID: 2, source: 'second-receipt.jpg'}});
+        await waitForBatchedUpdates();
+
+        // Then the second receipt does not keep the photo of the first one, which lists would show over it
+        const mergeTransaction = await getOnyxValue(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`);
+        expect(mergeTransaction?.receipt).toEqual({receiptID: 2, source: 'second-receipt.jpg'});
     });
 
     it('should merge values into existing merge transaction data', async () => {

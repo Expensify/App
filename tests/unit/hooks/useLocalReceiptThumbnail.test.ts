@@ -4,9 +4,10 @@ import useLocalReceiptThumbnail, {precacheReceiptImage} from '@hooks/useLocalRec
 
 import {finish, recordUpgrade, start} from '@libs/ReceiptStorage/receiptUpgrades';
 
-const mockGenerateThumbnail = jest.fn<Promise<string | null>, [string]>();
+type MockThumbnailOptions = {shouldSkip?: () => boolean};
+const mockGenerateThumbnail = jest.fn<Promise<string | null | undefined>, [string, MockThumbnailOptions?]>();
 jest.mock('@pages/iou/request/step/IOURequestStepScan/cropImageToAspectRatio', () => ({
-    generateThumbnail: (sourceUri: string) => mockGenerateThumbnail(sourceUri),
+    generateThumbnail: (sourceUri: string, options?: MockThumbnailOptions) => mockGenerateThumbnail(sourceUri, options),
 }));
 
 const FOLDER = 'file:///var/mobile/Containers/Data/Application/AAAA/Documents/Receipts-Upload';
@@ -91,5 +92,29 @@ describe('useLocalReceiptThumbnail', () => {
         });
 
         expect(result.current.thumbnailUri).toBe(uri);
+    });
+
+    it('gives the thumbnail to a second row whose job was skipped', async () => {
+        // Given two rows showing the same receipt, ie the Home list and the Expenses list
+        const {uri} = buildReceipt('receipt_shown_twice.jpg');
+        const thumbnail = `${FOLDER}/thumbnail.jpg`;
+        // Jobs run one at a time, and a job is skipped when its thumbnail already exists
+        let queue: Promise<unknown> = Promise.resolve();
+        mockGenerateThumbnail.mockImplementation((sourceUri, options) => {
+            const job = queue.then(() => (options?.shouldSkip?.() ? undefined : thumbnail));
+            queue = job;
+            return job;
+        });
+        const first = renderHook(() => useLocalReceiptThumbnail(uri, true));
+        const second = renderHook(() => useLocalReceiptThumbnail(uri, true));
+
+        // When both jobs finish
+        await act(async () => {
+            await queue;
+        });
+
+        // Then both rows show the thumbnail
+        expect(first.result.current).toEqual({thumbnailUri: thumbnail, isGenerating: false});
+        expect(second.result.current).toEqual({thumbnailUri: thumbnail, isGenerating: false});
     });
 });

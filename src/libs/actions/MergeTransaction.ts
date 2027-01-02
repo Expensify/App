@@ -74,7 +74,9 @@ function setupMergeTransactionData(transactionID: string, values: Partial<MergeT
  * Sets merge transaction data for a specific transaction
  */
 function setMergeTransactionKey(transactionID: string, values: MergeTransactionUpdateValues) {
-    Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`, values);
+    // Onyx merges the new receipt into the chosen one, so a device photo the new receipt doesn't have must be cleared.
+    const receiptValues = values.receipt ? {receipt: {localSource: null, ...values.receipt}} : {};
+    Onyx.merge(`${ONYXKEYS.COLLECTION.MERGE_TRANSACTION}${transactionID}`, {...values, ...receiptValues});
 }
 
 const MERGE_TRANSACTION_DYNAMIC_PATHS: ReadonlySet<string> = new Set([
@@ -423,8 +425,8 @@ function getOnyxTargetTransactionData({
     const targetTransactionKey = `${ONYXKEYS.COLLECTION.TRANSACTION}${targetTransaction.transactionID}` as const;
 
     const optimisticReceipt = {
-        // Clear the old count so it does not describe the newly chosen receipt.
-        receipt: mergeTransaction.receipt ? {pageCount: null, ...mergeTransaction.receipt} : null,
+        // Clear the old count and device photo so they do not describe the newly chosen receipt.
+        receipt: mergeTransaction.receipt ? {pageCount: null, localSource: null, ...mergeTransaction.receipt} : null,
     };
     onyxData.optimisticData?.push({onyxMethod: Onyx.METHOD.MERGE, key: targetTransactionKey, value: optimisticReceipt});
     // The builder's failure data only reverts what the builder wrote, so the writes added here need their own.
