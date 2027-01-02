@@ -25,10 +25,12 @@ import type {PdfProps} from 'react-native-pdf';
 import {authTokenSelector} from '@selectors/Session';
 import React, {useEffect, useState} from 'react';
 import {Keyboard, Linking, View} from 'react-native';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 import PDF from 'react-native-pdf';
 
 import type {PDFViewNativeProps} from './types';
 
+import getPDFCacheFileName from './getPDFCacheFileName';
 import isAllowedPDFLink from './isAllowedPDFLink';
 import PDFPasswordForm from './PDFPasswordForm';
 
@@ -85,6 +87,8 @@ function PDFView({
         onToggleKeyboard?.(isKeyboardShown);
     });
 
+    const cacheFileName = getPDFCacheFileName(sourceURL);
+
     /**
      * Initiate password challenge if message received from react-native-pdf/PDF
      * indicates that a password is required or invalid.
@@ -115,6 +119,9 @@ function PDFView({
             initiatePasswordChallenge();
             return;
         }
+        // react-native-pdf stores whatever the server answers, an error page too. The name stays the same in the next session,
+        // so without this the PDF could not be opened again until the stored copy expires.
+        ReactNativeBlobUtil.fs.unlink(`${ReactNativeBlobUtil.fs.dirs.CacheDir}/${cacheFileName}`).catch(() => {});
         setFailedToLoadPDF(true);
         setShouldShowLoadingIndicator(false);
         setShouldRequestPassword(false);
@@ -199,7 +206,7 @@ function PDFView({
                         enableDoubleTapZoom
                         trustAllCerts={false}
                         renderActivityIndicator={() => <LoadingIndicator style={loadingIndicatorStyles} />}
-                        source={{uri: sourceURL, cache: true, expiration: 864000, headers: getAPIAuthorizationHeader(sourceURL, authToken)}}
+                        source={{uri: sourceURL, cache: true, cacheFileName, expiration: 864000, headers: getAPIAuthorizationHeader(sourceURL, authToken)}}
                         style={pdfStyles}
                         onError={handleFailureToLoadPDF}
                         password={password}

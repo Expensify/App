@@ -1,6 +1,7 @@
 import {fireEvent, render, screen} from '@testing-library/react-native';
 
 import type {KeyboardAvoidingViewProps} from '@components/KeyboardAvoidingView/types';
+import getPDFCacheFileName from '@components/PDFView/getPDFCacheFileName';
 import PDFView from '@components/PDFView/index.native';
 
 import {openTravelDotLink} from '@libs/openTravelDotLink';
@@ -12,6 +13,7 @@ import type {PdfProps} from 'react-native-pdf';
 
 import React from 'react';
 import {Linking} from 'react-native';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 
 const MOCK_JWT_AUTH_TOKEN = 'eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiIxIn0.c2Vzc2lvbg';
 
@@ -186,5 +188,104 @@ describe('native PDF authorization', () => {
 
         // Then the request has no header, so the token only goes to the API
         expect(screen.getByTestId('pdf')).toHaveProp('source', expect.objectContaining({headers: undefined}));
+    });
+});
+
+describe('native PDF storage', () => {
+    const RECEIPT_URL = 'https://www.expensify.com/receipts/w_1.pdf';
+    const getStoredPath = (sourceURL: string) => `${ReactNativeBlobUtil.fs.dirs.CacheDir}/${getPDFCacheFileName(sourceURL)}`;
+    let unlinkSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        unlinkSpy = jest.spyOn(ReactNativeBlobUtil.fs, 'unlink').mockResolvedValue(undefined);
+    });
+
+    it.each([
+        ['a receipt', (token: string) => `${RECEIPT_URL}?encryptedAuthToken=${token}`, undefined],
+        [
+            'the rules document',
+            (token: string) => getRulesDocumentSourceURL('https://s3.amazonaws.com/policy-documents/rules.pdf', '1', token),
+            {Authorization: `Bearer ${MOCK_JWT_AUTH_TOKEN}`},
+        ],
+    ])('names the stored copy of %s without the session token', (_case, getSourceURL, headers) => {
+        // Given a PDF that is open when the session changes
+        const {rerender} = render(
+            <PDFView
+                sourceURL={getSourceURL('old')}
+                onLoadComplete={jest.fn()}
+            />,
+        );
+        const cacheFileName = getPDFCacheFileName(getSourceURL('old'));
+        expect(screen.getByTestId('pdf')).toHaveProp('source', expect.objectContaining({uri: getSourceURL('old'), cacheFileName, headers}));
+
+        // When its address gets the new token
+        rerender(
+            <PDFView
+                sourceURL={getSourceURL('new')}
+                onLoadComplete={jest.fn()}
+            />,
+        );
+
+        // Then a download would use the new token and the same headers, but the stored copy keeps its name
+        expect(screen.getByTestId('pdf')).toHaveProp('source', expect.objectContaining({uri: getSourceURL('new'), cacheFileName, headers}));
+    });
+
+    it('removes a stored file that is not a PDF', () => {
+        // Given a PDF for which the server answered with an error page, which react-native-pdf stored
+        const sourceURL = `${RECEIPT_URL}?encryptedAuthToken=expired`;
+        const onLoadError = jest.fn();
+        render(
+            <PDFView
+                sourceURL={sourceURL}
+                onLoadComplete={jest.fn()}
+                onLoadError={onLoadError}
+            />,
+        );
+
+        // When the viewer can't open it
+        fireEvent(screen.getByTestId('pdf'), 'error', new Error(`Load pdf failed. path=${getStoredPath(sourceURL)}`));
+
+        // Then the file is removed, so the next session downloads the PDF instead of finding the error page again
+        expect(unlinkSpy).toHaveBeenCalledTimes(1);
+        expect(unlinkSpy).toHaveBeenCalledWith(getStoredPath(sourceURL));
+        expect(onLoadError).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the stored file of a protected PDF', () => {
+        // Given a stored PDF that needs a password
+        const onLoadError = jest.fn();
+        render(
+            <PDFView
+                sourceURL={`${RECEIPT_URL}?encryptedAuthToken=token`}
+                onLoadComplete={jest.fn()}
+                onLoadError={onLoadError}
+            />,
+        );
+
+        // When the viewer asks for the password
+        fireEvent(screen.getByTestId('pdf'), 'error', new Error('Password required or incorrect password.'));
+
+        // Then the file stays, because it opens as soon as the password is entered
+        expect(unlinkSpy).not.toHaveBeenCalled();
+        expect(onLoadError).not.toHaveBeenCalled();
+    });
+
+    it('never removes a PDF that the user picked', () => {
+        // Given a PDF that is still a local file, because it was not sent yet
+        const localURL = 'file:///documents/invoice.pdf';
+        render(
+            <PDFView
+                sourceURL={localURL}
+                onLoadComplete={jest.fn()}
+            />,
+        );
+
+        // When the viewer can't open it
+        fireEvent(screen.getByTestId('pdf'), 'error', new Error('Load pdf failed. path=/documents/invoice.pdf'));
+
+        // Then only the name in the cache folder is cleared, where no copy of a local file exists
+        expect(unlinkSpy).toHaveBeenCalledTimes(1);
+        expect(unlinkSpy).toHaveBeenCalledWith(getStoredPath(localURL));
     });
 });

@@ -100,10 +100,10 @@ const URL_WITH_NEW_TOKEN = 'https://www.expensify.com/receipts/w_1.pdf?encrypted
 // react-native-pdf names the cache file after the SHA-1 of the URI
 const getCacheFile = (uri: string) => `/cache/${createHash('sha1').update(uri).digest('hex')}.pdf`;
 
-function renderPdf(uri: string, onError: jest.Mock) {
+function renderPdf(uri: string, onError: jest.Mock, cacheFileName?: string) {
     const renderWithSource = (sourceURI: string) => (
         <Pdf
-            source={{uri: sourceURI, cache: true, expiration: 864000}}
+            source={{uri: sourceURI, cache: true, cacheFileName, expiration: 864000}}
             onError={onError}
         />
     );
@@ -208,5 +208,59 @@ describe('react-native-pdf download cancellation', () => {
         expect(onError).toHaveBeenCalledWith(networkError);
         expect(pdf.state.isDownloaded).toBe(false);
         expect(escapedRejections).toEqual([]);
+    });
+});
+
+describe('react-native-pdf stored files', () => {
+    const CACHE_FILE_NAME = 'stored.pdf';
+
+    beforeEach(() => {
+        mockTasks.length = 0;
+        mockCachedFiles.clear();
+        mockCacheCheckGate = Promise.resolve();
+    });
+
+    it('opens the stored file by the given name when the token in the URL changed', async () => {
+        // Given a PDF that was stored under a name that doesn't depend on the token
+        mockCachedFiles.add(`/cache/${CACHE_FILE_NAME}`);
+        const onError = jest.fn();
+
+        // When it is opened with the token of a new session
+        const {pdf} = renderPdf(URL_WITH_NEW_TOKEN, onError, CACHE_FILE_NAME);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it is shown from the device and nothing is downloaded
+        expect(mockTasks).toHaveLength(0);
+        expect(onError).not.toHaveBeenCalled();
+        expect(pdf.state).toMatchObject({path: `/cache/${CACHE_FILE_NAME}`, isDownloaded: true});
+    });
+
+    it('downloads a PDF that is not stored under the given name', async () => {
+        // Given a PDF that was never opened
+        const onError = jest.fn();
+        const {pdf} = renderPdf(URL_WITH_NEW_TOKEN, onError, CACHE_FILE_NAME);
+        await waitForBatchedUpdatesWithAct();
+
+        // When its download finishes
+        mockTasks.at(0)?.finish();
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it was requested with the current token and is shown from the given name
+        expect(mockTasks.map((task) => task.uri)).toEqual([URL_WITH_NEW_TOKEN]);
+        expect(pdf.state).toMatchObject({path: `/cache/${CACHE_FILE_NAME}`, isDownloaded: true});
+    });
+
+    it('opens a local file from its own path', async () => {
+        // Given a PDF on the device that was not sent yet
+        const onError = jest.fn();
+
+        // When it is opened with a name for a stored copy
+        const {pdf} = renderPdf('file:///documents/invoice.pdf', onError, CACHE_FILE_NAME);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the name is ignored and the file itself is shown
+        expect(mockTasks).toHaveLength(0);
+        expect(onError).not.toHaveBeenCalled();
+        expect(pdf.state).toMatchObject({path: '/documents/invoice.pdf', isDownloaded: true});
     });
 });

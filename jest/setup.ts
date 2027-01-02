@@ -326,10 +326,10 @@ jest.mock('react-native-nitro-sqlite', () => ({
     open: jest.fn(),
 }));
 
-// Its native base64 dependency can't load in Jest, and Node's WebCrypto has the same API
+// Its native base64 dependency can't load in Jest, and Node's crypto has the same API
 jest.mock('react-native-quick-crypto', () => {
-    const {webcrypto} = jest.requireActual<typeof NodeCrypto>('node:crypto');
-    return {getRandomValues: webcrypto.getRandomValues.bind(webcrypto), subtle: webcrypto.subtle};
+    const {createHash, webcrypto} = jest.requireActual<typeof NodeCrypto>('node:crypto');
+    return {createHash, getRandomValues: webcrypto.getRandomValues.bind(webcrypto), subtle: webcrypto.subtle};
 });
 
 jest.mock('react-native-nitro-fetch', () => ({
