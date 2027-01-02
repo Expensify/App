@@ -806,6 +806,48 @@ describe('libs/NextStepUtils', () => {
                 expect(result).toMatchObject({messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY, icon: CONST.NEXT_STEP.ICONS.HOURGLASS});
             });
 
+            test('a submitted bill on a policy with approvals disabled waits for the policy payer', () => {
+                // Given a submitted bill on a policy with approvals disabled and a payer different from the policy owner
+                const optionalPolicy: Policy = {
+                    ...policy,
+                    approvalMode: CONST.POLICY.APPROVAL_MODE.OPTIONAL,
+                    ownerAccountID,
+                    achAccount: createMock<NonNullable<Policy['achAccount']>>({
+                        reimburser: strangeEmail,
+                    }),
+                };
+                const bill: Report = {
+                    ...report,
+                    type: CONST.REPORT.TYPE.BILL,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                };
+
+                // When the optimistic next step is built for the submitted bill
+                const result = buildOptimisticNextStep({
+                    rules: undefined,
+                    personalDetailsByLogins,
+                    report: bill,
+                    policy: optionalPolicy,
+                    currentUserAccountIDParam: currentUserAccountID,
+                    currentUserEmailParam: currentUserEmail,
+                    hasViolations: false,
+                    isASAPSubmitBetaEnabled: false,
+                    predictedNextStatus: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                    shouldFixViolations: false,
+                    isUnapprove: false,
+                    isReopen: false,
+                    isTrackIntentUser: false,
+                });
+
+                // Then the bill waits for the configured payer instead of the policy owner
+                expect(result).toMatchObject({
+                    messageKey: CONST.NEXT_STEP.MESSAGE_KEY.WAITING_TO_PAY,
+                    icon: CONST.NEXT_STEP.ICONS.HOURGLASS,
+                    actorAccountID: strangeAccountID,
+                });
+            });
+
             test('non-payer still waits for an admin to pay', () => {
                 return Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
                     reimbursementChoice: CONST.POLICY.REIMBURSEMENT_CHOICES.REIMBURSEMENT_MANUAL,
