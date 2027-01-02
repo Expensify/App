@@ -96,6 +96,37 @@ function matchesParentTagPath(policyTag: ValueOf<PolicyTags>, parentTagPath: str
     return matchesParentTagsFilter(policyTag.rules?.parentTagsFilter ?? policyTag.parentTagsFilter, parentTagPath);
 }
 
+const levelTagsByName = new WeakMap<PolicyTags, Map<string, Array<ValueOf<PolicyTags>>>>();
+
+/**
+ * Groups the tags of one tag list level by name, once per tags object and in their stored order. A tag that isn't stored
+ * under its own name is looked up for every expense row and every rule, so scanning the whole level on every lookup would
+ * cost rows × tags. A tag change saves a new tags object, which gets its own entry.
+ */
+function getLevelTagsByName(levelTags: PolicyTags): Map<string, Array<ValueOf<PolicyTags>>> {
+    const cachedTagsByName = levelTagsByName.get(levelTags);
+    if (cachedTagsByName) {
+        return cachedTagsByName;
+    }
+    const tagsByName = new Map<string, Array<ValueOf<PolicyTags>>>();
+    for (const levelTag of Object.values(levelTags)) {
+        if (!levelTag) {
+            continue;
+        }
+        const sameNameTags = tagsByName.get(levelTag.name);
+        if (sameNameTags) {
+            sameNameTags.push(levelTag);
+        } else {
+            tagsByName.set(levelTag.name, [levelTag]);
+        }
+    }
+    // Only an object can be a key. A level that is stored as anything else is grouped again on every lookup, and still doesn't throw
+    if (typeof levelTags === 'object') {
+        levelTagsByName.set(levelTags, tagsByName);
+    }
+    return tagsByName;
+}
+
 /**
  * Finds the policy tag at a single tag list level that matches a tag name.
  * Dependent tag lists can hold same-named child tags under different parents (stored under unique
@@ -106,15 +137,13 @@ function findPolicyTagAtLevel(levelTags: PolicyTags | null | undefined, tagName:
         return undefined;
     }
 
-    const matchesTagAtLevel = (levelTag: ValueOf<PolicyTags> | undefined): levelTag is ValueOf<PolicyTags> => {
-        if (!levelTag || levelTag.name !== tagName) {
-            return false;
-        }
-        return matchesParentTagPath(levelTag, parentTagPath);
-    };
-
     const directMatch = levelTags[tagName];
-    return matchesTagAtLevel(directMatch) ? directMatch : Object.values(levelTags).find(matchesTagAtLevel);
+    if (directMatch?.name === tagName && matchesParentTagPath(directMatch, parentTagPath)) {
+        return directMatch;
+    }
+    return getLevelTagsByName(levelTags)
+        .get(tagName)
+        ?.find((levelTag) => matchesParentTagPath(levelTag, parentTagPath));
 }
 
 /**
