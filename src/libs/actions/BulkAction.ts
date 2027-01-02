@@ -1,5 +1,6 @@
 import {write} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {getIsOffline} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
 
 import CONST from '@src/CONST';
@@ -19,6 +20,11 @@ const locallyInitiatedBulkActionIDs = new Set<string>();
 
 function wasBulkActionInitiatedLocally(bulkActionID: string): boolean {
     return locallyInitiatedBulkActionIDs.has(bulkActionID);
+}
+
+/** Whether the selection can go in one request. The status modal can't finish offline, and the job can't record which copilot acted. */
+function canQueueBulkAction(selectedCount: number, isActingAsDelegate: boolean): boolean {
+    return selectedCount > 1 && !getIsOffline() && !isActingAsDelegate;
 }
 
 /**
@@ -100,4 +106,4 @@ function clearBulkAction(bulkActionID: string, bulkAction: OnyxEntry<BulkAction>
     write(WRITE_COMMANDS.CLEAR_BULK_ACTION, {bulkActionID}, {optimisticData, failureData});
 }
 
-export {buildBulkActionOnyxData, sendBulkActionSummaryFromConcierge, clearBulkAction, wasBulkActionInitiatedLocally};
+export {canQueueBulkAction, buildBulkActionOnyxData, sendBulkActionSummaryFromConcierge, clearBulkAction, wasBulkActionInitiatedLocally};
