@@ -1,5 +1,5 @@
 diff --git a/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/core/PanGestureHandler.kt b/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/core/PanGestureHandler.kt
-index cbab701..1aa14fc 100644
+index cbab701..a2b6c6a 100644
 --- a/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/core/PanGestureHandler.kt
 +++ b/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/core/PanGestureHandler.kt
 @@ -60,6 +60,11 @@ class PanGestureHandler(context: Context?) : GestureHandler() {
@@ -7,24 +7,37 @@ index cbab701..1aa14fc 100644
    private var activateAfterLongPress = DEFAULT_ACTIVATE_AFTER_LONG_PRESS
    private val activateDelayed = Runnable { activate() }
 +
-+  // The delayed activation doesn't depend on a MOVE, so it can't be held back until the child decides.
++  // A long press belongs to the child that claimed the touch, same as with the long press gesture.
 +  val canWaitForTouchClaim: Boolean
-+    get() = activateAfterLongPress <= 0
++    get() = activateAfterLongPress <= 0 && !isAwaiting
 +
    private val handler = Handler(Looper.getMainLooper())
    var stylusData: StylusData = StylusData()
      private set
-@@ -234,7 +239,7 @@ class PanGestureHandler(context: Context?) : GestureHandler() {
-     } else if (state == STATE_BEGAN) {
-       if (shouldFail()) {
-         fail()
--      } else if (shouldActivate()) {
-+      } else if (hostDetectorView?.isTouchClaimPending != true && shouldActivate()) {
-         activate()
-       }
+@@ -240,7 +245,21 @@ class PanGestureHandler(context: Context?) : GestureHandler() {
      }
+   }
+ 
++  // The MOVE on which the child let go may be the last one before UP.
++  fun onTouchClaimReleased() {
++    if (state == STATE_BEGAN && !shouldFail() && shouldActivate()) {
++      activate()
++      if (isActive) {
++        // `activate` has reset the progress, doing it again on the next MOVE would drop that move.
++        shouldResetProgress = false
++      }
++    }
++  }
++
+   override fun activate(force: Boolean) {
++    if (hostDetectorView?.isTouchClaimPending == true) {
++      return
++    }
+     // reset starting point if the handler has not yet activated
+     if (state != STATE_ACTIVE) {
+       resetProgress()
 diff --git a/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerDetectorView.kt b/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerDetectorView.kt
-index 65440c5..7addc36 100644
+index 65440c5..101c56a 100644
 --- a/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerDetectorView.kt
 +++ b/node_modules/react-native-gesture-handler/android/src/main/java/com/swmansion/gesturehandler/react/RNGestureHandlerDetectorView.kt
 @@ -3,6 +3,7 @@ package com.swmansion.gesturehandler.react
@@ -62,7 +75,7 @@ index 65440c5..7addc36 100644
    data class VirtualChildren(val handlerTags: List<Int>, val viewTag: Int)
  
    fun setHandlerTags(handlerTags: ReadableArray?) {
-@@ -55,13 +68,35 @@ class RNGestureHandlerDetectorView(context: Context) : ReactViewGroup(context) {
+@@ -55,13 +68,37 @@ class RNGestureHandlerDetectorView(context: Context) : ReactViewGroup(context) {
  
    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
      when (event.actionMasked) {
@@ -80,16 +93,18 @@ index 65440c5..7addc36 100644
        }
      }
 -    return super.dispatchTouchEvent(event)
++    val wasTouchClaimPending = isTouchClaimPending
 +    val isHandled = super.dispatchTouchEvent(event)
 +    isDispatchingDown = false
-+    settleTouchClaim(event)
++    if (isTouchClaimPending) {
++      settleTouchClaim(event)
++    } else if (wasTouchClaimPending && event.actionMasked == MotionEvent.ACTION_MOVE) {
++      getHandlers().filterIsInstance<PanGestureHandler>().forEach { it.onTouchClaimReleased() }
++    }
 +    return isHandled
 +  }
 +
 +  private fun settleTouchClaim(event: MotionEvent) {
-+    if (!isTouchClaimPending) {
-+      return
-+    }
 +    when (event.actionMasked) {
 +      MotionEvent.ACTION_MOVE -> if (max(abs(event.x - downX), abs(event.y - downY)) > touchSlop) {
 +        isTouchClaimPending = false
@@ -100,7 +115,7 @@ index 65440c5..7addc36 100644
    }
  
    fun shouldCancelOnNativeTouchCancel(eventTime: Long) = lastNativeCancelTime == eventTime
-@@ -77,16 +112,23 @@ class RNGestureHandlerDetectorView(context: Context) : ReactViewGroup(context) {
+@@ -77,16 +114,27 @@ class RNGestureHandlerDetectorView(context: Context) : ReactViewGroup(context) {
  
    override fun requestDisallowInterceptTouchEvent(disallowIntercept: Boolean) {
      super.requestDisallowInterceptTouchEvent(disallowIntercept)
@@ -112,18 +127,24 @@ index 65440c5..7addc36 100644
      }
 +  }
  
++  private fun getHandlers(): List<GestureHandler> {
++    val registry = RNGestureHandlerModule.registries[moduleId] ?: return emptyList()
++    return attachedHandlers.mapNotNull { registry.getHandler(it) }
++  }
++
 +  private fun cancelAttachedHandlers() {
      val orchestrator = RNGestureHandlerRootView.findGestureHandlerRootView(this)?.orchestrator ?: return
  
      if (!orchestrator.isHandlingTouch) {
-       val registry = RNGestureHandlerModule.registries[moduleId] ?: return
-       for (tag in attachedHandlers) {
+-      val registry = RNGestureHandlerModule.registries[moduleId] ?: return
+-      for (tag in attachedHandlers) {
 -        registry.getHandler(tag)?.takeIf { it.view != null }?.cancel()
-+        val handler = registry.getHandler(tag)?.takeIf { it.view != null } ?: continue
-+        if (isTouchClaimPending && handler is PanGestureHandler && handler.canWaitForTouchClaim) {
-+          continue
++      // Awaiting handlers go first, cancelling the handler they wait for would activate them.
++      for (handler in getHandlers().sortedByDescending { it.isAwaiting }) {
++        val canWait = isTouchClaimPending && handler is PanGestureHandler && handler.canWaitForTouchClaim
++        if (handler.view != null && !canWait) {
++          handler.cancel()
 +        }
-+        handler.cancel()
        }
      }
    }
