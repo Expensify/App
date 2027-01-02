@@ -1,7 +1,4 @@
-import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
-import ScreenWrapper from '@components/ScreenWrapper';
-import SelectionList from '@components/SelectionList';
-import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelectListItem';
+import SingleChoiceSavePage from '@components/SingleChoiceSavePage';
 import Text from '@components/Text';
 
 import useLocalize from '@hooks/useLocalize';
@@ -19,7 +16,7 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import CONST from '@src/CONST';
 import type SCREENS from '@src/SCREENS';
 
-import React, {useState} from 'react';
+import React from 'react';
 
 type RulesReimbursableDefaultPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.RULES_REIMBURSABLE_DEFAULT>;
 
@@ -35,32 +32,11 @@ function RulesReimbursableDefaultPage({
 
     const reimbursableMode = getCashExpenseReimbursableMode(policy);
 
-    // The draft holds the user's in-page selection. Until they pick a row it stays undefined and we fall back to the
-    // persisted reimbursableMode, which also covers the page rendering before the policy is in Onyx.
-    const [draftMode, setDraftMode] = useState<typeof reimbursableMode>();
-    const selectedMode = draftMode ?? reimbursableMode;
-
     const reimbursableModes = Object.values(CONST.POLICY.CASH_EXPENSE_REIMBURSEMENT_CHOICES).map((mode) => ({
         text: translate(`workspace.rules.individualExpenseRules.${mode}`),
         alternateText: translate(`workspace.rules.individualExpenseRules.${mode}Description`),
         value: mode,
-        isSelected: selectedMode === mode,
-        keyForList: mode,
     }));
-
-    const saveAndGoBack = () => {
-        if (!selectedMode) {
-            return;
-        }
-        setPolicyReimbursableMode(policyID, selectedMode, policy?.defaultReimbursable, policy?.disabledFields?.reimbursable, getReviewWorkspaceSettingsTaskCompletion());
-        Navigation.goBack();
-    };
-
-    const confirmButtonOptions = {
-        showButton: true,
-        text: translate('common.save'),
-        onConfirm: saveAndGoBack,
-    };
 
     return (
         <AccessOrNotFoundWrapper
@@ -68,28 +44,19 @@ function RulesReimbursableDefaultPage({
             accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID, CONST.POLICY.ACCESS_VARIANTS.CONTROL]}
             featureName={CONST.POLICY.MORE_FEATURES.ARE_RULES_ENABLED}
         >
-            <ScreenWrapper
-                enableEdgeToEdgeBottomSafeAreaPadding
-                shouldEnableMaxHeight
+            <SingleChoiceSavePage
                 testID="RulesReimbursableDefaultPage"
-            >
-                <HeaderWithBackButtonAndTitle title={translate('workspace.rules.generalTab.cashExpenses')} />
-                <Text style={[styles.flexRow, styles.alignItemsCenter, styles.mt3, styles.mh5, styles.mb5]}>
-                    <Text style={[styles.textNormal, styles.colorMuted]}>{translate('workspace.rules.individualExpenseRules.cashExpenseDefaultDescription')}</Text>
-                </Text>
-                <SelectionList
-                    data={reimbursableModes}
-                    ListItem={SingleSelectListItem}
-                    onSelectRow={(item) => {
-                        setDraftMode(item.value);
-                    }}
-                    confirmButtonOptions={confirmButtonOptions}
-                    shouldSingleExecuteRowSelect
-                    style={{containerStyle: styles.pt3}}
-                    initiallyFocusedItemKey={reimbursableMode}
-                    addBottomSafeAreaPadding
-                />
-            </ScreenWrapper>
+                title={translate('workspace.rules.generalTab.cashExpenses')}
+                options={reimbursableModes}
+                current={reimbursableMode}
+                onSave={(mode) => setPolicyReimbursableMode(policyID, mode, policy?.defaultReimbursable, policy?.disabledFields?.reimbursable, getReviewWorkspaceSettingsTaskCompletion())}
+                goBack={() => Navigation.goBack()}
+                description={
+                    <Text style={[styles.flexRow, styles.alignItemsCenter, styles.mt3, styles.mh5, styles.mb8]}>
+                        <Text style={[styles.textNormal, styles.colorMuted]}>{translate('workspace.rules.individualExpenseRules.cashExpenseDefaultDescription')}</Text>
+                    </Text>
+                }
+            />
         </AccessOrNotFoundWrapper>
     );
 }
