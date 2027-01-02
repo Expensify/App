@@ -1034,13 +1034,17 @@ function restoreDelegateSession({authToken, encryptedAuthToken, accountID, email
     // Write SESSION before the clear: SESSION is in KEYS_TO_PRESERVE_DELEGATE_ACCESS, so clearing
     // preserves the value at clear time. If we cleared first, an interrupted flow would leave
     // SESSION holding the prior delegate-restricted auth token. See Expensify/App#80073.
-    return Onyx.set(ONYXKEYS.SESSION, {
-        ...(stashedSession ?? {}),
-        accountID,
-        email,
-        authToken,
-        encryptedAuthToken,
-        creationDate,
+    return Onyx.multiSet({
+        // Mark the app as loading first so the restored account doesn't inherit the agent's onboarding state.
+        [ONYXKEYS.IS_LOADING_APP]: true,
+        [ONYXKEYS.SESSION]: {
+            ...(stashedSession ?? {}),
+            accountID,
+            email,
+            authToken,
+            encryptedAuthToken,
+            creationDate,
+        },
     })
         .then(() => {
             NetworkStore.setAuthToken(authToken ?? null);
