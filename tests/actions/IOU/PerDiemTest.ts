@@ -6,6 +6,7 @@ import {
     clearSubrates,
     commitPerDiemExpense,
     computePerDiemExpenseAmount,
+    getPerDiemExpenseChatReport,
     getPerDiemExpenseInformation,
     getPerDiemExpensePolicyID,
     hasCompletePerDiemCustomUnit,
@@ -69,6 +70,16 @@ const RORY_PERSONAL_DETAILS_BY_LOGINS: PersonalDetailsByLogin = {
     [RORY_EMAIL]: {accountID: RORY_ACCOUNT_ID, login: RORY_EMAIL},
 };
 const TRANSACTION_ID = 'test-txn-1';
+
+type PerDiemExpensePolicyIDParams = Parameters<typeof getPerDiemExpensePolicyID>[0];
+
+/** Reads the workspace chat and IOU report from Onyx the same way `usePerDiemSubmission` subscribes to them */
+async function getPolicyIDParamsWithReportsFromOnyx(params: Omit<PerDiemExpensePolicyIDParams, 'policyExpenseChat' | 'chatIOUReport'>): Promise<PerDiemExpensePolicyIDParams> {
+    const policyExpenseChat = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${params.participantParams.participant.reportID}`);
+    const chatReport = getPerDiemExpenseChatReport({...params, policyExpenseChat});
+    const chatIOUReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${chatReport?.iouReportID}`);
+    return {...params, policyExpenseChat, chatIOUReport};
+}
 
 type PerDiemExpenseInformation = Parameters<typeof planPerDiemExpense>[0];
 
@@ -453,7 +464,7 @@ describe('PerDiem', () => {
             expect(result.transaction.created).toBe('2026-01-22');
         });
 
-        it('should include policyRecentlyUsedCurrencies when provided', () => {
+        it('should include policyRecentlyUsedCurrencies when provided', async () => {
             const testCurrency = CONST.CURRENCY.GBP;
             const initialCurrencies = [CONST.CURRENCY.USD, CONST.CURRENCY.EUR];
             const mockTransactionParams: PerDiemExpenseTransactionParams = {
@@ -492,14 +503,16 @@ describe('PerDiem', () => {
             const parentChatReport = createMock<OnyxEntry<Report>>({});
             const participantParams = mockParticipantParams;
 
-            const earlyPolicyID = getPerDiemExpensePolicyID({
-                report: parentChatReport,
-                participantParams,
-                existingIOUReport: undefined,
-                isASAPSubmitBetaEnabled: true,
-                currentUserAccountIDParam: 123,
-                rules: undefined,
-            });
+            const earlyPolicyID = getPerDiemExpensePolicyID(
+                await getPolicyIDParamsWithReportsFromOnyx({
+                    report: parentChatReport,
+                    participantParams,
+                    existingIOUReport: undefined,
+                    isASAPSubmitBetaEnabled: true,
+                    currentUserAccountIDParam: 123,
+                    rules: undefined,
+                }),
+            );
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
             const result = getPerDiemExpenseInformation({
@@ -534,7 +547,7 @@ describe('PerDiem', () => {
             expect(currencyUpdate?.value).toEqual([testCurrency, ...initialCurrencies]);
         });
 
-        it('should return correct per diem expense information with new chat report', () => {
+        it('should return correct per diem expense information with new chat report', async () => {
             // Given: Mock data for per diem expense
             const mockCustomUnit = {
                 customUnitID: 'per_diem_123',
@@ -599,14 +612,16 @@ describe('PerDiem', () => {
             // When: Call getPerDiemExpenseInformation
             const parentChatReport = createMock<OnyxEntry<Report>>({});
 
-            const earlyPolicyID = getPerDiemExpensePolicyID({
-                report: parentChatReport,
-                participantParams: mockParticipantParams,
-                existingIOUReport: undefined,
-                isASAPSubmitBetaEnabled: true,
-                currentUserAccountIDParam: 123,
-                rules: undefined,
-            });
+            const earlyPolicyID = getPerDiemExpensePolicyID(
+                await getPolicyIDParamsWithReportsFromOnyx({
+                    report: parentChatReport,
+                    participantParams: mockParticipantParams,
+                    existingIOUReport: undefined,
+                    isASAPSubmitBetaEnabled: true,
+                    currentUserAccountIDParam: 123,
+                    rules: undefined,
+                }),
+            );
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
             const result = getPerDiemExpenseInformation({
@@ -680,7 +695,7 @@ describe('PerDiem', () => {
             expect(result.createdIOUReportActionID).toBeDefined();
         });
 
-        it('does not optimistically create a transaction thread — no thread IDs and no thread report in optimistic data', () => {
+        it('does not optimistically create a transaction thread — no thread IDs and no thread report in optimistic data', async () => {
             const mockTransactionParams: PerDiemExpenseTransactionParams = {
                 comment: '',
                 currency: CONST.CURRENCY.USD,
@@ -706,14 +721,16 @@ describe('PerDiem', () => {
                 participant: {accountID: 123, login: 'payee@example.com'},
             };
 
-            const earlyPolicyID = getPerDiemExpensePolicyID({
-                report: undefined,
-                participantParams: mockParticipantParams,
-                existingIOUReport: undefined,
-                isASAPSubmitBetaEnabled: true,
-                currentUserAccountIDParam: 123,
-                rules: undefined,
-            });
+            const earlyPolicyID = getPerDiemExpensePolicyID(
+                await getPolicyIDParamsWithReportsFromOnyx({
+                    report: undefined,
+                    participantParams: mockParticipantParams,
+                    existingIOUReport: undefined,
+                    isASAPSubmitBetaEnabled: true,
+                    currentUserAccountIDParam: 123,
+                    rules: undefined,
+                }),
+            );
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
             const result = getPerDiemExpenseInformation({
@@ -751,7 +768,7 @@ describe('PerDiem', () => {
             expect(unexpectedReportWrites).toHaveLength(0);
         });
 
-        it('should return correct per diem expense information with existing chat report', () => {
+        it('should return correct per diem expense information with existing chat report', async () => {
             // Given: Existing chat report
             const existingChatReport = {
                 reportID: 'chat_123',
@@ -826,14 +843,16 @@ describe('PerDiem', () => {
             const parentChatReport = createMock<OnyxEntry<Report>>(existingChatReport);
             const participantParams = mockParticipantParams;
 
-            const earlyPolicyID = getPerDiemExpensePolicyID({
-                report: parentChatReport,
-                participantParams,
-                existingIOUReport: undefined,
-                isASAPSubmitBetaEnabled: true,
-                currentUserAccountIDParam: 123,
-                rules: undefined,
-            });
+            const earlyPolicyID = getPerDiemExpensePolicyID(
+                await getPolicyIDParamsWithReportsFromOnyx({
+                    report: parentChatReport,
+                    participantParams,
+                    existingIOUReport: undefined,
+                    isASAPSubmitBetaEnabled: true,
+                    currentUserAccountIDParam: 123,
+                    rules: undefined,
+                }),
+            );
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
             const result = getPerDiemExpenseInformation({
@@ -874,7 +893,7 @@ describe('PerDiem', () => {
             expect(result.createdChatReportActionID).toBeUndefined();
         });
 
-        it('should handle policy expense chat correctly', () => {
+        it('should handle policy expense chat correctly', async () => {
             // Given: Policy expense chat participant
             const mockParticipant = {
                 accountID: 123,
@@ -933,14 +952,16 @@ describe('PerDiem', () => {
             const parentChatReport = createMock<OnyxEntry<Report>>({});
             const participantParams = mockParticipantParams;
 
-            const earlyPolicyID = getPerDiemExpensePolicyID({
-                report: parentChatReport,
-                participantParams,
-                existingIOUReport: undefined,
-                isASAPSubmitBetaEnabled: true,
-                currentUserAccountIDParam: 123,
-                rules: undefined,
-            });
+            const earlyPolicyID = getPerDiemExpensePolicyID(
+                await getPolicyIDParamsWithReportsFromOnyx({
+                    report: parentChatReport,
+                    participantParams,
+                    existingIOUReport: undefined,
+                    isASAPSubmitBetaEnabled: true,
+                    currentUserAccountIDParam: 123,
+                    rules: undefined,
+                }),
+            );
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
             const result = getPerDiemExpenseInformation({
@@ -1016,8 +1037,14 @@ describe('PerDiem', () => {
                 };
             }
 
-            function getPerDiemInformation(parentChatReport: Report, policy?: Policy, personalDetailsByLogins: PersonalDetailsByLogin = RORY_PERSONAL_DETAILS_BY_LOGINS) {
+            function getPerDiemInformation(
+                parentChatReport: Report,
+                policy?: Policy,
+                personalDetailsByLogins: PersonalDetailsByLogin = RORY_PERSONAL_DETAILS_BY_LOGINS,
+                existingReports?: Parameters<typeof getPerDiemExpenseInformation>[0]['existingReports'],
+            ) {
                 return getPerDiemExpenseInformation({
+                    existingReports,
                     parentChatReport,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionParams: createMock<PerDiemExpenseTransactionParams>({
@@ -1107,6 +1134,36 @@ describe('PerDiem', () => {
                 await waitForBatchedUpdates();
 
                 expect(getPerDiemInformation({...perDiemChatReport, iouReportID: PENDING_REPORT_ID}).iouReport.reportID).toBe(OLDER_REPORT_ID);
+            });
+
+            it('uses the outstanding reports passed in instead of the reports in Onyx', () => {
+                // Given an outstanding report that is only passed in, so the expense can land on it only if the passed reports are read
+                const outstandingReport = buildOutstandingExpenseReport(OLDER_REPORT_ID, '2024-01-02');
+
+                // When the per diem expense information is built with the existing reports
+                const {iouReport} = getPerDiemInformation(perDiemChatReport, undefined, undefined, {
+                    policyExpenseChat: perDiemChatReport,
+                    chatIOUReport: undefined,
+                    outstandingReportsForPolicy: {[`${ONYXKEYS.COLLECTION.REPORT}${OLDER_REPORT_ID}`]: outstandingReport},
+                    moneyRequestReport: undefined,
+                });
+
+                // Then the expense is added to the passed outstanding report
+                expect(iouReport.reportID).toBe(OLDER_REPORT_ID);
+            });
+
+            it('uses the chat IOU report passed in only when the chat points at it', () => {
+                // Given a chat pointing at a report that is only passed in, and a second chat IOU report the chat doesn't point at
+                const chatIOUReport = buildOutstandingExpenseReport(NEWER_REPORT_ID, '2024-03-04');
+                const existingReports = {policyExpenseChat: perDiemChatReport, outstandingReportsForPolicy: {}, moneyRequestReport: undefined};
+
+                // When the per diem expense information is built with each of them
+                const matchingResult = getPerDiemInformation({...perDiemChatReport, iouReportID: NEWER_REPORT_ID}, undefined, undefined, {...existingReports, chatIOUReport});
+                const mismatchedResult = getPerDiemInformation({...perDiemChatReport, iouReportID: PENDING_REPORT_ID}, undefined, undefined, {...existingReports, chatIOUReport});
+
+                // Then the expense lands on the chat IOU report only when the chat points at it, and a new report is created otherwise
+                expect(matchingResult.iouReport.reportID).toBe(NEWER_REPORT_ID);
+                expect(mismatchedResult.iouReport.reportID).not.toBe(NEWER_REPORT_ID);
             });
 
             it('creates a new report when the submitter only has a report that is awaiting approval', async () => {
@@ -1207,14 +1264,16 @@ describe('PerDiem', () => {
                 participant: {},
             };
 
-            const earlyPolicyID = getPerDiemExpensePolicyID({
-                report,
-                participantParams,
-                existingIOUReport: undefined,
-                isASAPSubmitBetaEnabled: true,
-                currentUserAccountIDParam: currentUserPersonalDetails.accountID,
-                rules: undefined,
-            });
+            const earlyPolicyID = getPerDiemExpensePolicyID(
+                await getPolicyIDParamsWithReportsFromOnyx({
+                    report,
+                    participantParams,
+                    existingIOUReport: undefined,
+                    isASAPSubmitBetaEnabled: true,
+                    currentUserAccountIDParam: currentUserPersonalDetails.accountID,
+                    rules: undefined,
+                }),
+            );
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
             planAndCommitPerDiemExpense({
@@ -1399,14 +1458,16 @@ describe('PerDiem', () => {
                 participant: {},
             };
 
-            const earlyPolicyID = getPerDiemExpensePolicyID({
-                report,
-                participantParams,
-                existingIOUReport: undefined,
-                isASAPSubmitBetaEnabled: true,
-                currentUserAccountIDParam: currentUserPersonalDetails.accountID,
-                rules: undefined,
-            });
+            const earlyPolicyID = getPerDiemExpensePolicyID(
+                await getPolicyIDParamsWithReportsFromOnyx({
+                    report,
+                    participantParams,
+                    existingIOUReport: undefined,
+                    isASAPSubmitBetaEnabled: true,
+                    currentUserAccountIDParam: currentUserPersonalDetails.accountID,
+                    rules: undefined,
+                }),
+            );
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
             // When the per diem expense is planned with that ID and committed
@@ -1428,7 +1489,7 @@ describe('PerDiem', () => {
     });
 
     describe('getPerDiemExpenseInformation with personalDetails', () => {
-        it('should pass personalDetails through to buildOnyxDataForMoneyRequest', () => {
+        it('should pass personalDetails through to buildOnyxDataForMoneyRequest', async () => {
             // Given personalDetails with the current user
             const mockTransactionParams: PerDiemExpenseTransactionParams = {
                 comment: '',
@@ -1473,14 +1534,16 @@ describe('PerDiem', () => {
                 },
             } satisfies RequestMoneyParticipantParams;
 
-            const earlyPolicyID = getPerDiemExpensePolicyID({
-                report: parentChatReport,
-                participantParams,
-                existingIOUReport: undefined,
-                isASAPSubmitBetaEnabled: true,
-                currentUserAccountIDParam: RORY_ACCOUNT_ID,
-                rules: undefined,
-            });
+            const earlyPolicyID = getPerDiemExpensePolicyID(
+                await getPolicyIDParamsWithReportsFromOnyx({
+                    report: parentChatReport,
+                    participantParams,
+                    existingIOUReport: undefined,
+                    isASAPSubmitBetaEnabled: true,
+                    currentUserAccountIDParam: RORY_ACCOUNT_ID,
+                    rules: undefined,
+                }),
+            );
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
             const result = getPerDiemExpenseInformation({
@@ -1545,14 +1608,16 @@ describe('PerDiem', () => {
                 participant: {},
             };
 
-            const earlyPolicyID = getPerDiemExpensePolicyID({
-                report,
-                participantParams,
-                existingIOUReport: undefined,
-                isASAPSubmitBetaEnabled: true,
-                currentUserAccountIDParam: currentUserPersonalDetails.accountID,
-                rules: undefined,
-            });
+            const earlyPolicyID = getPerDiemExpensePolicyID(
+                await getPolicyIDParamsWithReportsFromOnyx({
+                    report,
+                    participantParams,
+                    existingIOUReport: undefined,
+                    isASAPSubmitBetaEnabled: true,
+                    currentUserAccountIDParam: currentUserPersonalDetails.accountID,
+                    rules: undefined,
+                }),
+            );
             const policyTags = allPolicyTags?.[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${earlyPolicyID}`] ?? {};
 
             planAndCommitPerDiemExpense({

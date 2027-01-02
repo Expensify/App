@@ -81,7 +81,13 @@ const RETURNING_EXPORTS_BY_MODULE = {
     SendMoney: true satisfies Exhaustive<ReturningExports<typeof SendMoneyActions>, never>,
     PerDiem: true satisfies Exhaustive<
         ReturningExports<typeof PerDiemActions>,
-        'computePerDiemExpenseAmount' | 'getPerDiemExpenseInformation' | 'getPerDiemExpensePolicyID' | 'hasCompletePerDiemCustomUnit' | 'isValidPerDiemExpenseAmount' | 'planPerDiemExpense'
+        | 'computePerDiemExpenseAmount'
+        | 'getPerDiemExpenseChatReport'
+        | 'getPerDiemExpenseInformation'
+        | 'getPerDiemExpensePolicyID'
+        | 'hasCompletePerDiemCustomUnit'
+        | 'isValidPerDiemExpenseAmount'
+        | 'planPerDiemExpense'
     >,
     TrackExpense: true satisfies Exhaustive<
         ReturningExports<typeof TrackExpenseActions>,
