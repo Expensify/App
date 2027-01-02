@@ -22,7 +22,7 @@ const mockClear = jest.fn();
 const mockImageDispose = jest.fn();
 const mockSurfaceDispose = jest.fn();
 const mockPaintDispose = jest.fn();
-const mockEncode = jest.fn(() => 'png-base64');
+const mockEncode = jest.fn(() => Promise.resolve('png-base64'));
 
 jest.mock('@libs/fileDownload/createDownloadLink.web', () => jest.fn());
 jest.mock('modern-screenshot', () => ({domToCanvas: jest.fn()}));
@@ -48,7 +48,7 @@ jest.mock('react-native-skia', () => ({
             })),
         },
         Data: {fromURI: jest.fn(() => Promise.resolve({dispose: jest.fn()}))},
-        Image: {MakeImageFromEncoded: jest.fn(() => ({dispose: mockImageDispose}))},
+        Image: {MakeFromEncoded: jest.fn(() => ({dispose: mockImageDispose}))},
         Paint: () => ({dispose: mockPaintDispose}),
         Color: (color: string) => color,
     },
@@ -335,6 +335,22 @@ describe('exportInsightsDashboard on native', () => {
         await expect(capture).rejects.toThrow('Capture failed');
         expect(releaseCapture).toHaveBeenCalledWith('file:///header.png');
         expect(mockImageDispose).toHaveBeenCalledTimes(1);
+        expect(mockSurfaceDispose).toHaveBeenCalledTimes(1);
+        expect(Share.open).not.toHaveBeenCalled();
+    });
+
+    it('releases the native images when the assembled one cannot be encoded', async () => {
+        // Given three captured sections and a GPU that is lost before the image is encoded
+        mockEncode.mockRejectedValueOnce(new Error('The GPU device was lost'));
+
+        // When the dashboard is exported
+        const capture = exportInsightsDashboardNative({headerRef: makeRef(64), controlsRef: makeRef(30), contentRef: makeRef(1200), fileName, backgroundColor});
+
+        // Then the failure reaches the retry handler, and the sections, the assembled image, the paint and the surface are all
+        // released, since together they hold several full-page bitmaps
+        await expect(capture).rejects.toThrow('The GPU device was lost');
+        expect(mockImageDispose).toHaveBeenCalledTimes(4);
+        expect(mockPaintDispose).toHaveBeenCalledTimes(1);
         expect(mockSurfaceDispose).toHaveBeenCalledTimes(1);
         expect(Share.open).not.toHaveBeenCalled();
     });

@@ -2355,7 +2355,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-skia (2.15.7):
+  - react-native-skia (3.15.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3043,7 +3043,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - RNLiveMarkdown (0.1.374):
+  - RNLiveMarkdown (0.1.382):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -4166,7 +4166,7 @@ SPEC CHECKSUMS:
   EXConstants: ff5c226215048137ea31d39fa460027a6daeeadc
   expensify-react-native-background-task: 80a396d787da554e3ad3d5eecf85f5c0a46993a5
   ExpensifyBootSplash: 5c6a66756461e84e0796e5b57586b994eff85306
-  ExpensifyNitroUtils: 6b08ef1e2254e567a89e0c5129b4a13042abf6ef
+  ExpensifyNitroUtils: 7a91722f0e93238c19407b2d9a942dae278d16ba
   Expo: 5bcab06812bd25b7818f0d0b01382a5bfc18158e
   ExpoAsset: 7c69bf16ddb143a238c9d6a55b9f699cc60b72cf
   ExpoAudio: 7963cae3818d0a9f9b6ac927b7f5401b2539daa6
@@ -4281,7 +4281,7 @@ SPEC CHECKSUMS:
   react-native-plaid-link-sdk: 267e3ac3419b4a6be3ebf3e647ea01e905914e40
   react-native-quick-base64: 1bbfcdb9cbb818193c39087d6d0767acb08abc87
   react-native-safe-area-context: f54c903d3a8c8ddd602e85d4e5bcfe9944de85bc
-  react-native-skia: e5555b61c7dac011c26de8d91318d45d19c4e60f
+  react-native-skia: f2b1350987b133b5bf55911bb6912a5aad875289
   react-native-view-shot: f83971d76a9246e84c5a3b0d0d59ff608c13e2b5
   react-native-wallet: a481223cb65533466ff68345415fb742e762f6dd
   react-native-webview: 55736f4d580fbfe0fef21558c3a90793ee38f261
@@ -4337,7 +4337,7 @@ SPEC CHECKSUMS:
   RNFBApp: db9c2e6d36fe579ab19b82c0a4a417ff7569db7e
   RNGestureHandler: e11840399a9e42f90b6a69699a5b232bddb417d5
   RNGoogleSignin: e51f34000941d6fca9fd14734d36a7846cfa18a9
-  RNLiveMarkdown: a72dd059e492e6fcc0f3bac536497f8f40101c4a
+  RNLiveMarkdown: 4684b523ab2a3f8dde39775d21651d0781bbb2c3
   RNLocalize: 680ec6ead065683e16f621b9b385f1418a862067
   rnmapbox-maps: caecd2d438e40bcc9959bf94861c441eac95c761
   RNNitroSQLite: 9b7b4963bc77c174fc2840898be3cd8a47f71e4f

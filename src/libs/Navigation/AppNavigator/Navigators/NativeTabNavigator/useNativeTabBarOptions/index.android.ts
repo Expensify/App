@@ -8,6 +8,7 @@ import getNativeTabIconGlyphs from '@libs/Navigation/AppNavigator/Navigators/Nat
 import type {NativeTabRouteName} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/nativeTabItemUtils';
 import getTabBarIcon from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
 import type {TabIconLayout} from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/tabIconRasterizer';
+import useTabIcons from '@libs/Navigation/AppNavigator/Navigators/NativeTabNavigator/useTabIcons';
 import type {MoreMenuItemID} from '@libs/Navigation/MoreMenu/MORE_MENU';
 
 import variables from '@styles/variables';
@@ -43,6 +44,7 @@ function useNativeTabBarOptions({dotColors, tabLabels}: NativeTabBarOptionsParam
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const tabIcons = useTabIcons();
 
     // The tint only reaches the labels, since the icons arrive already recolored (react-native-screens patch 004).
     const screenOptions: NativeBottomTabNavigationOptions = {
@@ -56,7 +58,7 @@ function useNativeTabBarOptions({dotColors, tabLabels}: NativeTabBarOptionsParam
 
     const getTabOptions = (name: NativeTabRouteName, moreTabItemID?: MoreMenuItemID): NativeBottomTabNavigationOptions => ({
         tabBarLabel: tabLabels[name],
-        tabBarIcon: getTabBarIcon(TAB_ICON_LAYOUT, (isSelected) => {
+        tabBarIcon: getTabBarIcon(tabIcons, name, TAB_ICON_LAYOUT, (isSelected) => {
             const {name: glyphName, accessoryName, reservesAccessory} = getNativeTabIconGlyphs(name, moreTabItemID, isSelected);
             return {
                 name: glyphName,

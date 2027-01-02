@@ -47,7 +47,7 @@ describe('MoreMenuItemIcon', () => {
         renderIcon(DOT_COLOR);
 
         // Then the icon is drawn with the dot cut out of it, from the glyph the native bar draws for Workspaces
-        expect(getTabIcon).toHaveBeenCalledWith(expect.anything(), {name: NAVIGATORS.WORKSPACE_NAVIGATOR, color: ICON_COLOR, dotColor: DOT_COLOR});
+        expect(getTabIcon).toHaveBeenCalledWith(expect.anything(), expect.anything(), {name: NAVIGATORS.WORKSPACE_NAVIGATOR, color: ICON_COLOR, dotColor: DOT_COLOR});
         expect(screen.getByTestId(ICON_TEST_ID).props.source).toEqual({uri: CUTOUT_ICON_URI});
     });
 
