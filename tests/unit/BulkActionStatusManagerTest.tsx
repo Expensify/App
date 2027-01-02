@@ -4,7 +4,8 @@ import BulkActionStatusManager from '@components/BulkActionStatusManager';
 
 import Navigation from '@libs/Navigation/Navigation';
 
-import {clearBulkAction, sendBulkActionSummaryFromConcierge, wasBulkActionInitiatedLocally} from '@userActions/BulkAction';
+import {buildBulkActionOnyxData, clearBulkAction, sendBulkActionSummaryFromConcierge, wasBulkActionInitiatedLocally} from '@userActions/BulkAction';
+import type * as BulkActionActions from '@userActions/BulkAction';
 import type * as Modal from '@userActions/Modal';
 
 import CONST from '@src/CONST';
@@ -13,9 +14,11 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import React from 'react';
 import Onyx from 'react-native-onyx';
 
+import getOnyxValue from '../utils/getOnyxValue';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
 jest.mock('@userActions/BulkAction', () => ({
+    ...jest.requireActual<typeof BulkActionActions>('@userActions/BulkAction'),
     sendBulkActionSummaryFromConcierge: jest.fn(),
     clearBulkAction: jest.fn(),
     wasBulkActionInitiatedLocally: jest.fn(() => false),
@@ -67,6 +70,28 @@ describe('BulkActionStatusManager', () => {
         jest.clearAllMocks();
         jest.mocked(wasBulkActionInitiatedLocally).mockImplementation(() => false);
         await Onyx.clear();
+    });
+
+    it.each([
+        {result: 'is done', finishedBulkAction: {state: CONST.BULK_ACTION.STATE.DONE, action: CONST.SEARCH.BULK_ACTION_TYPES.APPROVE, total: 2}},
+        {result: 'failed to start', finishedBulkAction: {state: CONST.BULK_ACTION.STATE.FAILED, action: CONST.SEARCH.BULK_ACTION_TYPES.APPROVE}},
+        {result: 'was messaged by Concierge', finishedBulkAction: null},
+    ])('keeps the reports loading until the bulk action $result', async ({finishedBulkAction}) => {
+        // Given a bulk approval of two reports started in this tab
+        const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.APPROVE, undefined, ['1', '2']);
+        render(<BulkActionStatusManager />);
+        await Onyx.update(onyxData.optimisticData);
+        await waitForBatchedUpdatesWithAct();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1`)).toEqual({isActionLoading: true});
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}2`)).toEqual({isActionLoading: true});
+
+        // When it finishes
+        await Onyx.set(`${ONYXKEYS.COLLECTION.BULK_ACTION}${bulkActionID}`, finishedBulkAction);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the user can run another action on them
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}1`)).toEqual({isActionLoading: false});
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}2`)).toEqual({isActionLoading: false});
     });
 
     it('shows the running approval with the option to have Concierge message the result', async () => {

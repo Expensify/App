@@ -1,12 +1,12 @@
 import useOnyx from '@hooks/useOnyx';
 
-import {clearBulkAction, wasBulkActionInitiatedLocally} from '@libs/actions/BulkAction';
+import {clearBulkAction, updateBulkActionReportsLoading, wasBulkActionInitiatedLocally} from '@libs/actions/BulkAction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
 import {isModalActiveOutsideRHPSelector} from '@selectors/Modal';
-import React, {useState} from 'react';
+import React, {useEffect, useState} from 'react';
 
 import BulkActionStatusModal from './BulkActionStatusModal';
 
@@ -14,6 +14,11 @@ import BulkActionStatusModal from './BulkActionStatusModal';
 function BulkActionStatusManager() {
     const [bulkActions] = useOnyx(ONYXKEYS.COLLECTION.BULK_ACTION);
     const [openBulkActionID, setOpenBulkActionID] = useState<string | undefined>();
+
+    useEffect(() => {
+        updateBulkActionReportsLoading(bulkActions);
+    }, [bulkActions]);
+
     const [isAnyOtherModalActive] = useOnyx(ONYXKEYS.RAM_ONLY_MODAL, {selector: isModalActiveOutsideRHPSelector});
 
     // A record that already existed when this tab loaded resurfaces after a reload. One started in another tab
