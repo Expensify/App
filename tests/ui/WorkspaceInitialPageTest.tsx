@@ -1,8 +1,11 @@
 import {render, screen} from '@testing-library/react-native';
 
 import HighlightableMenuItem from '@components/HighlightableMenuItem';
+import DebugTabViewPlaceholder from '@components/Navigation/DebugTabViewPlaceholder';
 import NavigationSectionHeader from '@components/Navigation/NavigationSectionHeader';
+import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
+import ScrollView from '@components/ScrollView';
 
 import {openPolicyInitialPage} from '@libs/actions/Policy/Policy';
 
@@ -20,6 +23,7 @@ import createMock from '../utils/createMock';
 const mockFullPageNotFoundView = jest.fn(({children}: {children: React.ReactNode}) => children);
 let mockActiveRoute: string | undefined;
 let mockIsWorkspacesTabFocused = true;
+let mockShouldUseNarrowLayout = true;
 
 jest.mock('@libs/actions/Policy/Policy', () => ({
     clearErrors: jest.fn(),
@@ -55,7 +59,7 @@ jest.mock('@hooks/useNetwork', () => jest.fn(() => ({isOffline: false})));
 jest.mock('@hooks/useOnyx', () => () => [undefined]);
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false, isBetaEnabledOrUnknown: () => false}));
 jest.mock('@hooks/usePolicyConnectionsPrefetch', () => jest.fn());
-jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: true}));
+jest.mock('@hooks/useResponsiveLayout', () => () => ({shouldUseNarrowLayout: mockShouldUseNarrowLayout}));
 jest.mock('@hooks/useSingleExecution', () => () => ({singleExecution: (callback: () => void) => callback, isExecuting: false}));
 jest.mock('@hooks/useThemeStyles', () => () => ({
     alignItemsCenter: {},
@@ -81,6 +85,7 @@ jest.mock('@components/BlockingViews/FullPageNotFoundView', () => (props: {child
 jest.mock('@components/Avatar/UserAvatar', () => jest.fn(() => null));
 jest.mock('@components/Avatar/WorkspaceAvatar', () => jest.fn(() => null));
 jest.mock('@components/Navigation/AccountAvatarButton', () => jest.fn(() => null));
+jest.mock('@components/Navigation/DebugTabViewPlaceholder', () => jest.fn(() => null));
 jest.mock('@components/HighlightableMenuItem', () => jest.fn());
 jest.mock('@components/Text', () => jest.fn(() => null));
 jest.mock('@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps', () => () => ({}));
@@ -120,6 +125,7 @@ describe('WorkspaceInitialPage', () => {
         jest.mocked(HighlightableMenuItem).mockReset();
         mockActiveRoute = undefined;
         mockIsWorkspacesTabFocused = true;
+        mockShouldUseNarrowLayout = true;
     });
 
     it('waits for route params before fetching policy data', () => {
@@ -165,6 +171,62 @@ describe('WorkspaceInitialPage', () => {
             {text: 'workspace.moreFeatures.configureSection.title', isSectionTitle: true},
             {text: 'workspace.common.moreFeatures', isSectionTitle: false},
         ]);
+    });
+
+    it('reserves banner space after the menu only on wide layouts, including after resizing', () => {
+        // Given a workspace whose bottom menu row must stay above the wide debug banner
+        const policy = createMock<Policy>({id: '1', name: 'Track workspace', type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN});
+        const props = createMock<React.ComponentProps<typeof WorkspaceInitialPage>>({policy, route: {params: {policyID: policy.id}}});
+        const getPage = () => (
+            <OnyxListItemProvider>
+                <WorkspaceInitialPage {...props} />
+            </OnyxListItemProvider>
+        );
+        mockShouldUseNarrowLayout = false;
+
+        // When the wide workspace sidebar renders
+        const {rerender} = render(getPage());
+
+        // Then one Workspaces placeholder follows the scroll viewport, rather than scrolling with the menu
+        const scrollView = screen.UNSAFE_getByType(ScrollView);
+        const placeholder = screen.UNSAFE_getByType(DebugTabViewPlaceholder);
+        expect(placeholder.props.selectedTab).toBe(NAVIGATION_TABS.WORKSPACES);
+        expect(placeholder.parent).toBe(scrollView.parent);
+        expect(placeholder.parent?.children.indexOf(placeholder)).toBeGreaterThan(scrollView.parent?.children.indexOf(scrollView) ?? -1);
+        expect(scrollView.findAll((node) => node.type === DebugTabViewPlaceholder)).toHaveLength(0);
+        expect(getRenderedMenuEntries().at(-1)?.text).toBe('workspace.common.moreFeatures');
+
+        // When the same page switches to narrow layout
+        mockShouldUseNarrowLayout = true;
+        rerender(getPage());
+
+        // Then no local placeholder mounts, because the navigator already reserves the banner height
+        expect(screen.UNSAFE_queryAllByType(DebugTabViewPlaceholder)).toHaveLength(0);
+
+        // When the page becomes wide again
+        mockShouldUseNarrowLayout = false;
+        rerender(getPage());
+
+        // Then the reservation returns exactly once
+        expect(screen.UNSAFE_getAllByType(DebugTabViewPlaceholder)).toHaveLength(1);
+    });
+
+    it('does not reserve banner space on the not-found view', () => {
+        // Given a wide workspace page whose policy is unavailable
+        mockShouldUseNarrowLayout = false;
+        mockFullPageNotFoundView.mockImplementationOnce(({children, shouldShow}: {children: React.ReactNode; shouldShow?: boolean}) => (shouldShow ? null : children));
+        const props = createMock<React.ComponentProps<typeof WorkspaceInitialPage>>({route: {params: {policyID: '1'}}});
+
+        // When the page displays its blocking view
+        render(
+            <OnyxListItemProvider>
+                <WorkspaceInitialPage {...props} />
+            </OnyxListItemProvider>,
+        );
+
+        // Then the placeholder is suppressed together with the unavailable menu
+        expect(mockFullPageNotFoundView).toHaveBeenCalledWith(expect.objectContaining({shouldShow: true}));
+        expect(screen.UNSAFE_queryAllByType(DebugTabViewPlaceholder)).toHaveLength(0);
     });
 
     it.each([CONST.POLICY.TYPE.PERSONAL, undefined])('shows no section titles when the policy is not a group policy: %s', (type) => {

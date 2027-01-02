@@ -2,6 +2,7 @@ import FullPageNotFoundView from '@components/BlockingViews/FullPageNotFoundView
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import HighlightableMenuItem from '@components/HighlightableMenuItem';
 import AccountAvatarButton from '@components/Navigation/AccountAvatarButton';
+import DebugTabViewPlaceholder from '@components/Navigation/DebugTabViewPlaceholder';
 import useFlatNavSidebarRowProps from '@components/Navigation/FlatNavigationBar/useFlatNavSidebarRowProps';
 import NAVIGATION_TABS from '@components/Navigation/NavigationTabBar/NAVIGATION_TABS';
 import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomContent/useTabRootScreenWrapperProps';
@@ -168,6 +169,7 @@ function DomainInitialPage({route}: DomainInitialPageProps) {
                         })}
                     </View>
                 </ScrollView>
+                {!shouldUseNarrowLayout && <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.WORKSPACES} />}
             </FullPageNotFoundView>
         </ScreenWrapper>
     );

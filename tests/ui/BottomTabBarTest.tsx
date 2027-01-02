@@ -330,11 +330,11 @@ describe('DebugTabView', () => {
             expect(StyleSheet.flatten(placeholder?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
         });
 
-        it('does not reserve bottom space for the top-anchored Account banner', async () => {
+        it('reserves space for the Account banner at the bottom of the sidebar', async () => {
             // Given a wide Account tab with a contact method error
             setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
 
-            // When the real banner and the bottom placeholder are rendered
+            // When the real banner and the placeholder the Account page renders after its list are rendered
             renderWithNavigation(
                 <NavigatorTabBarVisibleContext.Provider value>
                     <DebugTabView selectedTab={NAVIGATION_TABS.SETTINGS} />
@@ -342,16 +342,63 @@ describe('DebugTabView', () => {
                 </NavigatorTabBarVisibleContext.Provider>,
             );
 
-            // Then the banner shows, but no invisible bottom copy leaves a gap
+            // Then the banner shows, and an invisible copy in normal flow keeps its height so the last menu item stays above it
             expect(await screen.findByTestId('DebugTabView')).toBeOnTheScreen();
-            expect(screen.getAllByText("There's a problem with a contact method", {includeHiddenElements: true})).toHaveLength(1);
+            expect(screen.getAllByText("There's a problem with a contact method", {includeHiddenElements: true})).toHaveLength(2);
+            const placeholder = screen.UNSAFE_getAllByType(View).find((view) => view.props['aria-hidden'] === true && view.props.pointerEvents === 'none');
+            expect(placeholder).toBeDefined();
+            expect(StyleSheet.flatten(placeholder?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
         });
 
-        it('positions at sidebar width for settings tab', async () => {
+        it('reserves the Workspaces sidebar banner height in normal flow', async () => {
+            // Given a wide workspace detail sidebar with a mapped account warning
+            setMockFocusedTab(SCREENS.WORKSPACE.INITIAL);
+
+            // When the page requests space for the Workspaces banner
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.WORKSPACES} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then the hidden copy reserves its rendered height without floating over the menu
+            expect(await screen.findByText("There's a problem with a contact method", {includeHiddenElements: true})).toBeTruthy();
+            const placeholders = screen.UNSAFE_getAllByType(View).filter((view) => view.props['aria-hidden'] === true && view.props.pointerEvents === 'none');
+            expect(placeholders).toHaveLength(1);
+            expect(StyleSheet.flatten(placeholders.at(0)?.props.style)).not.toEqual(expect.objectContaining({position: 'absolute'}));
+        });
+
+        it.each([
+            {reason: 'debug mode is disabled', isDebugModeEnabled: false, isNavigatorVisible: true, hasMessage: true},
+            {reason: 'the navigator is hidden', isDebugModeEnabled: true, isNavigatorVisible: false, hasMessage: true},
+            {reason: 'there is no mapped warning', isDebugModeEnabled: true, isNavigatorVisible: true, hasMessage: false},
+        ])('does not reserve Workspaces space when $reason', async ({isDebugModeEnabled, isNavigatorVisible, hasMessage}) => {
+            // Given a wide details page whose real debug banner cannot be shown
+            setMockFocusedTab(SCREENS.WORKSPACE.INITIAL);
+            await Onyx.set(ONYXKEYS.IS_DEBUG_MODE_ENABLED, isDebugModeEnabled);
+            if (!hasMessage) {
+                await Onyx.set(ONYXKEYS.LOGINS, null);
+            }
+
+            // When its placeholder is rendered
+            renderWithNavigation(
+                <NavigatorTabBarVisibleContext.Provider value={isNavigatorVisible}>
+                    <DebugTabViewPlaceholder selectedTab={NAVIGATION_TABS.WORKSPACES} />
+                </NavigatorTabBarVisibleContext.Provider>,
+            );
+
+            // Then no hidden banner container leaves an empty reservation
+            expect(screen.UNSAFE_queryAllByType(View).filter((view) => view.props['aria-hidden'] === true && view.props.pointerEvents === 'none')).toHaveLength(0);
+        });
+
+        it('anchors the settings banner to the bottom of the sidebar, clear of the Account header', async () => {
+            // Given a wide Account tab with a contact method error
             setMockFocusedTab(NAVIGATORS.SETTINGS_SPLIT_NAVIGATOR);
 
+            // When the banner is rendered
             renderWithNavigation(<DebugTabView selectedTab={NAVIGATION_TABS.SETTINGS} />);
 
+            // Then it sits at the bottom of the sidebar at the sidebar's width, so it can't cover the header with the account switcher
             const container = await screen.findByTestId('DebugTabViewContainer');
             expect(container.props.pointerEvents).toBe('box-none');
             const style: unknown = container.props.style;
@@ -360,11 +407,12 @@ describe('DebugTabView', () => {
             }
             expect(style.at(0)).toEqual(
                 expect.objectContaining({
-                    top: 0,
+                    bottom: 0,
                     left: variables.navigationTabBarSize,
                     width: variables.sideBarWithLHBWidth - variables.cropBorderWidth,
                 }),
             );
+            expect(style.at(0)).not.toHaveProperty('top');
         });
 
         it('positions at full width for workspaces tab', async () => {
