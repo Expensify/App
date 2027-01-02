@@ -141,6 +141,7 @@ function canApprove(report: Report, currentUserAccountID: number, reportMetadata
 function canPay(
     report: Report,
     isReportArchived: boolean,
+    isPaymentWaitingOnBankAccount: boolean,
     currentUserAccountID: number,
     currentUserLogin: string,
     bankAccountList: OnyxEntry<BankAccountList>,
@@ -169,7 +170,7 @@ function canPay(
     const isSubmittedWithoutApprovalsEnabled = !isApprovalEnabled && isProcessing;
     const isApproved = isReportApproved({report}) || isSubmittedWithoutApprovalsEnabled;
     const isClosed = isClosedReport(report);
-    const isReportFinished = (isApproved || isClosed) && !report.isWaitingOnBankAccount;
+    const isReportFinished = (isApproved || isClosed) && !isPaymentWaitingOnBankAccount;
     const spendBreakdown = getMoneyRequestSpendBreakdown(report);
     const {reimbursableSpend, nonReimbursableSpend} = spendBreakdown;
     const isReimbursed = isSettled(report);
@@ -214,7 +215,7 @@ function canPay(
     return invoiceReceiverPolicy?.role === CONST.POLICY.ROLE.ADMIN && reimbursableSpend > 0;
 }
 
-function canExport(report: Report, currentUserLogin: string, policy?: Policy, transactions?: Transaction[], isExportInProgress = false) {
+function canExport(report: Report, currentUserLogin: string, isPaymentWaitingOnBankAccount: boolean, policy?: Policy, transactions?: Transaction[], isExportInProgress = false) {
     if (isExportInProgress) {
         return false;
     }
@@ -241,7 +242,7 @@ function canExport(report: Report, currentUserLogin: string, policy?: Policy, tr
         return false;
     }
 
-    if (report.isWaitingOnBankAccount) {
+    if (isPaymentWaitingOnBankAccount) {
         return false;
     }
 
@@ -267,6 +268,7 @@ function getReportPreviewAction({
     isDEWSubmitPending,
     violationsData,
     reportMetadata,
+    isWaitingOnBankAccount,
     isExportInProgress,
     ownerLogin,
     rules,
@@ -288,6 +290,9 @@ function getReportPreviewAction({
     isExportInProgress?: boolean;
     ownerLogin: string | undefined;
     rules: OnyxCollection<Rule>;
+
+    /** Whether the report was paid and the payment waits for the payee to add a bank account, read from the report's name value pairs */
+    isWaitingOnBankAccount: boolean;
 }): ValueOf<typeof CONST.REPORT.REPORT_PREVIEW_ACTIONS> {
     if (!report) {
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.VIEW;
@@ -331,10 +336,10 @@ function getReportPreviewAction({
         }
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.APPROVE;
     }
-    if (canPay(report, isReportArchived, currentUserAccountID, currentUserLogin, bankAccountList, transactions, policy, invoiceReceiverPolicy)) {
+    if (canPay(report, isReportArchived, isWaitingOnBankAccount, currentUserAccountID, currentUserLogin, bankAccountList, transactions, policy, invoiceReceiverPolicy)) {
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.PAY;
     }
-    if (canExport(report, currentUserLogin, policy, transactions, isExportInProgress)) {
+    if (canExport(report, currentUserLogin, isWaitingOnBankAccount, policy, transactions, isExportInProgress)) {
         return CONST.REPORT.REPORT_PREVIEW_ACTIONS.EXPORT_TO_ACCOUNTING;
     }
 

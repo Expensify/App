@@ -28,6 +28,7 @@ import {
     getReportOrDraftReport,
     isPolicyExpenseChat,
     isReportOutstanding,
+    isReportWaitingOnBankAccount,
     isSelfDM,
 } from '@libs/ReportUtils';
 import {
@@ -189,8 +190,9 @@ function useReportPickerActions({
     );
     // Mark the report the Report field shows. When saving would start a new report, e.g. for a scan in the ASAP Submit beta, nothing is
     // marked, so picking the chat's open report writes it to the expense instead of only closing the picker.
+    const isChatIOUReportWaitingOnBankAccount = isReportWaitingOnBankAccount(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${participantReport?.iouReportID}`]);
     const outstandingReportID = isPolicyExpenseChat(participantReport)
-        ? getDefaultMoneyRequestReport(candidateReport, participantReport, isScanRequest(transaction), isASAPSubmitBetaEnabled, rules, action)?.reportID
+        ? getDefaultMoneyRequestReport(candidateReport, participantReport, isScanRequest(transaction), isASAPSubmitBetaEnabled, rules, action, isChatIOUReportWaitingOnBankAccount)?.reportID
         : participantReportID;
     // An unreported expense has no report to mark, so the self DM a draft may still point at is left out.
     const transactionReportID = isUnreported ? undefined : transactionReport?.reportID;

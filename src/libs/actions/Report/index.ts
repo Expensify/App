@@ -251,6 +251,7 @@ import type {
     PolicyTagLists,
     RecentlyUsedReportFields,
     Report,
+    ReportNameValuePairs,
     ReportAction,
     ReportLoadingState,
     ReportUserIsTyping,
@@ -531,6 +532,7 @@ type MergeReportsProps = {
     allReportActions?: Record<string, OnyxEntry<ReportActions>>;
     hash?: number;
     bankAccountList: OnyxEntry<BankAccountList>;
+    allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
     rules: OnyxCollection<Rule>;
     cardList: OnyxEntry<CardList>;
     isTrackIntentUser: boolean | undefined;
@@ -8088,6 +8090,7 @@ type DeleteAppReportProps = {
     reportTransactions: Record<string, Transaction>;
     allTransactionViolations: OnyxCollection<TransactionViolations>;
     bankAccountList: OnyxEntry<BankAccountList>;
+    allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
     delegateAccountID: number | undefined;
     hash?: number;
     isChatReportArchived: boolean;
@@ -8166,6 +8169,7 @@ function clearChatIOUReportID(
     currentUserAccountIDParam: number,
     allTransactionViolations: OnyxCollection<TransactionViolations>,
     bankAccountList: OnyxEntry<BankAccountList>,
+    allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     isChatReportArchived: boolean,
 ) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [];
@@ -8190,6 +8194,7 @@ function clearChatIOUReportID(
                     allTransactionViolations,
                     bankAccountList,
                     isChatReportArchived,
+                    allReportNameValuePairs,
                 ),
                 ...(shouldClearChatIOUReportID ? {iouReportID: null} : {}),
             },
@@ -8219,6 +8224,7 @@ function deleteAppReport({
     reportTransactions,
     allTransactionViolations,
     bankAccountList,
+    allReportNameValuePairs,
     delegateAccountID,
     hash,
     isChatReportArchived,
@@ -8583,6 +8589,7 @@ function deleteAppReport({
         currentUserAccountIDParam,
         allTransactionViolations,
         bankAccountList,
+        allReportNameValuePairs,
         isChatReportArchived,
     );
     optimisticData.push(...clearChatIOUOptimisticData);
@@ -10029,6 +10036,7 @@ function mergeReports({
     allTransactionViolation,
     allReportsTransactions,
     bankAccountList,
+    allReportNameValuePairs,
     allReports: allReportsParam,
     allReportActions = {},
     rules,
@@ -10169,6 +10177,7 @@ function mergeReports({
         accountID,
         allTransactionViolation,
         bankAccountList,
+        allReportNameValuePairs,
         isChatReportArchived,
     );
     deleteOptimisticData.push(...clearChatIOUOptimisticData);

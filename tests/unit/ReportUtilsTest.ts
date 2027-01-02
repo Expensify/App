@@ -333,6 +333,7 @@ import type {Icon, OnyxValueWithOfflineFeedback} from '@src/types/onyx/OnyxCommo
 import type {ACHAccount, PolicyReportField} from '@src/types/onyx/Policy';
 import type {Participant, Participants, ReportCollectionDataSet} from '@src/types/onyx/Report';
 import type {ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
+import type {SearchReport, SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {ReceiptErrors, TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
 import type CollectionDataSet from '@src/types/utils/CollectionDataSet';
 import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
@@ -2621,7 +2622,6 @@ describe('ReportUtils', () => {
                 ownerAccountID: 1,
                 isPinned: false,
                 isOwnPolicyExpenseChat: true,
-                isWaitingOnBankAccount: false,
                 policyID: '1',
             };
 
@@ -2647,7 +2647,6 @@ describe('ReportUtils', () => {
                     ownerAccountID: 1,
                     isPinned: false,
                     isOwnPolicyExpenseChat: true,
-                    isWaitingOnBankAccount: false,
                     policyID: '1',
                 };
 
@@ -4916,7 +4915,6 @@ describe('ReportUtils', () => {
             const report = {
                 ...LHNTestUtils.getFakeReport(),
                 ownerAccountID: currentUserAccountID,
-                isWaitingOnBankAccount: true,
             };
             expect(requiresAttentionFromCurrentUser(report, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(false);
         });
@@ -4925,7 +4923,6 @@ describe('ReportUtils', () => {
             const report = {
                 ...LHNTestUtils.getFakeReport(),
                 ownerAccountID: currentUserAccountID,
-                isWaitingOnBankAccount: false,
             };
             expect(requiresAttentionFromCurrentUser(report, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(false);
         });
@@ -4934,7 +4931,6 @@ describe('ReportUtils', () => {
             const report = {
                 ...LHNTestUtils.getFakeReport(),
                 ownerAccountID: 97,
-                isWaitingOnBankAccount: true,
             };
             expect(requiresAttentionFromCurrentUser(report, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(false);
         });
@@ -4985,7 +4981,6 @@ describe('ReportUtils', () => {
                 ...LHNTestUtils.getFakeReport(),
                 ownerAccountID: 99,
                 hasOutstandingChildRequest: true,
-                isWaitingOnBankAccount: false,
             };
             expect(requiresAttentionFromCurrentUser(report, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(true);
         });
@@ -6295,7 +6290,6 @@ describe('ReportUtils', () => {
                     reportID: 'waitingOnBankAccountReport',
                     type: CONST.REPORT.TYPE.EXPENSE,
                     ownerAccountID: currentUserAccountID,
-                    isWaitingOnBankAccount: true,
                     stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                     statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 };
@@ -6308,6 +6302,9 @@ describe('ReportUtils', () => {
                     iouReportID: waitingReport.reportID,
                 };
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, waitingReport);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`, {
+                    expensify_waitingOnEmployeeBankAccount: true,
+                });
                 await waitForBatchedUpdates();
 
                 // When the submitter opens the expense options in their workspace chat
@@ -6318,6 +6315,7 @@ describe('ReportUtils', () => {
                 expect(canRequestMoney(waitingReport, undefined, [], undefined, currentUserAccountID)).toBe(false);
 
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, null);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`, null);
             });
 
             it("it is an expense report tied to user's own policy expense chat", () => {
@@ -21900,6 +21898,25 @@ describe('ReportUtils', () => {
     });
 
     describe('buildOptimisticReportPreview', () => {
+        it('stores the waiting message when creating and updating a preview until cancellation', () => {
+            // Given an unpaid report whose payment is waiting for a bank account
+            const report: Report = {reportID: '4200', type: CONST.REPORT.TYPE.IOU, ownerAccountID: 1, managerID: 2, total: 4200, currency: CONST.CURRENCY.USD};
+            const pairs = {
+                // eslint-disable-next-line hosted/naming-convention -- Auth supplies this key.
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]: {expensify_waitingOnEmployeeBankAccount: true},
+            };
+
+            // When a preview is created, refreshed and then refreshed after cancellation
+            const preview = buildOptimisticReportPreview(undefined, report, getCurrencyDecimalsLocal, undefined, '', null, undefined, undefined, pairs);
+            const refreshed = updateReportPreview(report, preview, getCurrencyDecimalsLocal, false, '', undefined, pairs);
+            const cancelled = updateReportPreview(report, refreshed, getCurrencyDecimalsLocal);
+
+            // Then only the canceled payment should show an outstanding balance
+            expect(getReportActionHtml(preview)).toContain('to add a personal bank account');
+            expect(getReportActionHtml(refreshed)).toBe(getReportActionHtml(preview));
+            expect(getReportActionHtml(cancelled)).toContain('owes');
+        });
+
         it('should include childOwnerAccountID and childManagerAccountID that matches with iouReport data', () => {
             const chatReport: Report = {
                 ...createRandomReport(100, undefined),
@@ -24594,7 +24611,7 @@ describe('ReportUtils', () => {
             const report = await buildReusableReport();
 
             // When the beta is enabled
-            const result = shouldCreateNewMoneyRequestReport(report, report, true, true, undefined);
+            const result = shouldCreateNewMoneyRequestReport(report, report, true, true, undefined, false);
 
             // Then a new report is created instead of adding to the existing one
             expect(result).toBe(true);
@@ -24605,7 +24622,7 @@ describe('ReportUtils', () => {
             const report = await buildReusableReport();
 
             // When the beta is disabled
-            const result = shouldCreateNewMoneyRequestReport(report, report, true, false, undefined);
+            const result = shouldCreateNewMoneyRequestReport(report, report, true, false, undefined, false);
 
             // Then the existing report is reused
             expect(result).toBe(false);
@@ -24647,7 +24664,7 @@ describe('ReportUtils', () => {
             const candidate = {...olderReport, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE};
 
             // When resolving a default for an action saved through the builder
-            const defaultReport = getDefaultMoneyRequestReport(candidate, undefined, false, false, undefined, action);
+            const defaultReport = getDefaultMoneyRequestReport(candidate, undefined, false, false, undefined, action, false);
 
             // Then confirmation and picker both fall back to creating a new report
             expect(defaultReport).toBeUndefined();
@@ -24688,7 +24705,7 @@ describe('ReportUtils', () => {
                 undefined,
                 reports,
             );
-            const defaultReport = getDefaultMoneyRequestReport(candidate, undefined, false, false, undefined, CONST.IOU.ACTION.EDIT);
+            const defaultReport = getDefaultMoneyRequestReport(candidate, undefined, false, false, undefined, CONST.IOU.ACTION.EDIT, false);
 
             // Then editing neither automatically selects a fallback nor runs the builder's checks
             expect(absentCandidate).toBeUndefined();
@@ -24738,6 +24755,7 @@ describe('ReportUtils', () => {
             isChatReportArchived: false,
             isASAPSubmitBetaEnabled: false,
             rules: undefined,
+            isWaitingOnBankAccount: false,
             ...overrides,
         });
 
@@ -25161,7 +25179,6 @@ describe('ReportUtils', () => {
             total: 10000,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-            isWaitingOnBankAccount: true,
         };
         const reimbursementQueuedAction: ReportAction = {
             ...LHNTestUtils.getFakeReportAction(),
@@ -25176,6 +25193,7 @@ describe('ReportUtils', () => {
         await Promise.all([
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport),
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport),
+            Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {expensify_waitingOnEmployeeBankAccount: true}),
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`, {
                 [reimbursementQueuedAction.reportActionID]: reimbursementQueuedAction,
             }),
@@ -25226,7 +25244,6 @@ describe('ReportUtils', () => {
             total: 10000,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-            isWaitingOnBankAccount: false,
         };
         const reimbursementQueuedAction: ReportAction = {
             ...LHNTestUtils.getFakeReportAction(),
@@ -25486,7 +25503,6 @@ describe('ReportUtils', () => {
             const expenseReport: Report = {
                 ...createExpenseReport(1234),
                 isPinned: false,
-                isWaitingOnBankAccount: false,
                 hasOutstandingChildRequest: false,
             };
 
@@ -26959,7 +26975,6 @@ describe('ReportUtils', () => {
             total: 10000,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-            isWaitingOnBankAccount: false,
             policyID,
         };
         const pendingTransaction: Transaction = {
@@ -27187,7 +27202,6 @@ describe('ReportUtils', () => {
             total: 10000,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-            isWaitingOnBankAccount: true,
             policyID,
         };
         const reimbursementQueuedAction: ReportAction = {
@@ -27203,6 +27217,7 @@ describe('ReportUtils', () => {
         await Promise.all([
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport),
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${expenseReportID}`, expenseReport),
+            Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${expenseReportID}`, {expensify_waitingOnEmployeeBankAccount: true}),
             Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${chatReport.reportID}`, {
                 [reimbursementQueuedAction.reportActionID]: reimbursementQueuedAction,
             }),
@@ -27734,17 +27749,21 @@ describe('ReportUtils', () => {
                 expect(result).toMatch(/with personal account 7890$/);
             });
 
-            it('matches the localized getReportPreviewMessage output when translated to English for a report preview action', () => {
-                // Given a settled report whose preview action message says it was paid with Expensify
+            it.each([
+                {html: 'paid with Expensify', isWaitingOnBankAccount: false},
+                {html: '', isWaitingOnBankAccount: true},
+            ])('matches the localized wallet preview for a settled report (waiting: $isWaitingOnBankAccount)', ({html, isWaitingOnBankAccount}) => {
+                // Given a settled report with either a wallet payment message or a waiting flag
                 const englishTranslate: LocalizedTranslate = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
                 const reportPreviewAction = createMock<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW>>({
                     ...LHNTestUtils.getFakeReportAction(),
                     actionName: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW,
                     originalMessage: {linkedReportID: settledReport.reportID},
-                    message: [{html: 'paid with Expensify', text: 'paid with Expensify', type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
+                    message: [{html, text: html, type: CONST.REPORT.MESSAGE.TYPE.COMMENT}],
                 });
                 const params = {
                     reportOrID: settledReport,
+                    isWaitingOnBankAccount,
                     iouReportAction: reportPreviewAction,
                     originalReportAction: reportPreviewAction,
                     policy: settledPolicy,
@@ -29265,13 +29284,13 @@ describe('ReportUtils', () => {
                 managerID: friendAccountID,
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-                isWaitingOnBankAccount: true,
                 ...overrides,
             };
 
             await Onyx.clear();
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserEmail});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {expensify_waitingOnEmployeeBankAccount: true});
             await waitForBatchedUpdates();
         }
 
@@ -29347,7 +29366,6 @@ describe('ReportUtils', () => {
                 total: 10000,
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-                isWaitingOnBankAccount: true,
             };
 
             // REIMBURSEMENT_QUEUED with EXPENSIFY payment type = P2P wallet payment
@@ -29362,7 +29380,11 @@ describe('ReportUtils', () => {
             };
 
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserEmail});
-            await Promise.all([Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport), Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport)]);
+            await Promise.all([
+                Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport),
+                Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport),
+                Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_waitingOnEmployeeBankAccount: true}),
+            ]);
             await waitForBatchedUpdates();
 
             // Verify GBR shows in LHN
@@ -29418,7 +29440,6 @@ describe('ReportUtils', () => {
                 total: 10000,
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-                isWaitingOnBankAccount: false,
             };
 
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserEmail});
@@ -35222,7 +35243,6 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 managerID: undefined,
-                isWaitingOnBankAccount: false,
                 ...overrides,
             });
         }
@@ -35237,7 +35257,6 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 managerID: MANAGER_ID,
-                isWaitingOnBankAccount: false,
                 ...overrides,
             });
         }
@@ -35252,7 +35271,6 @@ describe('ReportUtils', () => {
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 managerID: MANAGER_ID,
-                isWaitingOnBankAccount: false,
                 ...overrides,
             });
         }
@@ -35381,7 +35399,6 @@ describe('ReportUtils', () => {
                 ...makeOpenReport(),
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
-                isWaitingOnBankAccount: false,
             } as Report;
             expect(canMergeReports([makeOpenReport(), settled], USER_ID, undefined, undefined, undefined, undefined, adminPolicy)).toBe(false);
         });
@@ -35619,18 +35636,63 @@ describe('ReportUtils', () => {
             expect(result).toBe(false);
         });
 
-        it.each(['isWaitingOnBankAccount', 'isWaitingForCancelledReimbursement'] as const)('rejects approved reports with %s', (flag) => {
+        it('rejects approved reports with isWaitingForCancelledReimbursement', () => {
             // Given approved reports with a reimbursement still processing on one report.
             const approved = makeApprovedReport();
-            const waitingReport = makeApprovedReport({[flag]: true});
+            const waitingReport = makeApprovedReport({isWaitingForCancelledReimbursement: true});
 
             // When an admin checks both a mixed selection and two reports waiting for payment.
             const mixedResult = canMergeReports([approved, waitingReport], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
-            const allWaitingResult = canMergeReports([waitingReport, makeApprovedReport({[flag]: true})], USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
+            const allWaitingResult = canMergeReports(
+                [waitingReport, makeApprovedReport({isWaitingForCancelledReimbursement: true})],
+                USER_ID,
+                undefined,
+                undefined,
+                undefined,
+                undefined,
+                adminPolicy,
+            );
 
             // Then neither selection can delete reports tied to an active reimbursement.
             expect(mixedResult).toBe(false);
             expect(allWaitingResult).toBe(false);
+        });
+
+        it('rejects approved reports whose payment waits on a bank account', () => {
+            // Given approved reports whose name value pairs say a payment waits on the payee's bank account.
+            const approved = makeApprovedReport();
+            const waitingReport = makeApprovedReport();
+            const otherWaitingReport = makeApprovedReport();
+            const waitingNameValuePairs: ReportNameValuePairs = {expensify_waitingOnEmployeeBankAccount: true};
+            const reportNameValuePairs = {
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`]: waitingNameValuePairs,
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${otherWaitingReport.reportID}`]: waitingNameValuePairs,
+            };
+
+            // When an admin checks both a mixed selection and two reports waiting for payment.
+            const mixedResult = canMergeReports([approved, waitingReport], USER_ID, undefined, undefined, undefined, reportNameValuePairs, adminPolicy);
+            const allWaitingResult = canMergeReports([waitingReport, otherWaitingReport], USER_ID, undefined, undefined, undefined, reportNameValuePairs, adminPolicy);
+
+            // Then neither selection can delete reports tied to an active reimbursement.
+            expect(mixedResult).toBe(false);
+            expect(allWaitingResult).toBe(false);
+        });
+
+        it('rejects approved Search snapshot reports whose payment waits on a bank account', () => {
+            // Given an approved Search snapshot report that carries the waiting on bank account flag itself.
+            const approved = makeApprovedReport();
+            const waitingSnapshotReport: SearchReport = {...makeApprovedReport(), isWaitingOnBankAccount: true};
+
+            // When Search supplies the snapshot but a live merge sees only the cached report after cancellation.
+            const reports = [approved, waitingSnapshotReport];
+            const searchData: SearchResultDataType = {};
+            searchData[`${ONYXKEYS.COLLECTION.REPORT}${waitingSnapshotReport.reportID}`] = waitingSnapshotReport;
+            const searchResult = canMergeReports(reports, USER_ID, undefined, undefined, undefined, undefined, adminPolicy, searchData);
+            const liveResult = canMergeReports(reports, USER_ID, undefined, undefined, undefined, undefined, adminPolicy);
+
+            // Then only Search honors the snapshot flag. Live merges use the cleared name value pair.
+            expect(searchResult).toBe(false);
+            expect(liveResult).toBe(true);
         });
 
         it('rejects two reimbursed reports for an admin', () => {
@@ -36715,20 +36777,20 @@ describe('hasOutstandingChildRequest', () => {
     it('should return true when the chat has an invoice preview the current user can pay', () => {
         // When checking the chat for outstanding child requests
         // Then the payable invoice counts as an outstanding child request
-        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReport, currentUserEmail, currentUserAccountID, undefined, undefined, false)).toBe(true);
+        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReport, currentUserEmail, currentUserAccountID, undefined, undefined, false, undefined)).toBe(true);
     });
 
     it('should return false when the invoice chat report is archived', () => {
         // When the invoice chat is archived
         // Then the invoice is no longer payable, so there is no outstanding child request
-        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReport, currentUserEmail, currentUserAccountID, undefined, undefined, true)).toBe(false);
+        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReport, currentUserEmail, currentUserAccountID, undefined, undefined, true, undefined)).toBe(false);
     });
 
     it('should return false when the linked invoice report is excluded by ID', () => {
         // When the invoice report is passed by ID, it is excluded from the check (callers use this to ask
         // "does the chat have any OTHER outstanding children")
         // Then no other child remains, so there is no outstanding child request
-        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReportID, currentUserEmail, currentUserAccountID, undefined, undefined, false)).toBe(false);
+        expect(hasOutstandingChildRequest(invoiceChatReport, invoiceReportID, currentUserEmail, currentUserAccountID, undefined, undefined, false, undefined)).toBe(false);
     });
 });
 

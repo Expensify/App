@@ -26,6 +26,9 @@ type UseReportPreviewActionDecisionParams = {
     invoiceReceiverPolicy: OnyxEntry<Policy>;
     transactions: Transaction[];
     transactionViolations: OnyxCollection<TransactionViolations>;
+
+    /** Whether a payment of the IOU report waits for the payee to add a bank account */
+    isWaitingOnBankAccount: boolean;
     isPaidAnimationRunning: boolean;
     isApprovedAnimationRunning: boolean;
     isSubmittingAnimationRunning: boolean;
@@ -39,6 +42,7 @@ function useReportPreviewActionDecision({
     invoiceReceiverPolicy,
     transactions,
     transactionViolations,
+    isWaitingOnBankAccount,
     isPaidAnimationRunning,
     isApprovedAnimationRunning,
     isSubmittingAnimationRunning,
@@ -67,6 +71,7 @@ function useReportPreviewActionDecision({
         transactions,
         false,
         isChatReportArchived,
+        isWaitingOnBankAccount,
         invoiceReceiverPolicy,
     );
     const onlyShowPayElsewhere =
@@ -81,6 +86,7 @@ function useReportPreviewActionDecision({
             transactions,
             true,
             isChatReportArchived,
+            isWaitingOnBankAccount,
             invoiceReceiverPolicy,
         );
     const shouldShowPayButton = isPaidAnimationRunning || isIOUPayable || onlyShowPayElsewhere;
@@ -103,6 +109,7 @@ function useReportPreviewActionDecision({
         isExportInProgress: isExpenseReportExportInProgress,
         ownerLogin,
         rules,
+        isWaitingOnBankAccount,
     });
 
     return {reportPreviewAction, canIOUBePaid: isIOUPayable, onlyShowPayElsewhere, shouldShowPayButton, connectedIntegration, isChatReportArchived};

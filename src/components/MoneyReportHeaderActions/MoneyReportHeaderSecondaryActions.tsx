@@ -38,6 +38,7 @@ import usePolicy from '@hooks/usePolicy';
 import usePolicyApprovalRules from '@hooks/usePolicyApprovalRules';
 import useReportBankPaySkippedModal from '@hooks/useReportBankPaySkippedModal';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import useReportIsWaitingOnBankAccount from '@hooks/useReportIsWaitingOnBankAccount';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useShareActions from '@hooks/useShareActions';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
@@ -179,6 +180,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
     const reportActions = getFilteredReportActionsForReportView(unfilteredReportActions);
 
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
+    const isWaitingOnBankAccount = useReportIsWaitingOnBankAccount(moneyRequestReport?.reportID);
 
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
@@ -316,6 +318,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
         Object.values(reportTransactions),
         false,
         isChatReportArchived,
+        isWaitingOnBankAccount,
         invoiceReceiverPolicy,
     );
     const onlyShowPayElsewhere =
@@ -330,6 +333,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
             Object.values(reportTransactions),
             true,
             isChatReportArchived,
+            isWaitingOnBankAccount,
             invoiceReceiverPolicy,
         );
     const shouldShowPayButton = canIOUBePaid || onlyShowPayElsewhere;
@@ -476,6 +480,7 @@ function MoneyReportHeaderSecondaryActionsInner({reportID, primaryAction, isRepo
               rules,
               policyApprovalRules,
               cardList,
+              isWaitingOnBankAccount,
           })
         : [];
 

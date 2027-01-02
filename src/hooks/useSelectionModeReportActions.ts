@@ -44,6 +44,7 @@ import useOutstandingReportsByPolicyID from './useOutstandingReportsByPolicyID';
 import {usePersonalDetail} from './usePersonalDetails';
 import usePolicyApprovalRules from './usePolicyApprovalRules';
 import useReportIsArchived from './useReportIsArchived';
+import useReportIsWaitingOnBankAccount from './useReportIsWaitingOnBankAccount';
 import useSelectionModePayment from './useSelectionModePayment';
 import useStrictPolicyRules from './useStrictPolicyRules';
 
@@ -93,6 +94,7 @@ function useSelectionModeReportActions({
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST);
 
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
+    const isWaitingOnBankAccount = useReportIsWaitingOnBankAccount(report?.reportID);
 
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['Send', 'ThumbsUp', 'Cash', 'ArrowRight'] as const);
 
@@ -112,6 +114,7 @@ function useSelectionModeReportActions({
             transactions,
             onlyShowPayElsewhere,
             isChatReportArchived,
+            isWaitingOnBankAccount,
             invoiceReceiverPolicy,
         );
     const canIOUBePaid = getCanIOUBePaid();
@@ -185,6 +188,7 @@ function useSelectionModeReportActions({
         ownerLogin: submitterLogin,
         rules,
         isOffline,
+        isWaitingOnBankAccount,
     });
 
     const secondaryActions = (() => {
@@ -214,6 +218,7 @@ function useSelectionModeReportActions({
             rules,
             policyApprovalRules,
             cardList,
+            isWaitingOnBankAccount,
         });
     })();
 

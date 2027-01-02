@@ -11,6 +11,7 @@ import type {TranslationParameters, TranslationPaths} from '@src/languages/types
 import ONYXKEYS from '@src/ONYXKEYS';
 import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
 import type {Policy, Report, SearchResults, Transaction} from '@src/types/onyx';
+import type {SearchReport} from '@src/types/onyx/SearchResults';
 
 import Onyx from 'react-native-onyx';
 
@@ -253,23 +254,21 @@ describe('Bill Search', () => {
 
     it('hides the Pay action after a queued payment sets isWaitingOnBankAccount when prior clearing sent false', async () => {
         // Given a cached bill Search snapshot where Search returned isWaitingOnBankAccount and a prior canceled payment cleared it with false
-        const approvedBill: Report = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, isWaitingOnBankAccount: false};
+        const approvedBill: SearchReport = {...bill, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, isWaitingOnBankAccount: false};
         const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}999` as const;
         await Onyx.set(snapshotKey, {search: {type: CONST.SEARCH.DATA_TYPES.BILL}, data: buildBillSearchData([approvedBill])});
-        await Onyx.update([{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, value: {isWaitingOnBankAccount: false}}]);
+
+        // The waiting flag only exists on Search snapshot reports, so the report merges are typed as SearchReport
+        const clearedWaitingFlag: Partial<SearchReport> = {isWaitingOnBankAccount: false};
+        await Onyx.update([{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, value: clearedWaitingFlag}]);
 
         // When PayMoneyRequest queues the payment because the vendor has no bank account and returns isWaitingOnBankAccount: true
-        await Onyx.update([
-            {
-                onyxMethod: Onyx.METHOD.MERGE,
-                key: `${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`,
-                value: {
-                    isWaitingOnBankAccount: true,
-                    stateNum: CONST.REPORT.STATE_NUM.APPROVED,
-                    statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-                },
-            },
-        ]);
+        const queuedPayment: Partial<SearchReport> = {
+            isWaitingOnBankAccount: true,
+            stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+            statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+        };
+        await Onyx.update([{onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.REPORT}${approvedBill.reportID}`, value: queuedPayment}]);
         await waitForBatchedUpdates();
 
         // Then the cached snapshot keeps the key and receives isWaitingOnBankAccount: true, so the bill row drops Pay for View

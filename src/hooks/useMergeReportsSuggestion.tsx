@@ -7,7 +7,7 @@ import {mergeReports} from '@libs/actions/Report';
 import {dismissProductTraining} from '@libs/actions/Welcome';
 import {trackFullstoryEvent} from '@libs/Fullstory/utils';
 import Log from '@libs/Log';
-import {isArchivedReport, isReportPendingDelete} from '@libs/ReportUtils';
+import {isArchivedReport, isReportPendingDelete, isReportWaitingOnBankAccount} from '@libs/ReportUtils';
 import type {SourceReportSelection} from '@libs/shouldSuggestMergeReports';
 import shouldSuggestMergeReports, {canHaveFullSourceReportSelection, getCurrentMergeSelection} from '@libs/shouldSuggestMergeReports';
 import wouldExceedMaxTransactions from '@libs/wouldExceedMaxTransactions';
@@ -15,9 +15,9 @@ import wouldExceedMaxTransactions from '@libs/wouldExceedMaxTransactions';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import {isTrackIntentUserSelector} from '@src/selectors/Onboarding';
-import type {DismissedProductTraining, Report} from '@src/types/onyx';
+import type {DismissedProductTraining, Report, ReportNameValuePairs} from '@src/types/onyx';
 
-import type {OnyxEntry} from 'react-native-onyx';
+import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 import {useLayoutEffect, useRef} from 'react';
@@ -52,7 +52,13 @@ function isReportAvailable(report: OnyxEntry<Report>): report is Report {
     return !!report?.reportID && !isReportPendingDelete(report);
 }
 
-function didReportWorkflowChange(initialReport: Report, currentReport: Report): boolean {
+function didReportWorkflowChange(
+    initialReport: Report,
+    currentReport: Report,
+    initialReportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
+    currentReportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
+): boolean {
+    const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${currentReport.reportID}` as const;
     return (
         initialReport.type !== currentReport.type ||
         initialReport.policyID !== currentReport.policyID ||
@@ -60,7 +66,7 @@ function didReportWorkflowChange(initialReport: Report, currentReport: Report): 
         initialReport.managerID !== currentReport.managerID ||
         initialReport.stateNum !== currentReport.stateNum ||
         initialReport.statusNum !== currentReport.statusNum ||
-        initialReport.isWaitingOnBankAccount !== currentReport.isWaitingOnBankAccount ||
+        isReportWaitingOnBankAccount(initialReportNameValuePairs?.[reportNameValuePairsKey]) !== isReportWaitingOnBankAccount(currentReportNameValuePairs?.[reportNameValuePairsKey]) ||
         initialReport.isWaitingForCancelledReimbursement !== currentReport.isWaitingForCancelledReimbursement
     );
 }
@@ -246,8 +252,9 @@ function useMergeReportsSuggestion() {
                 !currentDestinationPolicyID ||
                 !allReportActions ||
                 wouldExceedExpenseLimit ||
-                (!!confirmedSearchData?.[sourceReportKey] && didReportWorkflowChange(initialSourceReport, currentSourceReport)) ||
-                (!!confirmedSearchData?.[destinationReportKey] && didReportWorkflowChange(initialDestinationReport, currentDestinationReport)) ||
+                (!!confirmedSearchData?.[sourceReportKey] && didReportWorkflowChange(initialSourceReport, currentSourceReport, initialReportNameValuePairs, reportNameValuePairs)) ||
+                (!!confirmedSearchData?.[destinationReportKey] &&
+                    didReportWorkflowChange(initialDestinationReport, currentDestinationReport, initialReportNameValuePairs, reportNameValuePairs)) ||
                 !shouldSuggestMergeReports({
                     sourceReport: currentSourceReport,
                     destinationReport: currentDestinationReport,
@@ -288,6 +295,7 @@ function useMergeReportsSuggestion() {
                     allReportActions,
                     hash,
                     bankAccountList,
+                    allReportNameValuePairs: reportNameValuePairs,
                     rules,
                     cardList,
                     isTrackIntentUser: isTrackIntentUserSelector(introSelected),

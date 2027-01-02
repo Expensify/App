@@ -5963,6 +5963,7 @@ describe('actions/Report', () => {
                 reportTransactions: {[`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`]: transaction},
                 allTransactionViolations: {},
                 bankAccountList: {},
+                allReportNameValuePairs: undefined,
                 delegateAccountID: undefined,
             });
             await waitForBatchedUpdates();
@@ -6052,6 +6053,7 @@ describe('actions/Report', () => {
                 reportTransactions: {},
                 allTransactionViolations: {},
                 bankAccountList: {},
+                allReportNameValuePairs: undefined,
                 delegateAccountID: undefined,
             });
             await waitForBatchedUpdates();
@@ -6166,6 +6168,7 @@ describe('actions/Report', () => {
                 },
                 allTransactionViolations: {},
                 bankAccountList: {},
+                allReportNameValuePairs: undefined,
                 delegateAccountID: undefined,
             });
             await waitForBatchedUpdates();
@@ -6240,6 +6243,7 @@ describe('actions/Report', () => {
                 reportTransactions: {},
                 allTransactionViolations: {},
                 bankAccountList: {},
+                allReportNameValuePairs: undefined,
                 delegateAccountID: undefined,
             });
             await waitForBatchedUpdates();
@@ -7814,7 +7818,6 @@ describe('actions/Report', () => {
                 currency: 'USD',
                 total: -500,
                 ownerAccountID: 1,
-                isWaitingOnBankAccount: false,
                 stateNum: CONST.REPORT.STATE_NUM.OPEN,
                 statusNum: CONST.REPORT.STATUS_NUM.OPEN,
                 ...reportOverrides,
@@ -16895,6 +16898,7 @@ describe('actions/Report', () => {
                 allReportActions,
                 allReportsTransactions,
                 bankAccountList: undefined,
+                allReportNameValuePairs: undefined,
                 isTrackIntentUser: false,
                 personalPolicyOutputCurrency: undefined,
                 selfDMReportActions: undefined,
@@ -16997,6 +17001,7 @@ describe('actions/Report', () => {
                 allReportActions,
                 allReportsTransactions,
                 bankAccountList: undefined,
+                allReportNameValuePairs: undefined,
                 isTrackIntentUser: false,
                 personalPolicyOutputCurrency: undefined,
                 selfDMReportActions: undefined,
@@ -17037,6 +17042,7 @@ describe('actions/Report', () => {
                 allReportActions,
                 allReportsTransactions,
                 bankAccountList: undefined,
+                allReportNameValuePairs: undefined,
                 isTrackIntentUser: false,
                 personalPolicyOutputCurrency: undefined,
                 selfDMReportActions: undefined,
@@ -17120,6 +17126,7 @@ describe('actions/Report', () => {
                 allReportsTransactions,
                 hash: SNAPSHOT_HASH,
                 bankAccountList: undefined,
+                allReportNameValuePairs: undefined,
                 isTrackIntentUser: false,
                 personalPolicyOutputCurrency: undefined,
                 selfDMReportActions: undefined,
@@ -17197,6 +17204,7 @@ describe('actions/Report', () => {
                 allReportActions,
                 allReportsTransactions,
                 bankAccountList: undefined,
+                allReportNameValuePairs: undefined,
                 isTrackIntentUser: false,
                 personalPolicyOutputCurrency: undefined,
                 selfDMReportActions: undefined,

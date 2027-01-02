@@ -553,7 +553,6 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
         case 'isPinned':
         case 'hasParentAccess':
         case 'isDeletedParentAction':
-        case 'isWaitingOnBankAccount':
         case 'canCancelReimbursement':
         case 'isWaitingForCancelledReimbursement':
         case 'hasReportBeenRetracted':
@@ -785,7 +784,6 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 unheldNonReimbursableTotal: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 reimbursableTotal: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 unheldReimbursableTotal: CONST.RED_BRICK_ROAD_PENDING_ACTION,
-                isWaitingOnBankAccount: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 canCancelReimbursement: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 isWaitingForCancelledReimbursement: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 isCancelledIOU: CONST.RED_BRICK_ROAD_PENDING_ACTION,
@@ -831,7 +829,11 @@ function validateReportDraftProperty(key: keyof Report | keyof ReportNameValuePa
                 reopenedAsReportID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
                 // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_statementCardID
                 expensify_statementCardID: CONST.RED_BRICK_ROAD_PENDING_ACTION,
+                // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+                expensify_waitingOnEmployeeBankAccount: CONST.RED_BRICK_ROAD_PENDING_ACTION,
             });
+        case 'expensify_waitingOnEmployeeBankAccount':
+            return validateBoolean(value);
         case 'expensify_text_title':
             return validateObject<ObjectElement<ReportNameValuePairs, 'expensify_text_title'>>(value, {
                 fieldID: 'string',

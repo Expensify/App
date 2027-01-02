@@ -212,6 +212,9 @@ function getInvoicesChatName({
     return getPolicyName({report, policy: receiverPolicy, unavailableTranslation: translate('workspace.common.unavailable')});
 }
 
+/**
+ * @param isInvoiceWaitingOnBankAccount - whether the invoice was paid and the payment waits for the payee to add a bank account
+ */
 function getInvoiceReportName(
     report: OnyxEntry<Report>,
     linkedTransactions: Transaction[],
@@ -219,6 +222,7 @@ function getInvoiceReportName(
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     personalDetailsList: OnyxEntry<PersonalDetailsList>,
+    isInvoiceWaitingOnBankAccount: boolean,
     policy?: OnyxEntry<Policy>,
     invoiceReceiverPolicy?: OnyxEntry<Policy>,
 ): string {
@@ -236,6 +240,7 @@ function getInvoiceReportName(
         translate,
         formatPhoneNumber,
         convertToDisplayString,
+        isWaitingOnBankAccount: isInvoiceWaitingOnBankAccount,
     });
 }
 
@@ -273,6 +278,7 @@ function getMoneyRequestReportName({
     translate,
     formatPhoneNumber,
     convertToDisplayString,
+    isWaitingOnBankAccount,
 }: {
     report: OnyxEntry<Report>;
     policy?: OnyxEntry<Policy>;
@@ -282,6 +288,9 @@ function getMoneyRequestReportName({
     translate: LocalizedTranslate;
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'];
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'];
+
+    /** Whether the report was paid and the payment waits for the payee to add a bank account, read from the report's name value pairs */
+    isWaitingOnBankAccount: boolean;
 }): string {
     // For expense reports with empty fieldList and empty reportName, return "New Report" (matches OldDot behavior)
     if (isExpenseReport(report)) {
@@ -314,7 +323,7 @@ function getMoneyRequestReportName({
         return translate('iou.managerApprovedAmount', payerOrApproverName, formattedAmount);
     }
 
-    if (report?.isWaitingOnBankAccount) {
+    if (isWaitingOnBankAccount) {
         return `${payerPaidAmountMessage} ${CONST.DOT_SEPARATOR} ${translate('iou.pending')}`;
     }
 

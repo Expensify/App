@@ -5,6 +5,7 @@ import useHoldMenuModal from '@hooks/useHoldMenuModal';
 import useMoneyReportHeaderEducationalModals from '@hooks/useMoneyReportHeaderEducationalModals';
 import useOnyx from '@hooks/useOnyx';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import useReportIsWaitingOnBankAccount from '@hooks/useReportIsWaitingOnBankAccount';
 import useReportPDFDownloadModal from '@hooks/useReportPDFDownloadModal';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
@@ -45,6 +46,7 @@ function MoneyReportHeaderModalsContent({reportID, children}: MoneyReportHeaderM
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${getNonEmptyStringOnyxID(moneyRequestReport?.policyID)}`);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReport?.chatReportID}`);
     const isChatReportArchived = useReportIsArchived(moneyRequestReport?.chatReportID);
+    const isWaitingOnBankAccount = useReportIsWaitingOnBankAccount(moneyRequestReport?.reportID);
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
 
     const {convertToDisplayString} = useCurrencyListActions();
@@ -53,9 +55,21 @@ function MoneyReportHeaderModalsContent({reportID, children}: MoneyReportHeaderM
     const transactions = Object.values(reportTransactions);
 
     // Derive data for hold menu
-    const canIOUBePaid = canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, transactions, false, isChatReportArchived);
+    const canIOUBePaid = canIOUBePaidAction(
+        moneyRequestReport,
+        chatReport,
+        policy,
+        bankAccountList,
+        currentUserLogin ?? '',
+        accountID,
+        transactions,
+        false,
+        isChatReportArchived,
+        isWaitingOnBankAccount,
+    );
     const onlyShowPayElsewhere =
-        !canIOUBePaid && canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, transactions, true, isChatReportArchived);
+        !canIOUBePaid &&
+        canIOUBePaidAction(moneyRequestReport, chatReport, policy, bankAccountList, currentUserLogin ?? '', accountID, transactions, true, isChatReportArchived, isWaitingOnBankAccount);
     const shouldShowPayButton = canIOUBePaid || onlyShowPayElsewhere;
 
     // Imperative modals

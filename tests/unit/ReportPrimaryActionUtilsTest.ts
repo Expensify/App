@@ -18,7 +18,7 @@ import {
 import CONST from '@src/CONST';
 import * as ReportActionsUtils from '@src/libs/ReportActionsUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportAction, Transaction, TransactionViolation} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, ReportNameValuePairs, Transaction, TransactionViolation} from '@src/types/onyx';
 
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
@@ -1473,7 +1473,6 @@ describe('getPrimaryAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
             total: -300,
-            isWaitingOnBankAccount: false,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
         const policy = createMock<Policy>({
@@ -1557,7 +1556,6 @@ describe('getPrimaryAction', () => {
             statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             total: -300,
-            isWaitingOnBankAccount: false,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
         const policy = createMock<Policy>({
@@ -1608,7 +1606,6 @@ describe('getPrimaryAction', () => {
             stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
             statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             total: -300,
-            isWaitingOnBankAccount: false,
         });
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
         const policy = createMock<Policy>({
@@ -3213,8 +3210,9 @@ describe('getTransactionThreadPrimaryAction', () => {
             type: CONST.REPORT.TYPE.EXPENSE,
             ownerAccountID: CURRENT_USER_ACCOUNT_ID,
             statusNum: CONST.REPORT.STATUS_NUM.CLOSED,
-            isWaitingOnBankAccount: true,
         });
+        // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+        const reportNameValuePairs: ReportNameValuePairs = {expensify_waitingOnEmployeeBankAccount: true};
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
         const policy = createMock<Policy>({
             connections: {
@@ -3243,6 +3241,7 @@ describe('getTransactionThreadPrimaryAction', () => {
                 violations: {},
                 bankAccountList: {},
                 policy,
+                reportNameValuePairs,
                 isChatReportArchived: false,
             }),
         ).toBe('');
@@ -3595,7 +3594,6 @@ describe('isExportAction and isPreferredExporter for todos filtering', () => {
             type: CONST.REPORT.TYPE.EXPENSE,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-            isWaitingOnBankAccount: false,
         });
 
         jest.mocked(getValidConnectedIntegration).mockReturnValue(CONST.POLICY.CONNECTIONS.NAME.QBO);
@@ -3653,7 +3651,6 @@ describe('isExportAction cash-basis card-only carve-out', () => {
             type: CONST.REPORT.TYPE.EXPENSE,
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-            isWaitingOnBankAccount: false,
             ...overrides,
         });
 
@@ -3721,7 +3718,6 @@ describe('isExportAction with a COUNT cash-basis export method', () => {
         type: CONST.REPORT.TYPE.EXPENSE,
         stateNum: CONST.REPORT.STATE_NUM.APPROVED,
         statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-        isWaitingOnBankAccount: false,
     });
     const reportTransactions = [createMock<Transaction>({transactionID: 't1', reportID: '1', reimbursable: true})];
 

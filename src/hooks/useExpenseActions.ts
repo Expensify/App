@@ -25,6 +25,7 @@ import {
     generateReportID,
     isDM,
     isExpenseReport,
+    isReportWaitingOnBankAccount,
     isSelfDM,
     navigateOnDeleteExpense,
 } from '@libs/ReportUtils';
@@ -200,6 +201,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
         isChatReportArchived,
         isASAPSubmitBetaEnabled,
         rules,
+        isWaitingOnBankAccount: isReportWaitingOnBankAccount(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport?.iouReportID}`]),
     });
     const duplicateTargetPolicy = canDuplicateIntoSourceReport ? policy : defaultExpensePolicy;
     const [duplicateTargetPolicyDraft] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_DRAFTS}${getNonEmptyStringOnyxID(duplicateTargetPolicy?.id)}`);
@@ -709,6 +711,7 @@ function useExpenseActions({reportID, isReportInSearch = false, backTo, onDuplic
                                     reportTransactions,
                                     allTransactionViolations,
                                     bankAccountList,
+                                    allReportNameValuePairs: reportNameValuePairs,
                                     delegateAccountID,
                                     hash: currentSearchHash,
                                     isChatReportArchived: isParentReportArchived,

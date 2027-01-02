@@ -24,6 +24,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import useOriginalReportID from '@hooks/useOriginalReportID';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import useReportIsWaitingOnBankAccount from '@hooks/useReportIsWaitingOnBankAccount';
 import useReportTransactions from '@hooks/useReportTransactions';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
@@ -60,6 +61,7 @@ import {
     getVisibleReportActionErrors,
     isMessageDeleted,
     isMoneyRequestAction,
+    isPayAction,
     isTripPreview,
     isWhisperActionTargetedToOthers,
     shouldHidePayAction,
@@ -251,6 +253,9 @@ function ReportActionItem({
         selector: agentZeroProcessingAgentIDsSelector,
     });
     const isAgentProcessingInThread = !isOffline && !!action.childReportID && (threadProcessingAgentIDs?.length ?? 0) > 0;
+
+    // Only pay actions depend on the flag, so other actions skip the subscription
+    const isWaitingOnBankAccount = useReportIsWaitingOnBankAccount(isPayAction(action) ? reportID : undefined);
 
     const {editingMessage, editingReportAction} = useReportActionActiveEdit();
 
@@ -560,7 +565,7 @@ function ReportActionItem({
 
     // For the `pay` IOU action on non-pay expense flow, we don't want to render anything if `isWaitingOnBankAccount` is true
     // Otherwise, we will see two system messages informing the payee needs to add a bank account or wallet
-    if (shouldHidePayAction(action, !!report?.isWaitingOnBankAccount)) {
+    if (shouldHidePayAction(action, isWaitingOnBankAccount)) {
         return null;
     }
 

@@ -34,6 +34,7 @@ import {
     isInvoiceReport,
     isOpenReport,
     isPayOptional,
+    isReportWaitingOnBankAccount,
 } from './ReportUtils';
 
 type CreateTodosReportsAndTransactionsParams = {
@@ -182,7 +183,7 @@ function isPayableBillTodoReport({
             linkedInvoicePolicy,
         }) &&
         (!shouldRequireDesignatedPayer || isDesignatedBillPayer(policy, login)) &&
-        canPayBill(report, policy, login)
+        canPayBill(report, policy, login, isReportWaitingOnBankAccount(billReportNameValuePairs))
     );
 }
 
@@ -303,12 +304,18 @@ function reportMatchesTodoBucket(
                     // A failed export only demotes Pay to a secondary action on the report page. The report is still
                     // payable, so keep it in the pay to-do to match the server's action:pay results.
                     isSecondaryAction: true,
+                    isWaitingOnBankAccount: isReportWaitingOnBankAccount(expenseReportNameValuePair),
                 }) &&
                 !isPayOptional(report, reportTransactions)
             );
         case CONST.SEARCH.SEARCH_KEYS.EXPORT: {
             const reportActions = Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`] ?? []);
-            return isExportAction(report, login, policy, reportActions, {shouldAllowAdmin: false, reportNameValuePairs: expenseReportNameValuePair, reportTransactions});
+            return isExportAction(report, login, policy, reportActions, {
+                shouldAllowAdmin: false,
+                reportNameValuePairs: expenseReportNameValuePair,
+                reportTransactions,
+                isWaitingOnBankAccount: isReportWaitingOnBankAccount(expenseReportNameValuePair),
+            });
         }
         case CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE:
             return (

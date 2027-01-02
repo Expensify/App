@@ -77,6 +77,7 @@ import {
     isOneTransactionThread,
     isPolicyExpenseChat,
     isPublicRoom,
+    isReportWaitingOnBankAccount,
     isSelfDM,
     isSystemChat as isSystemChatUtil,
     isTaskReport,
@@ -806,6 +807,7 @@ function getOptionData({
     reportAttributes,
     oneTransactionThreadReport,
     reportNameValuePairs,
+    isIOUReportWaitingOnBankAccount,
     billProcessorAccountID,
     billParticipant,
     isParentInvoiceLinkedToBill,
@@ -844,6 +846,9 @@ function getOptionData({
     report: OnyxEntry<Report>;
     oneTransactionThreadReport: OnyxEntry<Report>;
     reportNameValuePairs: OnyxEntry<ReportNameValuePairs>;
+
+    /** Whether the payment of the report that `lastAction` previews waits for the payee to add a bank account, read from that report's name value pairs */
+    isIOUReportWaitingOnBankAccount?: boolean;
     billProcessorAccountID?: number;
     billParticipant?: BillPayHistoryParticipantInfo;
     isParentInvoiceLinkedToBill?: boolean;
@@ -924,7 +929,6 @@ function getOptionData({
         isPolicyExpenseChat: false,
         isMoneyRequestReport: false,
         isExpenseRequest: false,
-        isWaitingOnBankAccount: false,
         isAllowedToComment: true,
         isDeletedParentAction: false,
         isConciergeChat: false,
@@ -972,7 +976,6 @@ function getOptionData({
     result.hasOutstandingChildRequest = report.hasOutstandingChildRequest;
     result.parentReportID = report.parentReportID;
     result.parentReportActionID = report.parentReportActionID;
-    result.isWaitingOnBankAccount = report.isWaitingOnBankAccount;
     result.notificationPreference = getReportNotificationPreference(report);
     result.isAllowedToComment = canUserPerformWriteActionUtil(report, isReportArchived);
     result.chatType = report.chatType;
@@ -1047,6 +1050,8 @@ function getOptionData({
         bankAccountList,
         lastActionTransaction,
         accountIDToName,
+        isWaitingOnBankAccount: isReportWaitingOnBankAccount(reportNameValuePairs),
+        isIOUReportWaitingOnBankAccount,
     });
 
     result.isIOUReportOwner = isIOUOwnedByCurrentUser(result as Report);

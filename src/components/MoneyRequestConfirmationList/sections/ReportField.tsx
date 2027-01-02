@@ -28,6 +28,7 @@ import {
     isMoneyRequestReport,
     isOpenExpenseReport,
     isReportOutstanding,
+    isReportWaitingOnBankAccount,
     isSavedThroughMoneyRequestBuilder,
     sortOutstandingReportsBySelected,
 } from '@libs/ReportUtils';
@@ -142,7 +143,16 @@ function ReportField({selectedParticipants, iouType, reportID, reportActionID, a
         outstandingReportsForPolicy,
     );
     const defaultReport = candidateReport ?? (isSavedThroughMoneyRequestBuilder(action) ? undefined : availableOutstandingReports.at(0));
-    const defaultReportID = getDefaultMoneyRequestReport(defaultReport, mainReport, isScanRequest, isBetaEnabled(CONST.BETAS.ASAP_SUBMIT), rules, action)?.reportID;
+    const isMainIOUReportWaitingOnBankAccount = isReportWaitingOnBankAccount(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportIDFromMain}`]);
+    const defaultReportID = getDefaultMoneyRequestReport(
+        defaultReport,
+        mainReport,
+        isScanRequest,
+        isBetaEnabled(CONST.BETAS.ASAP_SUBMIT),
+        rules,
+        action,
+        isMainIOUReportWaitingOnBankAccount,
+    )?.reportID;
 
     const outstandingReportID = isPolicyExpenseChat ? defaultReportID : reportID;
     const reportIDToUse = shouldUseTransactionReport ? transactionReportID : outstandingReportID;

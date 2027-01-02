@@ -478,4 +478,28 @@ function getGroupPendingDeleteOnyxUpdate(hash: number | undefined, groupKeys: Se
     };
 }
 
-export {getGroupPendingDeleteOnyxUpdate, getSearchOnyxUpdate, shouldOptimisticallyUpdateSearch};
+/** Narrows a key read from the snapshot collection, which `Object.entries` widens to `string`, back to a snapshot key. */
+function isSnapshotKey(key: string): key is `${typeof ONYXKEYS.COLLECTION.SNAPSHOT}${string}` {
+    return key.startsWith(ONYXKEYS.COLLECTION.SNAPSHOT);
+}
+
+// Search stores the waiting flag directly on its reports. Only roll back snapshots that had the flag set.
+function getCancellationSnapshotUpdates(reportID: string, isWaitingOnBankAccount: boolean): Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> {
+    const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+    const updates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.SNAPSHOT>> = [];
+    for (const [key, snapshot] of Object.entries(getAllSnapshots() ?? {})) {
+        if (!snapshot?.data?.[reportKey]?.isWaitingOnBankAccount || !isSnapshotKey(key)) {
+            continue;
+        }
+        const data: NullishDeep<SearchResultDataType> = {};
+        data[reportKey] = {isWaitingOnBankAccount};
+        updates.push({
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {data},
+        });
+    }
+    return updates;
+}
+
+export {getCancellationSnapshotUpdates, getGroupPendingDeleteOnyxUpdate, getSearchOnyxUpdate, isSnapshotKey, shouldOptimisticallyUpdateSearch};

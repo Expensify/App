@@ -2,7 +2,7 @@ import {act, renderHook} from '@testing-library/react-native';
 
 import useMergeReportsSuggestion from '@hooks/useMergeReportsSuggestion';
 
-import type {canMergeReports, isReportPendingDelete} from '@libs/ReportUtils';
+import type {canMergeReports, isReportPendingDelete, isReportWaitingOnBankAccount} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -70,6 +70,7 @@ jest.mock('@libs/ReportUtils', () => ({
     doReportsHaveMatchingReportFieldValues: () => true,
     isReportExportedOrPending: () => false,
     isReportPendingDelete: (report: Parameters<typeof isReportPendingDelete>[0]) => report?.pendingAction === mockPendingDelete || report?.pendingFields?.preview === mockPendingDelete,
+    isReportWaitingOnBankAccount: (reportNameValuePairs: Parameters<typeof isReportWaitingOnBankAccount>[0]) => !!reportNameValuePairs?.expensify_waitingOnEmployeeBankAccount,
 }));
 
 jest.mock('@libs/actions/Report', () => ({
@@ -277,14 +278,14 @@ describe('useMergeReportsSuggestion', () => {
             [destinationReportNameValuePairsKey]: liveDestinationReportNameValuePairs,
             [destinationParentReportNameValuePairsKey]: liveDestinationParentReportNameValuePairs,
         };
-        expect(mockCanMergeReports).toHaveBeenNthCalledWith(1, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy);
+        expect(mockCanMergeReports).toHaveBeenNthCalledWith(1, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy, searchData);
         if (didWorkflowChange) {
             expect(mockCanMergeReports).toHaveBeenCalledTimes(1);
             expect(mockMergeReports).not.toHaveBeenCalled();
             return;
         }
-        expect(mockCanMergeReports).toHaveBeenNthCalledWith(2, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy);
-        expect(mockMergeReports).toHaveBeenCalledTimes(1);
+        expect(mockCanMergeReports).toHaveBeenNthCalledWith(2, expectedReports, 1, {}, 'owner@example.com', 'manager@example.com', expectedNameValuePairs, livePolicy, searchData);
+        expect(mockMergeReports).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs: mockOnyxValues[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]}));
     });
 
     it('uses the latest Search context data when the suggestion is confirmed', async () => {

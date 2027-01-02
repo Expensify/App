@@ -55,12 +55,6 @@ function isSettled(report: OnyxInputOrEntry<Report> | undefined): boolean {
         return false;
     }
 
-    // In case the payment is scheduled and we are waiting for the payee to set up their wallet,
-    // consider the report as paid as well.
-    if (report.isWaitingOnBankAccount && report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED) {
-        return false;
-    }
-
     return report?.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED;
 }
 

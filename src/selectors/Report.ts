@@ -401,7 +401,6 @@ function getStableReportSelector(report: OnyxEntry<Report>) {
         currency: report.currency,
         errorFields: report.errorFields,
         errors: report.errors,
-        isWaitingOnBankAccount: report.isWaitingOnBankAccount,
         canCancelReimbursement: report.canCancelReimbursement,
         isWaitingForCancelledReimbursement: report.isWaitingForCancelledReimbursement,
         isCancelledIOU: report.isCancelledIOU,

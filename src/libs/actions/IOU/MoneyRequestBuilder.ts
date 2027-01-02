@@ -44,6 +44,7 @@ import {
     isOneTransactionReport,
     isPolicyExpenseChat as isPolicyExpenseChatReportUtil,
     isReportTotalPending,
+    isReportWaitingOnBankAccount,
     isSelfDM,
     shouldCreateNewMoneyRequestReport as shouldCreateNewMoneyRequestReportReportUtils,
     updateReportPreview,
@@ -1526,7 +1527,16 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
 
     const shouldCreateNewMoneyRequestReport = isSplitExpense
         ? false
-        : shouldCreateNewMoneyRequestReportReportUtils(iouReport, chatReport, isScanRequest, isASAPSubmitBetaEnabled, rules, action, !!moneyRequestReportID);
+        : shouldCreateNewMoneyRequestReportReportUtils(
+              iouReport,
+              chatReport,
+              isScanRequest,
+              isASAPSubmitBetaEnabled,
+              rules,
+              isReportWaitingOnBankAccount(getAllReportNameValuePairs()?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport.iouReportID}`]),
+              action,
+              !!moneyRequestReportID,
+          );
     // Read from Onyx rather than using iouReport, which can be the previous batch item's in-memory report that Onyx doesn't have yet
     const previousIOUReport = shouldCreateNewMoneyRequestReport ? undefined : allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${iouReport?.reportID}`];
 
@@ -1815,11 +1825,21 @@ function getMoneyRequestInformation(moneyRequestInformation: MoneyRequestInforma
         : (getReportPreviewReportAction(chatReport.reportID, iouReport.reportID, chatReportActions) ?? existingReportPreviewAction ?? null);
 
     if (reportPreviewAction) {
-        reportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, false, comment, optimisticTransaction);
+        reportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, false, comment, optimisticTransaction, getAllReportNameValuePairs());
     } else {
         // Reuse the report preview action ID when a later batch item runs before Onyx caches the first preview.
         const previewActionID = shouldCreateNewMoneyRequestReport ? optimisticReportPreviewActionID : (optimisticReportPreviewActionID ?? existingIOUReport?.parentReportActionID);
-        reportPreviewAction = buildOptimisticReportPreview(chatReport, iouReport, getCurrencyDecimals, delegateAccountID, comment, optimisticTransaction, undefined, previewActionID);
+        reportPreviewAction = buildOptimisticReportPreview(
+            chatReport,
+            iouReport,
+            getCurrencyDecimals,
+            delegateAccountID,
+            comment,
+            optimisticTransaction,
+            undefined,
+            previewActionID,
+            getAllReportNameValuePairs(),
+        );
         if (!isEditingExistingSplit) {
             chatReport.lastVisibleActionCreated = reportPreviewAction.created;
         }

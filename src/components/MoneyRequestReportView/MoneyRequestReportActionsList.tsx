@@ -21,7 +21,14 @@ import type {PlatformStackRouteProp} from '@libs/Navigation/PlatformStackNavigat
 import REPORT_LINK_ROUTE_PARAMS from '@libs/Navigation/reportLinkRouteParams';
 import type {ReportsSplitNavigatorParamList} from '@libs/Navigation/types';
 import {getFeedbackPromptActionIDs, getOneTransactionThreadReportID, hasNextActionMadeBySameActor} from '@libs/ReportActionsUtils';
-import {canUserPerformWriteAction, chatIncludesChronosWithID, getReportLastVisibleActionCreated, isHarvestCreatedExpenseReport, shouldShowMarkAsDone} from '@libs/ReportUtils';
+import {
+    canUserPerformWriteAction,
+    chatIncludesChronosWithID,
+    getReportLastVisibleActionCreated,
+    isHarvestCreatedExpenseReport,
+    isReportWaitingOnBankAccount,
+    shouldShowMarkAsDone,
+} from '@libs/ReportUtils';
 import markOpenReportEnd from '@libs/telemetry/markOpenReportEnd';
 
 import ConciergeThinkingMessage from '@pages/home/report/ConciergeThinkingMessage';
@@ -83,6 +90,7 @@ function reportNameValuePairsSelector(reportNameValuePairs: OnyxEntry<OnyxTypes.
         originalID: reportNameValuePairs?.originalID,
         billID: reportNameValuePairs?.billID,
         conciergeFeedbackForReportActionID: reportNameValuePairs?.conciergeFeedbackForReportActionID,
+        isWaitingOnBankAccount: isReportWaitingOnBankAccount(reportNameValuePairs),
     };
 }
 
@@ -156,7 +164,7 @@ function MoneyRequestReportActionsListContent({reportIDFromRoute, onLayout, newT
         canPerformWriteAction: !!canPerformWriteAction,
         shouldShowCreatedAction: shouldShowHarvestCreatedAction || isBillPayReport(reportStable, isInvoiceLinkedToBill),
         isOffline,
-        isWaitingOnBankAccount: !!report?.isWaitingOnBankAccount,
+        isWaitingOnBankAccount: !!reportNameValuePairs?.isWaitingOnBankAccount,
     });
 
     const listRef = useActionListRef();

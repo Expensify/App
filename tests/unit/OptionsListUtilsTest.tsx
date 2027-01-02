@@ -1574,7 +1574,6 @@ describe('OptionsListUtils', () => {
                 reportID: 'waitingOnBankAccountReport',
                 type: CONST.REPORT.TYPE.EXPENSE,
                 ownerAccountID: CURRENT_USER_ACCOUNT_ID,
-                isWaitingOnBankAccount: true,
             };
             const chatReport: Report = {
                 reportID: 'waitingOnBankAccountChat',
@@ -1589,6 +1588,7 @@ describe('OptionsListUtils', () => {
                 participants: {[CURRENT_USER_ACCOUNT_ID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
             };
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, waitingReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`, {expensify_waitingOnEmployeeBankAccount: true});
             await waitForBatchedUpdates();
             const reports = {[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`]: chatReport};
             const optionList = createFilteredOptionList(
@@ -1637,6 +1637,7 @@ describe('OptionsListUtils', () => {
             // Then the workspace remains selectable despite the earlier payment
             expect(results.workspaceChats).toEqual(expect.arrayContaining([expect.objectContaining({reportID: chatReport.reportID})]));
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${waitingReport.reportID}`, null);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingReport.reportID}`, null);
         });
 
         describe('excludeWorkspacesWithoutCreateExpensePermission', () => {
@@ -7190,6 +7191,35 @@ describe('OptionsListUtils', () => {
             // Then the preview names the owner instead of addressing the viewer
             expect(alternateText).toContain("peterparker@expensify.com's bank account ending in 1111");
             expect(alternateText).not.toContain('your bank account');
+        });
+
+        it('updates a DM preview when only the linked IOU waiting flag clears', async () => {
+            // Given a DM whose last action previews an approved IOU with a pending payment.
+            const report = await setReport(buildDMReport({reportID: '94801', lastActionType: CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, lastMessageText: ''}));
+            const iou = await setReport({
+                reportID: '94802',
+                type: CONST.REPORT.TYPE.IOU,
+                chatReportID: report.reportID,
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                managerID: 3,
+                total: 1000,
+                currency: CONST.CURRENCY.USD,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            });
+            await seedActions(report.reportID, buildAction(CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW, 3, {linkedReportID: iou.reportID}));
+            const option: OptionData = {reportID: report.reportID, keyForList: report.reportID};
+            const attributes: ReportAttributes = {reportName: '', isEmpty: false, brickRoadStatus: undefined, requiresAttention: false, reportErrors: {}};
+            const getPreview = (reportAttributes: ReportAttributes) =>
+                getAlternateText(option, {showChatPreviewLine: true}, buildConfig({report, reportAttributesDerived: {[iou.reportID]: reportAttributes}}));
+
+            // When cancellation clears the linked report's flag without changing the DM or its last action.
+            const pending = getPreview({...attributes, isWaitingOnBankAccount: true});
+            const canceled = getPreview(attributes);
+
+            // Then Chat Finder stops describing the pending payment as paid.
+            expect(pending).toContain('paid');
+            expect(canceled).toContain('owes');
         });
 
         it('should omit the actor prefix when the last action is a report preview', async () => {

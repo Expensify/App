@@ -184,6 +184,7 @@ function SearchMergeReports() {
             getLoginByAccountID(reportItems.at(0)?.managerID, personalDetails),
             reportNameValuePairs,
             selectedPolicy,
+            currentSearchResults?.data,
         );
 
     // Include snapshot export history before hydration and live optimistic exports queued offline.
@@ -226,6 +227,7 @@ function SearchMergeReports() {
             allReportActions,
             allReportsTransactions,
             bankAccountList,
+            allReportNameValuePairs: reportNameValuePairs,
             rules,
             cardList,
             hash: currentSearchHash,

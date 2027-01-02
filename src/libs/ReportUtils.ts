@@ -58,6 +58,7 @@ import type {AllConnectionName, ConnectionName} from '@src/types/onyx/Policy';
 import type {NotificationPreference, OutstandingReportsByPolicyID, Participants, Participant as ReportParticipant} from '@src/types/onyx/Report';
 import type {Message, OldDotReportAction, ReportActions} from '@src/types/onyx/ReportAction';
 import type {PendingChatMember} from '@src/types/onyx/ReportMetadata';
+import type {SearchReport, SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type {Comment, TransactionChanges, WaypointCollection} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
 import type {EmptyObject} from '@src/types/utils/EmptyObject';
@@ -2357,6 +2358,13 @@ function isArchivedReport(reportNameValuePairs?: OnyxInputOrEntry<ReportNameValu
 }
 
 /**
+ * Whether a payment of the report waits for the payee to add a bank account
+ */
+function isReportWaitingOnBankAccount(reportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>): boolean {
+    return !!reportNameValuePairs?.expensify_waitingOnEmployeeBankAccount;
+}
+
+/**
  * Whether the report was created during harvesting
  */
 function isHarvestCreatedExpenseReport(origin?: string, originalID?: string): boolean {
@@ -2984,6 +2992,7 @@ function isMoneyRequestReportEligibleForMerge(
     reportManagerLogin: string | undefined,
     currentUserAccountID?: number,
     allowReportApprovedForAdmin?: boolean,
+    isApprovedReportWaitingOnBankAccount = false,
 ): boolean {
     const report = typeof reportOrReportID === 'string' ? getReportOrDraftReport({reportID: reportOrReportID}) : reportOrReportID;
 
@@ -2995,7 +3004,7 @@ function isMoneyRequestReportEligibleForMerge(
     const isSubmitter = isReportOwner(report, currentUserAccountID);
 
     if (isAdmin) {
-        const isApprovedAndMergeable = !!allowReportApprovedForAdmin && isReportApproved({report}) && !report?.isWaitingOnBankAccount && !report?.isWaitingForCancelledReimbursement;
+        const isApprovedAndMergeable = !!allowReportApprovedForAdmin && isReportApproved({report}) && !isApprovedReportWaitingOnBankAccount && !report?.isWaitingForCancelledReimbursement;
         return isOpenReport(report) || isProcessingReport(report) || isApprovedAndMergeable;
     }
 
@@ -3169,10 +3178,14 @@ function isDesignatedBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogi
     return policy?.role === CONST.POLICY.ROLE.ADMIN;
 }
 
-/** Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. */
-function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
+/**
+ * Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it.
+ *
+ * @param isBillWaitingOnBankAccount - whether the bill was already paid and the payment waits for the payee to add a bank account
+ */
+function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string, isBillWaitingOnBankAccount: boolean): boolean {
     // A bill stores the amount owed as a negative reimbursable total, so a total of zero or more leaves nothing to pay.
-    if (!report || !isBillReport(report) || report.isWaitingOnBankAccount || getReimbursableTotal(report) >= 0 || isPayBlocked(report, policy, false) || !arePaymentsEnabled(policy)) {
+    if (!report || !isBillReport(report) || isBillWaitingOnBankAccount || getReimbursableTotal(report) >= 0 || isPayBlocked(report, policy, false) || !arePaymentsEnabled(policy)) {
         return false;
     }
 
@@ -3205,7 +3218,7 @@ function canPayStandaloneReceivedInvoice({
     if (
         !report ||
         !isProcessingReport(report) ||
-        report.isWaitingOnBankAccount ||
+        isReportWaitingOnBankAccount(invoiceReportNameValuePairs) ||
         report.isWaitingForCancelledReimbursement ||
         isArchivedReport(chatReportNameValuePairs) ||
         isArchivedReport(invoiceReportNameValuePairs)
@@ -3217,6 +3230,7 @@ function canPayStandaloneReceivedInvoice({
     return getReimbursableTotal(report) < 0;
 }
 
+// eslint-disable-next-line @typescript-eslint/max-params -- Callers read the waiting-on-bank-account rNVP themselves, so it is passed in alongside the existing payment inputs
 function canIOUBePaid(
     iouReport: OnyxInputOrEntry<Report>,
     chatReport: OnyxInputOrEntry<Report>,
@@ -3227,6 +3241,7 @@ function canIOUBePaid(
     transactions: Transaction[],
     onlyShowPayElsewhere: boolean,
     isChatReportArchived: boolean,
+    isIOUReportWaitingOnBankAccount: boolean,
     invoiceReceiverPolicy?: Policy,
 ) {
     const iouSettled = isSettled(iouReport);
@@ -3237,7 +3252,7 @@ function canIOUBePaid(
     }
 
     if (isBillReport(iouReport)) {
-        return canPayBill(iouReport, policy, currentUserLogin);
+        return canPayBill(iouReport, policy, currentUserLogin, isIOUReportWaitingOnBankAccount);
     }
 
     if (isInvoiceReport(iouReport)) {
@@ -3274,7 +3289,7 @@ function canIOUBePaid(
     const isSubmittedWithoutApprovalsEnabled = !isApprovalEnabled && isProcessing;
     const isApproved = isReportApproved({report: iouReport}) || isSubmittedWithoutApprovalsEnabled;
     const isClosed = isClosedReport(iouReport);
-    const isReportFinished = (isApproved || isClosed) && !iouReport?.isWaitingOnBankAccount;
+    const isReportFinished = (isApproved || isClosed) && !isIOUReportWaitingOnBankAccount;
     const isIOU = isIOUReport(iouReport);
     const canShowMarkedAsPaidForNegativeAmount = onlyShowPayElsewhere && reimbursableSpend < 0;
 
@@ -3359,6 +3374,7 @@ function getBadgeFromIOUReport({
     currentUserAccountID,
     iouReportActions,
     isChatReportArchived,
+    isWaitingOnBankAccount,
     allViolations,
     reportsTransactions,
 }: {
@@ -3371,6 +3387,10 @@ function getBadgeFromIOUReport({
     currentUserAccountID: number;
     iouReportActions: OnyxEntry<ReportActions>;
     isChatReportArchived: boolean;
+
+    /** Whether the IOU report was already paid and the payment waits for the payee to add a bank account, so it needs no Pay badge */
+    isWaitingOnBankAccount: boolean;
+
     allViolations: OnyxCollection<TransactionViolations> | undefined;
 
     /** Transactions grouped by reportID. Falls back to the module-level transactions cache when omitted. */
@@ -3389,7 +3409,19 @@ function getBadgeFromIOUReport({
     const isReportPayer = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, false);
     const canBePaidNow =
         (isInvoiceReport(iouReport) || isReportPayer) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, false, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(
+            iouReport,
+            chatReport,
+            policy,
+            undefined,
+            currentUserLogin,
+            currentUserAccountID,
+            reportTransactions,
+            false,
+            isChatReportArchived,
+            isWaitingOnBankAccount,
+            invoiceReceiverPolicy,
+        );
     if (canBePaidNow) {
         return CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -3399,7 +3431,19 @@ function getBadgeFromIOUReport({
     const canPayElsewhereActor = isPayer(currentUserAccountID, currentUserLogin, iouReport, undefined, policy, true);
     const canBePaidElsewhere =
         (isInvoiceReport(iouReport) || canPayElsewhereActor) &&
-        canIOUBePaid(iouReport, chatReport, policy, undefined, currentUserLogin, currentUserAccountID, reportTransactions, true, isChatReportArchived, invoiceReceiverPolicy);
+        canIOUBePaid(
+            iouReport,
+            chatReport,
+            policy,
+            undefined,
+            currentUserLogin,
+            currentUserAccountID,
+            reportTransactions,
+            true,
+            isChatReportArchived,
+            isWaitingOnBankAccount,
+            invoiceReceiverPolicy,
+        );
     if (canBePaidElsewhere) {
         return isPayOptional(iouReport) ? undefined : CONST.REPORT.ACTION_BADGE.PAY;
     }
@@ -3548,6 +3592,7 @@ function getIOUReportActionWithBadge({
             currentUserAccountID,
             iouReportActions,
             isChatReportArchived,
+            isWaitingOnBankAccount: isReportWaitingOnBankAccount(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport.reportID}`]),
             allViolations,
             reportsTransactions,
         });
@@ -3591,6 +3636,9 @@ function getIOUReportActionWithBadge({
     return {reportAction: earliestAction, actionBadge, isBlockedOnlyByHeldReports};
 }
 
+/**
+ * @param allReportNameValuePairs - read for whether a child report's payment waits for the payee to add a bank account
+ */
 function hasOutstandingChildRequest(
     chatReport: Report,
     iouReportOrIDorArray: OnyxEntry<Report> | string | Array<OnyxEntry<Report>>,
@@ -3599,6 +3647,7 @@ function hasOutstandingChildRequest(
     allTransactionViolations: OnyxCollection<TransactionViolations>,
     bankAccountList: OnyxEntry<BankAccountList>,
     isChatReportArchived: boolean,
+    allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
 ) {
     const reportActions = getAllReportActions(chatReport.reportID);
     // This will be fixed as part of https://github.com/Expensify/Expensify/issues/507850
@@ -3643,6 +3692,7 @@ function hasOutstandingChildRequest(
                     transactions,
                     false,
                     isChatReportArchived,
+                    isReportWaitingOnBankAccount(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`]),
                     invoiceReceiverPolicy,
                 )) ||
             canApproveIOU(iouReport, policy, reportMetadata, currentUserAccountIDParam, transactions) ||
@@ -5177,7 +5227,10 @@ type GetReasonAndReportActionThatRequiresAttentionParams = {
     /** Transactions grouped by reportID. Falls back to the module-level transactions cache when omitted. */
     reportsTransactions?: Record<string, Transaction[]>;
 
-    /** Read for the trip rooms' tripData, so trips waiting on the user get an Approve badge */
+    /**
+     * Read for the trip rooms' tripData, so trips waiting on the user get an Approve badge, and for whether a payment waits on a bank account,
+     * so a report paid that way gets no Pay badge. When omitted, no report counts as waiting on a bank account.
+     */
     allReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>;
 
     isTravelApprovalEnabled?: boolean;
@@ -5272,8 +5325,10 @@ function getReasonAndReportActionThatRequiresAttention({
     const resolvePolicy = (policyID: string | undefined) => (policiesParam ? policiesParam[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`] : getPolicy(policyID));
     const policy = resolvePolicy(optionOrReport.policyID);
 
+    const isWaitingOnBankAccount = isReportWaitingOnBankAccount(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${optionOrReport.reportID}`]);
+
     // Bills have no parent chat to show a report preview badge, so the payer's green dot goes on the bill itself.
-    if (canPayBill(optionOrReport, policy, currentUserLogin)) {
+    if (canPayBill(optionOrReport, policy, currentUserLogin, isWaitingOnBankAccount)) {
         return {
             reason: CONST.REQUIRES_ATTENTION_REASONS.IS_WAITING_FOR_ASSIGNEE_TO_COMPLETE_ACTION,
             actionBadge: CONST.REPORT.ACTION_BADGE.PAY,
@@ -5367,6 +5422,7 @@ function getReasonAndReportActionThatRequiresAttention({
                 currentUserAccountID,
                 iouReportActions: reportActions,
                 isChatReportArchived: false,
+                isWaitingOnBankAccount,
                 allViolations: transactionViolations,
                 reportsTransactions,
             });
@@ -7028,6 +7084,9 @@ type GetReportPreviewMessageBaseParams = {
     personalDetails?: OnyxEntry<PersonalDetailsList>;
     /** The transaction of `iouReportAction`. Pass it from a subscription so a memoized caller doesn't read an outdated module-level copy. Split and track actions rely on it, since their transaction isn't part of `reportOrID`. */
     linkedTransaction?: OnyxEntry<Transaction>;
+
+    /** Whether the report was paid and the payment waits for the payee to add a bank account, read from the report's name value pairs. Defaults to false. */
+    isWaitingOnBankAccount?: boolean;
 };
 
 /**
@@ -7073,6 +7132,7 @@ function getReportPreviewMessage(
         linkedTransaction: linkedTransactionParam,
         bankAccountList,
         personalDetails,
+        isWaitingOnBankAccount = false,
     } = params;
     const originalReportAction = params.originalReportAction ?? iouReportAction;
     const report = typeof reportOrID === 'string' ? getReport(reportOrID, deprecatedAllReports) : reportOrID;
@@ -7189,7 +7249,7 @@ function getReportPreviewMessage(
     const originalMessage = !isEmptyObject(iouReportAction) && isMoneyRequestAction(iouReportAction) ? getOriginalMessage(iouReportAction) : undefined;
 
     // Show Paid preview message if it's settled or if the amount is paid & stuck at receivers end for only chat reports.
-    if (isSettled(report.reportID) || (report.isWaitingOnBankAccount && isPreviewMessageForParentChatReport)) {
+    if (isSettled(report.reportID) || (isWaitingOnBankAccount && isPreviewMessageForParentChatReport)) {
         // A settled report preview message can come in three formats "paid ... elsewhere" or "paid ... with Expensify"
         let translatePhraseKey: TranslationPaths = 'iou.paidElsewhere';
         if (isPreviewMessageForParentChatReport) {
@@ -7197,7 +7257,7 @@ function getReportPreviewMessage(
         } else if (
             [CONST.IOU.PAYMENT_TYPE.VBBA, CONST.IOU.PAYMENT_TYPE.EXPENSIFY].some((paymentType) => paymentType === originalMessage?.paymentType) ||
             !!reportActionMessage.match(/ (with Expensify|using Expensify)$/) ||
-            report.isWaitingOnBankAccount
+            isWaitingOnBankAccount
         ) {
             translatePhraseKey = 'iou.paidWithExpensify';
 
@@ -7258,7 +7318,7 @@ function getReportPreviewMessage(
         }
     }
 
-    if (report.isWaitingOnBankAccount) {
+    if (isWaitingOnBankAccount) {
         const submitterDisplayName =
             getDisplayNameForParticipant({
                 accountID: report.ownerAccountID,
@@ -7348,7 +7408,7 @@ function getReportPreviewReportActionMessage(
     },
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
 ): string {
-    const {reportOrID, iouReportAction = null, policy} = params;
+    const {reportOrID, iouReportAction = null, policy, isWaitingOnBankAccount} = params;
     const originalReportAction = params.originalReportAction ?? iouReportAction;
     const report = typeof reportOrID === 'string' ? getReport(reportOrID, deprecatedAllReports) : reportOrID;
     const reportActionMessage = getReportActionHtml(iouReportAction);
@@ -7399,13 +7459,13 @@ function getReportPreviewReportActionMessage(
         const payerPrefix = payerDisplayName ? `${payerDisplayName} ` : '';
 
         // A settled report preview message can come in two formats "marked as paid" or "paid with wallet"
-        if (!!reportActionMessage.match(/ (with Expensify|using Expensify)$/) || report.isWaitingOnBankAccount) {
+        if (isWaitingOnBankAccount || reportActionMessage.match(/ (with Expensify|using Expensify)$/)) {
             return `${payerPrefix}paid with wallet`;
         }
         return `${payerPrefix}marked as paid`;
     }
 
-    if (report.isWaitingOnBankAccount) {
+    if (isWaitingOnBankAccount) {
         const submitterDisplayName =
             getDisplayNameForParticipant({
                 accountID: report.ownerAccountID,
@@ -9718,9 +9778,13 @@ function buildOptimisticReportPreview(
     transaction: OnyxInputOrEntry<Transaction> = null,
     childReportID?: string,
     reportActionID?: string,
+    allReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
 ): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> {
     const hasReceipt = hasReceiptTransactionUtils(transaction);
-    const message = getReportPreviewReportActionMessage({reportOrID: iouReport}, getCurrencyDecimals);
+    const message = getReportPreviewReportActionMessage(
+        {reportOrID: iouReport, isWaitingOnBankAccount: isReportWaitingOnBankAccount(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport?.reportID}`])},
+        getCurrencyDecimals,
+    );
     const created = DateUtils.getDBTime();
     const reportActorAccountID = (isInvoiceReport(iouReport) || isExpenseReport(iouReport) ? iouReport?.ownerAccountID : iouReport?.managerID) ?? -1;
     const isTestDriveTransaction = !!transaction?.receipt?.isTestDriveReceipt;
@@ -9964,6 +10028,7 @@ function updateReportPreview(
     isPayRequest = false,
     comment = '',
     transaction?: OnyxEntry<Transaction>,
+    allReportNameValuePairs?: OnyxCollection<ReportNameValuePairs>,
 ): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> {
     const hasReceipt = hasReceiptTransactionUtils(transaction);
     const recentReceiptTransactions = reportPreviewAction?.childRecentReceiptTransactionIDs ?? {};
@@ -9979,7 +10044,14 @@ function updateReportPreview(
         }
     }
 
-    const message = getReportPreviewReportActionMessage({reportOrID: iouReport, iouReportAction: reportPreviewAction}, getCurrencyDecimals);
+    const message = getReportPreviewReportActionMessage(
+        {
+            reportOrID: iouReport,
+            isWaitingOnBankAccount: isReportWaitingOnBankAccount(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReport?.reportID}`]),
+            iouReportAction: reportPreviewAction,
+        },
+        getCurrencyDecimals,
+    );
     const originalMessage = getOriginalMessage(reportPreviewAction);
     return {
         ...reportPreviewAction,
@@ -12484,12 +12556,14 @@ function getReportIDFromLink(url: string | null): string {
 
 /**
  * Check if the chat report is linked to an iou that is waiting for the current user to add a credit bank account.
+ *
+ * @param isChatIOUReportWaitingOnBankAccount - whether the payment of the report at `chatReport.iouReportID` waits for the payee to add a bank account, read from that report's name value pairs
  */
 // TODO: currentUserAccountID will be required eventually so this becomes a pure function. Subscribe the data via useOnyx and pass it from the component. Refactor issue: https://github.com/Expensify/App/issues/66412
-function hasIOUWaitingOnCurrentUserBankAccount(chatReport: OnyxInputOrEntry<Report>, currentUserAccountID?: number): boolean {
-    if (chatReport?.iouReportID) {
+function hasIOUWaitingOnCurrentUserBankAccount(chatReport: OnyxInputOrEntry<Report>, isChatIOUReportWaitingOnBankAccount: boolean, currentUserAccountID?: number): boolean {
+    if (chatReport?.iouReportID && isChatIOUReportWaitingOnBankAccount) {
         const iouReport = getReport(chatReport.iouReportID, deprecatedAllReports);
-        if (iouReport?.isWaitingOnBankAccount && iouReport?.ownerAccountID === (currentUserAccountID ?? deprecatedCurrentUserAccountID)) {
+        if (iouReport?.ownerAccountID === (currentUserAccountID ?? deprecatedCurrentUserAccountID)) {
             return true;
         }
     }
@@ -13880,6 +13954,8 @@ function willScanRequestCreateNewReport(isScanRequest: boolean, isASAPSubmitBeta
  * - we have one, but it's waiting on the payee adding a bank account
  * - we have one, but we can't add more transactions to it due to: report is approved or settled
  * - It is a SmartScan request, the user is in the ASAP Submit beta, and the action is not "submit"
+ *
+ * @param isChatIOUReportWaitingOnBankAccount - whether the payment of the report at `chatReport.iouReportID` waits for the payee to add a bank account, read from that report's name value pairs
  */
 function shouldCreateNewMoneyRequestReport(
     existingIOUReport: OnyxInputOrEntry<Report> | undefined,
@@ -13887,6 +13963,7 @@ function shouldCreateNewMoneyRequestReport(
     isScanRequest: boolean,
     isASAPSubmitBetaEnabled: boolean,
     rules: OnyxCollection<Rule>,
+    isChatIOUReportWaitingOnBankAccount: boolean,
     action?: IOUAction,
     isFromExistingReport?: boolean,
 ): boolean {
@@ -13897,7 +13974,7 @@ function shouldCreateNewMoneyRequestReport(
     return (
         !existingIOUReport ||
         isReportPendingDelete(existingIOUReport) ||
-        hasIOUWaitingOnCurrentUserBankAccount(chatReport) ||
+        hasIOUWaitingOnCurrentUserBankAccount(chatReport, isChatIOUReportWaitingOnBankAccount) ||
         !canAddTransaction(existingIOUReport, rules) ||
         willScanRequestCreateNewReport(isScanRequest, isASAPSubmitBetaEnabled, action, isFromExistingReport)
     );
@@ -13912,6 +13989,9 @@ type CanDuplicateExpenseIntoSourceReportParams = {
     isChatReportArchived: boolean;
     isASAPSubmitBetaEnabled: boolean;
     rules: OnyxCollection<Rule>;
+
+    /** Whether the payment of the report at `chatReport.iouReportID` waits for the payee to add a bank account, read from that report's name value pairs */
+    isWaitingOnBankAccount: boolean;
 };
 
 /**
@@ -13928,6 +14008,7 @@ function canDuplicateExpenseIntoSourceReport({
     isChatReportArchived,
     isASAPSubmitBetaEnabled,
     rules,
+    isWaitingOnBankAccount,
 }: CanDuplicateExpenseIntoSourceReportParams): boolean {
     // Duplicating always creates a new expense, so a source workspace that can't take one (archived, approve-only
     // members, Teachers Unite) makes the copy go to the default workspace instead
@@ -13935,7 +14016,7 @@ function canDuplicateExpenseIntoSourceReport({
         return false;
     }
 
-    return !shouldCreateNewMoneyRequestReport(sourceReport, chatReport, false, isASAPSubmitBetaEnabled, rules, CONST.IOU.ACTION.CREATE, true);
+    return !shouldCreateNewMoneyRequestReport(sourceReport, chatReport, false, isASAPSubmitBetaEnabled, rules, isWaitingOnBankAccount, CONST.IOU.ACTION.CREATE, true);
 }
 
 /** Precomputed report-action error state used to make per-transaction RBR checks O(1). */
@@ -14287,6 +14368,7 @@ function getMoneyRequestReportCandidate(
  *
  * @param candidateReport - The report the expense would join, from getMoneyRequestReportCandidate
  * @param chatReport - The workspace chat the expense is created in
+ * @param isChatIOUReportWaitingOnBankAccount - whether the payment of the report at `chatReport.iouReportID` waits for the payee to add a bank account, read from that report's name value pairs
  */
 function getDefaultMoneyRequestReport(
     candidateReport: OnyxInputOrEntry<Report>,
@@ -14295,12 +14377,15 @@ function getDefaultMoneyRequestReport(
     isASAPSubmitBetaEnabled: boolean,
     rules: OnyxCollection<Rule>,
     action: IOUAction,
+    isChatIOUReportWaitingOnBankAccount: boolean,
 ): OnyxInputOrEntry<Report> {
     // Actions that skip the save path's checks keep the report they were given.
     if (!isSavedThroughMoneyRequestBuilder(action)) {
         return candidateReport;
     }
-    return shouldCreateNewMoneyRequestReport(candidateReport, chatReport, isScanRequest, isASAPSubmitBetaEnabled, rules, action) ? undefined : candidateReport;
+    return shouldCreateNewMoneyRequestReport(candidateReport, chatReport, isScanRequest, isASAPSubmitBetaEnabled, rules, isChatIOUReportWaitingOnBankAccount, action)
+        ? undefined
+        : candidateReport;
 }
 
 /**
@@ -15707,7 +15792,10 @@ function getChatListItemReportName(
         // Search snapshots of invoice reports may only carry `parentReportID` as the invoice room ID, so fall back to it
         // when `chatReportID` is missing (without mutating the Onyx report) so `getInvoiceReportName` finds the payer for an invoice with no stored name.
         const invoiceReport = reportForHeader.chatReportID ? reportForHeader : {...reportForHeader, chatReportID: reportForHeader.parentReportID};
-        return getInvoiceReportName(invoiceReport, linkedTransactions, translate, formatPhoneNumber, convertToDisplayString, personalDetailsList);
+
+        // Search snapshots carry the waiting on bank account flag on the report, not in its name value pairs.
+        const snapshotReport: SearchReport = reportForHeader;
+        return getInvoiceReportName(invoiceReport, linkedTransactions, translate, formatPhoneNumber, convertToDisplayString, personalDetailsList, !!snapshotReport.isWaitingOnBankAccount);
     }
 
     if (action?.reportName) {
@@ -16673,6 +16761,7 @@ function canMergeReports(
     reportManagerLogin: string | undefined,
     reportNameValuePairs: OnyxCollection<ReportNameValuePairs>,
     policy: OnyxEntry<Policy>,
+    searchData?: SearchResultDataType,
 ): boolean {
     // Need at least 2 reports and a valid caller identity.
     if (selectedReports.length < 2 || !currentUserAccountID) {
@@ -16717,7 +16806,19 @@ function canMergeReports(
         const isReportArchived = isArchivedReport(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]);
         const hasWriteAccess = canUserPerformWriteAction(report, isReportArchived);
         const isAdmin = policy?.role === CONST.POLICY.ROLE.ADMIN;
-        const isReportEligibleForMerge = isMoneyRequestReportEligibleForMerge(report, isAdmin, rules, reportOwnerLogin, reportManagerLogin, currentUserAccountID, true);
+        const snapshotReport = searchData?.[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`];
+        const isWaitingOnBankAccount =
+            isReportWaitingOnBankAccount(reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`]) || !!snapshotReport?.isWaitingOnBankAccount;
+        const isReportEligibleForMerge = isMoneyRequestReportEligibleForMerge(
+            report,
+            isAdmin,
+            rules,
+            reportOwnerLogin,
+            reportManagerLogin,
+            currentUserAccountID,
+            true,
+            isWaitingOnBankAccount,
+        );
 
         if (!hasWriteAccess || !isReportEligibleForMerge) {
             return false;
@@ -16964,6 +17065,7 @@ export {
     isApproverAllowedToApprove,
     isArchivedNonExpenseReport,
     isArchivedReport,
+    isReportWaitingOnBankAccount,
     isClosedReport,
     isCanceledTaskReport,
     isChatReport,

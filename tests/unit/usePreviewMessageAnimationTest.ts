@@ -37,7 +37,7 @@ const baseParams = {
     isInvoiceRoom: false,
     isApproved: false,
     iouSettled: false,
-    iouReport: undefined,
+    isWaitingOnBankAccount: false,
     hasNonReimbursableTransactions: false,
     totalDisplaySpend: 100,
     chatReport: undefined,

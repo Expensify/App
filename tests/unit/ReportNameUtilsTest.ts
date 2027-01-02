@@ -383,6 +383,7 @@ describe('ReportNameUtils', () => {
             const computedName = computeReportName(namedBill, {}, {[`${ONYXKEYS.COLLECTION.POLICY}${billPolicy.id}`]: billPolicy});
             const moneyRequestReportName = getMoneyRequestReportName({
                 report: namedBill,
+                isWaitingOnBankAccount: false,
                 policy: billPolicy,
                 personalDetailsList: participantsPersonalDetails,
                 linkedTransactions: [],
@@ -2524,6 +2525,7 @@ describe('ReportNameUtils', () => {
 
             const reportName = getMoneyRequestReportName({
                 report: iouReport,
+                isWaitingOnBankAccount: false,
                 translate: translateWithHiddenMarker,
                 convertToDisplayString,
                 personalDetailsList: undefined,
@@ -2554,6 +2556,7 @@ describe('ReportNameUtils', () => {
 
             const reportName = getMoneyRequestReportName({
                 report: invoiceReport,
+                isWaitingOnBankAccount: false,
                 personalDetailsList: participantsPersonalDetails,
                 linkedTransactions: [],
                 translate: translateLocal,
@@ -2585,6 +2588,7 @@ describe('ReportNameUtils', () => {
             // When we get the money request report name
             const reportName = getMoneyRequestReportName({
                 report: expenseReport,
+                isWaitingOnBankAccount: false,
                 policy: policyWithEmptyFieldList,
                 personalDetailsList: undefined,
                 linkedTransactions: [],
@@ -2635,6 +2639,7 @@ describe('ReportNameUtils', () => {
             // When we get the money request report name
             const reportName = getMoneyRequestReportName({
                 report: expenseReport,
+                isWaitingOnBankAccount: false,
                 policy: policyWithFieldList,
                 personalDetailsList: undefined,
                 linkedTransactions: [],
@@ -2662,7 +2667,6 @@ describe('ReportNameUtils', () => {
                 total: -2500,
                 currency: 'USD',
                 ownerAccountID: 1,
-                isWaitingOnBankAccount: false,
                 stateNum: undefined,
                 statusNum: undefined,
             };
@@ -2699,6 +2703,7 @@ describe('ReportNameUtils', () => {
             // When we get the money request report name
             const reportName = getMoneyRequestReportName({
                 report: expenseReport,
+                isWaitingOnBankAccount: false,
                 policy: policyWithFieldList,
                 personalDetailsList: undefined,
                 linkedTransactions: [nonReimbursableTransaction],
@@ -2757,6 +2762,7 @@ describe('ReportNameUtils', () => {
 
             const reportName = getMoneyRequestReportName({
                 report: expenseReport,
+                isWaitingOnBankAccount: false,
                 policy: policyWithoutName,
                 personalDetailsList: undefined,
                 linkedTransactions: [],

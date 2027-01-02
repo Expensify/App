@@ -45,7 +45,7 @@ import type {NullishDeep, OnyxCollection, OnyxEntry, OnyxInputValue, OnyxUpdate}
 import cloneDeep from 'lodash/cloneDeep';
 import Onyx from 'react-native-onyx';
 
-import {getAllReportActionsFromIOU, getAllTransactions} from '.';
+import {getAllReportActionsFromIOU, getAllReportNameValuePairs, getAllTransactions} from '.';
 import {getReportPreviewReportAction, maybeUpdateReportNameForFormulaTitle} from './MoneyRequestBuilder';
 import {IMMEDIATE} from './resolveWriteBarrier';
 import {getGroupPendingDeleteOnyxUpdate} from './SearchUpdate';
@@ -1006,6 +1006,7 @@ function deleteMoneyRequest({
                     allTransactionViolationsParam,
                     undefined,
                     isChatIOUReportArchived,
+                    getAllReportNameValuePairs(),
                 ),
             },
         });
@@ -1038,6 +1039,7 @@ function deleteMoneyRequest({
                         allTransactionViolationsParam,
                         undefined,
                         isChatIOUReportArchived,
+                        getAllReportNameValuePairs(),
                     ),
                     iouReportID: null,
                     ...optimisticLastReportData,

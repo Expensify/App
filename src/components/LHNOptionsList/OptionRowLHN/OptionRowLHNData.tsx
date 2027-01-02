@@ -41,7 +41,13 @@ import {
     isReportPreviewAction,
 } from '@libs/ReportActionsUtils';
 import {getMentionedReportIDsInReportActions} from '@libs/ReportIDToNameMapUtils';
-import {canUserPerformWriteAction as canUserPerformWriteActionUtil, getMentionedReportIDsInDescriptions, parseMovedTransactionReportIDs, isPolicyExpenseChat} from '@libs/ReportUtils';
+import {
+    canUserPerformWriteAction as canUserPerformWriteActionUtil,
+    getMentionedReportIDsInDescriptions,
+    isPolicyExpenseChat,
+    isReportWaitingOnBankAccount,
+    parseMovedTransactionReportIDs,
+} from '@libs/ReportUtils';
 import {getDescription} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -236,6 +242,10 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
         visibleReportActionsData,
         reportAttributes?.oneTransactionThreadReportID,
     );
+    // The chat's preview of its last report says "paid" instead of "owes" while that report's payment waits for the payee's bank account
+    const [isIOUReportWaitingOnBankAccount] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(getIOUReportIDFromReportActionPreview(lastAction))}`, {
+        selector: isReportWaitingOnBankAccount,
+    });
     // getLastMessageTextForReport swaps an IOU CREATE/TRACK last action of a one-transaction report for the report's own last action
     const ownLastAction =
         reportAttributes?.oneTransactionThreadReportID && isMoneyRequestAction(lastAction)
@@ -329,6 +339,7 @@ function OptionRowLHNData({isOptionFocused = false, viewMode = 'default', report
                 reportAttributes,
                 oneTransactionThreadReport,
                 reportNameValuePairs,
+                isIOUReportWaitingOnBankAccount,
                 billProcessorAccountID,
                 billParticipant,
                 isParentInvoiceLinkedToBill,

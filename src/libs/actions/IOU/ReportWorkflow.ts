@@ -63,6 +63,7 @@ import Onyx from 'react-native-onyx';
 
 import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
 
+import {getAllReportNameValuePairs} from '.';
 import {getReportFromHoldRequestsOnyxData} from './Hold';
 import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 
@@ -314,6 +315,7 @@ function approveMoneyRequest(params: ApproveMoneyRequestFunctionParams) {
                     allTransactionViolations,
                     undefined,
                     isChatReportArchived,
+                    getAllReportNameValuePairs(),
                 ),
             },
         });
@@ -1225,7 +1227,8 @@ function submitReport({
     // A sibling the current user still has to add to or submit must keep the dot. Clearing it here drops the Add chip
     // after the submitter submits one report and leaves an empty one behind.
     const siblingStillNeedsCurrentUser =
-        !!parentReport && hasOutstandingChildRequest(parentReport, expenseReport.reportID, currentUserEmailParam, currentUserAccountIDParam, undefined, undefined, false);
+        !!parentReport &&
+        hasOutstandingChildRequest(parentReport, expenseReport.reportID, currentUserEmailParam, currentUserAccountIDParam, undefined, undefined, false, getAllReportNameValuePairs());
     // A manager who submits still has to approve, except on a Submit workspace where they can't approve their own expense.
     const submittedReportNeedsCurrentUser = isCurrentUserManager && !isSubmitterApproveBlockedOnSubmitWorkspace(policy, expenseReport.ownerAccountID, currentUserAccountIDParam);
     if (parentReport?.reportID) {

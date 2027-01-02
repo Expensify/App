@@ -67,10 +67,11 @@ import Onyx from 'react-native-onyx';
 
 import type AdditionalPayOnyxData from './types/AdditionalPayOnyxData';
 
-import {getAllPersonalDetails, getAllTransactionViolations} from '.';
+import {getAllPersonalDetails, getAllReportNameValuePairs, getAllTransactionViolations} from '.';
 import {getReportFromHoldRequestsOnyxData} from './Hold';
 import mergeAdditionalPayOnyxData from './mergeAdditionalPayOnyxData';
 import {getReportPreviewReportAction} from './MoneyRequestBuilder';
+import {getCancellationSnapshotUpdates} from './SearchUpdate';
 
 type PayInvoiceArgs = {
     paymentMethodType: PaymentMethodType;
@@ -346,7 +347,7 @@ function getPayMoneyRequestParams({
     let optimisticReportPreviewAction = null;
     const reportPreviewAction = getReportPreviewReportAction(chatReport.reportID, iouReport?.reportID, chatReportActions);
     if (reportPreviewAction) {
-        optimisticReportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true);
+        optimisticReportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true, undefined, undefined, getAllReportNameValuePairs());
     }
     let optimisticNextStep = null;
     if (isWisePayment) {
@@ -373,6 +374,7 @@ function getPayMoneyRequestParams({
             allTransactionViolations,
             undefined,
             isEffectiveChatReportArchived,
+            getAllReportNameValuePairs(),
         ),
         iouReportID: null,
         lastMessageText: getReportActionText(optimisticIOUReportAction),
@@ -615,15 +617,34 @@ function getPayMoneyRequestParams({
     };
 }
 
+/** Clear the waiting flag on cancellation and restore its previous value if the request fails. */
+function buildWaitingOnBankAccountUpdate(reportID: string, value: boolean | null): OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS> {
+    return {
+        onyxMethod: Onyx.METHOD.MERGE,
+        key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`,
+        value: {
+            // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+            expensify_waitingOnEmployeeBankAccount: value,
+        },
+    };
+}
+
 /**
  * Cancels a P2P "send money" wallet payment that is waiting for the receiver to set up their wallet. The
  * sender (payer) can do this while the payment is held; it returns the held funds. These reports have no
  * policy, approval flow, or next step, so we only reverse the optimistic IOU report state.
  */
-function cancelSendMoneyPayment(iouReport: OnyxTypes.Report, chatReport: OnyxTypes.Report, currentUserAccountIDParam: number) {
+function cancelSendMoneyPayment(
+    iouReport: OnyxTypes.Report,
+    chatReport: OnyxTypes.Report,
+    currentUserAccountIDParam: number,
+    waitingOnEmployeeBankAccount: OnyxTypes.ReportNameValuePairs['expensify_waitingOnEmployeeBankAccount'],
+) {
     const optimisticIOUCancelAction = buildOptimisticCancelPaymentReportAction(iouReport.reportID, -(iouReport.total ?? 0), iouReport.currency ?? '', currentUserAccountIDParam);
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [
+    const optimisticData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>
+    > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`,
@@ -635,7 +656,6 @@ function cancelSendMoneyPayment(iouReport: OnyxTypes.Report, chatReport: OnyxTyp
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
             value: {
-                isWaitingOnBankAccount: false,
                 isCancelledIOU: true,
                 // These reports belong to the sender's personal policy, which approves optionally, so cancelling
                 // returns the report to submitted and closed rather than approved.
@@ -646,6 +666,8 @@ function cancelSendMoneyPayment(iouReport: OnyxTypes.Report, chatReport: OnyxTyp
                 lastMessageHtml: getReportActionHtml(optimisticIOUCancelAction),
             },
         },
+        buildWaitingOnBankAccountUpdate(iouReport.reportID, null),
+        ...getCancellationSnapshotUpdates(iouReport.reportID, false),
     ];
 
     const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS>> = [
@@ -660,7 +682,9 @@ function cancelSendMoneyPayment(iouReport: OnyxTypes.Report, chatReport: OnyxTyp
         },
     ];
 
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [
+    const failureData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>
+    > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${iouReport.reportID}`,
@@ -674,12 +698,13 @@ function cancelSendMoneyPayment(iouReport: OnyxTypes.Report, chatReport: OnyxTyp
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${iouReport.reportID}`,
             value: {
-                isWaitingOnBankAccount: iouReport.isWaitingOnBankAccount,
                 isCancelledIOU: false,
                 stateNum: iouReport.stateNum,
                 statusNum: iouReport.statusNum,
             },
         },
+        buildWaitingOnBankAccountUpdate(iouReport.reportID, waitingOnEmployeeBankAccount ?? null),
+        ...getCancellationSnapshotUpdates(iouReport.reportID, true),
     ];
 
     API.write(
@@ -696,6 +721,7 @@ function cancelSendMoneyPayment(iouReport: OnyxTypes.Report, chatReport: OnyxTyp
     notifyNewAction(iouReport.reportID, undefined, true);
 }
 
+// eslint-disable-next-line @typescript-eslint/max-params -- The waiting-on-bank-account rNVP is passed in so the failure data can restore it
 function cancelPayment(
     expenseReport: OnyxEntry<OnyxTypes.Report>,
     chatReport: OnyxEntry<OnyxTypes.Report>,
@@ -706,6 +732,7 @@ function cancelPayment(
     hasViolations: boolean,
     isTrackIntentUser: boolean | undefined,
     rules: OnyxCollection<OnyxTypes.Rule>,
+    waitingOnEmployeeBankAccount: OnyxTypes.ReportNameValuePairs['expensify_waitingOnEmployeeBankAccount'],
     personalDetailsByLogins?: PersonalDetailsByLogin,
 ) {
     if (isEmptyObject(expenseReport)) {
@@ -716,11 +743,11 @@ function cancelPayment(
     // flow, or next step, so it is cancelled through a simplified path that just reverses the optimistic IOU
     // report state and lets the backend return the held funds. Other IOU reports (e.g. a money request paid
     // elsewhere) keep using the standard path below.
-    if (isIOUReport(expenseReport) && expenseReport.isWaitingOnBankAccount) {
+    if (isIOUReport(expenseReport) && !!waitingOnEmployeeBankAccount) {
         if (!chatReport) {
             return;
         }
-        cancelSendMoneyPayment(expenseReport, chatReport, currentUserAccountIDParam);
+        cancelSendMoneyPayment(expenseReport, chatReport, currentUserAccountIDParam, waitingOnEmployeeBankAccount);
         return;
     }
 
@@ -748,7 +775,7 @@ function cancelPayment(
     // Closed in both cases. An expense report paid elsewhere on a policy with optional approval and instant submit goes
     // back to Outstanding (Submitted and Submitted). Submit policies cannot approve or close reports, so Auth restores
     // any standing approval from the report's history and sends any other report back to Outstanding.
-    const isSettledElsewhere = !expenseReport.isWaitingOnBankAccount && isReportManuallyReimbursed(expenseReport);
+    const isSettledElsewhere = !waitingOnEmployeeBankAccount && isReportManuallyReimbursed(expenseReport);
     let stateNum: ValueOf<typeof CONST.REPORT.STATE_NUM> = CONST.REPORT.STATE_NUM.APPROVED;
     let statusNum: ValueOf<typeof CONST.REPORT.STATUS_NUM> = CONST.REPORT.STATUS_NUM.APPROVED;
     if (isSubmitPolicy(policy)) {
@@ -792,7 +819,9 @@ function cancelPayment(
         rules,
         personalDetailsByLogins,
     });
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [
+    const optimisticData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>
+    > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`,
@@ -807,8 +836,6 @@ function cancelPayment(
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`,
             value: {
-                ...expenseReport,
-                isWaitingOnBankAccount: false,
                 canCancelReimbursement: false,
                 lastVisibleActionCreated: optimisticReportAction?.created,
                 lastMessageText: getReportActionText(optimisticReportAction),
@@ -823,6 +850,8 @@ function cancelPayment(
                 },
             },
         },
+        buildWaitingOnBankAccountUpdate(expenseReport.reportID, null),
+        ...getCancellationSnapshotUpdates(expenseReport.reportID, false),
     ];
 
     if (chatReportToUpdate) {
@@ -860,7 +889,9 @@ function cancelPayment(
         },
     ];
 
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT>> = [
+    const failureData: Array<
+        OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.SNAPSHOT>
+    > = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${expenseReport.reportID}`,
@@ -877,7 +908,6 @@ function cancelPayment(
                 // A payment that waits on the vendor's bank account isn't reimbursed yet, so restore the report's own status and next step.
                 stateNum: expenseReport.stateNum,
                 statusNum: expenseReport.statusNum,
-                isWaitingOnBankAccount: expenseReport.isWaitingOnBankAccount,
                 canCancelReimbursement: expenseReport.canCancelReimbursement,
                 isCancelledIOU: false,
                 nextStep: expenseReport.nextStep ?? null,
@@ -887,6 +917,8 @@ function cancelPayment(
                 },
             },
         },
+        buildWaitingOnBankAccountUpdate(expenseReport.reportID, waitingOnEmployeeBankAccount ?? null),
+        ...getCancellationSnapshotUpdates(expenseReport.reportID, true),
     ];
 
     if (expenseReport.parentReportID && expenseReport.parentReportActionID) {
@@ -1359,7 +1391,9 @@ function markReportPaymentReceived({
     optimisticIOUReportAction.message = [{html: receivedPaymentMessage, text: receivedPaymentMessage, isEdited: false, type: CONST.REPORT.MESSAGE.TYPE.COMMENT}];
 
     const reportPreviewAction = getReportPreviewReportAction(chatReport.reportID, iouReport.reportID, chatReportActions);
-    const optimisticReportPreviewAction = reportPreviewAction ? updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true) : null;
+    const optimisticReportPreviewAction = reportPreviewAction
+        ? updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, true, undefined, undefined, getAllReportNameValuePairs())
+        : null;
     // A paid report has no next approver, so personalDetailsByLogins isn't needed.
     const optimisticNextStep = buildOptimisticNextStep({
         report: iouReport,
@@ -1384,6 +1418,7 @@ function markReportPaymentReceived({
                     allTransactionViolations,
                     undefined,
                     isChatReportArchived,
+                    getAllReportNameValuePairs(),
                 ),
                 lastMessageText: getReportActionText(optimisticIOUReportAction),
                 lastMessageHtml: getReportActionHtml(optimisticIOUReportAction),

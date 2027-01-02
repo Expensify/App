@@ -54,6 +54,7 @@ import {
     isQueuedForExport as isQueuedForExportUtil,
     isReportApproved as isReportApprovedUtils,
     isReportManager,
+    isReportWaitingOnBankAccount,
     isSettled,
     isExportInProgress,
 } from './ReportUtils';
@@ -87,6 +88,12 @@ type GetReportPrimaryActionParams = {
     rules: OnyxCollection<Rule>;
     /** TODO: Should be a required field in the future. Refactor issue: https://github.com/Expensify/App/issues/66407 */
     isOffline?: boolean;
+
+    /**
+     * Whether the report was paid and the payment waits for the payee to add a bank account. Defaults to the value in
+     * `reportNameValuePairs`. Search passes its own, since its snapshot reports carry the flag on the report instead.
+     */
+    isWaitingOnBankAccount?: boolean;
 };
 
 type IsPrimaryPayActionParams = {
@@ -102,6 +109,12 @@ type IsPrimaryPayActionParams = {
     reportActions?: ReportAction[];
     isSecondaryAction?: boolean;
     canNonPayerAdminPay?: boolean;
+
+    /**
+     * Whether the report was paid and the payment waits for the payee to add a bank account. Passed on its own because
+     * some callers give `reportNameValuePairs` of the chat report instead of this report.
+     */
+    isWaitingOnBankAccount: boolean;
 };
 
 type IsExportActionOptions = {
@@ -113,6 +126,9 @@ type IsExportActionOptions = {
 
     /** Needed for the cash-basis carve-out on card-only reports. Search snapshot rows aren't reliably in Onyx. */
     reportTransactions?: Transaction[];
+
+    /** Whether the report was paid and the payment waits for the payee to add a bank account, which leaves nothing to export yet. Defaults to false. */
+    isWaitingOnBankAccount?: boolean;
 };
 
 function isSubmitAction(
@@ -183,9 +199,10 @@ function isPrimaryPayAction({
     reportActions,
     isSecondaryAction,
     canNonPayerAdminPay,
+    isWaitingOnBankAccount,
 }: IsPrimaryPayActionParams) {
     if (isBillReport(report)) {
-        return canPayBill(report, policy, currentUserLogin);
+        return canPayBill(report, policy, currentUserLogin, isWaitingOnBankAccount);
     }
 
     const isExpenseReport = isExpenseReportUtils(report);
@@ -209,7 +226,7 @@ function isPrimaryPayAction({
     const isApprovalEnabled = policy ? policy.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL : false;
     const isSubmittedWithoutApprovalsEnabled = !isApprovalEnabled && isProcessingReport;
 
-    const isReportFinished = (isReportApproved && !report.isWaitingOnBankAccount) || isSubmittedWithoutApprovalsEnabled || isReportClosed;
+    const isReportFinished = (isReportApproved && !isWaitingOnBankAccount) || isSubmittedWithoutApprovalsEnabled || isReportClosed;
     const spendBreakdown = getMoneyRequestSpendBreakdown(report);
     const {reimbursableSpend, nonReimbursableSpend} = spendBreakdown;
 
@@ -297,7 +314,7 @@ function isExportAction(report: Report, currentUserLogin: string, policy?: Polic
         return false;
     }
 
-    if (report.isWaitingOnBankAccount || isArchivedReport(options?.reportNameValuePairs)) {
+    if (options?.isWaitingOnBankAccount || isArchivedReport(options?.reportNameValuePairs)) {
         return false;
     }
 
@@ -498,6 +515,7 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
         rules,
         isOffline,
     } = params;
+    const isWaitingOnBankAccount = params.isWaitingOnBankAccount ?? isReportWaitingOnBankAccount(reportNameValuePairs);
 
     // The expense report of personal policy shouldn't have any action
     if (isExpenseReportUtils(report) && !isGroupPolicy(policy)) {
@@ -511,7 +529,7 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
     // Bills are paid from BillPaymentButton or the selection Pay menu via useBillPaymentOptions, and the More menu has no
     // Pay on bills, so Pay comes first on a bill the user can pay. Auth pays a bill in full, held expenses included, so a
     // hold does not stop the payment. Remove hold, Mark as cash, and Mark as resolved stay available on the expense itself.
-    if (isBillReport(report) && canPayBill(report, policy, currentUserLogin)) {
+    if (isBillReport(report) && canPayBill(report, policy, currentUserLogin, isWaitingOnBankAccount)) {
         return CONST.REPORT.PRIMARY_ACTIONS.PAY;
     }
 
@@ -531,6 +549,7 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
             invoiceReceiverPolicy,
             reportActions,
             canNonPayerAdminPay: true,
+            isWaitingOnBankAccount,
         });
     const expensesToHold = getAllExpensesToHoldIfApplicable(report, reportActions, reportTransactions, policy, currentUserAccountID, rules, ownerLogin);
 
@@ -577,12 +596,13 @@ function getReportPrimaryAction(params: GetReportPrimaryActionParams): ValueOf<t
             invoiceReceiverPolicy,
             reportActions,
             canNonPayerAdminPay: true,
+            isWaitingOnBankAccount,
         })
     ) {
         return CONST.REPORT.PRIMARY_ACTIONS.PAY;
     }
 
-    if (isExportAction(report, currentUserLogin, policy, reportActions, {reportNameValuePairs, reportTransactions})) {
+    if (isExportAction(report, currentUserLogin, policy, reportActions, {reportNameValuePairs, reportTransactions, isWaitingOnBankAccount})) {
         return CONST.REPORT.PRIMARY_ACTIONS.EXPORT_TO_ACCOUNTING;
     }
 

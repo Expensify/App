@@ -291,6 +291,7 @@ function getAlternateText(
                 oneTransactionThreadReportID,
             );
             const splitOrTrackTransactionID = isSplitBillAction(lastAction) || isTrackExpenseAction(lastAction) ? getOriginalMessage(lastAction)?.IOUTransactionID : undefined;
+            const linkedReportID = getIOUReportIDFromReportActionPreview(lastAction);
             return getReportAlternateText({
                 report,
                 lastAction,
@@ -305,6 +306,8 @@ function getAlternateText(
                 // The Search path has no separate report NVP source here. The archived flag and private_isArchived
                 // both derive from the same NVP, so the option's archived flag is the equivalent input.
                 privateIsArchived: !!isReportArchived,
+                isWaitingOnBankAccount: !!reportAttributesDerived?.[report.reportID]?.isWaitingOnBankAccount,
+                isIOUReportWaitingOnBankAccount: !!linkedReportID && !!reportAttributesDerived?.[linkedReportID]?.isWaitingOnBankAccount,
                 conciergeReportID,
                 reportAttributesDerived,
                 visibleReportActionsData,

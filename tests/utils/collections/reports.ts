@@ -18,7 +18,6 @@ function createRandomReport(index: number, chatType?: ValueOf<typeof CONST.REPOR
         ownerAccountID: index,
         isPinned: randBoolean(),
         isOwnPolicyExpenseChat: randBoolean(),
-        isWaitingOnBankAccount: randBoolean(),
         policyID: index.toString(),
         reportName: randWord(),
     };

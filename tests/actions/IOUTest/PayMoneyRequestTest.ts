@@ -12,7 +12,8 @@ import * as APIActions from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import type * as PolicyUtils from '@libs/PolicyUtils';
 import {getOriginalMessage, getReportActionHtml, getReportActionText, isMoneyRequestAction} from '@libs/ReportActionsUtils';
-import {buildOptimisticIOUReport, buildOptimisticIOUReportAction} from '@libs/ReportUtils';
+import {buildOptimisticIOUReport, buildOptimisticIOUReportAction, canMergeReports} from '@libs/ReportUtils';
+import {isSearchReportWaitingOnBankAccount} from '@libs/SearchUIUtils';
 import {buildOptimisticTransaction} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
@@ -25,6 +26,7 @@ import ROUTES from '@src/ROUTES';
 import type {BankAccountList, IntroSelected, Policy, Report, TransactionViolation} from '@src/types/onyx';
 import type ReportAction from '@src/types/onyx/ReportAction';
 import type {ReportActions, ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
+import type {SearchReport, SearchResultDataType} from '@src/types/onyx/SearchResults';
 import type Transaction from '@src/types/onyx/Transaction';
 import type {TransactionCollectionDataSet} from '@src/types/onyx/Transaction';
 import type WiseQuote from '@src/types/onyx/WiseQuote';
@@ -2491,7 +2493,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 .then(() => {
                     if (chatReport && expenseReport) {
                         // And when the payment is cancelled
-                        cancelPayment(expenseReport, chatReport, createMock<Policy>({}), true, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, true, false, undefined);
+                        cancelPayment(expenseReport, chatReport, createMock<Policy>({}), true, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, true, false, undefined, undefined);
                     }
                     return waitForBatchedUpdates();
                 })
@@ -2544,7 +2546,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
             try {
                 // When the payer confirms the cancellation
-                cancelPayment(billReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+                cancelPayment(billReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined, undefined);
 
                 // Then the app sends CancelPayment for the bill without a chat report
                 const [command, parameters] = getRequiredWriteCall(writeSpy.mock.calls, 0);
@@ -2579,26 +2581,30 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 policyID: policy.id,
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
-                isWaitingOnBankAccount: true,
                 canCancelReimbursement: true,
                 total: -amount,
                 nonReimbursableTotal: 0,
                 nextStep,
             });
+            const waitingOnEmployeeBankAccount = true;
             const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
             try {
                 // When the payer cancels the payment
-                cancelPayment(waitingBill, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+                cancelPayment(waitingBill, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined, waitingOnEmployeeBankAccount);
 
-                // Then a failed cancellation puts back the bill's status and next step instead of showing it as paid
-                const reportRollback = getRequiredOnyxUpdate(
-                    getRequiredWriteCall(writeSpy.mock.calls, 0)[2],
-                    'failureData',
-                    `${ONYXKEYS.COLLECTION.REPORT}${waitingBill.reportID}`,
-                    Onyx.METHOD.MERGE,
-                    true,
-                ).value;
-                expect(reportRollback).toMatchObject({statusNum: CONST.REPORT.STATUS_NUM.APPROVED, isWaitingOnBankAccount: true, nextStep});
+                // Then the bill stops waiting on the bank account right away
+                const onyxData = getRequiredWriteCall(writeSpy.mock.calls, 0)[2];
+                const nameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${waitingBill.reportID}`;
+                const optimisticNameValuePairs = getRequiredOnyxUpdate(onyxData, 'optimisticData', nameValuePairsKey, Onyx.METHOD.MERGE, true).value;
+                // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+                expect(optimisticNameValuePairs).toEqual({expensify_waitingOnEmployeeBankAccount: null});
+
+                // And a failed cancellation puts back the bill's status, next step and waiting state instead of showing it as paid
+                const reportRollback = getRequiredOnyxUpdate(onyxData, 'failureData', `${ONYXKEYS.COLLECTION.REPORT}${waitingBill.reportID}`, Onyx.METHOD.MERGE, true).value;
+                expect(reportRollback).toMatchObject({statusNum: CONST.REPORT.STATUS_NUM.APPROVED, nextStep});
+                const nameValuePairsRollback = getRequiredOnyxUpdate(onyxData, 'failureData', nameValuePairsKey, Onyx.METHOD.MERGE, true).value;
+                // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+                expect(nameValuePairsRollback).toEqual({expensify_waitingOnEmployeeBankAccount: waitingOnEmployeeBankAccount});
             } finally {
                 writeSpy.mockRestore();
             }
@@ -2620,7 +2626,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
             try {
                 // When the payer cancels the payment
-                cancelPayment(paidBill, chatReport, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+                cancelPayment(paidBill, chatReport, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined, undefined);
 
                 // Then the request and its Onyx data skip the chat, so the chat keeps its current expense report
                 const [, parameters, onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
@@ -2652,7 +2658,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
             try {
                 // When the payer cancels the payment
-                cancelPayment(paidReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+                cancelPayment(paidReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined, undefined);
 
                 // Then the optimistic action is removed once the request succeeds, so the bill doesn't show the cancellation twice
                 const [, parameters, onyxData] = getRequiredWriteCall(writeSpy.mock.calls, 0);
@@ -2688,7 +2694,6 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     ...createRandomReport(101, undefined),
                     type,
                     policyID: policy.id,
-                    isWaitingOnBankAccount: false,
                     stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                     statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
                     total: -amount,
@@ -2697,7 +2702,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 const writeSpy = jest.spyOn(APIActions, 'write').mockImplementation(jest.fn());
                 try {
                     // When the payer cancels the payment
-                    cancelPayment(paidReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined);
+                    cancelPayment(paidReport, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined, undefined);
 
                     // Then the report shows the state that Auth's CancelReimbursement sets right away.
                     const optimisticReport = getRequiredOnyxUpdate(
@@ -2800,7 +2805,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
             if (chatReport && expenseReport) {
                 mockFetch?.pause?.();
                 // And when the payment is cancelled
-                cancelPayment(expenseReport, chatReport, createMock<Policy>({}), true, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, true, false, undefined);
+                cancelPayment(expenseReport, chatReport, createMock<Policy>({}), true, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, true, false, undefined, undefined);
             }
             await waitForBatchedUpdates();
 
@@ -2834,22 +2839,25 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 ownerAccountID: RORY_ACCOUNT_ID,
                 total: -amount,
                 currency: CONST.CURRENCY.USD,
-                isWaitingOnBankAccount: true,
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
             };
+            const waitingOnEmployeeBankAccount = true;
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`, chatReport);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
+            // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_waitingOnEmployeeBankAccount: waitingOnEmployeeBankAccount});
             await waitForBatchedUpdates();
 
             // When the payer cancels the pending payment
-            cancelPayment(iouReport, chatReport, undefined, true, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, true, false, undefined);
+            cancelPayment(iouReport, chatReport, undefined, true, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, true, false, undefined, waitingOnEmployeeBankAccount);
             await waitForBatchedUpdates();
 
             // Then the IOU report is optimistically marked cancelled and no longer waiting on the bank account
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`);
+            const updatedNameValuePairs = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`);
             expect(updatedReport?.isCancelledIOU).toBe(true);
-            expect(updatedReport?.isWaitingOnBankAccount).toBe(false);
+            expect(updatedNameValuePairs?.expensify_waitingOnEmployeeBankAccount).toBeUndefined();
             expect(updatedReport?.stateNum).toBe(CONST.REPORT.STATE_NUM.SUBMITTED);
             expect(updatedReport?.statusNum).toBe(CONST.REPORT.STATUS_NUM.CLOSED);
 
@@ -2933,7 +2941,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             mockFetch?.pause?.();
 
-            cancelPayment(expenseReport, chatReport, policy, true, adminAccountID, adminEmail, false, false, undefined);
+            cancelPayment(expenseReport, chatReport, policy, true, adminAccountID, adminEmail, false, false, undefined, undefined);
             await waitForBatchedUpdates();
 
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
@@ -3008,7 +3016,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             mockFetch?.pause?.();
 
-            cancelPayment(expenseReport, chatReport, policy, true, adminAccountID, adminEmail, false, false, undefined);
+            cancelPayment(expenseReport, chatReport, policy, true, adminAccountID, adminEmail, false, false, undefined, undefined);
             await waitForBatchedUpdates();
 
             const updatedReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
@@ -3075,7 +3083,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             // When the admin cancels the payment while the request is still pending
             mockFetch?.pause?.();
-            cancelPayment(expenseReport, chatReport, policy, true, adminAccountID, adminEmail, false, false, undefined);
+            cancelPayment(expenseReport, chatReport, policy, true, adminAccountID, adminEmail, false, false, undefined, undefined);
             await waitForBatchedUpdates();
 
             // Then the report and its preview are Submitted and Closed, matching what Auth sets when it cancels an ACH payment
@@ -3134,7 +3142,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             // When the admin cancels the ACH payment while the request is still pending
             mockFetch?.pause?.();
-            cancelPayment(expenseReport, undefined, policy, true, adminAccountID, adminEmail, false, false, undefined);
+            cancelPayment(expenseReport, undefined, policy, true, adminAccountID, adminEmail, false, false, undefined, undefined);
             await waitForBatchedUpdates();
 
             // Then the report is Submitted and Closed, because Auth cancels ACH payments through ACHReimbursement::cancel
@@ -3190,7 +3198,6 @@ describe('actions/IOU/PayMoneyRequest', () => {
                     ownerAccountID: employeeAccountID,
                     managerID: adminAccountID,
                     policyID: policy.id,
-                    isWaitingOnBankAccount: false,
                     stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                     statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED,
                     total: -1000,
@@ -3215,7 +3222,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
                 // When the admin cancels the payment while the request is still pending
                 mockFetch?.pause?.();
-                cancelPayment(expenseReport, chatReport, policy, isASAPSubmitBetaEnabled, adminAccountID, adminEmail, hasViolations, false, undefined);
+                cancelPayment(expenseReport, chatReport, policy, isASAPSubmitBetaEnabled, adminAccountID, adminEmail, hasViolations, false, undefined, undefined);
                 await waitForBatchedUpdates();
 
                 // Then the report and its preview move to Submitted and Submitted (Outstanding) with the matching next step
@@ -3228,6 +3235,61 @@ describe('actions/IOU/PayMoneyRequest', () => {
                 expect(optimisticPreview?.childStatusNum).toBe(CONST.REPORT.STATUS_NUM.SUBMITTED);
             },
         );
+
+        it.each([true, false])('restores cached Search eligibility during offline cancellation (request succeeds: %s)', async (succeeds) => {
+            // Given two approved reports in one workspace, only the pending payment blocks a merge
+            const policy = {...createRandomPolicy(101), role: CONST.POLICY.ROLE.ADMIN, approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC, type: CONST.POLICY.TYPE.CORPORATE};
+            const report: Report = {
+                reportID: '4200',
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID: RORY_ACCOUNT_ID,
+                managerID: CARLOS_ACCOUNT_ID,
+                policyID: policy.id,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+                total: -4200,
+                currency: CONST.CURRENCY.USD,
+                canCancelReimbursement: true,
+            };
+            const otherReport = {...report, reportID: '3100', total: -3100};
+            const reportKey = `${ONYXKEYS.COLLECTION.REPORT}${report.reportID}` as const;
+            const snapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}4200` as const;
+            const waitingReport: SearchReport = {...report, isWaitingOnBankAccount: true};
+            const data: SearchResultDataType = {};
+            data[reportKey] = waitingReport;
+            data[`${ONYXKEYS.COLLECTION.REPORT}${otherReport.reportID}`] = otherReport;
+            await Onyx.set(snapshotKey, {search: {type: CONST.SEARCH.DATA_TYPES.EXPENSE_REPORT}, data});
+            await Onyx.set(reportKey, report);
+            const otherSnapshotKey = `${ONYXKEYS.COLLECTION.SNAPSHOT}3100` as const;
+            const otherData: SearchResultDataType = {};
+            otherData[reportKey] = report;
+            await Onyx.set(otherSnapshotKey, {data: otherData});
+            await waitForBatchedUpdates();
+            const canMerge = (snapshot: SearchResultDataType) =>
+                canMergeReports([otherReport, snapshot[reportKey]], CARLOS_ACCOUNT_ID, undefined, undefined, undefined, undefined, policy, snapshot);
+            expect(canMerge(data)).toBe(false);
+
+            // When the admin cancels before the server can refresh Search
+            mockFetch.pause?.();
+            cancelPayment(report, undefined, policy, false, CARLOS_ACCOUNT_ID, CARLOS_EMAIL, false, false, undefined, true);
+            await waitForBatchedUpdates();
+            const optimistic = await getOnyxValue(snapshotKey);
+            expect(await getOnyxValue(reportKey)).not.toHaveProperty('isWaitingOnBankAccount');
+
+            // Then Search allows Pay and merging immediately and restores the restrictions only if cancellation fails
+            if (!succeeds) {
+                mockFetch.fail?.();
+            }
+            await mockFetch.resume?.();
+            await waitForBatchedUpdates();
+            const settled = await getOnyxValue(snapshotKey);
+            expect(await getOnyxValue(reportKey)).not.toHaveProperty('isWaitingOnBankAccount');
+            expect((await getOnyxValue(otherSnapshotKey))?.data?.[reportKey]).not.toHaveProperty('isWaitingOnBankAccount');
+            expect(isSearchReportWaitingOnBankAccount(optimistic?.data, report.reportID)).toBe(false);
+            expect(canMerge(optimistic?.data ?? {})).toBe(true);
+            expect(isSearchReportWaitingOnBankAccount(settled?.data, report.reportID)).toBe(!succeeds);
+            expect(canMerge(settled?.data ?? {})).toBe(succeeds);
+        });
 
         it('clears canCancelReimbursement optimistically and restores it when the cancellation fails', async () => {
             const adminEmail = 'admin3@expensifail.com';
@@ -3279,7 +3341,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             mockFetch?.pause?.();
 
-            cancelPayment(expenseReport, chatReport, policy, true, adminAccountID, adminEmail, false, false, undefined);
+            cancelPayment(expenseReport, chatReport, policy, true, adminAccountID, adminEmail, false, false, undefined, undefined);
             await waitForBatchedUpdates();
 
             const optimisticReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${expenseReport.reportID}`);
@@ -3342,7 +3404,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             // When the submitter undoes the confirmation while the request is still pending
             mockFetch?.pause?.();
-            cancelPayment(expenseReport, chatReport, policy, true, submitterAccountID, submitterEmail, false, false, undefined);
+            cancelPayment(expenseReport, chatReport, policy, true, submitterAccountID, submitterEmail, false, false, undefined, undefined);
             await waitForBatchedUpdates();
 
             // Then the report and its preview go back to Outstanding, matching Auth, because Submit workspaces can't approve reports,
@@ -3419,7 +3481,7 @@ describe('actions/IOU/PayMoneyRequest', () => {
 
             // When the submitter undoes the confirmation
             mockFetch?.pause?.();
-            cancelPayment(expenseReport, chatReport, policy, true, submitterAccountID, submitterEmail, false, false, undefined);
+            cancelPayment(expenseReport, chatReport, policy, true, submitterAccountID, submitterEmail, false, false, undefined, undefined);
             await waitForBatchedUpdates();
 
             // Then the report goes back to Approved, matching Auth, because the approval from the other workspace still stands

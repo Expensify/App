@@ -1187,8 +1187,8 @@ describe('actions/IOU/ReportWorkflow', () => {
                     )
                     .then(() => waitForBatchedUpdates())
                     .then(() => {
-                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(true);
-                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(true);
+                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false, false)).toBe(true);
+                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false, false)).toBe(true);
                     })
                     .then(
                         () =>
@@ -1204,8 +1204,8 @@ describe('actions/IOU/ReportWorkflow', () => {
                                         expect(expenseReport?.stateNum).toBe(0);
                                         expect(expenseReport?.statusNum).toBe(0);
 
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(false);
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(false);
+                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false, false)).toBe(false);
+                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false, false)).toBe(false);
                                     },
                                 });
                             }),
@@ -1248,8 +1248,8 @@ describe('actions/IOU/ReportWorkflow', () => {
                                         expect(expenseReport?.stateNum).toBe(2);
                                         expect(expenseReport?.statusNum).toBe(2);
 
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(true);
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(true);
+                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false, false)).toBe(true);
+                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false, false)).toBe(true);
                                     },
                                 });
                             }),
@@ -1317,8 +1317,8 @@ describe('actions/IOU/ReportWorkflow', () => {
                                         connection.unsubscribe();
                                         chatReport = Object.values(allReports ?? {}).find((report) => report?.chatType === CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT);
 
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(false);
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(false);
+                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false, false)).toBe(false);
+                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false, false)).toBe(false);
                                         resolve();
                                     },
                                 });
@@ -1516,8 +1516,8 @@ describe('actions/IOU/ReportWorkflow', () => {
                     )
                     .then(() => waitForBatchedUpdates())
                     .then(() => {
-                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(true);
-                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(true);
+                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false, false)).toBe(true);
+                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false, false)).toBe(true);
                     })
                     .then(
                         () =>
@@ -1573,8 +1573,8 @@ describe('actions/IOU/ReportWorkflow', () => {
                                         // Report was submitted with some fail
                                         expect(expenseReport?.stateNum).toBe(0);
                                         expect(expenseReport?.statusNum).toBe(0);
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false)).toBe(false);
-                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false)).toBe(false);
+                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], true, false, false)).toBe(false);
+                                        expect(canIOUBePaid(expenseReport, chatReport, policy, {}, CARLOS_EMAIL, CARLOS_ACCOUNT_ID, [], false, false, false)).toBe(false);
                                         resolve();
                                     },
                                 });
@@ -4039,12 +4039,12 @@ describe('actions/IOU/ReportWorkflow', () => {
                 role: CONST.POLICY.ROLE.ADMIN,
             };
 
-            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, invoiceReceiverPolicy)).toBe(true);
-            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, invoiceReceiverPolicy)).toBe(true);
+            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, false, invoiceReceiverPolicy)).toBe(true);
+            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false, invoiceReceiverPolicy)).toBe(true);
 
             // When the invoice is archived
-            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, true, invoiceReceiverPolicy)).toBe(false);
-            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, true, invoiceReceiverPolicy)).toBe(false);
+            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, true, false, invoiceReceiverPolicy)).toBe(false);
+            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, true, false, invoiceReceiverPolicy)).toBe(false);
         });
 
         it('does not offer Pay on an invoice that the receiver pays through its linked bill', () => {
@@ -4064,14 +4064,14 @@ describe('actions/IOU/ReportWorkflow', () => {
                 type: CONST.REPORT.TYPE.INVOICE,
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
             };
-            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, invoiceReceiverPolicy)).toBe(true);
+            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false, invoiceReceiverPolicy)).toBe(true);
 
             // When Auth marks the invoice hidden for the receiver because it has a linked bill
             const linkedInvoice = {...iouReport, isHiddenForBillReceiver: true};
 
             // Then the invoice offers no Pay, because the receiver pays the bill as in Classic
-            expect(canIOUBePaid(linkedInvoice, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, invoiceReceiverPolicy)).toBe(false);
-            expect(canIOUBePaid(linkedInvoice, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, invoiceReceiverPolicy)).toBe(false);
+            expect(canIOUBePaid(linkedInvoice, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false, invoiceReceiverPolicy)).toBe(false);
+            expect(canIOUBePaid(linkedInvoice, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, false, invoiceReceiverPolicy)).toBe(false);
         });
 
         it('reads the archived state only from the isChatReportArchived parameter, not from Onyx', async () => {
@@ -4101,11 +4101,11 @@ describe('actions/IOU/ReportWorkflow', () => {
             // When canIOUBePaid is called with isChatReportArchived=false
             // Then it must not fall back to the module-level Onyx cache, so the invoice is still considered payable —
             // callers are responsible for resolving the chat report's archived state and passing it explicitly
-            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, invoiceReceiverPolicy)).toBe(true);
+            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false, invoiceReceiverPolicy)).toBe(true);
 
             // When the archived state is passed explicitly
             // Then paying is blocked
-            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, true, invoiceReceiverPolicy)).toBe(false);
+            expect(canIOUBePaid(iouReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, true, false, invoiceReceiverPolicy)).toBe(false);
         });
     });
 
@@ -4464,13 +4464,13 @@ describe('actions/IOU/ReportWorkflow', () => {
             // When the receiver requests Pay or Pay Elsewhere for either sender policy shape.
             for (const senderPolicy of [senderPolicyWithNoReimbursement, publicSenderPolicy]) {
                 // Then both actions remain available because the sender's reimbursement choice does not govern invoice payment.
-                expect(canIOUBePaid(invoiceReport, chatReport, senderPolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, receiverPolicy)).toBe(true);
-                expect(canIOUBePaid(invoiceReport, chatReport, senderPolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, receiverPolicy)).toBe(true);
+                expect(canIOUBePaid(invoiceReport, chatReport, senderPolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false, receiverPolicy)).toBe(true);
+                expect(canIOUBePaid(invoiceReport, chatReport, senderPolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, false, receiverPolicy)).toBe(true);
             }
             // Then a non-admin receiver cannot pay, even when the sender policy is redacted.
-            expect(canIOUBePaid(invoiceReport, chatReport, publicSenderPolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, {...receiverPolicy, role: CONST.POLICY.ROLE.USER})).toBe(
-                false,
-            );
+            expect(
+                canIOUBePaid(invoiceReport, chatReport, publicSenderPolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false, {...receiverPolicy, role: CONST.POLICY.ROLE.USER}),
+            ).toBe(false);
         });
 
         it('should return false if the report has negative total and onlyShowPayElsewhere is false', async () => {
@@ -4492,14 +4492,13 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: RORY_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: 100, // positive amount in the DB means negative amount in the UI
             };
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false)).toBeFalsy();
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false)).toBeTruthy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, false)).toBeTruthy();
         });
 
         it('allows a non-payer admin to pay when a bank account is connected (reimburseYes)', async () => {
@@ -4533,7 +4532,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: CARLOS_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: -100,
             };
 
@@ -4541,7 +4539,7 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // Rory is an admin but not the designated reimburser, so the Pay option comes from canAdminPayReport rather than isPayer.
             expect(isPayer(RORY_ACCOUNT_ID, RORY_EMAIL, fakeReport, {}, fakePolicy, false)).toBeFalsy();
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false)).toBeTruthy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false)).toBeTruthy();
         });
 
         it('does not allow a non-payer admin to pay when reimbursementChoice is not configured', async () => {
@@ -4575,13 +4573,12 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: CARLOS_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: -100,
             };
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false)).toBeFalsy();
         });
 
         it('allows admins to mark report with only non-reimbursable expenses as paid (onlyShowPayElsewhere=true)', async () => {
@@ -4606,7 +4603,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: RORY_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: 100,
                 nonReimbursableTotal: 100,
             };
@@ -4623,9 +4619,9 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false)).toBeFalsy();
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, onlyNonReimbursableTransactions, false, false)).toBeFalsy();
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, onlyNonReimbursableTransactions, true, false)).toBeTruthy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, onlyNonReimbursableTransactions, false, false, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, onlyNonReimbursableTransactions, true, false, false)).toBeTruthy();
         });
 
         it('should only allow marking as paid for report with only non-reimbursable expenses when amount is 0', async () => {
@@ -4651,7 +4647,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: RORY_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: 0,
                 nonReimbursableTotal: 0,
             };
@@ -4670,8 +4665,8 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // When checking whether it can be paid
             // Then a real payment is not allowed, since no money moves, but it can be marked as paid to close it out, matching Expensify Classic
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, zeroAmountNonReimbursableTransactions, false, false)).toBeFalsy();
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, zeroAmountNonReimbursableTransactions, true, false)).toBeTruthy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, zeroAmountNonReimbursableTransactions, false, false, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, zeroAmountNonReimbursableTransactions, true, false, false)).toBeTruthy();
         });
 
         it('should only allow marking as paid for report whose reimbursable expenses cancel out to 0', async () => {
@@ -4697,7 +4692,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: RORY_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: 0,
                 nonReimbursableTotal: 0,
             };
@@ -4723,8 +4717,8 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // When checking whether it can be paid
             // Then a real payment is not allowed, since nothing is owed, but it can be marked as paid to close it out
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, cancellingTransactions, false, false)).toBeFalsy();
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, cancellingTransactions, true, false)).toBeTruthy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, cancellingTransactions, false, false, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, cancellingTransactions, true, false, false)).toBeTruthy();
         });
 
         it('should not allow marking as paid for a $0 report without expenses', async () => {
@@ -4750,7 +4744,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: RORY_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: 0,
                 nonReimbursableTotal: 0,
             };
@@ -4759,7 +4752,7 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // When checking whether it can be marked as paid
             // Then it cannot, since a zero total here does not come from expenses that cancel out
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, false)).toBeFalsy();
         });
 
         it('should not allow marking as paid for a $0 report while an expense failed to scan', async () => {
@@ -4785,7 +4778,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: RORY_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: 0,
                 nonReimbursableTotal: 0,
             };
@@ -4824,7 +4816,7 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // When checking whether it can be marked as paid
             // Then it cannot, because the failed scan's real amount is unknown, so the report may still owe money
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, transactions, true, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, transactions, true, false, false)).toBeFalsy();
         });
 
         it('should return false for report with only non-reimbursable expenses when preventPayoutNonReimbursableReports is true', async () => {
@@ -4850,7 +4842,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: RORY_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: -6500,
                 nonReimbursableTotal: -6500,
             };
@@ -4867,8 +4858,8 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, zeroAmountNonReimbursableTransactions, false, false)).toBeFalsy();
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, zeroAmountNonReimbursableTransactions, true, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, zeroAmountNonReimbursableTransactions, false, false, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, zeroAmountNonReimbursableTransactions, true, false, false)).toBeFalsy();
         });
 
         it('allows non-reimburser admin to pay in manual reimbursement mode', async () => {
@@ -4899,13 +4890,12 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: RORY_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: -10000,
             };
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false)).toBeTruthy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false)).toBeTruthy();
         });
 
         it('allows non-reimburser payments admin to pay in manual reimbursement mode when owner is payer', async () => {
@@ -4941,13 +4931,12 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: CARLOS_ACCOUNT_ID,
                 managerID: RORY_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: -10000,
             };
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, paymentsAdminEmail, paymentsAdminAccountID, [], false, false)).toBeTruthy();
+            expect(canIOUBePaid(fakeReport, policyChat, fakePolicy, {}, paymentsAdminEmail, paymentsAdminAccountID, [], false, false, false)).toBeTruthy();
             expect(isPayer(paymentsAdminAccountID, paymentsAdminEmail, fakeReport, {}, fakePolicy, false)).toBe(false);
         });
 
@@ -4975,13 +4964,12 @@ describe('actions/IOU/ReportWorkflow', () => {
                 statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
                 ownerAccountID: RORY_ACCOUNT_ID,
                 managerID: CARLOS_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
                 total: -10000,
             };
 
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${fakePolicy.id}`, fakePolicy);
 
-            expect(canIOUBePaid(fakeReport, chatReport, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false)).toBeFalsy();
+            expect(canIOUBePaid(fakeReport, chatReport, fakePolicy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false)).toBeFalsy();
             expect(isPayer(RORY_ACCOUNT_ID, RORY_EMAIL, fakeReport, {}, fakePolicy, false)).toBe(false);
         });
     });
@@ -6085,6 +6073,7 @@ describe('actions/IOU/ReportWorkflow', () => {
 
                     const previewAction = getReportPreviewAction({
                         isReportArchived: false,
+                        isWaitingOnBankAccount: false,
                         currentUserAccountID: managerAccountID,
                         currentUserLogin: managerEmail,
                         report: updatedReport,
@@ -6894,7 +6883,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 managerID: RORY_ACCOUNT_ID,
                 total: -10000,
                 nonReimbursableTotal: 0,
-                isWaitingOnBankAccount: false,
             };
 
             const fakeTransaction: Transaction = {
@@ -7431,7 +7419,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 managerID: RORY_ACCOUNT_ID,
                 total: 5000,
                 nonReimbursableTotal: 0,
-                isWaitingOnBankAccount: false,
             };
 
             const fakeTransaction: Transaction = {
@@ -7510,7 +7497,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 managerID: RORY_ACCOUNT_ID,
                 total: -5000,
                 nonReimbursableTotal: 0,
-                isWaitingOnBankAccount: false,
             };
 
             const fakeTransaction: Transaction = {
@@ -7964,6 +7950,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 currentUserAccountID: RORY_ACCOUNT_ID,
                 iouReportActions: undefined,
                 isChatReportArchived: false,
+                isWaitingOnBankAccount: false,
                 allViolations: undefined,
             });
             expect(result).toBe(CONST.REPORT.ACTION_BADGE.APPROVE);
@@ -8000,7 +7987,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 managerID: RORY_ACCOUNT_ID,
                 total: -10000,
                 nonReimbursableTotal: 0,
-                isWaitingOnBankAccount: false,
             };
 
             const fakeTransaction: Transaction = {
@@ -8027,6 +8013,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 currentUserAccountID: RORY_ACCOUNT_ID,
                 iouReportActions: undefined,
                 isChatReportArchived: false,
+                isWaitingOnBankAccount: false,
                 allViolations: undefined,
             });
             expect(result).toBe(CONST.REPORT.ACTION_BADGE.PAY);
@@ -8066,7 +8053,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 managerID: 999999,
                 total: -5000,
                 nonReimbursableTotal: -5000,
-                isWaitingOnBankAccount: false,
             };
 
             const fakeTransaction: Transaction = {
@@ -8094,6 +8080,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 currentUserAccountID: RORY_ACCOUNT_ID,
                 iouReportActions: undefined,
                 isChatReportArchived: false,
+                isWaitingOnBankAccount: false,
                 allViolations: undefined,
             });
             expect(result).toBeUndefined();
@@ -8132,7 +8119,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 managerID: RORY_ACCOUNT_ID,
                 total: -8000,
                 nonReimbursableTotal: -3000,
-                isWaitingOnBankAccount: false,
             };
 
             const fakeReimbursableTransaction: Transaction = {
@@ -8170,6 +8156,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 currentUserAccountID: RORY_ACCOUNT_ID,
                 iouReportActions: undefined,
                 isChatReportArchived: false,
+                isWaitingOnBankAccount: false,
                 allViolations: undefined,
             });
             expect(result).toBe(CONST.REPORT.ACTION_BADGE.PAY);
@@ -8212,7 +8199,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 managerID: 999999,
                 total: 5000,
                 nonReimbursableTotal: 0,
-                isWaitingOnBankAccount: false,
             };
 
             const fakeTransaction: Transaction = {
@@ -8240,6 +8226,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 currentUserAccountID: RORY_ACCOUNT_ID,
                 iouReportActions: undefined,
                 isChatReportArchived: false,
+                isWaitingOnBankAccount: false,
                 allViolations: undefined,
             });
             expect(result).toBe(CONST.REPORT.ACTION_BADGE.PAY);
@@ -8287,6 +8274,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 currentUserAccountID: RORY_ACCOUNT_ID,
                 iouReportActions: undefined,
                 isChatReportArchived: false,
+                isWaitingOnBankAccount: false,
                 allViolations: undefined,
             });
             expect(result).toBeUndefined();
@@ -8331,7 +8319,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 managerID: RORY_ACCOUNT_ID,
                 total: -10000,
                 nonReimbursableTotal: 0,
-                isWaitingOnBankAccount: false,
             };
 
             const fakeTransaction: Transaction = {
@@ -8359,6 +8346,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 currentUserAccountID: RORY_ACCOUNT_ID,
                 iouReportActions: undefined,
                 isChatReportArchived: false,
+                isWaitingOnBankAccount: false,
                 allViolations: undefined,
             });
             expect(result).toBeUndefined();
@@ -8392,6 +8380,7 @@ describe('actions/IOU/ReportWorkflow', () => {
                 currentUserAccountID: RORY_ACCOUNT_ID,
                 iouReportActions: undefined,
                 isChatReportArchived: false,
+                isWaitingOnBankAccount: false,
                 allViolations: undefined,
             };
 
@@ -8445,7 +8434,6 @@ describe('actions/IOU/ReportWorkflow', () => {
                 managerID: RORY_ACCOUNT_ID,
                 total: -10000,
                 nonReimbursableTotal: 0,
-                isWaitingOnBankAccount: false,
             };
 
             return {
@@ -8475,8 +8463,8 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // Then they are the payer and Pay is offered, so a deprecated value cannot block payment on an approved report
             expect(isReportPayer).toBe(true);
-            expect(canIOUBePaid(expenseReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false)).toBe(true);
-            expect(canIOUBePaid(expenseReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false)).toBe(true);
+            expect(canIOUBePaid(expenseReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false)).toBe(true);
+            expect(canIOUBePaid(expenseReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, false)).toBe(true);
         });
 
         it.each([
@@ -8496,8 +8484,8 @@ describe('actions/IOU/ReportWorkflow', () => {
 
             // Then Pay stays hidden, so resolving the deprecated value does not hand out Pay where it was switched off
             expect(isReportPayer).toBe(false);
-            expect(canIOUBePaid(expenseReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false)).toBe(false);
-            expect(canIOUBePaid(expenseReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false)).toBe(false);
+            expect(canIOUBePaid(expenseReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], false, false, false)).toBe(false);
+            expect(canIOUBePaid(expenseReport, chatReport, policy, {}, RORY_EMAIL, RORY_ACCOUNT_ID, [], true, false, false)).toBe(false);
         });
     });
 });

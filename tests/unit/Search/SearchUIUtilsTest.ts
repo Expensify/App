@@ -62,7 +62,7 @@ import FILTER_KEYS from '@src/types/form/SearchAdvancedFiltersForm';
 import type * as OnyxTypes from '@src/types/onyx';
 import type {CustomCardFeedData} from '@src/types/onyx/CardFeeds';
 import type {Connections} from '@src/types/onyx/Policy';
-import type {SearchTask, SearchTrip} from '@src/types/onyx/SearchResults';
+import type {SearchReport, SearchTask, SearchTrip} from '@src/types/onyx/SearchResults';
 import type {WorkspaceTravelSettings} from '@src/types/onyx/TravelSettings';
 
 /* eslint-disable hosted/naming-convention */
@@ -3101,6 +3101,39 @@ describe('SearchUIUtils', () => {
             const iouReportKey = `report_${reportID3}`;
             const action = SearchUIUtils.getActions(searchResults.data, {}, iouReportKey, CONST.SEARCH.SEARCH_KEYS.EXPENSES, '', adminAccountID, {}, {}, undefined).at(0);
             expect(action).toEqual(CONST.SEARCH.ACTION_TYPES.PAY);
+        });
+
+        test('Should not return `Pay` action for an approved expense report whose payment waits on a bank account', () => {
+            // Given an approved expense report that the admin can pay, whose payment waits on the payee's bank account. Live data carries
+            // the wait in the report's name value pairs, while Search snapshots carry it on the report
+            const expenseReportKey = `report_${reportID}` as const;
+            const approvedReportData: OnyxTypes.SearchResults['data'] = {
+                ...searchResults.data,
+                [expenseReportKey]: {...searchResults.data[expenseReportKey], stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED},
+            };
+            const waitingInNameValuePairs: OnyxTypes.SearchResults['data'] = {
+                ...approvedReportData,
+                [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`]: {expensify_waitingOnEmployeeBankAccount: true},
+            };
+            const waitingOnSnapshotReport: OnyxTypes.SearchResults['data'] = {
+                ...approvedReportData,
+                [expenseReportKey]: {...approvedReportData[expenseReportKey], isWaitingOnBankAccount: true},
+            };
+
+            const reimbursedReport = {...approvedReportData[expenseReportKey], statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED};
+
+            // When the actions are computed for the report with and without the wait
+            const getReportActions = (data: OnyxTypes.SearchResults['data']) =>
+                SearchUIUtils.getActions(data, {}, expenseReportKey, CONST.SEARCH.SEARCH_KEYS.EXPENSES, '', adminAccountID, {}, {}, undefined);
+
+            // Then Pay is offered only while no payment has started
+            expect(getReportActions(approvedReportData)).toContain(CONST.SEARCH.ACTION_TYPES.PAY);
+            expect(getReportActions(waitingInNameValuePairs)).not.toContain(CONST.SEARCH.ACTION_TYPES.PAY);
+            expect(getReportActions(waitingOnSnapshotReport)).not.toContain(CONST.SEARCH.ACTION_TYPES.PAY);
+
+            // A wallet payment is already reimbursed while waiting for activation, so both sources should show Paid.
+            expect(getReportActions({...waitingInNameValuePairs, [expenseReportKey]: reimbursedReport})).toEqual([CONST.SEARCH.ACTION_TYPES.PAID]);
+            expect(getReportActions({...approvedReportData, [expenseReportKey]: {...reimbursedReport, isWaitingOnBankAccount: true}})).toEqual([CONST.SEARCH.ACTION_TYPES.PAID]);
         });
 
         test('Should return EXPORT_TO_ACCOUNTING action when report is approved and policy has verified accounting integration', () => {
@@ -17404,6 +17437,30 @@ describe('SearchUIUtils', () => {
 
             expect(transactionListItem.report).toBeDefined();
             expect(parentReport).toMatchObject(transactionListItem.report ?? {});
+
+            // And a report that isn't waiting on a bank account gets no waiting entry in its name value pairs
+            const reportNameValuePairs = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transactionListItem.reportID}`);
+            expect(reportNameValuePairs?.expensify_waitingOnEmployeeBankAccount).toBeUndefined();
+        });
+
+        it('Should mark the optimistic parent report as waiting on a bank account when its snapshot report is waiting', async () => {
+            // Given only the Search snapshot indicates that payment is pending
+            const transactionListItem = getTransactionListItem(0);
+            const waitingReport: SearchReport = {...report1, isWaitingOnBankAccount: true};
+
+            // When opening the thread hydrates its missing parent report
+            setOptimisticDataForTransactionThreadPreview(
+                {...transactionListItem, report: waitingReport},
+                {...transactionPreviewData, hasParentReport: false},
+                getCurrencyDecimalsLocal,
+                undefined,
+            );
+
+            await waitForBatchedUpdates();
+
+            // Then live views can read the waiting state from the parent report name value pairs
+            const reportNameValuePairs = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${transactionListItem.reportID}`);
+            expect(reportNameValuePairs?.expensify_waitingOnEmployeeBankAccount).toBe(true);
         });
 
         it('Should create an optimistic parent report action if the hasParentReportAction is false', async () => {
@@ -17788,7 +17845,6 @@ describe('SearchUIUtils', () => {
                         created: '2024-01-01 00:00:00',
                         currency: 'USD',
                         isOwnPolicyExpenseChat: false,
-                        isWaitingOnBankAccount: false,
                         managerID: TEST_ACCOUNT_ID,
                         nonReimbursableTotal: 0,
                         oldPolicyName: '',

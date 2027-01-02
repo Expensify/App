@@ -3290,7 +3290,11 @@ function setOptimisticDataForTransactionThreadPreview(
     const policyID = report?.policyID;
     const moneyRequestReportActionID = item?.reportAction?.reportActionID;
     const {hasParentReport, hasParentReportAction, hasTransaction, hasTransactionThreadReport} = transactionPreviewData;
-    const onyxUpdates: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION>> = [];
+    const onyxUpdates: Array<
+        OnyxUpdate<
+            typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS | typeof ONYXKEYS.COLLECTION.TRANSACTION
+        >
+    > = [];
 
     // Set optimistic parent report
     if (!hasParentReport && report) {
@@ -3299,6 +3303,16 @@ function setOptimisticDataForTransactionThreadPreview(
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
             value: report,
         });
+
+        // Search snapshots send the waiting-on-bank-account flag on the report, while live data keeps it in the report's name value pairs
+        if ('isWaitingOnBankAccount' in report && report.isWaitingOnBankAccount === true) {
+            onyxUpdates.push({
+                onyxMethod: Onyx.METHOD.MERGE,
+                key: `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`,
+                // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+                value: {expensify_waitingOnEmployeeBankAccount: true},
+            });
+        }
     }
 
     // Set optimistic parent report action

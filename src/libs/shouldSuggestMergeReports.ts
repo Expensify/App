@@ -135,7 +135,7 @@ function shouldSuggestMergeReports({
 
     const reportOwnerLogin = getLoginByAccountID(sourceReport.ownerAccountID, personalDetails);
     const reportManagerLogin = getLoginByAccountID(sourceReport.managerID, personalDetails);
-    return canMergeReports([sourceReport, destinationReport], currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, reportNameValuePairs, policy);
+    return canMergeReports([sourceReport, destinationReport], currentUserAccountID, rules, reportOwnerLogin, reportManagerLogin, reportNameValuePairs, policy, searchData);
 }
 
 export default shouldSuggestMergeReports;

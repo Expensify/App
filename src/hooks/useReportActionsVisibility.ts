@@ -1,11 +1,14 @@
 import {getAllNonDeletedTransactions} from '@libs/MoneyRequestReportUtils';
 import {isDeletedParentAction, isIOUActionMatchingTransactionList, isReportActionVisible, shouldHidePayAction} from '@libs/ReportActionsUtils';
+import {isReportWaitingOnBankAccount} from '@libs/ReportUtils';
 
 import filterHiddenSupportTicketSurveys from '@pages/inbox/report/ReportActionsList/filterHiddenSupportTicketSurveys';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {ReportAction} from '@src/types/onyx';
+import type {ReportAction, ReportNameValuePairs} from '@src/types/onyx';
+
+import type {OnyxEntry} from 'react-native-onyx';
 
 import {areTransactionsLoadedSelector} from '@selectors/ReportTransactionsAndViolations';
 
@@ -15,6 +18,11 @@ import useOnyx from './useOnyx';
 import useOnyxState from './useOnyxState';
 import useReportTransactionsCollection from './useReportTransactionsCollection';
 import useVisibleReportActions from './useVisibleReportActions';
+
+const reportNameValuePairsSelector = (reportNameValuePairs: OnyxEntry<ReportNameValuePairs>) => ({
+    reopenedAsReportID: reportNameValuePairs?.reopenedAsReportID,
+    isWaitingOnBankAccount: isReportWaitingOnBankAccount(reportNameValuePairs),
+});
 
 type UseReportActionsVisibilityParams = {
     reportID: string | undefined;
@@ -47,9 +55,10 @@ function useReportActionsVisibility({
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
 
     const [report] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`);
-    const [reopenedAsReportID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
-        selector: (value) => value?.reopenedAsReportID,
+    const [reportNameValuePairs] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${reportID}`, {
+        selector: reportNameValuePairsSelector,
     });
+    const reopenedAsReportID = reportNameValuePairs?.reopenedAsReportID;
     const visibleReportActionsData = useVisibleReportActions(reportID);
 
     const reportTransactions = useReportTransactionsCollection(reportID);
@@ -80,7 +89,7 @@ function useReportActionsVisibility({
         return true;
     });
 
-    const removeHiddenPayActions = (actions: ReportAction[]) => (report?.isWaitingOnBankAccount ? actions.filter((action) => !shouldHidePayAction(action, true)) : actions);
+    const removeHiddenPayActions = (actions: ReportAction[]) => (reportNameValuePairs?.isWaitingOnBankAccount ? actions.filter((action) => !shouldHidePayAction(action, true)) : actions);
     const removeHiddenSurveys = (actions: ReportAction[]) => filterHiddenSupportTicketSurveys({reportActions: actions, sortedAllReportActions, report, reopenedAsReportID});
     // The server includes hidden surveys in its newest-action timestamp. Scroll freshness still needs them.
     const visibleActionsWithHiddenSurveys = removeHiddenPayActions(visibleReportActions);

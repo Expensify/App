@@ -131,7 +131,8 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                 }
             }
         } else if (isReportPreviewAction(reportAction)) {
-            const bankAccountList = await Onyx.get(ONYXKEYS.BANK_ACCOUNT_LIST);
+            // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- Replaces the IOU module subscription used to select the next outstanding report across all live reports.
+            const [bankAccountList, allReportNameValuePairs] = await Onyx.multiGet([ONYXKEYS.BANK_ACCOUNT_LIST, ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]);
             deleteAppReport({
                 report: childReport,
                 reportActions: childReportActions,
@@ -142,6 +143,7 @@ function useDeleteReportAction({reportID, reportAction, onConfirm, onClose, dele
                 reportTransactions,
                 allTransactionViolations,
                 bankAccountList,
+                allReportNameValuePairs,
                 delegateAccountID,
                 hash: currentSearchHash,
                 isChatReportArchived: isReportArchived,

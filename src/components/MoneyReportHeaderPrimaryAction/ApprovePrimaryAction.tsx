@@ -8,6 +8,7 @@ import usePersonalDetailsByLogin from '@hooks/usePersonalDetailsByLogin';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyApprovalRules from '@hooks/usePolicyApprovalRules';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import useReportIsWaitingOnBankAccount from '@hooks/useReportIsWaitingOnBankAccount';
 import useTransactionsAndViolationsForReport from '@hooks/useTransactionsAndViolationsForReport';
 
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -43,6 +44,7 @@ function ApprovePrimaryAction({reportID, chatReportID, isDisabled}: ApprovePrima
     const [bankAccountList] = useOnyx(ONYXKEYS.BANK_ACCOUNT_LIST);
     const [chatReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${chatReportID}`);
     const isChatReportArchived = useReportIsArchived(chatReport?.reportID);
+    const isWaitingOnBankAccount = useReportIsWaitingOnBankAccount(iouReport?.reportID);
     const [invoiceReceiverPolicy] = useOnyx(
         `${ONYXKEYS.COLLECTION.POLICY}${iouReport?.invoiceReceiver && 'policyID' in iouReport.invoiceReceiver ? iouReport.invoiceReceiver.policyID : ''}`,
     );
@@ -64,6 +66,7 @@ function ApprovePrimaryAction({reportID, chatReportID, isDisabled}: ApprovePrima
         transactions,
         false,
         isChatReportArchived,
+        isWaitingOnBankAccount,
         invoiceReceiverPolicy,
     );
     const onlyShowPayElsewhere =
@@ -78,6 +81,7 @@ function ApprovePrimaryAction({reportID, chatReportID, isDisabled}: ApprovePrima
             transactions,
             true,
             isChatReportArchived,
+            isWaitingOnBankAccount,
             invoiceReceiverPolicy,
         );
     const shouldShowPayButton = canIOUBePaid || onlyShowPayElsewhere;

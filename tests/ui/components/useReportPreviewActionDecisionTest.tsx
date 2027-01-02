@@ -40,7 +40,6 @@ const iouReport = {
     reimbursableTotal: -10000,
     nonReimbursableTotal: 0,
     currency: CONST.CURRENCY.USD,
-    isWaitingOnBankAccount: false,
 };
 
 // A personal 1:1 DM has no policyID — this is what makes the chat-vs-report policy sourcing observable.
@@ -73,7 +72,6 @@ const personalIouReport = {
     reimbursableTotal: -10000,
     nonReimbursableTotal: 0,
     currency: CONST.CURRENCY.USD,
-    isWaitingOnBankAccount: false,
 };
 const personalDmChatReport = {...createRandomReport(4), reportID: PERSONAL_DM_ID, type: CONST.REPORT.TYPE.CHAT, iouReportID: PERSONAL_IOU_ID, policyID: undefined};
 
@@ -105,6 +103,7 @@ describe('useReportPreviewActionDecision', () => {
         invoiceReceiverPolicy: undefined,
         transactions,
         transactionViolations: undefined,
+        isWaitingOnBankAccount: false,
         isPaidAnimationRunning: false,
         isApprovedAnimationRunning: false,
         isSubmittingAnimationRunning: false,

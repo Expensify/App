@@ -119,7 +119,9 @@ function buildSearchResultsData(
         if (!report?.reportID) {
             continue;
         }
-        data[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`] = report;
+        // Only snapshots use this flag. A cached copy can outlive an offline cancellation that cleared the live name value pair.
+        data[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`] =
+            'isWaitingOnBankAccount' in report && report.isWaitingOnBankAccount ? {...report, isWaitingOnBankAccount: undefined} : report;
 
         if (report.policyID && allPolicies) {
             const policyKey = `${ONYXKEYS.COLLECTION.POLICY}${report.policyID}` as const;

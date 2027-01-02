@@ -78,6 +78,20 @@ describe('useTodoSearchResults', () => {
         listReports([]);
     });
 
+    it('ignores a stale waiting flag in live Pay results after offline cancellation', () => {
+        // Given cancellation cleared the name value pair while the cached report still has the old flag
+        const report = {reportID: 'A', isWaitingOnBankAccount: true};
+        const reportKey = `${ONYXKEYS.COLLECTION.REPORT}A` as const;
+        mockReports[reportKey] = report;
+
+        // When Pay builds its results from live reports before the server responds
+        const {result} = renderHook(() => useTodoSearchResults(CONST.SEARCH.SEARCH_KEYS.PAY, undefined, serverSearch));
+
+        // Then Search cannot mistake the cached flag for a pending payment in a snapshot
+        expect(result.current?.data[reportKey]).toEqual({reportID: 'A'});
+        expect(report.isWaitingOnBankAccount).toBe(true);
+    });
+
     it('takes a counted report off once this device has listed it and it leaves', () => {
         // Given Drafts listing all three counted reports
         listReports(['A', 'B', 'C']);

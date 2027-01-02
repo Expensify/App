@@ -344,6 +344,32 @@ describe('reportAttributes compute — policy change code flow', () => {
         expect(result?.reports).toHaveProperty('r2');
     });
 
+    it('refreshes the waiting flag for option previews when only the report name value pair changes', () => {
+        // Given a waiting report whose preview was cached before the payment was canceled.
+        const args = buildArgs();
+        const key = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}r1` as const;
+        // eslint-disable-next-line hosted/naming-convention -- Auth defines this report name value pair key
+        args[5] = {[key]: {expensify_waitingOnEmployeeBankAccount: true}};
+        const currentValue = config.compute(args, {
+            currentValue: undefined,
+            sourceValues: {[ONYXKEYS.COLLECTION.POLICY]: policies},
+            triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.POLICY]),
+        });
+
+        // When the server clears the waiting flag without changing the report.
+        args[5] = {[key]: {}};
+        const result = config.compute(args, {
+            currentValue,
+            sourceValues: {[ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]: args[5]},
+            triggeredKeys: new Set<OnyxKey>([ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS]),
+        });
+
+        // Then the next preview uses the updated status.
+        expect(currentValue?.reports.r1?.isWaitingOnBankAccount).toBe(true);
+        expect(result?.reports.r1?.isWaitingOnBankAccount).toBeUndefined();
+        expect(result?.reports.r1).not.toBe(currentValue?.reports.r1);
+    });
+
     it('scopes the first policy load to reports referencing the loaded policies when currentValue is already populated', () => {
         // Reproduces the ReconnectApp-after-open case: attributes were already computed, then ~1k policies
         // land. Only reports whose policy actually arrived should recompute — not every report.

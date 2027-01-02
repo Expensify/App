@@ -129,6 +129,7 @@ import {
     insertColumnBeforeTotalAmount,
     isGroupEntry,
     isReportSearchType,
+    isSearchReportWaitingOnBankAccount,
     navigateToSearchRHP,
     shouldShowDeleteOption,
 } from '@libs/SearchUIUtils';
@@ -535,6 +536,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         currentSearchKey,
         allReports,
         allReportActions,
+        allReportNameValuePairs,
         policies,
     });
     const {showWiseQuoteCarouselModal} = useWiseQuoteConfirmModal();
@@ -718,6 +720,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             // The snapshot can hold a row whose expenses never reached it. canIOUBePaid needs the report's expenses for more than pay-at-end (zero reimbursable spend,
             // non-reimbursable-only payout blocking), and an empty list reads as "no expenses" there, so prefer the snapshot and fall back to Onyx
             const reportTransactions = transactionsByReportID.get(reportID) ?? onyxTransactionsByReportID.get(reportID) ?? [];
+            const isWaitingOnBankAccount = isSearchReportWaitingOnBankAccount(currentSearchResults?.data, reportID);
             return (
                 report &&
                 !canIOUBePaid(
@@ -730,6 +733,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     reportTransactions,
                     false,
                     isChatReportArchived,
+                    isWaitingOnBankAccount,
                     invoiceReceiverPolicy,
                 ) &&
                 canIOUBePaid(
@@ -742,6 +746,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     reportTransactions,
                     true,
                     isChatReportArchived,
+                    isWaitingOnBankAccount,
                     invoiceReceiverPolicy,
                 ) &&
                 // A bank payment leaves out a report with nothing owed instead of hiding the bank account for the whole selection
@@ -1441,6 +1446,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     reportTransactions: validTransactions,
                     allTransactionViolations,
                     bankAccountList,
+                    allReportNameValuePairs,
                     delegateAccountID,
                     hash,
                     isChatReportArchived: isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.parentReportID}`]),
@@ -1498,6 +1504,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     reportTransactions: validTransactions,
                     allTransactionViolations: transactionsViolations,
                     bankAccountList,
+                    allReportNameValuePairs,
                     delegateAccountID,
                     hash,
                     isChatReportArchived: isArchivedReport(allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.parentReportID}`]),
@@ -3479,6 +3486,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 getLoginByAccountID(selectedMergeReports.at(0)?.managerID, personalDetails),
                 allReportNameValuePairs,
                 policies?.[`${ONYXKEYS.COLLECTION.POLICY}${selectedMergeReports.at(0)?.policyID}`],
+                currentSearchResults?.data,
             )
         ) {
             options.push({

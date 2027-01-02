@@ -35,6 +35,7 @@ import {
     getUnheldReimbursableTotal,
     isExpenseReport,
     isMoneyRequestReport as isMoneyRequestReportReportUtils,
+    isReportWaitingOnBankAccount,
     shouldCreateNewMoneyRequestReport as shouldCreateNewMoneyRequestReportReportUtils,
     updateReportPreview,
 } from '@libs/ReportUtils';
@@ -415,7 +416,14 @@ function getPerDiemExpensePolicyID({
     } else if (chatReport) {
         iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
     }
-    const shouldCreateNew = shouldCreateNewMoneyRequestReportReportUtils(iouReport, chatReport, false, isASAPSubmitBetaEnabled, rules);
+    const shouldCreateNew = shouldCreateNewMoneyRequestReportReportUtils(
+        iouReport,
+        chatReport,
+        false,
+        isASAPSubmitBetaEnabled,
+        rules,
+        isReportWaitingOnBankAccount(getAllReportNameValuePairs()?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport?.iouReportID}`]),
+    );
 
     if (iouReport && !shouldCreateNew) {
         return iouReport.policyID;
@@ -517,7 +525,14 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
         }
     }
 
-    const shouldCreateNewMoneyRequestReport = shouldCreateNewMoneyRequestReportReportUtils(iouReport, chatReport, false, isASAPSubmitBetaEnabled, rules);
+    const shouldCreateNewMoneyRequestReport = shouldCreateNewMoneyRequestReportReportUtils(
+        iouReport,
+        chatReport,
+        false,
+        isASAPSubmitBetaEnabled,
+        rules,
+        isReportWaitingOnBankAccount(getAllReportNameValuePairs()?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReport.iouReportID}`]),
+    );
 
     // Generate IDs upfront so we can pass them to buildOptimisticExpenseReport for formula computation
     const optimisticTransactionID = uiProvidedOptimisticTransactionID ?? NumberUtils.rand64();
@@ -668,7 +683,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
     let reportPreviewAction = shouldCreateNewMoneyRequestReport ? null : getReportPreviewReportAction(chatReport.reportID, iouReport.reportID);
 
     if (reportPreviewAction) {
-        reportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, false, comment, optimisticTransaction);
+        reportPreviewAction = updateReportPreview(iouReport, reportPreviewAction, getCurrencyDecimals, false, comment, optimisticTransaction, getAllReportNameValuePairs());
     } else {
         reportPreviewAction = buildOptimisticReportPreview(
             chatReport,
@@ -679,6 +694,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
             optimisticTransaction,
             undefined,
             optimisticReportPreviewActionID,
+            getAllReportNameValuePairs(),
         );
         chatReport.lastVisibleActionCreated = reportPreviewAction.created;
 

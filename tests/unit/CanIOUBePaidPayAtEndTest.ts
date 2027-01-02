@@ -51,7 +51,7 @@ function createTransaction(transactionID: string, paymentType?: string): Transac
 }
 
 function canPay(transactions: Transaction[]) {
-    return canIOUBePaid(approvedExpenseReport, undefined, policy, {}, email, accountID, transactions, false, false);
+    return canIOUBePaid(approvedExpenseReport, undefined, policy, {}, email, accountID, transactions, false, false, false);
 }
 
 describe('canIOUBePaid pay-at-end expenses', () => {

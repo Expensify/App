@@ -4,7 +4,7 @@ import useTimeSensitiveAddBankAccount from '@pages/home/TimeSensitiveSection/hoo
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {BankAccount, Report, ReportAction} from '@src/types/onyx';
+import type {BankAccount, Report, ReportAction, ReportNameValuePairs} from '@src/types/onyx';
 
 import Onyx from 'react-native-onyx';
 
@@ -14,12 +14,19 @@ const ACCOUNT_ID = 1;
 const OTHER_ACCOUNT_ID = 2;
 const REPORT_ID = '1';
 
-function makeWaitingReport(reportID: string, ownerAccountID = ACCOUNT_ID): Report {
-    return {
-        reportID,
-        ownerAccountID,
-        isWaitingOnBankAccount: true,
-    } as Report;
+function makeReport(reportID: string, ownerAccountID = ACCOUNT_ID): Report {
+    return {reportID, ownerAccountID};
+}
+
+const WAITING_ON_BANK_ACCOUNT_NAME_VALUE_PAIRS: ReportNameValuePairs = {
+    // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+    expensify_waitingOnEmployeeBankAccount: true,
+};
+
+/** Stores the report with name value pairs saying its payment waits for the payee to add a bank account */
+async function setWaitingReport(report: Report) {
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`, WAITING_ON_BANK_ACCOUNT_NAME_VALUE_PAIRS);
 }
 
 function makeQueuedAction(
@@ -57,21 +64,37 @@ describe('useTimeSensitiveAddBankAccount', () => {
     });
 
     it('reacts when an ACH action without a childReportID arrives in the waiting report collection', async () => {
+        // Given Home is mounted before any report waits on a bank account
         const {result} = renderHook(() => useTimeSensitiveAddBankAccount());
-
         expect(result.current.shouldShowAddBankAccount).toBe(false);
 
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, makeWaitingReport(REPORT_ID));
+        // When a report starts waiting on the user's bank account and its queued ACH action arrives
+        await setWaitingReport(makeReport(REPORT_ID));
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
             action1: makeQueuedAction('action1', CONST.IOU.PAYMENT_TYPE.VBBA, '2026-07-20 10:00:00.000'),
         });
 
+        // Then the hook asks the user to add a bank account
         await waitFor(() => expect(result.current.shouldShowAddBankAccount).toBe(true));
+    });
+
+    it('does not show when the report is not waiting on a bank account', async () => {
+        // Given a report with a queued ACH action whose name value pairs don't say it waits on a bank account
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, makeReport(REPORT_ID));
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
+            action1: makeQueuedAction('action1', CONST.IOU.PAYMENT_TYPE.VBBA, '2026-07-20 10:00:00.000'),
+        });
+
+        // When Home checks whether the owner needs to add a bank account
+        const {result} = renderHook(() => useTimeSensitiveAddBankAccount());
+
+        // Then it doesn't ask
+        expect(result.current.shouldShowAddBankAccount).toBe(false);
     });
 
     it('does not show for a bill whose ACH payment waits on the vendor', async () => {
         // Given a bill owned by the current user, whose ACH payment waits on the vendor's bank account
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {...makeWaitingReport(REPORT_ID), type: CONST.REPORT.TYPE.BILL});
+        await setWaitingReport({...makeReport(REPORT_ID), type: CONST.REPORT.TYPE.BILL});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
             action1: makeQueuedAction('action1', CONST.IOU.PAYMENT_TYPE.VBBA, '2026-07-20 10:00:00.000'),
         });
@@ -84,62 +107,73 @@ describe('useTimeSensitiveAddBankAccount', () => {
     });
 
     it('does not show for a Wallet payment', async () => {
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, makeWaitingReport(REPORT_ID));
+        // Given a waiting report whose queued payment goes to the Wallet
+        await setWaitingReport(makeReport(REPORT_ID));
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
             action1: makeQueuedAction('action1', CONST.IOU.PAYMENT_TYPE.EXPENSIFY, '2026-07-20 10:00:00.000'),
         });
 
+        // When Home checks whether the owner needs to add a bank account
         const {result} = renderHook(() => useTimeSensitiveAddBankAccount());
 
+        // Then it doesn't ask for a bank account
         expect(result.current.shouldShowAddBankAccount).toBe(false);
     });
 
     it('uses the latest queued action when a report has multiple payment attempts', async () => {
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, makeWaitingReport(REPORT_ID));
+        // Given a waiting report whose newest queued payment goes to the Wallet
+        await setWaitingReport(makeReport(REPORT_ID));
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
             bankAction: makeQueuedAction('bankAction', CONST.IOU.PAYMENT_TYPE.VBBA, '2026-07-20 10:00:00.000'),
             walletAction: makeQueuedAction('walletAction', CONST.IOU.PAYMENT_TYPE.EXPENSIFY, '2026-07-20 10:01:00.000'),
         });
 
+        // When Home checks whether the owner needs to add a bank account
         const {result} = renderHook(() => useTimeSensitiveAddBankAccount());
 
+        // Then the newest attempt decides, so it doesn't ask for a bank account
         expect(result.current.shouldShowAddBankAccount).toBe(false);
     });
 
     it('does not show for another user waiting on a bank account', async () => {
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, makeWaitingReport(REPORT_ID, OTHER_ACCOUNT_ID));
+        // Given a waiting report owned by another user
+        await setWaitingReport(makeReport(REPORT_ID, OTHER_ACCOUNT_ID));
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
             action1: makeQueuedAction('action1', CONST.IOU.PAYMENT_TYPE.VBBA, '2026-07-20 10:00:00.000'),
         });
 
+        // When Home checks whether the current user needs to add a bank account
         const {result} = renderHook(() => useTimeSensitiveAddBankAccount());
 
+        // Then it doesn't ask
         expect(result.current.shouldShowAddBankAccount).toBe(false);
     });
 
     it('does not show when the user already has a default credit bank account', async () => {
+        // Given a user with a default credit bank account and a waiting report
         const bankAccount: BankAccount = {
             bankCurrency: CONST.CURRENCY.USD,
             bankCountry: CONST.COUNTRY.US,
             accountData: {defaultCredit: true},
         };
         await Onyx.set(ONYXKEYS.BANK_ACCOUNT_LIST, {bankAccount});
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, makeWaitingReport(REPORT_ID));
+        await setWaitingReport(makeReport(REPORT_ID));
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {
             action1: makeQueuedAction('action1', CONST.IOU.PAYMENT_TYPE.VBBA, '2026-07-20 10:00:00.000'),
         });
 
+        // When Home checks whether the user needs to add a bank account
         const {result} = renderHook(() => useTimeSensitiveAddBankAccount());
 
+        // Then it doesn't ask
         expect(result.current.shouldShowAddBankAccount).toBe(false);
     });
 
     it('continues past a Wallet wait when another report is waiting for a bank account', async () => {
+        // Given two waiting reports, one queued to the Wallet and one queued to a bank account
         const secondReportID = '3';
-        await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT, {
-            [`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`]: makeWaitingReport(REPORT_ID),
-            [`${ONYXKEYS.COLLECTION.REPORT}${secondReportID}`]: makeWaitingReport(secondReportID),
-        });
+        await setWaitingReport(makeReport(REPORT_ID));
+        await setWaitingReport(makeReport(secondReportID));
         await Onyx.mergeCollection(ONYXKEYS.COLLECTION.REPORT_ACTIONS, {
             [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`]: {
                 walletAction: makeQueuedAction('walletAction', CONST.IOU.PAYMENT_TYPE.EXPENSIFY, '2026-07-20 10:00:00.000'),
@@ -149,8 +183,10 @@ describe('useTimeSensitiveAddBankAccount', () => {
             },
         });
 
+        // When Home checks whether the user needs to add a bank account
         const {result} = renderHook(() => useTimeSensitiveAddBankAccount());
 
+        // Then the bank account wait on the second report makes it ask
         expect(result.current.shouldShowAddBankAccount).toBe(true);
     });
 });

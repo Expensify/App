@@ -1,12 +1,12 @@
 import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
-import type {HomeTodoSearchKey, Report, ReportAction, ReportActions} from '@src/types/onyx';
+import type {HomeTodoSearchKey, Report, ReportAction, ReportActions, ReportNameValuePairs} from '@src/types/onyx';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {isApprovedAction, isExportIntegrationAction, isForwardedAction, isPayAction, isSubmittedAction, isSubmittedAndClosedAction} from './ReportActionsUtils';
-import {isExported} from './ReportUtils';
+import {isExported, isReportWaitingOnBankAccount} from './ReportUtils';
 
 /**
  * Helpers for the Home to-do review: paging through a to-do row's reports and moving on to the next one once the
@@ -17,7 +17,13 @@ import {isExported} from './ReportUtils';
  * Whether the open report shows that the row's own action was taken on it. Other ways a report leaves a to-do row,
  * such as rejecting, deleting or holding it, return false so the user stays on the report.
  */
-function isHomeTodoActionComplete(searchKey: HomeTodoSearchKey, report: OnyxEntry<Report>, reportActions: OnyxEntry<ReportActions>, currentUserAccountID: number): boolean {
+function isHomeTodoActionComplete(
+    searchKey: HomeTodoSearchKey,
+    report: OnyxEntry<Report>,
+    reportActions: OnyxEntry<ReportActions>,
+    currentUserAccountID: number,
+    reportNameValuePairs: OnyxEntry<ReportNameValuePairs>,
+): boolean {
     if (!report?.reportID || report.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE) {
         return false;
     }
@@ -32,7 +38,7 @@ function isHomeTodoActionComplete(searchKey: HomeTodoSearchKey, report: OnyxEntr
             return stateNum >= CONST.REPORT.STATE_NUM.APPROVED || (stateNum === CONST.REPORT.STATE_NUM.SUBMITTED && report.managerID !== currentUserAccountID);
         case CONST.SEARCH.SEARCH_KEYS.PAY:
             // A payment waiting on the payee's bank account is still a payment the current user made.
-            return report.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED || !!report.isWaitingOnBankAccount;
+            return report.statusNum === CONST.REPORT.STATUS_NUM.REIMBURSED || isReportWaitingOnBankAccount(reportNameValuePairs);
         case CONST.SEARCH.SEARCH_KEYS.EXPORT:
             return isExported(reportActions, report);
         default:

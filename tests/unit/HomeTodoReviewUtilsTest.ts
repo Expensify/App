@@ -2,7 +2,7 @@ import {getLatestHomeTodoReportAction, getNextHomeTodoReportID, isHomeTodoAction
 import {sortTodoReportsBySearchOrder} from '@libs/TodosUtils';
 
 import CONST from '@src/CONST';
-import type {Report, ReportAction, ReportActions} from '@src/types/onyx';
+import type {Report, ReportAction, ReportActions, ReportNameValuePairs} from '@src/types/onyx';
 
 const CURRENT_USER_ACCOUNT_ID = 1;
 const NEXT_APPROVER_ACCOUNT_ID = 2;
@@ -76,7 +76,7 @@ describe('HomeTodoReviewUtils', () => {
 
             // When the submit row checks it
             // Then it counts as the row's action, so the review moves on
-            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(true);
+            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, undefined, CURRENT_USER_ACCOUNT_ID, undefined)).toBe(true);
         });
 
         it('does not treat an open report as submitted', () => {
@@ -85,7 +85,7 @@ describe('HomeTodoReviewUtils', () => {
 
             // When the submit row checks it
             // Then the submit row keeps the user on it
-            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(false);
+            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, undefined, CURRENT_USER_ACCOUNT_ID, undefined)).toBe(false);
         });
 
         it('treats a final approval and a forward to the next approver as approvals', () => {
@@ -95,8 +95,8 @@ describe('HomeTodoReviewUtils', () => {
 
             // When the approve row checks them
             // Then both count as the approve row's action
-            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.APPROVE, approved, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(true);
-            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.APPROVE, forwarded, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(true);
+            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.APPROVE, approved, undefined, CURRENT_USER_ACCOUNT_ID, undefined)).toBe(true);
+            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.APPROVE, forwarded, undefined, CURRENT_USER_ACCOUNT_ID, undefined)).toBe(true);
         });
 
         it('does not treat a report still waiting on the current user as approved', () => {
@@ -105,18 +105,20 @@ describe('HomeTodoReviewUtils', () => {
 
             // When the approve row checks it
             // Then the approve row keeps the user on it
-            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.APPROVE, report, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(false);
+            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.APPROVE, report, undefined, CURRENT_USER_ACCOUNT_ID, undefined)).toBe(false);
         });
 
         it('treats a paid report and a payment waiting on a bank account as paid', () => {
             // Given a reimbursed report and one whose payment waits on the payee's bank account
             const paid = buildReport({stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
-            const waiting = buildReport({stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED, isWaitingOnBankAccount: true});
+            const waiting = buildReport({stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED});
+            // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+            const waitingNameValuePairs: ReportNameValuePairs = {expensify_waitingOnEmployeeBankAccount: true};
 
             // When the pay row checks them
             // Then both count as the pay row's action
-            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.PAY, paid, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(true);
-            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.PAY, waiting, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(true);
+            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.PAY, paid, undefined, CURRENT_USER_ACCOUNT_ID, undefined)).toBe(true);
+            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.PAY, waiting, undefined, CURRENT_USER_ACCOUNT_ID, waitingNameValuePairs)).toBe(true);
         });
 
         it('treats an exported report as exported', () => {
@@ -125,7 +127,7 @@ describe('HomeTodoReviewUtils', () => {
 
             // When the export row checks it
             // Then it counts as the export row's action
-            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.EXPORT, report, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(true);
+            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.EXPORT, report, undefined, CURRENT_USER_ACCOUNT_ID, undefined)).toBe(true);
         });
 
         it('does not treat a deleted report as completed', () => {
@@ -134,7 +136,7 @@ describe('HomeTodoReviewUtils', () => {
 
             // When the submit row checks it
             // Then deleting never moves the review on
-            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, undefined, CURRENT_USER_ACCOUNT_ID)).toBe(false);
+            expect(isHomeTodoActionComplete(CONST.SEARCH.SEARCH_KEYS.SUBMIT, report, undefined, CURRENT_USER_ACCOUNT_ID, undefined)).toBe(false);
         });
     });
 

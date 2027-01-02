@@ -14,7 +14,7 @@ import DateUtils from '@libs/DateUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportAction, Session} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, ReportNameValuePairs, Session} from '@src/types/onyx';
 
 import type * as CoreNavigation from '@react-navigation/core';
 import type ReactNative from 'react-native';
@@ -30,6 +30,10 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 const REPORT_ID = '100001';
 const POLICY_ID = 'FAKE_POLICY_001';
+const WAITING_ON_BANK_ACCOUNT_NAME_VALUE_PAIRS: ReportNameValuePairs = {
+    // eslint-disable-next-line hosted/naming-convention -- Auth stores this NVP under the key expensify_waitingOnEmployeeBankAccount
+    expensify_waitingOnEmployeeBankAccount: true,
+};
 const ACCOUNT_ID = 15593135;
 const EMAIL = 'testuser@example.com';
 
@@ -277,7 +281,9 @@ describe('MoneyRequestReportActionsList system-message presentation', () => {
             hasOlderActions: false,
             report: undefined,
         });
-        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {isWaitingOnBankAccount});
+        if (isWaitingOnBankAccount) {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_ID}`, WAITING_ON_BANK_ACCOUNT_NAME_VALUE_PAIRS);
+        }
 
         // When the real money-request audit list constructs its summary
         renderComponent();
@@ -337,8 +343,8 @@ describe('MoneyRequestReportActionsList system-message presentation', () => {
             lastOfflineAt: {current: DateUtils.getLocalDateFromDatetime(CONST.LOCALES.EN, CONST.DEFAULT_TIME_ZONE.selected, timestamp(offlineStartSecond))},
             lastOnlineAt: {current: DateUtils.getLocalDateFromDatetime(CONST.LOCALES.EN, CONST.DEFAULT_TIME_ZONE.selected, '2026-08-02 00:00:05.000')},
         });
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_ID}`, WAITING_ON_BANK_ACCOUNT_NAME_VALUE_PAIRS);
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, {
-            isWaitingOnBankAccount: true,
             lastReadTime: timestamp(lastReadSecond),
             manuallyMarkedUnreadReportActionID: manualAnchor,
         });

@@ -52,7 +52,6 @@ const createMockReport = (reportID: string, overrides: Partial<Report> = {}): Re
     currency: 'USD',
     isOwnPolicyExpenseChat: false,
     isPinned: false,
-    isWaitingOnBankAccount: false,
     ...overrides,
 });
 
@@ -423,7 +422,6 @@ describe('useTodoCounts', () => {
                     ownerAccountID: OTHER_USER_ACCOUNT_ID,
                     managerID: CURRENT_USER_ACCOUNT_ID,
                     total: -100,
-                    isWaitingOnBankAccount: false,
                 }),
             );
 
@@ -433,7 +431,6 @@ describe('useTodoCounts', () => {
                 stateNum: CONST.REPORT.STATE_NUM.APPROVED,
                 statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
                 ownerAccountID: OTHER_USER_ACCOUNT_ID,
-                isWaitingOnBankAccount: false,
             });
 
             // 2 reports that don't fit any condition
@@ -544,7 +541,6 @@ describe('useTodoCounts', () => {
             stateNum: CONST.REPORT.STATE_NUM.APPROVED,
             statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
             ownerAccountID: OTHER_USER_ACCOUNT_ID,
-            isWaitingOnBankAccount: false,
         });
         const policy = createPolicyWithQBOConnection(EXPORT_POLICY_ID, {policyExporter: 'someone-else@mail.com', connectionExporter: CURRENT_USER_EMAIL});
 
@@ -580,7 +576,6 @@ describe('useTodoCounts', () => {
                 ownerAccountID: OTHER_USER_ACCOUNT_ID,
                 managerID: CURRENT_USER_ACCOUNT_ID,
                 total: -100,
-                isWaitingOnBankAccount: false,
             });
 
         it('uses the primary login from personalDetailsList instead of the session email for role checks', async () => {
@@ -753,7 +748,6 @@ describe('useTodoCounts', () => {
                 ownerAccountID: OTHER_USER_ACCOUNT_ID,
                 managerID: CURRENT_USER_ACCOUNT_ID,
                 total: -100,
-                isWaitingOnBankAccount: false,
             }),
 
             // Owned and managed by somebody else, so it belongs to no bucket.

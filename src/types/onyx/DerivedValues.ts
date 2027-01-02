@@ -29,6 +29,8 @@ type ReportAttributes = {
      * Whether the report requires attention from current user.
      */
     requiresAttention: boolean;
+    /** Whether a payment is waiting for the payee's bank account, used in option list previews. */
+    isWaitingOnBankAccount?: boolean;
     /**
      * The action badge to display instead of the GBR/RBR dot (e.g. 'submit', 'approve', 'pay').
      */
