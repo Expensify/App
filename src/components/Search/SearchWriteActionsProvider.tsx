@@ -35,7 +35,7 @@ import React, {useEffect, useLayoutEffect, useRef} from 'react';
 
 import type {SearchListItem, TransactionGroupListItemType, TransactionListItemType} from './SearchList/ListItem/types';
 import type {SharedGroupKeysLookup} from './selectionBuilders';
-import type {OtherGroupCheck, SearchData, SearchRowSelectionActionsValue, SearchSelectionActionsValue, SelectedTransactionInfo, SelectedTransactions} from './types';
+import type {OtherGroupCheck, SearchData, SearchRowSelectionActionsValue, SelectedTransactionInfo, SelectedTransactions} from './types';
 
 import useOpenGroupsRegistry from './hooks/useOpenGroupsRegistry';
 import {useSearchSelectionActions, useSearchSelectionContext, useSelectionClearGeneration} from './SearchContext';
@@ -56,8 +56,8 @@ import {
     getRemainingSearchGroupCount,
     getSelectableRows,
     getSelectedRowKeysByGroupKey,
-    getUncheckedRowKeysInOnyx,
     getUncheckedRowsOfGroupEntries,
+    getUncheckedRowWithGroupCount,
     hasUncheckedRowLeftGroup,
     isGroupSelected,
     isRowChecked,
@@ -213,7 +213,6 @@ function useReconcileSelectionWithData({
     const {selectedTransactions, excludedTransactions = getEmptyObject<SelectedTransactions>(), areAllMatchingItemsSelected} = useSearchSelectionContext();
     const {applySelection} = useSearchSelectionActions();
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
-    const uncheckedRowKeysInOnyx = getUncheckedRowKeysInOnyx(selectedTransactions, transactions);
 
     useEffect(() => {
         const shouldReconcileMovedExcludedTransaction =
@@ -289,9 +288,12 @@ function useReconcileSelectionWithData({
                 const uncheckedRows = selectedTransactions[groupKey]?.uncheckedRows;
                 const groupCount = resolveGroupCount(groupsByKey.get(groupKey), searchResultsData, groupKey);
                 // An unchecked expense with no loaded row can't show whether it's still in the group, unless it was deleted or merged and the group's count fell below its count at the uncheck
-                const rowsStillInGroup = Object.entries(uncheckedRows ?? {}).filter(
-                    ([rowKey, row]) => loadedUncheckedRowGroupKeys.get(rowKey)?.some((rowGroupKey) => rowGroupKey === groupKey) ?? !hasUncheckedRowLeftGroup(row, transactions, groupCount),
-                );
+                const rowsStillInGroup = Object.entries(uncheckedRows ?? {})
+                    .filter(
+                        ([rowKey, row]) =>
+                            loadedUncheckedRowGroupKeys.get(rowKey)?.some((rowGroupKey) => rowGroupKey === groupKey) ?? !hasUncheckedRowLeftGroup(row, transactions, groupCount),
+                    )
+                    .map(([rowKey, row]) => [rowKey, getUncheckedRowWithGroupCount(row, groupCount)] as const);
                 return rowsStillInGroup.length > 0 ? Object.fromEntries(rowsStillInGroup) : undefined;
             };
             const buildBaseEntry = (transactionItem: TransactionListItemType) => {
@@ -526,17 +528,20 @@ function useReconcileSelectionWithData({
                 // Copying `isEntireGroupSelected` would leave delete thinking the group is still fully covered
                 // after a new child lands in it (the create path bumps `count` without touching the selection).
                 if (reportKey) {
+                    // Each report owns its expenses, so checking it only needs its own rows. Other groups can
+                    // share expenses or keep selected rows off the current page.
+                    const selectionForCoverage: SelectedTransactions = isExpenseReportType ? {} : newTransactionList;
                     for (const transactionItem of transactionGroup.transactions) {
                         const listKey = transactionItem.keyForList ?? transactionItem.transactionID;
                         const selectedEntry = newTransactionList[listKey];
                         if (!selectedEntry) {
                             continue;
                         }
-                        newTransactionList[listKey] = {...selectedEntry, groupKey: selectedEntry.groupKey ?? reportKey};
+                        selectionForCoverage[listKey] = {...selectedEntry, groupKey: selectedEntry.groupKey ?? reportKey};
                     }
 
                     const stampedSelection = stampGroupCoverageFlags({
-                        selectedTransactions: newTransactionList,
+                        selectedTransactions: selectionForCoverage,
                         groupKey: reportKey,
                         groupCount,
                         loadedRows: transactionGroup.transactions,
@@ -729,9 +734,9 @@ function useReconcileSelectionWithData({
         });
         // `selectedTransactions` and `excludedTransactions` are intentionally omitted from the deps and read from
         // closure instead (see the hook doc above): including them would re-run this reconcile on every checkbox
-        // press. We only want it to run when the underlying data, focus, or select-all state changes, or an expense unchecked out of a group is deleted or merged.
+        // press. We only want it to run when the underlying data, focus, or select-all state changes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [filteredData, applySelection, areAllMatchingItemsSelected, isFocused, isExpenseReportType, getSharedGroupKeys, shouldReconcileExcludedTransactions, uncheckedRowKeysInOnyx]);
+    }, [filteredData, applySelection, areAllMatchingItemsSelected, isFocused, isExpenseReportType, getSharedGroupKeys, shouldReconcileExcludedTransactions]);
 }
 
 /** Turn mobile selection mode off once nothing is selected and the selection asked to exit the mode. */
@@ -975,29 +980,20 @@ function SearchWriteActionsProvider({
 
     const seedGroup = (groupKey: string) => rangeApi.seedRangeFromSelection((childKey) => groupKeyByChildKeyRef.current.get(childKey) === groupKey);
 
-    // `commit` is where the new selection goes: the real selection for a press, or a throwaway one when only the row's selection is asked for.
-    const toggleRow = (
-        item: SearchListItem,
-        itemTransactions: TransactionListItemType[] | undefined,
-        shiftKey: boolean | undefined,
-        commit: SearchSelectionActionsValue['applySelection'],
-        shouldTrackShiftRange: boolean,
-    ) => {
+    const toggle: SearchRowSelectionActionsValue['toggle'] = (item, itemTransactions, shiftKey) => {
         if (isReportActionListItemType(item) || isTaskListItemType(item) || isTripListItemType(item)) {
             return;
         }
 
         // The hook rejects headers as range targets, so shift+click on one falls through to the group toggle.
-        if (shouldTrackShiftRange && rangeApi.applyShiftClick(item, shiftKey)) {
+        if (rangeApi.applyShiftClick(item, shiftKey)) {
             return;
         }
 
         // One children source for the seed and the selection, so a group can't seed a different block than it selects.
         const groupTransactions = isTransactionGroupListItemType(item) ? (itemTransactions ?? item.transactions ?? []) : [];
 
-        if (!shouldTrackShiftRange) {
-            // Nothing is being selected, so a later shift+click must not start from this row.
-        } else if (isShiftRangeHeaderItem(item)) {
+        if (isShiftRangeHeaderItem(item)) {
             // What the press below writes: an unloaded group unless it is being deleted, a loaded one only for the rows it can still select.
             const willSelectRows =
                 groupTransactions.length === 0
@@ -1020,7 +1016,7 @@ function SearchWriteActionsProvider({
                 return;
             }
             const lookups = readGroupLookups();
-            commit((selectedTransactions, {areAllMatchingItemsSelected}) => {
+            applySelection((selectedTransactions, {areAllMatchingItemsSelected}) => {
                 // A group checked while collapsed whose rows then loaded only in part keeps its entry, which checks its rows, so a click on one of them only
                 // takes it out of, or puts it back in, the groups' entries. Writing the rows out would drop the group's rows that haven't loaded.
                 const listingGroupKey = item.selectionGroupKey;
@@ -1164,7 +1160,7 @@ function SearchWriteActionsProvider({
         }
 
         const lookups = readGroupLookups();
-        commit(
+        applySelection(
             (selectedTransactions, {excludedTransactions, areAllMatchingItemsSelected}) => {
                 if (groupTransactions.length === 0 && item.keyForList) {
                     const reportKey = item.keyForList;
@@ -1268,22 +1264,6 @@ function SearchWriteActionsProvider({
         );
     };
 
-    const toggle: SearchRowSelectionActionsValue['toggle'] = (item, itemTransactions, shiftKey) => toggleRow(item, itemTransactions, shiftKey, applySelection, true);
-
-    const getRowSelection: SearchRowSelectionActionsValue['getRowSelection'] = (item, itemTransactions) => {
-        let rowSelection: SelectedTransactions = {};
-        toggleRow(
-            item,
-            itemTransactions,
-            false,
-            (updater) => {
-                rowSelection = updater({}, {excludedTransactions: {}, areAllMatchingItemsSelected: false});
-            },
-            false,
-        );
-        return rowSelection;
-    };
-
     const toggleAll: SearchRowSelectionActionsValue['toggleAll'] = () => {
         // Read once, so the session and the selection cannot act on two different answers.
         const isClearing = Object.keys(getSelectedTransactions()).length > 0;
@@ -1372,15 +1352,12 @@ function SearchWriteActionsProvider({
     // Read at the gesture so the context value never changes and rows don't re-render with it.
     const toggleRef = useRef(toggle);
     const toggleAllRef = useRef(toggleAll);
-    const getRowSelectionRef = useRef(getRowSelection);
     useLayoutEffect(() => {
         toggleRef.current = toggle;
         toggleAllRef.current = toggleAll;
-        getRowSelectionRef.current = getRowSelection;
     });
     const rowSelectionActionsValue: SearchRowSelectionActionsValue = {
         toggle: (item, itemTransactions, shiftKey) => toggleRef.current(item, itemTransactions, shiftKey),
-        getRowSelection: (item, itemTransactions) => getRowSelectionRef.current(item, itemTransactions),
         toggleAll: () => toggleAllRef.current(),
     };
 

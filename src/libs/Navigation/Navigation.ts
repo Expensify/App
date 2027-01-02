@@ -221,8 +221,10 @@ const getTopmostReportId = (state = navigationRef.getState()) => getTopmostRepor
 /**
  * Extracts the report ID the user is focused on across RHP, central-pane inbox, and search fullscreen.
  * Prefer this over getTopmostReportId when suppressing notifications; getTopmostReportId only reads the central-pane report.
+ * At app start this can run before the navigation container is attached, and navigationRef.getState() would log a console.error then.
+ * We don't check isReady() because on web the container already has the initial state while the navigators are still loading.
  */
-const getFocusedReportId = (state = navigationRef.getState()) => getFocusedReportParams(state)?.reportID;
+const getFocusedReportId = (state = navigationRef.current?.getState()) => (state ? getFocusedReportParams(state)?.reportID : undefined);
 
 /**
  * Extracts from the topmost report its action id.
@@ -1445,6 +1447,7 @@ function getTopmostSearchReportRouteParams(state = navigationRef.getRootState())
     const nestedRoutes = lastRoute.state?.routes ?? [];
     const lastSearchReport = [...nestedRoutes].reverse().find((route) => route.name === SCREENS.RIGHT_MODAL.SEARCH_REPORT);
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- React Navigation route state stores nested route params as an untyped object, and matching SEARCH_REPORT does not narrow params or its stored backTo route
     return lastSearchReport?.params as RightModalNavigatorParamList[typeof SCREENS.RIGHT_MODAL.SEARCH_REPORT] | undefined;
 }
 

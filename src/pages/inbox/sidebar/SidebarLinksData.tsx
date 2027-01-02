@@ -1,5 +1,3 @@
-import type {TabSwipeAreaProps} from '@components/TabSwipeArea/types';
-
 import useInboxTabSpanLifecycle from '@hooks/useInboxTabSpanLifecycle';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -14,10 +12,9 @@ import {useIsFocused} from '@react-navigation/native';
 import * as Sentry from '@sentry/react-native';
 import {View} from 'react-native';
 
-import InboxTabSwipeArea from './InboxTabSwipeArea';
 import SidebarLinks from './SidebarLinks';
 
-type SidebarLinksDataProps = Pick<TabSwipeAreaProps<string>, 'swipeProgress'> & {
+type SidebarLinksDataProps = {
     /** Safe area insets required for mobile devices margins */
     insets: EdgeInsets;
 
@@ -25,7 +22,7 @@ type SidebarLinksDataProps = Pick<TabSwipeAreaProps<string>, 'swipeProgress'> & 
     listHeaderComponent?: React.ReactNode;
 };
 
-function SidebarLinksData({insets, listHeaderComponent, swipeProgress}: SidebarLinksDataProps) {
+function SidebarLinksData({insets, listHeaderComponent}: SidebarLinksDataProps) {
     const isFocused = useIsFocused();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
@@ -41,17 +38,10 @@ function SidebarLinksData({insets, listHeaderComponent, swipeProgress}: SidebarL
             style={[styles.flex1, styles.h100]}
             onLayout={onLayout}
         >
-            <InboxTabSwipeArea
-                swipeProgress={swipeProgress}
-                renderList={(reportIDs, tab) => (
-                    <SidebarLinks
-                        insets={insets}
-                        listHeaderComponent={listHeaderComponent}
-                        priorityMode={priorityMode ?? CONST.PRIORITY_MODE.DEFAULT}
-                        tab={tab}
-                        reportIDs={reportIDs}
-                    />
-                )}
+            <SidebarLinks
+                insets={insets}
+                listHeaderComponent={listHeaderComponent}
+                priorityMode={priorityMode ?? CONST.PRIORITY_MODE.DEFAULT}
             />
         </View>
     );

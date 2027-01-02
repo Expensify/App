@@ -32,7 +32,7 @@ type ScrollOffsetContextProviderProps = {
     children: React.ReactNode;
 };
 
-const DEFAULT_SCROLL_OFFSET_CONTEXT: ScrollOffsetContextValue = {
+const defaultValue: ScrollOffsetContextValue = {
     saveScrollOffset: () => {},
     getScrollOffset: () => undefined,
     saveScrollIndex: () => {},
@@ -40,7 +40,7 @@ const DEFAULT_SCROLL_OFFSET_CONTEXT: ScrollOffsetContextValue = {
     cleanStaleScrollOffsets: () => {},
 };
 
-const ScrollOffsetContext = createContext<ScrollOffsetContextValue>(DEFAULT_SCROLL_OFFSET_CONTEXT);
+const ScrollOffsetContext = createContext<ScrollOffsetContextValue>(defaultValue);
 
 /** This function is prepared to work with HOME and SEARCH screens. */
 function getKey(route: PlatformStackRouteProp<ParamListBase> | NavigationPartialRoute): string {
@@ -148,4 +148,4 @@ function ScrollOffsetContextProvider({children}: ScrollOffsetContextProviderProp
 
 export default ScrollOffsetContextProvider;
 
-export {DEFAULT_SCROLL_OFFSET_CONTEXT, ScrollOffsetContext};
+export {ScrollOffsetContext};

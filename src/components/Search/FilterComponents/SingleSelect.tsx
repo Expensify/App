@@ -59,6 +59,7 @@ function SingleSelectImpl({
     items,
     isSearchable,
     searchPlaceholder,
+    autoFocus = true,
     selectionListTextInputStyle,
     selectionListStyle,
     shouldShowList = true,
@@ -140,6 +141,7 @@ function SingleSelectImpl({
         style: {
             containerStyle: selectionListTextInputStyle,
         },
+        disableAutoFocus: !autoFocus,
     };
 
     return (

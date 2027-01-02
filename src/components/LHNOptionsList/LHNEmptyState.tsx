@@ -6,7 +6,7 @@ import TextLink from '@components/TextLink';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
-import {useSidebarOrderedReportsActions} from '@hooks/useSidebarOrderedReports';
+import {useSidebarOrderedReportsActions, useSidebarOrderedReportsState} from '@hooks/useSidebarOrderedReports';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -14,28 +14,22 @@ import variables from '@styles/variables';
 
 import CONST from '@src/CONST';
 
-import type {ValueOf} from 'type-fest';
-
 import React from 'react';
 import {View} from 'react-native';
 
 import useEmptyLHNIllustration from './useEmptyLHNIllustration';
 
-type LHNEmptyStateProps = {
-    /** The Inbox tab the list belongs to. It is not always the active one, because a swipe shows the tab next to it too. */
-    tab: ValueOf<typeof CONST.INBOX_TAB>;
-};
-
-function LHNEmptyState({tab}: LHNEmptyStateProps) {
+function LHNEmptyState() {
     const theme = useTheme();
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const expensifyIcons = useMemoizedLazyExpensifyIcons(['MagnifyingGlass', 'Plus']);
     const emptyLHNIllustration = useEmptyLHNIllustration();
+    const {activeTab} = useSidebarOrderedReportsState();
     const {setActiveTab} = useSidebarOrderedReportsActions();
 
-    if (tab === CONST.INBOX_TAB.UNREAD || tab === CONST.INBOX_TAB.TODO) {
-        const title = tab === CONST.INBOX_TAB.UNREAD ? translate('common.emptyLHN.noUnreadChats') : translate('common.emptyLHN.noTodos');
+    if (activeTab === CONST.INBOX_TAB.UNREAD || activeTab === CONST.INBOX_TAB.TODO) {
+        const title = activeTab === CONST.INBOX_TAB.UNREAD ? translate('common.emptyLHN.noUnreadChats') : translate('common.emptyLHN.noTodos');
         const caughtUpSubtitle = (
             <View style={[styles.alignItemsCenter, styles.justifyContentCenter]}>
                 <Text style={[styles.textAlignCenter, styles.textSupporting]}>{translate('common.emptyLHN.caughtUp')}</Text>

@@ -16,7 +16,7 @@ import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct'
 
 jest.mock('@components/ThreeDotsMenu', () => {
     // The factory is hoisted above the imports, so it loads what it renders itself.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {Text: MockText} = require('react-native');
     return ({menuItems, onModalHide, onIconPress, shouldOverlay}: {menuItems: PopoverMenuItem[]; onModalHide?: () => void; onIconPress?: () => void; shouldOverlay?: boolean}) => (
         <>

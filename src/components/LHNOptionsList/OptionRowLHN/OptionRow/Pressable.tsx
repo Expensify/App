@@ -18,7 +18,6 @@ import ReportActionComposeFocusManager from '@libs/ReportActionComposeFocusManag
 import type {OptionData} from '@libs/ReportUtils';
 import {startSpan} from '@libs/telemetry/activeSpans';
 
-import BaseReportActionContextMenu from '@pages/inbox/report/ContextMenu/BaseReportActionContextMenu';
 import {showContextMenu} from '@pages/inbox/report/ContextMenu/ReportActionContextMenu';
 
 import variables from '@styles/variables';
@@ -28,12 +27,9 @@ import ObjectUtils from '@src/types/utils/ObjectUtils';
 import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {ComponentRef, ReactNode} from 'react';
-import type {GestureResponderEvent, LayoutChangeEvent, ViewStyle} from 'react-native';
+import type {GestureResponderEvent, LayoutChangeEvent, View, ViewStyle} from 'react-native';
 
 import React, {useRef, useState} from 'react';
-import {View} from 'react-native';
-
-import EdgeSwipe from './EdgeSwipe';
 
 type PressableProps = {
     /** Option data for the row. Source of accessibility text and the report ID used by press/context-menu actions. */
@@ -68,6 +64,11 @@ type PressableProps = {
     /** Native ID of the last message preview, so the row can be described by it when the preview is masked */
     previewNativeID?: string;
 };
+
+/** A message preview often ends with its own period, which would read twice before the separator */
+function trimTrailingPeriods(preview: string) {
+    return preview.trim().replace(/\.+$/, '');
+}
 
 function Pressable({
     optionItem,
@@ -106,7 +107,12 @@ function Pressable({
     // The preview is masked in FullStory for masked chats, but the row's label isn't, so on the web the preview stays out of it and
     // the row points at the (masked) preview instead, so screen readers still read it as the row's description
     const isPreviewMasked = useIsFSLabelMasked(FS.getChatFSClass(optionItem));
-    const accessibilityLabel = [optionItem.text, optionItem.isUnread ? translate('common.unread') : '', isPreviewMasked ? '' : (optionItem.alternateText ?? ''), accessibilityLabelForBadge]
+    const accessibilityLabel = [
+        optionItem.text,
+        optionItem.isUnread ? translate('common.unread') : '',
+        isPreviewMasked ? '' : trimTrailingPeriods(optionItem.alternateText ?? ''),
+        accessibilityLabelForBadge,
+    ]
         .filter(Boolean)
         .join('. ');
     const contextMenuHint = getContextMenuAccessibilityHint({translate});
@@ -162,72 +168,50 @@ function Pressable({
             onHoverOut={onHoverOut}
         >
             {(hovered) => (
-                // The quick actions are buttons, so they sit beside the row's own button and not inside it.
-                <View>
-                    <EdgeSwipe
-                        reportID={reportID}
-                        isPinned={!!optionItem.isPinned}
-                        isUnread={!!optionItem.isUnread}
-                    >
-                        <PressableWithSecondaryInteraction
-                            ref={popoverAnchor}
-                            onPress={onPress}
-                            onMouseDown={(event) => {
-                                // Allow composer blur on right click
-                                if (!event) {
-                                    return;
-                                }
-                                // Prevent composer blur on left click
-                                event.preventDefault();
-                            }}
-                            testID={testID}
-                            onSecondaryInteraction={(event) => {
-                                showPopover(event);
-                                // Ensure that we blur the composer when opening context menu, so that only one component is focused at a time
-                                const activeElement = DomUtils.getActiveElement();
-                                if (ObjectUtils.hasMethod(activeElement, 'blur')) {
-                                    activeElement.blur();
-                                }
-                            }}
-                            withoutFocusOnSecondaryInteraction
-                            activeOpacity={variables.pressDimValue}
-                            opacityAnimationDuration={variables.instantAnimationDuration}
-                            style={[
-                                styles.flexRow,
-                                styles.alignItemsCenter,
-                                styles.justifyContentBetween,
-                                styles.sidebarLink,
-                                styles.sidebarLinkInnerLHN,
-                                StyleUtils.getBackgroundColorStyle(theme.sidebar),
-                                isOptionFocused ? styles.sidebarLinkActive : null,
-                                isOptionFocused ? selectedStyle : null,
-                                (hovered || isContextMenuActive) && !isOptionFocused ? (hoveredStyle ?? styles.sidebarLinkHover) : null,
-                            ]}
-                            role={CONST.ROLE.BUTTON}
-                            accessibilityLabel={accessibilityLabelWithContextMenuHint}
-                            aria-describedby={isPreviewMasked && !!optionItem.alternateText ? previewNativeID : undefined}
-                            accessibilityHint={accessibilityHint}
-                            onLayout={onLayout}
-                            needsOffscreenAlphaCompositing={(optionItem?.icons?.length ?? 0) >= 2}
-                            sentryLabel={CONST.SENTRY_LABEL.LHN.OPTION_ROW}
-                        >
-                            {children}
-                        </PressableWithSecondaryInteraction>
-                    </EdgeSwipe>
-                    {hovered && (
-                        <View style={styles.lhnRowHoverActions}>
-                            <BaseReportActionContextMenu
-                                isMini
-                                isVisible
-                                type={CONST.CONTEXT_MENU_TYPES.REPORT}
-                                reportID={reportID}
-                                originalReportID={reportID}
-                                reportActionID="-1"
-                                anchor={popoverAnchor}
-                            />
-                        </View>
-                    )}
-                </View>
+                <PressableWithSecondaryInteraction
+                    ref={popoverAnchor}
+                    onPress={onPress}
+                    onMouseDown={(event) => {
+                        // Allow composer blur on right click
+                        if (!event) {
+                            return;
+                        }
+                        // Prevent composer blur on left click
+                        event.preventDefault();
+                    }}
+                    testID={testID}
+                    onSecondaryInteraction={(event) => {
+                        showPopover(event);
+                        // Ensure that we blur the composer when opening context menu, so that only one component is focused at a time
+                        const activeElement = DomUtils.getActiveElement();
+                        if (ObjectUtils.hasMethod(activeElement, 'blur')) {
+                            activeElement.blur();
+                        }
+                    }}
+                    withoutFocusOnSecondaryInteraction
+                    activeOpacity={variables.pressDimValue}
+                    opacityAnimationDuration={variables.instantAnimationDuration}
+                    style={[
+                        styles.flexRow,
+                        styles.alignItemsCenter,
+                        styles.justifyContentBetween,
+                        styles.sidebarLink,
+                        styles.sidebarLinkInnerLHN,
+                        StyleUtils.getBackgroundColorStyle(theme.sidebar),
+                        isOptionFocused ? styles.sidebarLinkActive : null,
+                        isOptionFocused ? selectedStyle : null,
+                        (hovered || isContextMenuActive) && !isOptionFocused ? (hoveredStyle ?? styles.sidebarLinkHover) : null,
+                    ]}
+                    role={CONST.ROLE.BUTTON}
+                    accessibilityLabel={accessibilityLabelWithContextMenuHint}
+                    aria-describedby={isPreviewMasked && !!optionItem.alternateText ? previewNativeID : undefined}
+                    accessibilityHint={accessibilityHint}
+                    onLayout={onLayout}
+                    needsOffscreenAlphaCompositing={(optionItem?.icons?.length ?? 0) >= 2}
+                    sentryLabel={CONST.SENTRY_LABEL.LHN.OPTION_ROW}
+                >
+                    {children}
+                </PressableWithSecondaryInteraction>
             )}
         </Hoverable>
     );

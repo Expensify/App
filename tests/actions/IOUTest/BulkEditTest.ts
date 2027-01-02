@@ -6,12 +6,13 @@ import {
     updateMultipleMoneyRequests,
 } from '@libs/actions/IOU/BulkEdit';
 import * as TransactionUtils from '@libs/TransactionUtils/getUpdatedTransaction';
+import ViolationsUtils from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
 import * as API from '@src/libs/API';
 import {WRITE_COMMANDS} from '@src/libs/API/types';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportActions} from '@src/types/onyx';
+import type {Policy, PolicyTagLists, Report, ReportActions} from '@src/types/onyx';
 import type Transaction from '@src/types/onyx/Transaction';
 
 import type {OnyxCollection} from 'react-native-onyx';
@@ -125,7 +126,6 @@ describe('actions/IOU/BulkEdit', () => {
                 ...transactionOverrides,
             };
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
-            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert exactly one command and its incremental payload.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
             // When a bulk edit includes a value that could be mistaken for an ordinary no-op or a changed field
@@ -154,6 +154,61 @@ describe('actions/IOU/BulkEdit', () => {
             expect(writeSpy).toHaveBeenCalledTimes(1);
             expect(writeSpy.mock.calls.at(0)?.[0]).toBe(WRITE_COMMANDS.UPDATE_MONEY_REQUEST);
             expect(getBulkEditUpdates(writeSpy)).toEqual(expectedUpdates);
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('sends each expense its own changes, including a cleared description', () => {
+            // Given two expenses on one expense report, the way table edit mode saves rows that changed different fields
+            const policy: Policy = createRandomPolicy(1, CONST.POLICY.TYPE.CORPORATE);
+            const report: Report = {...createRandomReport(2, undefined), type: CONST.REPORT.TYPE.EXPENSE, policyID: policy.id};
+            const firstTransaction: Transaction = {
+                ...createRandomTransaction(1),
+                transactionID: 'first',
+                reportID: report.reportID,
+                merchant: 'Old merchant',
+                modifiedMerchant: '',
+                comment: {comment: 'Old description'},
+            };
+            const secondTransaction: Transaction = {...createRandomTransaction(2), transactionID: 'second', reportID: report.reportID, comment: {comment: 'Old description'}};
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert one command per expense and its payload.
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the first row changed its merchant and the second row cleared its description
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                changesByTransactionID: {
+                    [firstTransaction.transactionID]: {merchant: 'New merchant'},
+                    [secondTransaction.transactionID]: {comment: ''},
+                },
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`]: report},
+                transactions: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransaction.transactionID}`]: firstTransaction,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${secondTransaction.transactionID}`]: secondTransaction,
+                },
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then each expense gets one write with only its own field, and the emptied description is sent so it clears
+            expect(writeSpy).toHaveBeenCalledTimes(2);
+            expect(getRequiredWriteCall(writeSpy.mock.calls, 0)[1].transactionID).toBe(firstTransaction.transactionID);
+            expect(getBulkEditUpdates(writeSpy, 0)).toEqual({merchant: 'New merchant'});
+            expect(getRequiredWriteCall(writeSpy.mock.calls, 1)[1].transactionID).toBe(secondTransaction.transactionID);
+            expect(getBulkEditUpdates(writeSpy, 1)).toEqual({comment: ''});
 
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
@@ -792,7 +847,7 @@ describe('actions/IOU/BulkEdit', () => {
                 reportActions: {},
                 policyCategories: {
                     [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policy.id}`]: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         Food: {name: 'Food', enabled: true, 'GL Code': '', unencodedName: 'Food', externalID: '', areCommentsRequired: false, origin: ''},
                     },
                 },
@@ -983,7 +1038,7 @@ describe('actions/IOU/BulkEdit', () => {
             };
 
             const policyCategories = {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 Food: {name: 'Food', enabled: true, 'GL Code': '', unencodedName: 'Food', externalID: '', areCommentsRequired: false, origin: ''},
             };
 
@@ -1150,11 +1205,11 @@ describe('actions/IOU/BulkEdit', () => {
                 reportActions: {},
                 policyCategories: {
                     [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${bulkEditPolicyID}`]: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         Marketing: {name: 'Marketing', enabled: true, 'GL Code': '', unencodedName: 'Marketing', externalID: '', areCommentsRequired: false, origin: ''},
                     },
                     [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${transactionPolicyID}`]: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         Engineering: {name: 'Engineering', enabled: true, 'GL Code': '', unencodedName: 'Engineering', externalID: '', areCommentsRequired: false, origin: ''},
                     },
                 },
@@ -1228,7 +1283,7 @@ describe('actions/IOU/BulkEdit', () => {
                 reportActions: {},
                 policyCategories: {
                     [`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`]: {
-                        // eslint-disable-next-line @typescript-eslint/naming-convention
+                        // eslint-disable-next-line hosted/naming-convention
                         Food: {name: 'Food', enabled: true, 'GL Code': '', unencodedName: 'Food', externalID: '', areCommentsRequired: false, origin: ''},
                     },
                 },
@@ -1391,6 +1446,7 @@ describe('actions/IOU/BulkEdit', () => {
                 Phase: {name: 'Phase', orderWeight: 2, required: false, tags: {PhaseP: {name: 'PhaseP', enabled: true}, PhaseQ: {name: 'PhaseQ', enabled: true}}},
             };
 
+            const tagLookupSpy = jest.spyOn(ViolationsUtils, 'getEnabledTagsByListName');
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
             // eslint-disable-next-line rulesdir/no-multiple-api-calls
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
@@ -1426,6 +1482,90 @@ describe('actions/IOU/BulkEdit', () => {
             // Each transaction keeps its OWN Indication/Phase. Only the shared parent level changed.
             expect(getBulkEditUpdates(writeSpy, 0).tag).toBe('CostCenterB:IndicationX:PhaseP');
             expect(getBulkEditUpdates(writeSpy, 1).tag).toBe('CostCenterB:IndicationY:PhaseQ');
+            expect(tagLookupSpy).toHaveBeenCalledTimes(1);
+            expect(tagLookupSpy).toHaveBeenCalledWith(policyTagList, false);
+
+            tagLookupSpy.mockRestore();
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+        });
+
+        it('scans the tag list once per workspace when a tag is edited on several expenses', () => {
+            // Given two expenses in each of two workspaces, because each workspace has its own tag list that can hold thousands of tags
+            const scanCounts: Record<string, number> = {};
+            const reports: Record<string, Report> = {};
+            const transactions: Record<string, Transaction> = {};
+            const allPolicies: Record<string, Policy> = {};
+            const policyTags: Record<string, PolicyTagLists> = {};
+            for (const index of [71, 72]) {
+                const policy = {...createRandomPolicy(index, CONST.POLICY.TYPE.TEAM), areTagsEnabled: true, hasMultipleTagLists: true};
+                const report: Report = {...createRandomReport(index, undefined), policyID: policy.id, type: CONST.REPORT.TYPE.EXPENSE};
+                scanCounts[policy.id] = 0;
+                allPolicies[`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`] = policy;
+                reports[`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`] = report;
+                policyTags[`${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy.id}`] = {
+                    Region: {
+                        name: 'Region',
+                        orderWeight: 0,
+                        required: false,
+                        tags: {
+                            US: {
+                                name: 'US',
+                                enabled: true,
+                                // Only the dependent tag scan reads this filter from every tag, so each read counts one scan
+                                get parentTagsFilter() {
+                                    scanCounts[policy.id]++;
+                                    return undefined;
+                                },
+                            },
+                            EU: {name: 'EU', enabled: true},
+                        },
+                    },
+                    Department: {name: 'Department', orderWeight: 1, required: false, tags: {Sales: {name: 'Sales', enabled: true}}},
+                };
+                for (const suffix of ['1', '2']) {
+                    const transactionID = `${index}${suffix}`;
+                    transactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`] = {
+                        ...createRandomTransaction(Number(transactionID)),
+                        transactionID,
+                        reportID: report.reportID,
+                        transactionThreadReportID: `thread-${transactionID}`,
+                        tag: 'US:Sales',
+                    };
+                }
+            }
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls -- the test spies on API.write to inspect the request sent for each expense
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When the first tag level is edited on all of them at once
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                personalDetailsList: undefined,
+                transactionIDs: Object.values(transactions).map(({transactionID}) => transactionID),
+                changes: {tag: 'EU'},
+                bulkEditTagChanges: Object.fromEntries([[0, 'EU']]),
+                policy: undefined,
+                allPolicies,
+                reports,
+                transactions,
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags,
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+            });
+
+            // Then every expense is updated but each workspace is scanned once, because the answer is the same for all its expenses
+            expect(writeSpy).toHaveBeenCalledTimes(4);
+            expect(getBulkEditUpdates(writeSpy, 0).tag).toBe('EU:Sales');
+            expect(Object.values(scanCounts)).toEqual([1, 1]);
 
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
@@ -2785,7 +2925,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn1ID}`, txn1);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn2ID}`, txn2);
@@ -2822,6 +2962,97 @@ describe('actions/IOU/BulkEdit', () => {
             const iouReportNames = getOptimisticReportNamesFromWriteSpy(writeSpy, iouReportID);
 
             // Without cumulative tracking, iter 2 would see stale Onyx txn1 (Jan 10) → "Trip from Jan 10 to Jan 15".
+            expect(iouReportNames.at(-1)).toBe('Trip from Jan 15 to Jan 15, 2025');
+
+            writeSpy.mockRestore();
+            canEditFieldSpy.mockRestore();
+            await Onyx.clear();
+        });
+
+        it('recalculates a formula title from the RNVP passed by the caller when Onyx has none', async () => {
+            // Given an expense report whose title is a trip formula, with its RNVP passed by the caller but not stored in Onyx,
+            // so the title can only be recalculated from the passed collection
+            const iouReportID = 'iou-trip-bulk-passed-rnvp';
+            const policyID = 'policy-trip-bulk-passed-rnvp';
+            const txn1ID = 'txn-bulk-passed-rnvp-1';
+            const txn2ID = 'txn-bulk-passed-rnvp-2';
+
+            const policy: Policy = {
+                ...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM),
+                id: policyID,
+                autoReportingFrequency: CONST.POLICY.AUTO_REPORTING_FREQUENCIES.TRIP,
+                fieldList: {
+                    [CONST.POLICY.FIELDS.FIELD_LIST_TITLE]: {
+                        fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
+                        name: 'Title',
+                        type: CONST.REPORT_FIELD_TYPES.FORMULA,
+                        defaultValue: 'Trip from {report:autoreporting:start:MMM dd} to {report:autoreporting:end:MMM dd, yyyy}',
+                        deletable: false,
+                        target: CONST.POLICY.DEFAULT_FIELD_LIST_TARGET,
+                        values: [],
+                        keys: [],
+                        externalIDs: [],
+                        disabledOptions: [],
+                        orderWeight: 1,
+                        isTax: false,
+                    },
+                },
+            };
+
+            const iouReport: Report = {
+                ...createRandomReport(2, undefined),
+                reportID: iouReportID,
+                policyID,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                total: 0,
+                currency: CONST.CURRENCY.USD,
+            };
+
+            const txn1: Transaction = {...createRandomTransaction(1), transactionID: txn1ID, reportID: iouReportID, created: '2025-01-10'};
+            const txn2: Transaction = {...createRandomTransaction(2), transactionID: txn2ID, reportID: iouReportID, created: '2025-01-20'};
+
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn1ID}`, txn1);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txn2ID}`, txn2);
+            await waitForBatchedUpdates();
+
+            const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
+            // eslint-disable-next-line rulesdir/no-multiple-api-calls
+            const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
+
+            // When both expenses are bulk-edited to the same date
+            updateMultipleMoneyRequests({
+                translate: translateLocal,
+                isVendorMatchingBetaEnabled: false,
+                transactionIDs: [txn1ID, txn2ID],
+                changes: {created: '2025-01-15'},
+                policy,
+                reports: {[`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`]: iouReport},
+                transactions: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${txn1ID}`]: txn1,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${txn2ID}`]: txn2,
+                },
+                reportActions: {},
+                policyCategories: undefined,
+                policyTags: {},
+                violations: undefined,
+                hash: undefined,
+                currentUserAccountID: RORY_ACCOUNT_ID,
+                delegateAccountID: undefined,
+                personalDetailsList: undefined,
+                getCurrencyDecimals: getCurrencyDecimalsLocal,
+                getCurrencySymbol: getCurrencySymbolLocal,
+                rules: undefined,
+                reportNameValuePairs: {
+                    // eslint-disable-next-line hosted/naming-convention
+                    [`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`]: {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]},
+                },
+            });
+
+            const iouReportNames = getOptimisticReportNamesFromWriteSpy(writeSpy, iouReportID);
+
+            // Then the title is recalculated from the passed RNVP, with both expenses on the new date
             expect(iouReportNames.at(-1)).toBe('Trip from Jan 15 to Jan 15, 2025');
 
             writeSpy.mockRestore();
@@ -2878,7 +3109,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txnID}`, txn);
             await waitForBatchedUpdates();
@@ -2977,7 +3208,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${currencyTxnID}`, currencyTxn);
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${amountTxnID}`, amountTxn);
@@ -3066,7 +3297,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${onyxTxnID}`, onyxTxn);
             await waitForBatchedUpdates();
@@ -3233,7 +3464,7 @@ describe('actions/IOU/BulkEdit', () => {
 
             await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, policy);
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`, iouReport);
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${iouReportID}`, {expensify_text_title: policy.fieldList?.[CONST.POLICY.FIELDS.FIELD_LIST_TITLE]});
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${txnID}`, txn);
             await waitForBatchedUpdates();
@@ -3274,7 +3505,8 @@ describe('actions/IOU/BulkEdit', () => {
             await Onyx.clear();
         });
 
-        it('writes attendees via UpdateMoneyRequestAttendees and updates the optimistic transaction', () => {
+        it.each([undefined, ''])('writes guest attendees with email %p via UpdateMoneyRequestAttendees and updates the optimistic transaction', (email) => {
+            // Given an expense whose bulk edit includes both a member and a same-name external guest
             const transactionID = 'transaction-attendees-1';
             const transactionThreadReportID = 'thread-attendees-1';
             const iouReportID = 'iou-attendees-1';
@@ -3318,13 +3550,14 @@ describe('actions/IOU/BulkEdit', () => {
 
             const nextAttendees = [
                 {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
-                {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
+                {avatarUrl: 'https://example.com/A.png', displayName: 'Alice', email},
             ];
 
             const canEditFieldSpy = jest.spyOn(require('@libs/ReportUtils'), 'canEditFieldOfMoneyRequest').mockReturnValue(true);
             // eslint-disable-next-line rulesdir/no-multiple-api-calls -- Spying on API.write to assert the attendees command and optimistic data.
             const writeSpy = jest.spyOn(API, 'write').mockImplementation(jest.fn());
 
+            // When applying the new attendees through bulk edit
             updateMultipleMoneyRequests({
                 translate: translateLocal,
                 isVendorMatchingBetaEnabled: false,
@@ -3349,6 +3582,7 @@ describe('actions/IOU/BulkEdit', () => {
                 rules: undefined,
             });
 
+            // Then both identities are preserved and the guest has the required empty email in the request only
             expect(writeSpy).toHaveBeenCalledTimes(1);
             expect(writeSpy.mock.calls.at(0)?.[0]).toBe('UpdateMoneyRequestAttendees');
             expect(writeSpy.mock.calls.at(0)?.[1]).toEqual(
@@ -3357,7 +3591,7 @@ describe('actions/IOU/BulkEdit', () => {
                     reportID: iouReportID,
                     attendees: JSON.stringify([
                         {avatarUrl: '', displayName: 'Alice', email: 'alice@example.com'},
-                        {avatarUrl: '', displayName: 'Bob', email: 'bob@example.com'},
+                        {avatarUrl: 'https://example.com/A.png', displayName: 'Alice', email: ''},
                     ]),
                 }),
             );
@@ -3375,6 +3609,7 @@ describe('actions/IOU/BulkEdit', () => {
                 }),
             );
 
+            expect(nextAttendees.at(1)?.email).toBe(email);
             writeSpy.mockRestore();
             canEditFieldSpy.mockRestore();
         });

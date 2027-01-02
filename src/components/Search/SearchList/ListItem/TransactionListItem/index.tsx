@@ -10,7 +10,6 @@ import useIsSearchRowFocused from '@components/Search/hooks/useIsSearchRowFocuse
 import {useSearchQueryContext, useSearchResultsContext} from '@components/Search/SearchContext';
 import type {SearchListItem, TransactionListItemProps, TransactionListItemType} from '@components/Search/SearchList/ListItem/types';
 import useLiveRowCapabilities from '@components/Search/SearchList/ListItem/useLiveRowCapabilities';
-import SearchRowContextMenu from '@components/Search/SearchRowContextMenu';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useConfirmSubmitViolations from '@hooks/useConfirmSubmitViolations';
@@ -41,8 +40,8 @@ import {
     mergeProhibitedViolations,
     shouldShowAttendees,
     shouldShowViolation,
-    showSubmitBlockModal,
 } from '@libs/TransactionUtils';
+import showSubmitBlockModal from '@libs/TransactionUtils/showSubmitBlockModal';
 import {syncCustomUnitOutOfPolicyViolation} from '@libs/Violations/ViolationsUtils';
 
 import CONST from '@src/CONST';
@@ -271,7 +270,7 @@ function TransactionListItemInner({
             ownerBillingGracePeriodEnd,
             onUndelete: () => onUndelete?.(transactionItem),
             openReportSubmitToPopover,
-            onSubmitBlock: (submitBlockReason) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy),
+            onSubmitBlock: (submitBlockReason, reportTransactions) => showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, reportTransactions),
             confirmSubmitReportViolations,
             // Transaction rows cannot approve reports; do not initialize a report approval hook for each row.
             confirmApproveReportViolations: () => undefined,
@@ -330,13 +329,11 @@ function TransactionListItemInner({
     }
 
     return (
-        <SearchRowContextMenu item={liveTransactionItem}>
-            <TransactionListItemWide
-                {...sharedProps}
-                isLastItem={isLastItem}
-                currentSearchHash={currentSearchHash}
-            />
-        </SearchRowContextMenu>
+        <TransactionListItemWide
+            {...sharedProps}
+            isLastItem={isLastItem}
+            currentSearchHash={currentSearchHash}
+        />
     );
 }
 

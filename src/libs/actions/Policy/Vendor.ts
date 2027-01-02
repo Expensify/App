@@ -9,8 +9,10 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithMessage, getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import Log from '@libs/Log';
 import {rand64} from '@libs/NumberUtils';
-import {buildOptimisticModifiedExpenseReportAction, isExpenseReport, pushTransactionViolationsOnyxData} from '@libs/ReportUtils';
-import type {PolicyOptimisticOnyxData} from '@libs/ReportUtils';
+import {getActiveVendorMatchingIntegration} from '@libs/PolicyUtils';
+import {buildOptimisticModifiedExpenseReportAction, isExpenseReport} from '@libs/ReportUtils';
+import type {PolicyOptimisticOnyxData} from '@libs/Violations/policyViolationsOnyxData';
+import {pushTransactionViolationsOnyxData} from '@libs/Violations/policyViolationsOnyxData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -74,7 +76,7 @@ function createPolicyVendor({
         externalID: optimisticVendorID,
         name: trimmedName,
         enabled: true,
-        origin: CONST.POLICY.CONNECTIONS.NAME.QBO,
+        origin: getActiveVendorMatchingIntegration(policy),
         pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
         errors: null,
     };
@@ -225,7 +227,6 @@ function createPolicyVendor({
                 onyxMethod: Onyx.METHOD.MERGE,
                 key: `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${transactionThreadReport.reportID}`,
                 value: {
-                    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- buildOptimisticModifiedExpenseReportAction returns a narrowed action type that Onyx.METHOD.MERGE widens to ReportAction.
                     [optimisticModifiedExpense.reportActionID]: optimisticModifiedExpense as ReportAction,
                 },
             });
@@ -370,6 +371,18 @@ function clearVendorErrors(policyID: string, vendorID: string) {
     });
 }
 
+function clearTransactionVendorError(transactionID: string | undefined) {
+    if (!transactionID) {
+        return;
+    }
+
+    Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`, {
+        errorFields: {
+            vendor: null,
+        },
+    });
+}
+
 function openPolicyVendorsPage(policyID: string) {
     if (!policyID) {
         Log.warn('openPolicyVendorsPage invalid params', {policyID});
@@ -379,4 +392,4 @@ function openPolicyVendorsPage(policyID: string) {
     read(READ_COMMANDS.OPEN_POLICY_VENDORS_PAGE, {policyID}, buildPolicyDataLoadingStateOnyxData(ONYXKEYS.COLLECTION.RAM_ONLY_POLICY_VENDORS_LOADING_STATE, policyID));
 }
 
-export {createPolicyVendor, isOptimisticVendorID, setPolicyVendorsEnabled, clearVendorErrors, openPolicyVendorsPage};
+export {createPolicyVendor, isOptimisticVendorID, setPolicyVendorsEnabled, clearVendorErrors, clearTransactionVendorError, openPolicyVendorsPage};

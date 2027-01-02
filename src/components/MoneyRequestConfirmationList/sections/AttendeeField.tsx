@@ -57,6 +57,7 @@ function AttendeeField({formattedAmountPerAttendee, isReadOnly, transactionID, a
 
     const attendeeSlice = useTransactionSelector(transactionID, attendeeSliceSelector);
 
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- useAttendees forwards this slice to useReportOwnerAsAttendee and the shared isExpenseUnreported type guard, which expects full Transaction
     const rawIouAttendees = useAttendees(attendeeSlice as OnyxEntry<OnyxTypes.Transaction>);
     const attendeeLogins = getAttendeeLogins(rawIouAttendees);
     const [attendeePersonalDetails] = usePersonalDetailsForLogins(attendeeLogins);

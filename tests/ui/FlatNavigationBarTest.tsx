@@ -80,11 +80,11 @@ let mockSpendSectionsProps: MockSpendSectionsProps | undefined;
 // The section rows are tested in FlatNavSpendSectionsTest. The mock keeps their props and the peek hold a saved search menu uses.
 jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSpendSections', () => (props: MockSpendSectionsProps) => {
     // The factory is hoisted above the imports, so it loads what it needs itself.
-    /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
     const {useContext} = require('react');
     const PeekSurfaceContext = require('@components/Navigation/PeekSurfaceContext').default;
     mockPeekSurface = useContext(PeekSurfaceContext);
-    /* eslint-enable */
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
     mockSpendSectionsProps = props;
     return null;
 });
@@ -97,7 +97,6 @@ jest.mock('@libs/isHTMLElement', () => ({
         if ((!mockIsElementHovered && !mockIsFocusMovingInside && !mockHasKeyboardFocusInside) || typeof val !== 'object' || val === null) {
             return false;
         }
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- attach DOM methods to the test instance for mock hover and focus verification
         const target = val as {matches?: (selector: string) => boolean; contains?: (other: unknown) => boolean; querySelector?: (selector: string) => unknown};
         target.matches = (selector: string) => mockIsElementHovered && selector === ':hover';
         target.contains = () => mockIsFocusMovingInside;
@@ -340,6 +339,21 @@ describe('FlatNavigationBar', () => {
         // Then the row shows the name and its accessible name contains it, so voice control can activate it by the visible label
         expect(getRow('John Doe, My settings')).toBeOnTheScreen();
         expect(within(getRow('John Doe, My settings')).getByText('John Doe')).toBeOnTheScreen();
+    });
+
+    it('labels the Account row with the formatted phone number for an SMS login', async () => {
+        // Given a phone signup that uses the login as the display name until the user adds a name
+        const login = '+15857527441@expensify.sms';
+        await Onyx.set(ONYXKEYS.COUNTRY_CODE, 1);
+        await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, firstName: '', lastName: '', displayName: login, login}});
+
+        // When the bar renders
+        renderBar(NAVIGATION_TABS.HOME);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the visible and accessible labels use the same number without the internal SMS domain
+        const row = getRow(`(585) 752-7441, My settings. ${REVIEW_REQUIRED_SUFFIX}`);
+        expect(within(row).getByText('(585) 752-7441')).toBeOnTheScreen();
     });
 
     it('shows the emoji status on the right of the Account row', async () => {

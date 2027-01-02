@@ -15,7 +15,7 @@ import type {Dimensions} from '@src/types/utils/Layout';
 
 import type {MixedStyleDeclaration, MixedStyleRecord} from '@native-html/render';
 /* eslint-disable max-lines */
-/* eslint-disable @typescript-eslint/naming-convention */
+/* eslint-disable hosted/naming-convention */
 import type {LineLayerStyle as LineLayerStyleProps} from '@rnmapbox/maps';
 import type {LineLayerSpecification} from 'react-map-gl/mapbox';
 // eslint-disable-next-line no-restricted-imports
@@ -132,7 +132,7 @@ type CustomPickerStyle = PickerStyle & {icon?: ViewStyle};
 
 // Accepts both an Animated.Value and the card's progress interpolation. Calling .interpolate()
 // on a union of the two is a type error, because their signatures differ.
-type OverlayStylesParams = Pick<Animated.Value, 'interpolate'>;
+type OverlayStylesParams = Pick<Animated.AnimatedInterpolation<number>, 'interpolate'>;
 
 type OverlayPositionValue = number | Animated.Value | Animated.AnimatedAddition | Animated.AnimatedSubtraction;
 
@@ -692,11 +692,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         textHeadlineH1: {
             ...textVariants.h1,
-            color: theme.heading,
-        },
-
-        exportDownloadTitle: {
-            ...textVariants.pageHeader,
             color: theme.heading,
         },
 
@@ -1573,6 +1568,12 @@ const staticStyles = (theme: ThemeColors) =>
             backgroundColor: theme.appBG,
         },
 
+        /** An editor that table edit mode keeps open in every row, before it takes focus */
+        editableCellOpen: {
+            borderColor: theme.border,
+            backgroundColor: theme.appBG,
+        },
+
         /** Suppresses all visual styling on TextInput when rendered inside EditableCell */
         editableCellInputStyle: {
             padding: 0,
@@ -2206,6 +2207,7 @@ const staticStyles = (theme: ThemeColors) =>
         // The liquid glass behind the rows draws the card's surface and its own depth, with the rounder corners of the glass bar.
         moreMenuCardGlass: {
             backgroundColor: 'transparent',
+            borderWidth: 0,
             boxShadow: 'none',
             borderRadius: variables.componentBorderRadiusXLarge,
         },
@@ -2568,55 +2570,6 @@ const staticStyles = (theme: ThemeColors) =>
             flexShrink: 1,
             flexBasis: 'auto',
             position: 'relative',
-        },
-
-        // The action behind an Inbox row, uncovered as the row is swiped from one of its edges.
-        lhnEdgeSwipePanel: {
-            position: 'absolute',
-            top: 0,
-            right: 0,
-            bottom: 0,
-            left: 0,
-            flexDirection: 'row',
-            alignItems: 'center',
-        },
-
-        // As wide as the swipe that runs the action, so the icon and its label are in full view by the time the action is armed.
-        lhnEdgeSwipeAction: {
-            width: CONST.LHN_EDGE_SWIPE.TRIGGER_DISTANCE,
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 4,
-        },
-
-        lhnEdgeSwipeRow: {
-            backgroundColor: theme.sidebar,
-        },
-
-        lhnEdgeSwipePinPanel: {
-            justifyContent: 'flex-start',
-            backgroundColor: theme.success,
-        },
-
-        lhnEdgeSwipeReadPanel: {
-            justifyContent: 'flex-end',
-            backgroundColor: theme.link,
-        },
-
-        // The quick actions of an Inbox row sit small in the row's top right corner while the mouse is on the row.
-        lhnRowHoverActions: {
-            position: 'absolute',
-            top: 2,
-            right: 12,
-            zIndex: 8,
-            transform: [{scale: variables.lhnRowHoverActionsScale}],
-            transformOrigin: 'top right',
-            ...cursor.cursorDefault,
-        },
-
-        // Keeps the messages of a chat preview in line when a grouped one has no avatar.
-        chatPeekAvatarColumn: {
-            width: variables.avatarSizeSmall,
         },
 
         chatItemMessageHeader: {
@@ -3359,12 +3312,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         modalAnimatedContainer: {width: '100%'},
 
-        modalContainerBox: {
-            zIndex: 2,
-            opacity: 1,
-            backgroundColor: 'transparent',
-        },
-
         modalBackdrop: {
             position: 'absolute',
             top: 0,
@@ -3700,13 +3647,6 @@ const staticStyles = (theme: ThemeColors) =>
             opacity: 0,
         },
 
-        invisiblePopover: {
-            position: 'absolute',
-            opacity: 0,
-            left: -9999,
-            top: -9999,
-        },
-
         containerWithSpaceBetween: {
             justifyContent: 'space-between',
             width: '100%',
@@ -3758,7 +3698,7 @@ const staticStyles = (theme: ThemeColors) =>
             height: 22,
             borderRadius: 11,
             position: 'absolute',
-            left: 4,
+            left: 3,
             justifyContent: 'center',
             alignItems: 'center',
             backgroundColor: theme.appBG,
@@ -5423,15 +5363,6 @@ const staticStyles = (theme: ThemeColors) =>
             scrollMarginInline: variables.tabSelectorScrollMarginInline,
         },
 
-        tabSelectorSwipePill: {
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            height: variables.tabSelectorButtonHeight,
-            borderRadius: variables.buttonBorderRadius,
-            backgroundColor: theme.border,
-        },
-
         // Rows are spaced by each card's top margin so the zero-height fillers add no space. The negative margin cancels the first row's.
         connectionsGrid: {
             flexDirection: 'row',
@@ -5947,11 +5878,6 @@ const staticStyles = (theme: ThemeColors) =>
 
         selectionListStickyHeader: {
             backgroundColor: theme.appBG,
-        },
-
-        draggableTopBar: {
-            height: 30,
-            width: '100%',
         },
 
         menuItemError: {
@@ -6633,6 +6559,7 @@ const staticStyles = (theme: ThemeColors) =>
         },
 
         travelBillingIcon: {
+            height: variables.componentSizeNormal,
             backgroundColor: colors.productLight700,
             borderRadius: variables.componentBorderRadiusNormal,
         },
@@ -7290,7 +7217,7 @@ const staticStyles = (theme: ThemeColors) =>
             height: 180,
         },
         paymentMethodErrorRow: {
-            paddingHorizontal: variables.iconSizeMenuItem + variables.iconSizeNormal / 2,
+            paddingHorizontal: variables.iconSizeMenuItem,
         },
         transactionReceiptButton: {
             minWidth: variables.transactionReceiptButtonWidth,
@@ -7511,39 +7438,6 @@ const dynamicStyles = (theme: ThemeColors) =>
                 ...pointerEventsNone,
             }) satisfies ViewStyle,
 
-        // The chat preview sits on the context menu sheet and grows with its messages, up to the top inset.
-        contextMenuChatPeek: (maxHeight: number, bottom: number) =>
-            ({
-                position: 'absolute',
-                maxHeight,
-                right: variables.contextMenuPreviewGap,
-                bottom,
-                left: variables.contextMenuPreviewGap,
-                borderRadius: variables.componentBorderRadiusLarge,
-                backgroundColor: theme.appBG,
-                overflow: 'hidden',
-            }) satisfies ViewStyle,
-
-        // The copy of the pressed message sits where the message is, on the background a message has under the mouse, so it reads as the one picked.
-        // It is cut when the message is taller than the space above the sheet.
-        contextMenuMessageHighlight: (frame: {x: number; y: number; width: number}, height: number, isOnSheet: boolean) =>
-            ({
-                position: 'absolute',
-                top: frame.y,
-                left: frame.x,
-                width: frame.width,
-                // A message resting on the sheet runs on behind the sheet's rounded corners, so no dimmed chat shows between the two.
-                height: isOnSheet ? height + variables.componentBorderRadiusLarge : height,
-                borderTopLeftRadius: variables.componentBorderRadiusNormal,
-                borderTopRightRadius: variables.componentBorderRadiusNormal,
-                borderBottomLeftRadius: isOnSheet ? 0 : variables.componentBorderRadiusNormal,
-                borderBottomRightRadius: isOnSheet ? 0 : variables.componentBorderRadiusNormal,
-                backgroundColor: theme.hoverComponentBG,
-                boxShadow: theme.shadow,
-                overflow: 'hidden',
-                ...pointerEventsNone,
-            }) satisfies ViewStyle,
-
         // Runs a footer's background down under the tab bar that covers the bottom of a tab root screen, so the
         // footer's content sits above the bar.
         tabRootFooter: (tabBarCoveredHeight: number) =>
@@ -7641,10 +7535,11 @@ const dynamicStyles = (theme: ThemeColors) =>
             } satisfies TextStyle;
         },
 
-        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. */
-        moreMenuArea: (bottom: number, left: number, right: number) =>
+        /** The part of the screen the More menu covers: everything above the bar, laid over the floating buttons. The card keeps clear of the status bar. */
+        moreMenuArea: (topInset: number, bottom: number, left: number, right: number) =>
             ({
                 ...StyleSheet.absoluteFill,
+                paddingTop: topInset + variables.moreMenuCardGap,
                 bottom,
                 left,
                 right,
@@ -7662,6 +7557,9 @@ const dynamicStyles = (theme: ThemeColors) =>
                 marginBottom: bottomOffset + variables.moreMenuCardGap,
                 borderRadius: variables.componentBorderRadiusCard,
                 backgroundColor: theme.componentBG,
+                // The dark theme draws the card in the color of the sidebar under it, where the shadow alone doesn't show.
+                borderWidth: variables.hairlineBorderWidth,
+                borderColor: theme.border,
                 boxShadow: theme.shadow,
             }) satisfies ViewStyle,
 
@@ -7847,6 +7745,7 @@ const dynamicStyles = (theme: ThemeColors) =>
             }
 
             return {
+                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- ViewStyle.backgroundColor does not accept AnimatedInterpolation even though animated tab callers consume this style
                 backgroundColor: hovered && !isFocused ? theme.highlightBG : (background as string),
             };
         },

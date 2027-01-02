@@ -7,6 +7,7 @@ import HTMLEngineProvider from '@components/HTMLEngineProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import ScreenWrapper from '@components/ScreenWrapper';
+import {SearchScopeProvider} from '@components/Search/SearchScopeProvider';
 import {PlaybackContextProvider} from '@components/VideoPlayerContexts/PlaybackContext';
 
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -34,18 +35,19 @@ import * as ReportActions from '@userActions/Report';
 import type CONFIGType from '@src/CONFIG';
 import type CONSTType from '@src/CONST';
 import CONST from '@src/CONST';
+import type {IntegrationsMessageParams} from '@src/languages/params';
 import type {TranslationPaths} from '@src/languages/types';
 import * as ReportActionUtils from '@src/libs/ReportActionsUtils';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
-import type {BankAccountList, DecisionName, Report, ReportAction} from '@src/types/onyx';
+import type {BankAccountList, DecisionName, Report, ReportAction, Transaction} from '@src/types/onyx';
 import type {OriginalMessage} from '@src/types/onyx/ReportAction';
 import type ReportActionName from '@src/types/onyx/ReportActionName';
 
 import {PortalProvider} from '@gorhom/portal';
 import * as NativeNavigation from '@react-navigation/native';
 import React from 'react';
-import {StyleSheet} from 'react-native';
+import {Linking, StyleSheet} from 'react-native';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
@@ -57,7 +59,7 @@ jest.mock('@react-navigation/native');
 
 // Stub `@libs/actions/Link` without spreading `requireActual` — its transitive Navigation/ReportUtils
 // chain races with the lightweight `useOnyx → SearchContext` import path and can hand consumers
-// (e.g. ReportActionItemMessageWithExplain) the real `openLink` reference before the mock factory
+// (e.g. AnchorRenderer) the real `openLink` reference before the mock factory
 // finishes wiring up. Reimplement only the URL helpers AnchorRenderer needs for internal-link detection.
 jest.mock('@libs/actions/Link', () => {
     const Url = jest.requireActual<typeof UrlType>('@libs/Url');
@@ -101,10 +103,15 @@ jest.mock('@libs/actions/Link', () => {
 
 jest.mock('@hooks/useCardFeedsForDisplay', () => jest.fn(() => ({defaultCardFeed: null, cardFeedsByPolicy: {}})));
 
+jest.mock('@pages/inbox/report/AnimatedEmptyStateBackground', () => {
+    const RN = jest.requireActual<Record<string, React.ComponentType<{testID?: string}>>>('react-native');
+    return () => <RN.View testID="animated-bg" />;
+});
+
 const ACTOR_ACCOUNT_ID = 123456789;
 const actorEmail = 'test@test.com';
 
-const createReportAction = (actionName: ReportActionName, originalMessageExtras: Partial<OriginalMessage<ReportActionName>>) =>
+const createReportAction = (actionName: ReportActionName, originalMessageExtras: Partial<OriginalMessage<ReportActionName>> | IntegrationsMessageParams) =>
     createMock<ReportAction>({
         reportActionID: '12345',
         actorAccountID: ACTOR_ACCOUNT_ID,
@@ -154,30 +161,75 @@ describe('ReportActionItem', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    function renderItemWithAction(action: ReportAction, isLatestConciergeFeedbackAction = false, report?: Report) {
+    function renderItemWithAction(action: ReportAction, isLatestConciergeFeedbackAction = false, report?: Report, isOnSearch = false) {
         return render(
             <ComposeProviders
                 components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider, CurrencyListContextProvider, HTMLEngineProvider, PlaybackContextProvider]}
             >
                 <ScreenWrapper testID="test">
                     <PortalProvider>
-                        <ReportActionItem
-                            reportsParentHierarchy={undefined}
-                            chatReport={undefined}
-                            report={report}
-                            transactionThreadReport={undefined}
-                            parentReportAction={undefined}
-                            action={action}
-                            displayAsGroup={false}
-                            shouldDisplayNewMarker={false}
-                            isFirstVisibleReportAction={false}
-                            isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
-                        />
+                        <SearchScopeProvider isOnSearch={isOnSearch}>
+                            <ReportActionItem
+                                reportsParentHierarchy={undefined}
+                                chatReport={undefined}
+                                report={report}
+                                transactionThreadReport={undefined}
+                                parentReportAction={undefined}
+                                action={action}
+                                displayAsGroup={false}
+                                shouldDisplayNewMarker={false}
+                                isFirstVisibleReportAction={false}
+                                isLatestConciergeFeedbackAction={isLatestConciergeFeedbackAction}
+                            />
+                        </SearchScopeProvider>
                     </PortalProvider>
                 </ScreenWrapper>
             </ComposeProviders>,
         );
     }
+
+    describe('Image previews', () => {
+        beforeEach(() => {
+            jest.spyOn(Navigation, 'navigate').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            jest.mocked(Navigation.navigate).mockRestore();
+        });
+
+        it.each([
+            [CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE, false],
+            [CONST.REPORT.ACTIONS.TYPE.INTEGRATIONS_MESSAGE, true],
+            [CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, false],
+            [CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, true],
+        ] as const)('opens an image in %s with search scope %s', async (actionName, isOnSearch) => {
+            // Given an image in a system message or chat comment, with only the action's report ID loaded
+            const reportID = '67890';
+            const source = 'https://example.com/photo.jpg';
+            const html = `<img src="${source}" alt="photo" />`;
+            const action = createReportAction(actionName, {result: {reconciled: true, messages: [html]}, label: 'Integration'});
+            action.reportID = reportID;
+            action.message = [{type: 'COMMENT', html, text: '[Attachment]'}];
+            renderItemWithAction(action, false, undefined, isOnSearch);
+            await waitForBatchedUpdatesWithAct();
+
+            // When the visible image is pressed, without adding attachment context in the test wrapper
+            fireEvent.press(screen.getByLabelText(translateLocal('accessibilityHints.viewAttachment')));
+
+            // Then both message paths open the preview in their own scope, not an unrelated report
+            expect(Navigation.navigate).toHaveBeenCalledWith(
+                ROUTES.REPORT_ATTACHMENTS.getRoute({
+                    attachmentID: actionName === CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT ? `${action.reportActionID}_1` : undefined,
+                    reportID: isOnSearch ? undefined : reportID,
+                    reportActionID: action.reportActionID,
+                    type: isOnSearch ? CONST.ATTACHMENT_TYPE.SEARCH : CONST.ATTACHMENT_TYPE.REPORT,
+                    source,
+                    isAuthTokenRequired: false,
+                    originalFileName: 'photo.jpg',
+                }),
+            );
+        });
+    });
 
     describe('Bill Pay creation and submission history', () => {
         const processorAccountID = 456;
@@ -367,6 +419,99 @@ describe('ReportActionItem', () => {
             expect(screen.getByText('Sender')).toBeOnTheScreen();
             expect(screen.queryByText(/created this invoice on behalf of/)).not.toBeOnTheScreen();
             expect(screen.queryByText(/sent this invoice to/)).not.toBeOnTheScreen();
+        });
+
+        it.each([
+            ['hides the inline report header when a single-expense bill uses table view', [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, false],
+            ['shows the inline report header when a single-expense bill uses expense view', [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.EXPENSE, true],
+            ['shows the inline report header when the single-expense table view beta is off', [], CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE, true],
+        ] as const)('%s', async (_label, betas, viewPreference, shouldRenderHeader) => {
+            // Given a bill with one transaction, where the table view renders its own report header above the action list.
+            const senderAccountID = 321;
+            const bill: Report = {
+                reportID: '9884',
+                type: CONST.REPORT.TYPE.BILL,
+                ownerAccountID: ACTOR_ACCOUNT_ID,
+                managerID: 789,
+                billSenderAccountID: senderAccountID,
+            };
+            const transaction = createMock<Transaction>({
+                transactionID: '988401',
+                reportID: bill.reportID,
+            });
+            const createdAction = {
+                ...createReportAction(CONST.REPORT.ACTIONS.TYPE.CREATED, {}),
+                reportActionID: '12344',
+                reportID: bill.reportID,
+                created: '2025-07-12 08:03:17.653',
+            };
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [...betas]);
+                await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, viewPreference);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${bill.reportID}`, bill);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${bill.reportID}`, {[createdAction.reportActionID]: createdAction});
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [ACTOR_ACCOUNT_ID]: {accountID: ACTOR_ACCOUNT_ID, displayName: 'Receiver'},
+                    [senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'},
+                    [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
+                });
+            });
+
+            // When NewDot renders the bill creation row with the selected table view preference.
+            renderItemWithAction(createdAction, false, bill);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the bill creation history stays visible, while the inline report header appears only outside table view.
+            expect(screen.getByText('created this bill on behalf of Sender')).toBeOnTheScreen();
+            if (shouldRenderHeader) {
+                expect(screen.getByTestId('animated-bg')).toBeOnTheScreen();
+            } else {
+                expect(screen.queryByTestId('animated-bg')).not.toBeOnTheScreen();
+            }
+        });
+
+        it('keeps the inline report header for a single-expense invoice linked to a bill when table view is selected', async () => {
+            // Given an invoice with one transaction linked to a bill, which stays in expense view even when the table view preference is enabled.
+            const senderAccountID = 321;
+            const invoice: Report = {
+                reportID: '9885',
+                type: CONST.REPORT.TYPE.INVOICE,
+                ownerAccountID: senderAccountID,
+                managerID: ACTOR_ACCOUNT_ID,
+            };
+            const transaction = createMock<Transaction>({
+                transactionID: '988501',
+                reportID: invoice.reportID,
+            });
+            const createdAction = {
+                ...createReportAction(CONST.REPORT.ACTIONS.TYPE.CREATED, {}),
+                reportActionID: '12344',
+                reportID: invoice.reportID,
+                actorAccountID: senderAccountID,
+                created: '2025-07-12 08:03:17.653',
+            };
+            await act(async () => {
+                await Onyx.set(ONYXKEYS.BETAS, [CONST.BETAS.SINGLE_EXPENSE_TABLE_VIEW]);
+                await Onyx.set(ONYXKEYS.NVP_SINGLE_EXPENSE_REPORT_VIEW, CONST.REPORT_LAYOUT.SINGLE_EXPENSE_VIEW.TABLE);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${invoice.reportID}`, invoice);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${invoice.reportID}`, {billID: 9886});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${invoice.reportID}`, {[createdAction.reportActionID]: createdAction});
+                await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                    [ACTOR_ACCOUNT_ID]: {accountID: ACTOR_ACCOUNT_ID, displayName: 'Receiver'},
+                    [senderAccountID]: {accountID: senderAccountID, displayName: 'Sender'},
+                    [CONST.ACCOUNT_ID.CONCIERGE]: {accountID: CONST.ACCOUNT_ID.CONCIERGE, displayName: 'Concierge', login: CONST.EMAIL.CONCIERGE},
+                });
+            });
+
+            // When NewDot renders the invoice creation row with the table view preference enabled.
+            renderItemWithAction(createdAction, false, invoice);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then both the inline report header and the invoice creation history stay visible.
+            expect(screen.getByText('created this invoice on behalf of Sender')).toBeOnTheScreen();
+            expect(screen.getByTestId('animated-bg')).toBeOnTheScreen();
         });
     });
 
@@ -1180,11 +1325,16 @@ describe('ReportActionItem', () => {
             const workspaceRulesLink = screen.getByText('workspace rules');
             expect(workspaceRulesLink).toBeOnTheScreen();
 
-            fireEvent.press(workspaceRulesLink);
+            const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue();
+            try {
+                fireEvent.press(workspaceRulesLink);
 
-            expect(openLink).toHaveBeenCalledTimes(1);
-            // Without areRulesEnabled on policy, the link points to the help URL
-            expect(openLink).toHaveBeenCalledWith(CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL, expect.any(String), false, undefined);
+                // Without areRulesEnabled on policy, the link points to the help URL, which opens like any public link in chat
+                expect(openURL).toHaveBeenCalledTimes(1);
+                expect(openURL).toHaveBeenCalledWith(CONST.CONFIGURE_EXPENSE_REPORT_RULES_HELP_URL);
+            } finally {
+                openURL.mockRestore();
+            }
         });
     });
 
@@ -1686,6 +1836,25 @@ describe('ReportActionItem', () => {
                     /test@test\.com updated this agent's instructions\.[\s\S]*Previous instructions:[\s\S]*Categorize coffee as Meals\.[\s\S]*New instructions:[\s\S]*taxi trips as Travel\./,
                 ),
             ).toBeOnTheScreen();
+        });
+
+        it('names a user mention by its visible text rather than by its profile route', async () => {
+            // Given an action whose message mentions a user by account ID
+            const action = createReportAction(CONST.REPORT.ACTIONS.TYPE.AGENT_PROMPT_UPDATED, {
+                previousPrompt: 'Categorize coffee as Meals.',
+                newPrompt: 'Categorize coffee as Meals and taxi trips as Travel.',
+                updatedByAccountID: ACTOR_ACCOUNT_ID,
+                updatedBy: actorEmail,
+            });
+            action.message = [];
+
+            // When the action renders
+            renderItemWithAction(action);
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the mention link is announced as the mention the user sees, since a route path means nothing when read aloud
+            expect(screen.getByLabelText(`@${actorEmail}`)).toBeOnTheScreen();
+            expect(screen.queryByLabelText(new RegExp(`/a/${ACTOR_ACCOUNT_ID}`))).toBeNull();
         });
 
         it('DELETED_TRANSACTION action shows deleted transaction message', async () => {
@@ -2603,7 +2772,7 @@ describe('ReportActionItem', () => {
 
         it('IOU PAY VBBA manual renders business bank account message with last 4 digits', async () => {
             await act(async () => {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, createMock<BankAccountList>({12345: {accountData: {accountNumber: '000098765'}}}));
             });
             await waitForBatchedUpdatesWithAct();
@@ -2848,7 +3017,7 @@ describe('ReportActionItem', () => {
 
         it('IOU PAY VBBA automatic renders auto-paid message', async () => {
             await act(async () => {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, createMock<BankAccountList>({12345: {accountData: {accountNumber: '000098765'}}}));
             });
             await waitForBatchedUpdatesWithAct();
@@ -2885,7 +3054,7 @@ describe('ReportActionItem', () => {
 
         it('IOU PAY with bankAccountID and payAsBusiness renders settleInvoiceBusiness message', async () => {
             await act(async () => {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, createMock<BankAccountList>({55555: {accountData: {accountNumber: '000012345'}}}));
             });
             await waitForBatchedUpdatesWithAct();
@@ -2926,7 +3095,7 @@ describe('ReportActionItem', () => {
 
         it('IOU PAY with bankAccountID and no payAsBusiness renders settleInvoicePersonal message', async () => {
             await act(async () => {
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 await Onyx.merge(ONYXKEYS.BANK_ACCOUNT_LIST, createMock<BankAccountList>({77777: {accountData: {accountNumber: '000067890'}}}));
             });
             await waitForBatchedUpdatesWithAct();
@@ -3606,7 +3775,7 @@ describe('ReportActionItem', () => {
             const {unmount} = renderItemWithAction(action, false, report);
             await waitForBatchedUpdatesWithAct();
             expect(openReport).not.toHaveBeenCalled();
-            fireEvent.press(screen.getByText(translateLocal('bulkAction.viewFailedReports')));
+            fireEvent.press(screen.getByText(translateLocal('common.viewReports')));
             await waitForBatchedUpdatesWithAct();
 
             // Then they can search reports from both chats by name or ID and open the result they choose

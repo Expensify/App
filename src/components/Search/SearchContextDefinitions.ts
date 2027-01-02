@@ -32,6 +32,7 @@ const defaultSearchQueryContext: SearchQueryContextValue = {
 const defaultSearchQueryActions: SearchQueryActionsValue = {
     setShouldResetSearchQuery: () => {},
     getSearchKeyForQuery: () => undefined,
+    getCurrentSearchKey: () => undefined,
 };
 
 const EMPTY_TRANSACTIONS_BY_REPORT_ID: SearchResultsContextValue['currentSearchTransactionsByReportID'] = new Map();
@@ -78,7 +79,6 @@ const defaultSearchSelectionActions: SearchSelectionActionsValue = {
 
 const defaultRowSelectionActions: SearchRowSelectionActionsValue = {
     toggle: () => {},
-    getRowSelection: () => ({}),
     toggleAll: () => {},
 };
 

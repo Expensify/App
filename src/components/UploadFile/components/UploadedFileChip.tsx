@@ -46,6 +46,8 @@ function UploadedFileChip({file, onRemove, shouldExtendRemoveTouchArea = false}:
             <Tooltip text={translate('common.remove')}>
                 <PressableWithFeedback
                     onPress={() => onRemove(file?.name ?? '')}
+                    // Keeps the active input focused on web so removing an uploaded file does not trigger blur validation.
+                    onMouseDown={(event) => event.preventDefault()}
                     role={CONST.ROLE.BUTTON}
                     // The chip is masked, and FullStory records accessibility labels as they are, so the label can't name the file. Web
                     // screen readers get the file name as the button's description, and native ones read it right before the button.

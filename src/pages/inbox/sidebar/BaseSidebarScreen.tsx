@@ -4,7 +4,6 @@ import useTabRootScreenWrapperProps from '@components/Navigation/TabBarBottomCon
 import TopBarWithLoadingBar from '@components/Navigation/TopBarWithLoadingBar';
 import OptionsListSkeletonView from '@components/OptionsListSkeletonView';
 import ScreenWrapper from '@components/ScreenWrapper';
-import useTabSwipeProgress from '@components/TabSwipeArea/useTabSwipeProgress';
 
 import {useAppLoadSkeletonState} from '@hooks/useInFlightRequests';
 import useIsMobileWebLandscape from '@hooks/useIsMobileWebLandscape';
@@ -30,7 +29,6 @@ function BaseSidebarScreen() {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const shouldScrollMainHeader = useIsMobileWebLandscape();
     const shouldShowSkeleton = useAppLoadSkeletonState();
-    const swipeProgress = useTabSwipeProgress();
 
     // Tag an in-flight inbox-tab navigation span when the app-loading skeleton is shown instead of the
     // report list, so durations that include the openApp wait can be queried separately in Sentry.
@@ -48,7 +46,7 @@ function BaseSidebarScreen() {
                 shouldDisplaySearch={shouldUseNarrowLayout}
                 shouldDisplayHelpButton={shouldUseNarrowLayout}
             />
-            {!shouldShowSkeleton && <InboxTabSelector swipeProgress={swipeProgress} />}
+            {!shouldShowSkeleton && <InboxTabSelector />}
         </>
     );
 
@@ -70,7 +68,6 @@ function BaseSidebarScreen() {
                         ) : (
                             <SidebarLinksData
                                 insets={insets}
-                                swipeProgress={swipeProgress}
                                 listHeaderComponent={shouldRenderHeaderInList ? header : undefined}
                             />
                         )}

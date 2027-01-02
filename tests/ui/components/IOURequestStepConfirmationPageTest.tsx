@@ -1480,7 +1480,8 @@ describe('IOURequestStepConfirmationPageTest', () => {
         });
 
         it('keeps the IOU report as pre-mount destination when the flow starts from it, instead of the participant chat', async () => {
-            // Given an existing 1:1 chat and an IOU report under it, and a flow started from that IOU report to add another expense
+            // Given an existing 1:1 chat and an IOU report under it, and a flow started from that IOU report to add another expense.
+            // The chat has exactly the current user and the participant, so the 1:1 chat lookup finds it.
             const chatReportID = 'p2p-chat-1';
             const iouReportID = 'p2p-iou-report-1';
             const transactionID = 'tx-from-iou-report';
@@ -1510,12 +1511,6 @@ describe('IOURequestStepConfirmationPageTest', () => {
                         created: '2025-01-15',
                         iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
                         participants: [{accountID: PARTICIPANT_ACCOUNT_ID, reportID: chatReportID, selected: true}],
-                    });
-                    // The page resolves the participant chat through the derived index, so seed the entry the
-                    // derived value would produce for this chat report.
-                    await Onyx.merge(ONYXKEYS.DERIVED.ONE_ON_ONE_CHAT_REPORT_IDS, {
-                        reportIDs: {[ReportUtils.getParticipantsChatKey([PARTICIPANT_ACCOUNT_ID, ACCOUNT_ID])]: chatReportID},
-                        accountID: ACCOUNT_ID,
                     });
                 });
 
@@ -2486,6 +2481,95 @@ describe('IOURequestStepConfirmationPageTest', () => {
             await waitFor(() => expect(TrackExpense.planTrackExpense).toHaveBeenCalled());
             expect(Split.planDistanceRequest).not.toHaveBeenCalled();
         });
+
+        const renderUnreportedManualExpense = async (hasWorkspace: boolean, isStartedInSelfDM = false) => {
+            const selfDMReportID = 'self-dm-report-row';
+            const transactionID = 'tx-unreported-row';
+            await act(async () => {
+                if (hasWorkspace) {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {...createPolicyWithTaxAndDistance(), type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN});
+                    await Onyx.merge(ONYXKEYS.NVP_ACTIVE_POLICY_ID, POLICY_ID);
+                }
+                await Onyx.merge(ONYXKEYS.SELF_DM_REPORT_ID, selfDMReportID);
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${selfDMReportID}`, {
+                    reportID: selfDMReportID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+                    participants: {[ACCOUNT_ID]: {}},
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${transactionID}`, {
+                    transactionID,
+                    // An expense started in the self DM chat keeps that chat's ID; None or picking yourself sets the unreported one
+                    reportID: isStartedInSelfDM ? selfDMReportID : CONST.REPORT.UNREPORTED_REPORT_ID,
+                    amount: 5000,
+                    currency: 'USD',
+                    merchant: 'Merchant',
+                    created: '2025-01-15',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    participants: [{accountID: 0, isSelfDM: true, reportID: selfDMReportID, selected: true}],
+                });
+            });
+
+            render(
+                <OnyxListItemProvider>
+                    <HTMLProviderWrapper>
+                        <CurrentUserPersonalDetailsProvider>
+                            <LocaleContextProvider>
+                                <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                    route={{
+                                        key: 'Money_Request_Step_Confirmation',
+                                        name: 'Money_Request_Step_Confirmation',
+                                        params: {
+                                            action: CONST.IOU.ACTION.CREATE,
+                                            iouType: CONST.IOU.TYPE.TRACK,
+                                            transactionID,
+                                            reportID: selfDMReportID,
+                                        },
+                                    }}
+                                    navigation={mockNavigation}
+                                />
+                            </LocaleContextProvider>
+                        </CurrentUserPersonalDetailsProvider>
+                    </HTMLProviderWrapper>
+                </OnyxListItemProvider>,
+            );
+            await waitForBatchedUpdatesWithAct();
+        };
+
+        it('keeps the Report row, showing None, for an expense left off any report when there is a workspace to report it on', async () => {
+            // Given a member of a group workspace whose draft expense Report > None moved to the self DM, which turns the
+            // form into a track expense one
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(true);
+
+            // Then the Report row is still there and reads None, because the expense is not saved yet and the user can
+            // still decide to put it on a report
+            expect(await screen.findByText('Report')).toBeOnTheScreen();
+            expect(screen.getByText('None')).toBeOnTheScreen();
+        });
+
+        it('shows the Report row, reading None, for an expense started in the self DM when there is a workspace to report it on', async () => {
+            // Given a member of a group workspace who started an expense in the self DM chat, so the draft carries that
+            // chat's ID rather than the unreported one
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(true, true);
+
+            // Then the Report row is there and reads None, because the choice to report an expense should not depend
+            // on how the draft got to the self DM
+            expect(await screen.findByText('Report')).toBeOnTheScreen();
+            expect(screen.getByText('None')).toBeOnTheScreen();
+        });
+
+        it('hides the Report row for an expense left off any report when there is no workspace to report it on', async () => {
+            // Given a user with no group workspace and a draft expense on the self DM
+            // When the confirmation page shows that draft
+            await renderUnreportedManualExpense(false);
+
+            // Then the form is shown with no Report row, because the row would have nothing to offer
+            expect(await screen.findByText(/^Create .*expense/i)).toBeOnTheScreen();
+            expect(screen.queryByText('Report')).toBeNull();
+            expect(screen.queryByText('None')).toBeNull();
+        });
     });
 
     describe('Distance request tests', () => {
@@ -3216,6 +3300,199 @@ describe('IOURequestStepConfirmationPageTest', () => {
                 expect(draftTransaction?.category).toBe('');
                 expect(draftTransaction?.tag).toBe('');
             }
+        });
+
+        it('clears the draft vendor when switching to another workspace', async () => {
+            // Given a manual workspace expense with a selected vendor from the source workspace
+            await renderConfirmationOnSourceWorkspace({
+                comment: {vendor: {externalID: 'vendor-1', name: 'Acme', wasManuallySet: true}},
+            });
+
+            // When a different workspace is selected in the participant picker
+            await selectParticipants([createWorkspaceParticipant(DESTINATION_CHAT_REPORT_ID, DESTINATION_POLICY_ID)]);
+
+            // Then the source workspace vendor is cleared so it cannot carry over to the new workspace
+            const draftTransaction = await getDraftTransaction();
+            expect(draftTransaction?.comment?.vendor).toBeUndefined();
+        });
+
+        it('clears the draft vendor when switching to a P2P chat', async () => {
+            // Given a manual workspace expense with a selected vendor
+            await renderConfirmationOnSourceWorkspace({
+                comment: {vendor: {externalID: 'vendor-1', name: 'Acme', wasManuallySet: true}},
+            });
+
+            // When a P2P recipient is selected in the participant picker
+            await selectParticipants([{accountID: PARTICIPANT_ACCOUNT_ID, login: 'recipient@user.com', selected: true}]);
+
+            // Then the workspace vendor is cleared because P2P expenses do not support workspace vendors
+            const draftTransaction = await getDraftTransaction();
+            expect(draftTransaction?.comment?.vendor).toBeUndefined();
+        });
+
+        it('clears the draft vendor when switching to self DM', async () => {
+            // Given a manual workspace expense with a selected vendor
+            await renderConfirmationOnSourceWorkspace({
+                comment: {vendor: {externalID: 'vendor-1', name: 'Acme', wasManuallySet: true}},
+            });
+
+            // When the self DM is selected in the participant picker
+            await selectParticipants([{accountID: ACCOUNT_ID, login: ACCOUNT_LOGIN, isSelfDM: true, selected: true}]);
+
+            // Then the workspace vendor is cleared because tracked self-DM expenses do not accept a vendor
+            const draftTransaction = await getDraftTransaction();
+            expect(draftTransaction?.comment?.vendor).toBeUndefined();
+        });
+
+        it('keeps the draft vendor when the same workspace is selected again', async () => {
+            // Given a manual workspace expense with a selected vendor
+            const selectedVendor = {externalID: 'vendor-1', name: 'Acme', wasManuallySet: true};
+            await renderConfirmationOnSourceWorkspace({
+                comment: {vendor: selectedVendor},
+            });
+
+            // When the same workspace is selected again in the participant picker
+            await selectParticipants([createWorkspaceParticipant(SOURCE_CHAT_REPORT_ID, SOURCE_POLICY_ID)]);
+
+            // Then the selected vendor remains intact
+            const draftTransaction = await getDraftTransaction();
+            expect(draftTransaction?.comment?.vendor).toEqual(selectedVendor);
+        });
+    });
+
+    describe('Vendor field visibility', () => {
+        const VENDOR_POLICY_ID = 'vendorPolicy';
+        const VENDOR_CHAT_REPORT_ID = 'vendorWorkspaceChat';
+        const P2P_CHAT_REPORT_ID = 'p2pChatReport';
+
+        beforeEach(async () => {
+            await signInWithTestUser(ACCOUNT_ID, ACCOUNT_LOGIN);
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${VENDOR_POLICY_ID}`, {
+                    ...createRandomPolicy(10, CONST.POLICY.TYPE.CORPORATE, 'Vendor workspace'),
+                    id: VENDOR_POLICY_ID,
+                    connections: {
+                        [CONST.POLICY.CONNECTIONS.NAME.QBO]: {
+                            config: {
+                                nonReimbursableExpensesExportDestination: CONST.QUICKBOOKS_NON_REIMBURSABLE_EXPORT_ACCOUNT_TYPE.CREDIT_CARD,
+                            },
+                            data: {
+                                vendors: [{id: 'v1', name: 'Acme Supplies', currency: 'USD', email: ''}],
+                            },
+                        },
+                    },
+                });
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${VENDOR_CHAT_REPORT_ID}`, {
+                    reportID: VENDOR_CHAT_REPORT_ID,
+                    policyID: VENDOR_POLICY_ID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                    chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                    isOwnPolicyExpenseChat: true,
+                });
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${P2P_CHAT_REPORT_ID}`, {
+                    reportID: P2P_CHAT_REPORT_ID,
+                    type: CONST.REPORT.TYPE.CHAT,
+                });
+            });
+        });
+
+        async function renderConfirmationForVendorVisibility(
+            iouType: typeof CONST.IOU.TYPE.SUBMIT | typeof CONST.IOU.TYPE.INVOICE | typeof CONST.IOU.TYPE.CREATE,
+            reportID: string,
+            participants: Participant[],
+            extraTransactionData: Partial<Transaction> = {},
+        ) {
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, {
+                    transactionID: TRANSACTION_ID,
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.MANUAL,
+                    amount: 1000,
+                    currency: 'USD',
+                    created: '2025-08-29',
+                    merchant: 'Coffee Shop',
+                    reportID,
+                    participants,
+                    ...extraTransactionData,
+                });
+            });
+
+            render(
+                <OnyxListItemProvider>
+                    <HTMLProviderWrapper>
+                        <CurrentUserPersonalDetailsProvider>
+                            <LocaleContextProvider>
+                                <IOURequestStepConfirmationWithWritableReportOrNotFound
+                                    route={{
+                                        key: 'Money_Request_Step_Confirmation--vendorVisibility',
+                                        name: 'Money_Request_Step_Confirmation',
+                                        params: {
+                                            action: CONST.IOU.ACTION.CREATE,
+                                            iouType,
+                                            transactionID: TRANSACTION_ID,
+                                            reportID,
+                                        },
+                                    }}
+                                    navigation={mockNavigation}
+                                />
+                            </LocaleContextProvider>
+                        </CurrentUserPersonalDetailsProvider>
+                    </HTMLProviderWrapper>
+                </OnyxListItemProvider>,
+            );
+
+            await waitForBatchedUpdatesWithAct();
+
+            const showMoreButton = screen.queryByText(translateLocal('common.showMore'));
+            if (showMoreButton) {
+                fireEvent.press(showMoreButton);
+                await waitForBatchedUpdatesWithAct();
+            }
+        }
+
+        it('renders the Vendor field during manual workspace expense creation when the policy has the vendor feature', async () => {
+            // Given a manual expense being created in a workspace chat whose policy has the vendor feature enabled
+            await renderConfirmationForVendorVisibility(CONST.IOU.TYPE.SUBMIT, VENDOR_CHAT_REPORT_ID, [
+                {reportID: VENDOR_CHAT_REPORT_ID, policyID: VENDOR_POLICY_ID, isPolicyExpenseChat: true, selected: true},
+            ]);
+
+            // Then the Vendor field is shown on the confirmation page
+            expect(screen.getByText(translateLocal('common.vendor'))).toBeTruthy();
+        });
+
+        it('does not render the Vendor field for invoices', async () => {
+            // Given an invoice being created with a workspace that has the vendor feature enabled
+            await renderConfirmationForVendorVisibility(CONST.IOU.TYPE.INVOICE, VENDOR_CHAT_REPORT_ID, [
+                {reportID: VENDOR_CHAT_REPORT_ID, policyID: VENDOR_POLICY_ID, isPolicyExpenseChat: true, iouType: CONST.IOU.TYPE.INVOICE, selected: true},
+            ]);
+
+            // Then the Vendor field is hidden because invoices do not use expense-level vendors
+            expect(screen.queryByText(translateLocal('common.vendor'))).toBeNull();
+        });
+
+        it('does not render the Vendor field for non-workspace chats', async () => {
+            // Given a manual expense being created in a non-workspace P2P chat
+            await renderConfirmationForVendorVisibility(CONST.IOU.TYPE.SUBMIT, P2P_CHAT_REPORT_ID, [
+                {accountID: PARTICIPANT_ACCOUNT_ID, reportID: P2P_CHAT_REPORT_ID, login: 'recipient@user.com', selected: true},
+            ]);
+
+            // Then the Vendor field is hidden because only workspace expenses have workspace vendors
+            expect(screen.queryByText(translateLocal('common.vendor'))).toBeNull();
+        });
+
+        it('does not render the Vendor field for distance workspace creation', async () => {
+            // Given a distance expense being created on a workspace with the vendor feature enabled
+            await renderConfirmationForVendorVisibility(
+                CONST.IOU.TYPE.SUBMIT,
+                VENDOR_CHAT_REPORT_ID,
+                [{reportID: VENDOR_CHAT_REPORT_ID, policyID: VENDOR_POLICY_ID, isPolicyExpenseChat: true, selected: true}],
+                {
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.DISTANCE,
+                    comment: {waypoints: createWaypoints('New York', 'Boston')},
+                },
+            );
+
+            // Then the Vendor field is hidden because distance creation submits through useDistanceSubmission without vendor support
+            expect(screen.queryByText(translateLocal('common.vendor'))).toBeNull();
         });
     });
 

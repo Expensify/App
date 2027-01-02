@@ -32,12 +32,6 @@ type SidebarLinksProps = {
     /** Safe area insets required for mobile devices margins */
     insets: EdgeInsets;
 
-    /** The Inbox tab the list is for. It is not always the active one, because a swipe shows the tab next to it too. */
-    tab: ValueOf<typeof CONST.INBOX_TAB>;
-
-    /** The ordered IDs of the reports in the tab */
-    reportIDs: string[];
-
     /** The chat priority mode */
     priorityMode?: OnyxEntry<ValueOf<typeof CONST.PRIORITY_MODE>>;
 
@@ -48,11 +42,11 @@ type SidebarLinksProps = {
     listHeaderComponent?: React.ReactNode;
 };
 
-function SidebarLinks({insets, tab, reportIDs, priorityMode = CONST.PRIORITY_MODE.DEFAULT, listHeaderComponent}: SidebarLinksProps) {
+function SidebarLinks({insets, priorityMode = CONST.PRIORITY_MODE.DEFAULT, listHeaderComponent}: SidebarLinksProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {shouldUseNarrowLayout, isInLandscapeMode} = useResponsiveLayout();
-    const {orderedReportIDs, isReportListPending} = useSidebarOrderedReportsState();
+    const {filteredReportIDs, orderedReportIDs, isReportListPending} = useSidebarOrderedReportsState();
     const {setStickyReportID} = useSidebarOrderedReportsActions();
     const [isLoadingReportData = true] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
 
@@ -90,7 +84,7 @@ function SidebarLinks({insets, tab, reportIDs, priorityMode = CONST.PRIORITY_MOD
 
     const contentContainerStyles = StyleSheet.flatten([!listHeaderComponent && styles.pt2, {paddingBottom: StyleUtils.getSafeAreaMargins(insets).marginBottom}]);
 
-    const shouldShowEmptyLHN = reportIDs.length === 0;
+    const shouldShowEmptyLHN = filteredReportIDs.length === 0;
     const {contentContainerStyle: emptyLHNStyle} = useTabRootScrollProps([styles.flex1, isInLandscapeMode ? styles.pv4 : styles.emptyLHNWrapper], {fillsVisibleArea: true});
 
     // Startup can defer computing the list even when the reports are cached. During a network load, check
@@ -116,7 +110,7 @@ function SidebarLinks({insets, tab, reportIDs, priorityMode = CONST.PRIORITY_MOD
                         <View style={[styles.pRelative, styles.flex1]}>
                             {!shouldShowLoadingSkeleton && (
                                 <View style={emptyLHNStyle}>
-                                    <LHNEmptyState tab={tab} />
+                                    <LHNEmptyState />
                                 </View>
                             )}
                             {shouldShowSkeletonBelowHeader && loadingSkeleton}
@@ -126,7 +120,7 @@ function SidebarLinks({insets, tab, reportIDs, priorityMode = CONST.PRIORITY_MOD
                     <LHNOptionsList
                         style={styles.flex1}
                         contentContainerStyles={contentContainerStyles}
-                        data={reportIDs}
+                        data={filteredReportIDs}
                         onSelectRow={showReportPage}
                         shouldDisableFocusOptions={shouldUseNarrowLayout}
                         optionMode={viewMode}

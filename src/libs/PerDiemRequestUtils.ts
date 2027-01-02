@@ -15,6 +15,7 @@ import type {OptionTree} from './OptionsListUtils';
 
 import DateUtils from './DateUtils';
 import {getAvailablePerDiemRate} from './PolicyPerDiemUtils';
+import {getPerDiemCustomUnit, isPerDiemEnabled} from './PolicyUtils';
 import {isPolicyExpenseChat} from './ReportUtils';
 import tokenizedSearch from './tokenizedSearch';
 
@@ -26,7 +27,8 @@ function getCustomUnitID(report: OnyxEntry<Report>, parentReport: OnyxEntry<Repo
     let category: string | undefined;
 
     if (isPolicyExpenseChat(report) || isPolicyExpenseChat(parentReport)) {
-        const perDiemUnit = Object.values(policy?.customUnits ?? {}).find((unit) => unit.name === CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL);
+        // A workspace keeps its per diem unit after per diem is turned off, and that unit has no rates to pick from.
+        const perDiemUnit = isPerDiemEnabled(policy) ? getPerDiemCustomUnit(policy) : undefined;
         if (perDiemUnit) {
             customUnitID = perDiemUnit.customUnitID;
             category = perDiemUnit.defaultCategory;
@@ -172,7 +174,7 @@ function getDestinationListSections({
     return destinationSections;
 }
 
-function getDestinationForDisplay(customUnit: CustomUnit | undefined, transaction: OnyxEntry<Transaction>) {
+function getDestinationForDisplay(customUnit: CustomUnit | undefined, transaction: OnyxEntry<Pick<Transaction, 'comment'>>) {
     const customUnitRateID = transaction?.comment?.customUnit?.customUnitRateID;
     if (!customUnitRateID) {
         return '';
@@ -181,7 +183,7 @@ function getDestinationForDisplay(customUnit: CustomUnit | undefined, transactio
     return selectedDestination?.name ?? '';
 }
 
-function getSubratesFields(customUnit: CustomUnit | undefined, transaction: OnyxEntry<Transaction>) {
+function getSubratesFields(customUnit: CustomUnit | undefined, transaction: OnyxEntry<Pick<Transaction, 'comment'>>) {
     const customUnitRateID = transaction?.comment?.customUnit?.customUnitRateID;
     // The form shows an empty subrate row before a destination is picked, so the user can see it is still to fill in.
     if (!customUnitRateID) {
@@ -236,12 +238,12 @@ function formatPerDiemDateTime(dateTimeString: string, dateFnsLocale: DateFnsLoc
     return `${format(date, CONST.DATE.LOCAL_TIME_FORMAT, {locale: dateFnsLocale})}, ${DateUtils.formatToNumericDateWithYear(date, dateFnsLocale)}`;
 }
 
-function getTimeForDisplay(transaction: OnyxEntry<Transaction>, dateFnsLocale: DateFnsLocale | undefined) {
+function getTimeForDisplay(transaction: OnyxEntry<Pick<Transaction, 'comment'>>, dateFnsLocale: DateFnsLocale | undefined) {
     const customUnitRateDate = transaction?.comment?.customUnit?.attributes?.dates ?? {start: '', end: ''};
     return `${formatPerDiemDateTime(customUnitRateDate.start, dateFnsLocale)} - ${formatPerDiemDateTime(customUnitRateDate.end, dateFnsLocale)}`;
 }
 
-function getTimeDifferenceIntervals(transaction: OnyxEntry<Transaction>) {
+function getTimeDifferenceIntervals(transaction: OnyxEntry<Pick<Transaction, 'comment'>>) {
     const customUnitRateDate = transaction?.comment?.customUnit?.attributes?.dates ?? {start: '', end: ''};
     const startDate = new Date(customUnitRateDate.start);
     const endDate = new Date(customUnitRateDate.end);

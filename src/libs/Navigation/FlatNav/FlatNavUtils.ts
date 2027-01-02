@@ -9,6 +9,7 @@ import type {TodoCounts} from '@hooks/useTodoCounts';
 import {savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import type {SearchKey} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, buildSearchQueryString} from '@libs/SearchQueryUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchSuggestionUtils';
 import {formatBadgeText, getItemBadgeText, isTodoSearchKey, SAVED_SEARCH_FALLBACK_ICON_NAME} from '@libs/SearchUIUtils';
 import type {SearchTypeMenuSection} from '@libs/SearchUIUtils';
@@ -60,7 +61,7 @@ const ACCOUNTING_SUBTAB_DEFINITIONS: readonly AccountingSubtabDefinition[] = [
         id: FLAT_NAV.ACCOUNTING_SUBTAB.EXCEPTIONS,
         translationPath: 'search.tabs.exceptions',
         iconName: 'Exclamation',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MISSING_RECEIPT, CONST.SEARCH.SEARCH_KEYS.MISSING_CODING],
     },
     {
         id: FLAT_NAV.ACCOUNTING_SUBTAB.AUDIT,
@@ -79,22 +80,22 @@ const FLAT_NAV_SECTION_DEFINITIONS: readonly FlatNavSectionDefinition[] = [
         id: FLAT_NAV.SECTION.EXPENSES,
         translationPath: 'search.tabs.expenses',
         iconName: 'ReceiptMultiple',
-        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES, CONST.SEARCH.SEARCH_KEYS.REJECTED, CONST.SEARCH.SEARCH_KEYS.HELD],
         rowSearchKey: CONST.SEARCH.SEARCH_KEYS.EXPENSES,
     },
     {
         id: FLAT_NAV.SECTION.REPORTS,
         translationPath: 'common.reports',
         iconName: 'Document',
-        searchKeys: [
-            CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
-            CONST.SEARCH.SEARCH_KEYS.SUBMIT,
-            CONST.SEARCH.SEARCH_KEYS.APPROVE,
-            CONST.SEARCH.SEARCH_KEYS.PAY,
-            CONST.SEARCH.SEARCH_KEYS.REJECTED,
-            CONST.SEARCH.SEARCH_KEYS.HELD,
-        ],
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.MY_REPORTS, CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY],
         rowSearchKey: CONST.SEARCH.SEARCH_KEYS.REPORTS,
+    },
+    {
+        id: FLAT_NAV.SECTION.BILLS,
+        translationPath: 'workspace.common.bills',
+        iconName: 'Paycheck',
+        searchKeys: [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, CONST.SEARCH.SEARCH_KEYS.BILLS_PAY],
+        rowSearchKey: CONST.SEARCH.SEARCH_KEYS.BILLS,
     },
     {
         id: FLAT_NAV.SECTION.INVOICES,
@@ -281,6 +282,26 @@ function getFlatNavSectionItemToOpen(section: FlatNavSection, lastItemKey?: Sear
         return lastItem;
     }
     return section.rowItem ?? section.items.find(canOpenFlatNavItem);
+}
+
+/** Searches shown only to a user who both submits and approves, by the section that lists them. */
+const DUAL_ROLE_SEARCH_KEY_BY_SECTION: Partial<Record<FlatNavSectionID, FlatNavCannedSearchKey>> = {
+    [FLAT_NAV.SECTION.EXPENSES]: CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES,
+    [FLAT_NAV.SECTION.REPORTS]: CONST.SEARCH.SEARCH_KEYS.MY_REPORTS,
+};
+
+/**
+ * The remembered My expenses or My reports that a section built from unconfirmed roles left out. Policies from the
+ * cache or OpenApp can lack their members and wrongly show no dual role, and opening the row's own search then would
+ * replace the remembered search for good, so until OpenSearchPage has returned it is still opened, as the native
+ * Reports tab does for My reports.
+ */
+function getUnconfirmedDualRoleItem(section: FlatNavSection, lastItemKey: SearchKey | undefined, hasFreshSearchPageData: boolean, accountID: number | undefined): FlatNavItem | undefined {
+    const dualRoleSearchKey = DUAL_ROLE_SEARCH_KEY_BY_SECTION[section.id];
+    if (hasFreshSearchPageData || !accountID || !dualRoleSearchKey || lastItemKey !== dualRoleSearchKey || section.items.some((item) => item.key === dualRoleSearchKey)) {
+        return undefined;
+    }
+    return buildCannedSearchItem(dualRoleSearchKey, getSuggestedSearches(accountID)[dualRoleSearchKey], section.id);
 }
 
 /** Whether a saved search can be opened: one waiting to be deleted is shown greyed out, but leads nowhere. */
@@ -470,6 +491,7 @@ export {
     getFlatNavSectionIDForSearchKey,
     getFlatNavSubnavContent,
     getFlatNavSubnavItems,
+    getUnconfirmedDualRoleItem,
     getFlatNavSubnavMarkerTop,
     hasFlatNavSectionTodoSearch,
     isSavedSearchOpenable,

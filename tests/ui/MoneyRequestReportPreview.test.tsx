@@ -404,6 +404,58 @@ describe('MoneyRequestReportPreview', () => {
         expect(screen.queryByText(TestHelper.translateLocal('common.total'))).not.toBeOnTheScreen();
     });
 
+    it('reads the report total in the card name when the preview has a single transaction', async () => {
+        // Given: A report preview with a single expense, which shows no total of its own
+        setReportPreviewData({transactions: [mockTransaction]});
+
+        // When: The card renders
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction.transactionID}`, mockTransaction);
+            await waitForBatchedUpdatesWithAct();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then: The card name still ends with the total, because screen readers read the card as one element and don't reach the expense inside it
+        const {totalDisplaySpend} = ReportUtils.getMoneyRequestSpendBreakdown(mockIOUReport);
+        const totalText = `${TestHelper.translateLocal('common.total')} ${TestHelper.convertToDisplayString(totalDisplaySpend, mockIOUReport.currency)}`;
+        expect(screen.getByLabelText(totalText, {exact: false})).toBe(screen.getByHintText(TestHelper.translateLocal('iou.viewDetails')));
+    });
+
+    it.each([
+        ['a distance expense whose route is still loading', {...mockTransaction, comment: {}, routes: undefined, pendingFields: {waypoints: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}}],
+        [
+            'a scan that failed',
+            {
+                ...mockTransaction,
+                iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                amount: 0,
+                modifiedAmount: undefined,
+                isAmountSet: false,
+            },
+        ],
+    ] as Array<[string, Transaction]>)('does not read the report total in the card name for %s', async (_, transaction) => {
+        // Given: A report preview whose only expense shows no amount in its own preview
+        setReportPreviewData({transactions: [transaction]});
+
+        // When: The card renders
+        renderPage({});
+        await waitForBatchedUpdatesWithAct();
+        setCurrentWidth();
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction);
+            await waitForBatchedUpdatesWithAct();
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then: The card name has no total, so a screen reader doesn't announce an amount the preview itself doesn't show
+        const card = screen.getByHintText(TestHelper.translateLocal('iou.viewDetails'));
+        expect(card.props.accessibilityLabel).not.toContain(TestHelper.translateLocal('common.total'));
+    });
+
     it('renders RBR for every transaction with violations', async () => {
         renderPage({});
         await waitForBatchedUpdatesWithAct();
@@ -512,6 +564,23 @@ describe('MoneyRequestReportPreview', () => {
         });
 
         expect(screen.getByText(TestHelper.translateLocal('search.moneyRequestReport.emptyStateTitle'))).toBeOnTheScreen();
+    });
+
+    it('reads the empty state in the card name when the report has no expenses', async () => {
+        // Given: A report preview with no expenses
+        setReportPreviewData({transactions: []});
+
+        // When: The card renders its empty placeholder
+        renderPage({});
+        await act(async () => {
+            await setHasOnceLoadedReportActions(true);
+            await waitForBatchedUpdatesWithAct();
+        });
+
+        // Then: The card name says there are no expenses, so it isn't read as only the report name
+        expect(screen.getByLabelText(TestHelper.translateLocal('search.moneyRequestReport.emptyStateTitle'), {exact: false})).toBe(
+            screen.getByHintText(TestHelper.translateLocal('iou.viewDetails')),
+        );
     });
 
     it('renders the access placeholder immediately without waiting for width', async () => {
@@ -772,7 +841,7 @@ describe('MoneyRequestReportPreview', () => {
             expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID}));
         });
 
-        describe('sends the guided setup state with the report actions fetch', () => {
+        describe('sends the guided setup state read at press time', () => {
             const setOnboarding = async (onboarding: OnyxMergeInput<typeof ONYXKEYS.NVP_ONBOARDING>) => {
                 await act(async () => {
                     await Onyx.set(ONYXKEYS.NVP_ONBOARDING, onboarding);
@@ -841,7 +910,7 @@ describe('MoneyRequestReportPreview', () => {
                 expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: false}));
             });
 
-            it('passes no completion state when the onboarding NVP has no flag, so openReport keeps its own fallback', async () => {
+            it('passes a completed guided setup when the onboarding NVP has no flag, so no duplicate onboarding tasks are sent', async () => {
                 // Given an onboarding NVP without the completion flag
                 const openReportSpy = jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
                 jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
@@ -851,22 +920,58 @@ describe('MoneyRequestReportPreview', () => {
                 await renderAndPopulateCarousel();
                 await pressSecondTransaction();
 
-                // Then openReport gets the stored flag as-is rather than a `true` that would skip the guided setup it used to send
-                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: undefined}));
+                // Then openReport is told the setup is complete, the same as every other caller, so the guided setup is skipped
+                expect(openReportSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: mockIOUReport.reportID, hasCompletedGuidedSetupFlow: true}));
             });
 
-            it('does not read the onboarding NVP when the report actions are already loaded', async () => {
-                // Given an expense whose report actions are already cached, so the press has nothing to fetch
-                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(getIOUActionForReportID);
-                const onyxGetSpy = jest.spyOn(Onyx, 'get');
-                await setOnboarding({hasCompletedGuidedSetupFlow: false});
+            it('creates a missing thread with a completed guided setup, so opening the expense adds no onboarding data', async () => {
+                // Given a user who finished the guided setup, and an expense whose report actions are loaded but that has no thread yet
+                const createThreadSpy = jest.spyOn(ReportActions, 'createTransactionThreadReport').mockReturnValue(undefined);
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithoutThread);
+                await setOnboarding({hasCompletedGuidedSetupFlow: true});
 
                 // When they press the expense
                 await renderAndPopulateCarousel();
                 await pressSecondTransaction();
 
-                // Then the press doesn't wait on an onboarding read whose value only the fetch would use
-                expect(onyxGetSpy).not.toHaveBeenCalledWith(ONYXKEYS.NVP_ONBOARDING);
+                // Then the thread is created with the completion state read at press time, so Concierge gets no duplicate onboarding tasks
+                expect(createThreadSpy).toHaveBeenCalledWith(expect.objectContaining({hasCompletedGuidedSetupFlow: true}));
+            });
+
+            it('creates a missing thread with the tour state, so a user who saw the tour gets the view tour task marked done', async () => {
+                // Given a user who viewed the tour but hasn't finished the guided setup, and an expense that has no thread yet
+                const createThreadSpy = jest.spyOn(ReportActions, 'createTransactionThreadReport').mockReturnValue(undefined);
+                jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockImplementation(buildActionWithoutThread);
+                await setOnboarding({hasCompletedGuidedSetupFlow: false, selfTourViewed: true});
+
+                // When they press the expense
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // Then the thread is created with the tour state read at press time, instead of falling back to a module-level Onyx read
+                expect(createThreadSpy).toHaveBeenCalledWith(expect.objectContaining({isSelfTourViewed: true, hasCompletedGuidedSetupFlow: false}));
+            });
+
+            it('creates the thread with the guided setup state carried from the press when the press waits for the report actions to load', async () => {
+                // Given a user who finished the guided setup, and an expense whose IOU action isn't cached yet, so the press defers until the report loads
+                jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+                const createThreadSpy = jest.spyOn(ReportActions, 'createTransactionThreadReport').mockReturnValue(undefined);
+                const getIOUActionSpy = jest.spyOn(ReportActionUtils, 'getIOUActionForReportID').mockReturnValue(undefined);
+                await setOnboarding({hasCompletedGuidedSetupFlow: true});
+                await renderAndPopulateCarousel();
+                await pressSecondTransaction();
+
+                // When the IOU action arrives without a thread
+                getIOUActionSpy.mockImplementation(buildActionWithoutThread);
+                await act(async () => {
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${mockIOUReport.reportID}`, {
+                        [`${mockAction.reportActionID}_loaded`]: mockAction,
+                    });
+                    await waitForBatchedUpdatesWithAct();
+                });
+
+                // Then the deferred press creates the thread with the completion state it read when pressed
+                expect(createThreadSpy).toHaveBeenCalledWith(expect.objectContaining({hasCompletedGuidedSetupFlow: true}));
             });
 
             it('does not fetch the report actions while offline', async () => {

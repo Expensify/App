@@ -13,6 +13,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import {shouldShowInitialCategoryFilterLoading} from '@hooks/useSearchFilterSync';
 import useShouldReturnTripRooms from '@hooks/useShouldReturnTripRooms';
 
@@ -161,12 +162,8 @@ function FilterPopup({baseFilterKey, isDefault, searchAdvancedFiltersForm, close
     );
 }
 
-/**
- * @param filtersForm - Filters of `queryJSON`, for a search the page is not on. The stored form only has the filters of the page's search.
- */
-function useSearchFiltersBar(queryJSON: SearchQueryJSON, filtersForm?: Partial<SearchAdvancedFiltersForm>): UseSearchFiltersBarResult {
-    const [storedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
-    const searchAdvancedFiltersForm = filtersForm ?? storedFiltersForm;
+function useSearchFiltersBar(queryJSON: SearchQueryJSON): UseSearchFiltersBarResult {
+    const [searchAdvancedFiltersForm = getEmptyObject<Partial<SearchAdvancedFiltersForm>>()] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM);
     const [areCategoriesLoaded] = useOnyx(ONYXKEYS.IS_SEARCH_FILTERS_CATEGORY_DATA_LOADED);
     const [isLoadingCategories] = useOnyx(ONYXKEYS.RAM_ONLY_IS_LOADING_SEARCH_FILTERS_CATEGORY_DATA);
     const {translate, localeCompare, dateFnsLocale} = useLocalize();
@@ -176,6 +173,8 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON, filtersForm?: Partial<S
     const {currentSearchQueryJSON, currentSearchKey, currentDefaultSearchQueryJSON, currentDefaultSearchQueryFilterKeys} = useSearchQueryContext();
     const {updateFilterQueryParams} = useUpdateFilterQuery(queryJSON);
     const isSavedSearch = !!searchKeyToSavedSearchID(currentSearchKey);
+    const {isBetaEnabled} = usePermissions();
+    const isBillPayBetaEnabled = !!isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY);
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryJSON.type);
     const filters = mapFiltersFormToLabelValueList(
         shouldReturnTripRooms ? getFiltersFormWithTripRoomStatuses(searchAdvancedFiltersForm) : searchAdvancedFiltersForm,
@@ -234,7 +233,7 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON, filtersForm?: Partial<S
         }),
     );
 
-    const {canReset, resetFilters} = useSearchFiltersReset(filtersForm);
+    const {canReset, resetFilters} = useSearchFiltersReset();
     const isCategoryFilterLoading = shouldShowInitialCategoryFilterLoading(queryJSON, areCategoriesLoaded, isLoadingCategories, isOffline);
 
     return {
@@ -242,7 +241,7 @@ function useSearchFiltersBar(queryJSON: SearchQueryJSON, filtersForm?: Partial<S
         hasErrors: Object.keys(currentSearchResults?.errors ?? {}).length > 0 && !isOffline,
         shouldShowFiltersBarLoading: shouldShowFiltersBarLoading || isCategoryFilterLoading,
         canReset,
-        canSave: isSearchQuerySavable(currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms),
+        canSave: isSearchQuerySavable(currentSearchQueryJSON, currentDefaultSearchQueryJSON, currentSearchResults?.search, shouldReturnTripRooms, isBillPayBetaEnabled),
         resetFilters,
     };
 }

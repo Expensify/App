@@ -35,11 +35,10 @@ function TabSelectorItem({
     tabKey,
     tabRef,
     icon,
+    inactiveIconColor,
     title = '',
     onPress = () => {},
     onLongPress,
-    onLayout,
-    swipeProgress,
     backgroundColor = '',
     activeOpacity = 0,
     inactiveOpacity = 1,
@@ -79,9 +78,9 @@ function TabSelectorItem({
     // PressableWithSecondaryInteraction handles the web `contextmenu` (right-click) event directly and does not respect the
     // pressable's `disabled` prop, so gate the secondary interaction ourselves to match the primary press behavior below.
     const isPressableDisabled = !disabledAction && isDisabled;
-    const tabAccessibilityTitle = shouldShowRedDotIndicator ? `${title}. ${translate('common.yourReviewIsRequired')}` : title;
-
-    const swipe = swipeProgress ? {progress: swipeProgress, tabKey, isActive} : undefined;
+    // The badge (e.g. an unread count) is drawn inside the tab, so screen readers only hear it through the tab's label
+    const titleWithBadge = badgeText ? `${title}, ${badgeText}` : title;
+    const tabAccessibilityTitle = shouldShowRedDotIndicator ? `${titleWithBadge}. ${translate('common.yourReviewIsRequired')}` : titleWithBadge;
 
     const children = (
         <AnimatedPressableWithSecondaryInteraction
@@ -102,10 +101,7 @@ function TabSelectorItem({
                 scrollToTab(tabKey);
                 onPress();
             }}
-            onWrapperLayout={(event) => {
-                onTabLayout(tabKey, event);
-                onLayout?.(event);
-            }}
+            onWrapperLayout={(event) => onTabLayout(tabKey, event)}
             onHoverIn={() => setIsHovered(true)}
             onHoverOut={() => setIsHovered(false)}
             role={role}
@@ -116,7 +112,7 @@ function TabSelectorItem({
         >
             <TabIcon
                 icon={icon}
-                swipe={swipe}
+                inactiveIconColor={inactiveIconColor}
                 activeOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, activeOpacity, inactiveOpacity).opacity}
                 inactiveOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, inactiveOpacity, activeOpacity).opacity}
             />
@@ -127,7 +123,7 @@ function TabSelectorItem({
                     activeOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, activeOpacity, inactiveOpacity).opacity}
                     inactiveOpacity={styles.tabOpacity(isDisabled, isHovered, isActive, inactiveOpacity, activeOpacity).opacity}
                     hasIcon={!!icon}
-                    swipe={swipe}
+                    shouldShrink={equalWidth}
                 />
             )}
             {shouldShowRedDotIndicator && (
@@ -136,7 +132,7 @@ function TabSelectorItem({
                     fill={theme.danger}
                     size={CONST.ICON_SIZE.EXTRA_SMALL}
                     additionalStyles={styles.ml2}
-                    accessibilityLabel={CONST.ACCESSIBILITY_LABELS.ERROR}
+                    accessibilityLabel={translate('accessibilityHints.error')}
                 />
             )}
             {!!badgeText && (

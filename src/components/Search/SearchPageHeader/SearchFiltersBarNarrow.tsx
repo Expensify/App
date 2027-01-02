@@ -8,8 +8,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 import type {SearchFilter} from '@libs/SearchUIUtils';
 import shouldAdjustScroll from '@libs/shouldAdjustScroll';
 
-import type {SearchAdvancedFiltersForm} from '@src/types/form';
-
 import React, {useRef} from 'react';
 import {FlatList} from 'react-native';
 
@@ -21,16 +19,13 @@ import useSearchFiltersBar from './useSearchFiltersBar';
 
 type SearchFiltersBarNarrowProps = {
     queryJSON: SearchQueryJSON;
-
-    /** Filters of `queryJSON`, for a search the page is not on */
-    filtersForm?: Partial<SearchAdvancedFiltersForm>;
 };
 
-function SearchFiltersBarNarrow({queryJSON, filtersForm}: SearchFiltersBarNarrowProps) {
+function SearchFiltersBarNarrow({queryJSON}: SearchFiltersBarNarrowProps) {
     const styles = useThemeStyles();
     const {pageGutter} = useLayoutSpacing();
     const scrollRef = useRef<FlatList<SearchFilter & FilterItem>>(null);
-    const {filters, hasErrors, shouldShowFiltersBarLoading, canReset, canSave, resetFilters} = useSearchFiltersBar(queryJSON, filtersForm);
+    const {filters, hasErrors, shouldShowFiltersBarLoading, canReset, canSave, resetFilters} = useSearchFiltersBar(queryJSON);
 
     const adjustScroll = (info: {distanceFromEnd: number}) => {
         // Workaround for a known React Native bug on Android (https://github.com/facebook/react-native/issues/27504):

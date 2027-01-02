@@ -4,7 +4,7 @@ import PopoverMenu from '@components/PopoverMenu';
 import {useProductTrainingContext} from '@components/ProductTrainingContext';
 import TabSelectorBase from '@components/TabSelector/TabSelectorBase';
 import TabSelectorContextProvider from '@components/TabSelector/TabSelectorContext';
-import type {TabSelectorBaseItem, TabSelectorBaseProps} from '@components/TabSelector/types';
+import type {TabSelectorBaseItem} from '@components/TabSelector/types';
 
 import useConfirmModal from '@hooks/useConfirmModal';
 import useLayoutSpacing from '@hooks/useLayoutSpacing';
@@ -43,9 +43,7 @@ const anchorAlignment = {
 
 const TOOLTIP_HORIZONTAL_MARGIN = 48;
 
-type InboxTabSelectorProps = Pick<TabSelectorBaseProps, 'swipeProgress'>;
-
-function InboxTabSelector({swipeProgress}: InboxTabSelectorProps) {
+function InboxTabSelector() {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate} = useLocalize();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
@@ -182,7 +180,6 @@ function InboxTabSelector({swipeProgress}: InboxTabSelectorProps) {
                     contentContainerStyles={pageGutter}
                     tabs={tabs}
                     activeTabKey={activeTab}
-                    swipeProgress={swipeProgress}
                     onTabPress={(key) => {
                         if (!isInboxTab(key)) {
                             return;

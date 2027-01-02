@@ -1,5 +1,6 @@
 import type {SearchQueryJSON} from '@components/Search/types';
 
+import useBillSearchVisibility from '@hooks/useBillSearchVisibility';
 import useCanSendInvoice from '@hooks/useCanSendInvoice';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useOnyx from '@hooks/useOnyx';
@@ -8,7 +9,7 @@ import useRootNavigationState from '@hooks/useRootNavigationState';
 
 import Navigation, {getDeepestFocusedScreen} from '@libs/Navigation/Navigation';
 import type {SearchKey} from '@libs/SearchKeyUtils';
-import {getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
+import {BILLS_SEARCH_KEYS, getSearchKeyForDataType, isExistingSearchKey, savedSearchIDToSearchKey, searchKeyToSavedSearchID} from '@libs/SearchKeyUtils';
 import {buildSearchQueryJSON, doesQueryMatchSearchContext, haveSameFromFilter, normalizeDatePresetsInQuery} from '@libs/SearchQueryUtils';
 import type {SearchTypeMenuItem} from '@libs/SearchUIUtils';
 import {getLastSearchQuery} from '@libs/SearchUIUtils';
@@ -54,29 +55,21 @@ function selectSearchKeyParam(state: NavigationState | undefined) {
 }
 
 /**
- * Owns the search key of the current search: resolves it from the `searchKey` route param (or from the query
- * itself when the param can't be trusted), and writes the resolved key back onto the focused search screen.
+ * Resolves search keys from queries. It's kept apart from `useSearchKeyParam` so React Compiler doesn't re-create
+ * `getSearchKeyForQuery` with the current query, which would re-render every `useSearchQueryActions` consumer.
  */
-function useSearchKeyParam(
-    currentSearchQueryJSON: SearchQueryJSON | undefined,
-    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
-    {shouldResolveMyExpensesFromQuery = true}: {shouldResolveMyExpensesFromQuery?: boolean} = {},
-) {
-    const navigation = useNavigation();
-    const {accountID} = useCurrentUserPersonalDetails();
-    const searchKeyParam = useRootNavigationState((state) => selectSearchKeyParam(state ?? navigation.getState()));
-    const definedSearchKeyParam = usePreviousDefined(searchKeyParam, accountID);
-    const isSearchScreenFocused = searchKeyParam !== undefined;
-
+function useSearchKeyResolver(suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>, shouldResolveOwnSearchesFromQuery: boolean, hasBills: boolean) {
     const [searchFilters] = useOnyx(ONYXKEYS.SEARCH_FILTERS);
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
 
     const canSendInvoices = useCanSendInvoice();
 
-    // The provider already leaves out the searches that exist only for the flatNav beta. Invoices is also only for users who see
-    // its section. Without it such a search stays keyless, as it was before, so its last query and column widths are not stored
+    // The provider already leaves out the searches that exist only for the flatNav beta. Invoices and Bills are also only for
+    // users who see those sections. Without them such a search stays keyless, so its last query and column widths are not stored
     // under a search the user doesn't have, and the tab bar doesn't highlight More for a section the More menu doesn't list.
-    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter((searchKey) => searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices);
+    const suggestedSearchKeys = ObjectUtils.typedKeys(suggestedSearches).filter(
+        (searchKey) => (searchKey !== CONST.SEARCH.SEARCH_KEYS.INVOICES || canSendInvoices) && (!BILLS_SEARCH_KEYS.has(searchKey) || hasBills),
+    );
     const savedSearchIDs = Object.keys(savedSearches ?? {});
 
     // Whether the query is the default of the search, or the one the user last left it with, ignoring what its filters hold
@@ -88,9 +81,9 @@ function useSearchKeyParam(
 
     // Their similarSearchHash ignores whose expenses or reports the From filter holds, so a plain hash match would take another person's for the user's own.
     // They are also tested before the other searches, because an Expenses or Reports last query with a From filter has the same hash.
-    // When the caller isn't sure the user has My expenses, a query is not given its key. An existing `searchKey` param still keeps it, because that is validated against `suggestedSearches` below.
+    // When the caller isn't sure the user has My expenses and My reports, a query is not given its key. An existing `searchKey` param still keeps it, because that is validated against `suggestedSearches` below.
     const isOwnSearchQuery = (searchKey: OwnSearchKey, queryJSON: SearchQueryJSON | undefined) => {
-        if (searchKey === CONST.SEARCH.SEARCH_KEYS.MY_EXPENSES && !shouldResolveMyExpensesFromQuery) {
+        if (!shouldResolveOwnSearchesFromQuery) {
             return false;
         }
         const ownSearch = suggestedSearches[searchKey];
@@ -100,13 +93,24 @@ function useSearchKeyParam(
         return hasSameSimilarSearchHashAsSearch(searchKey, queryJSON) && haveSameFromFilter(queryJSON, ownSearch.searchQueryJSON);
     };
 
+    const doesSuggestedSearchMatchQuery = (searchKey: SearchKey, queryJSON: SearchQueryJSON | undefined) => {
+        if (isOwnSearchKey(searchKey) || !hasSameSimilarSearchHashAsSearch(searchKey, queryJSON)) {
+            return false;
+        }
+        // Bill to-do badges count only the current user's bills, so similarSearchHash alone must not match another approver's or payer's query.
+        if (searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE || searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_PAY) {
+            return doesQueryMatchSearchContext(queryJSON, suggestedSearches[searchKey]?.searchQueryJSON, searchKey);
+        }
+        return true;
+    };
+
     const getSearchKeyForQuery = (queryJSON: SearchQueryJSON | undefined) => {
         const ownSearchKey = OWN_SEARCH_KEYS.find((searchKey) => isOwnSearchQuery(searchKey, queryJSON));
         if (ownSearchKey) {
             return ownSearchKey;
         }
 
-        const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => !isOwnSearchKey(searchKey) && hasSameSimilarSearchHashAsSearch(searchKey, queryJSON));
+        const suggestedSearchKey = suggestedSearchKeys.find((searchKey) => doesSuggestedSearchMatchQuery(searchKey, queryJSON));
         if (suggestedSearchKey) {
             return suggestedSearchKey;
         }
@@ -138,6 +142,27 @@ function useSearchKeyParam(
         const defaultSearchQueryString = savedSearchID ? savedSearches?.[savedSearchID]?.query : suggestedSearches[searchKey]?.searchQuery;
         return defaultSearchQueryString ? buildSearchQueryJSON(normalizeDatePresetsInQuery(defaultSearchQueryString)) : undefined;
     };
+
+    return {getSearchKeyForQuery, getDefaultSearchQueryJSON, suggestedSearchKeys, savedSearchIDs};
+}
+
+/**
+ * Owns the search key of the current search: resolves it from the `searchKey` route param (or from the query
+ * itself when the param can't be trusted), and writes the resolved key back onto the focused search screen.
+ */
+function useSearchKeyParam(
+    currentSearchQueryJSON: SearchQueryJSON | undefined,
+    suggestedSearches: Partial<Record<SearchKey, SearchTypeMenuItem>>,
+    {shouldResolveOwnSearchesFromQuery = true}: {shouldResolveOwnSearchesFromQuery?: boolean} = {},
+) {
+    const navigation = useNavigation();
+    const {accountID} = useCurrentUserPersonalDetails();
+    const searchKeyParam = useRootNavigationState((state) => selectSearchKeyParam(state ?? navigation.getState()));
+    const definedSearchKeyParam = usePreviousDefined(searchKeyParam, accountID);
+    const isSearchScreenFocused = searchKeyParam !== undefined;
+    const {hasBills} = useBillSearchVisibility(isSearchScreenFocused, true);
+
+    const {getSearchKeyForQuery, getDefaultSearchQueryJSON, suggestedSearchKeys, savedSearchIDs} = useSearchKeyResolver(suggestedSearches, shouldResolveOwnSearchesFromQuery, hasBills);
 
     // The `searchKey` param is sticky: it survives a `Navigation.setParams({q})`, so tweaking a filter keeps the
     // search key. That also means it can outlive the search it names, so it's validated against the query here.

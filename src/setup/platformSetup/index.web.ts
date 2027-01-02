@@ -8,6 +8,8 @@ import Visibility from '@libs/Visibility';
 
 import {INSIGHTS_ROOT_REDIRECTS} from '@navigation/linkingConfig/OldRoutes';
 
+import updateApp from '@userActions/AppUpdate/updateApp';
+
 import Config from '@src/CONFIG';
 import CONST from '@src/CONST';
 
@@ -19,6 +21,13 @@ import {AppRegistry} from 'react-native';
 import type PlatformSpecificUpdater from './types';
 
 import pkg from '../../../package.json';
+
+type WindowWithDataLayer = Window & {
+    // eslint-disable-next-line hosted/naming-convention -- `gtm.element` is the key Google's tag script writes
+    dataLayer?: Array<{'gtm.element'?: Element} | undefined>;
+};
+
+declare const window: WindowWithDataLayer;
 
 /**
  * Download the latest app version from the server, and if it is different than the current one,
@@ -32,15 +41,16 @@ function webUpdate() {
                 return;
             }
 
+            // A plain reload would show the old app saved by the service worker, so updateApp makes the worker fetch the new one
             if (!Visibility.isVisible()) {
                 // Page is hidden, refresh immediately
-                window.location.reload();
+                updateApp(Config.IS_IN_PRODUCTION);
                 return;
             }
 
             // Prompt user to refresh the page
             if (window.confirm('Refresh the page to get the latest updates!')) {
-                window.location.reload();
+                updateApp(Config.IS_IN_PRODUCTION);
             }
         })
         // Soft-fail: webUpdate is a best-effort check, so we only log the error to the console
@@ -56,13 +66,8 @@ const webUpdater = (): PlatformSpecificUpdater => ({
         // We want to check for updates and refresh the page if necessary when the app is background.
         // That way, it will auto-update silently when they minimize the page,
         // and we don't bug the user any more than necessary :)
-        window.addEventListener('visibilitychange', () => {
-            if (Visibility.isVisible()) {
-                return;
-            }
-
-            webUpdate();
-        });
+        // We also check when they come back, because a new version can be deployed while they are away.
+        window.addEventListener('visibilitychange', webUpdate);
     },
     update: () => webUpdate(),
 });
@@ -101,6 +106,20 @@ async function registerServiceWorker(): Promise<void> {
     await navigator.serviceWorker.register('/service-worker.js', {updateViaCache: 'none'});
 }
 
+/**
+ * Google's tag script saves each clicked button in the dataLayer and keeps a long history of events. A saved button that has left the page
+ * keeps its whole closed screen in memory. The tags handle an event as it is added, so the button can be released once it is off the page.
+ * Each click releases the buttons saved before it, so at most the screens closed since the last click stay in memory.
+ */
+function releaseRemovedElements() {
+    for (const event of window.dataLayer ?? []) {
+        // Other scripts write to this list too, so an entry is not always an event
+        if (event?.['gtm.element']?.isConnected === false) {
+            delete event['gtm.element'];
+        }
+    }
+}
+
 export default function () {
     const rootTag = document.getElementById('root');
     if (!rootTag) {
@@ -129,8 +148,11 @@ export default function () {
     // dotlottie-web loads its WASM binary from a third-party CDN that our Content Security Policy blocks, so it must point at the Expensify CDN proxy before the app renders
     setWasmUrl(CONST.DOTLOTTIE_WASM_URL);
 
+    // Capturing also catches the clicks that a component stops from bubbling
+    document.addEventListener('click', releaseRemovedElements, {capture: true});
+
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- on web `react-native` resolves to react-native-web, whose AppRegistry takes a DOM node
-    (AppRegistry.runApplication as unknown as WebAppRegistry['runApplication'])(Config.APP_NAME, {
+    (AppRegistry.runApplication as unknown as (typeof WebAppRegistry)['runApplication'])(Config.APP_NAME, {
         rootTag,
     });
 

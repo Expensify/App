@@ -101,13 +101,11 @@ function memberAccountIDsSelector(domain: OnyxEntry<Domain>): number[] {
         return getEmptyArray<number>();
     }
 
-    const memberIDs = Object.entries(domain).reduce<number[]>((acc, [key, value]) => {
-        if (key.startsWith(CONST.DOMAIN.DOMAIN_SECURITY_GROUP_PREFIX)) {
-            const securityGroup = value as DomainSecurityGroup;
+    const memberIDs = Object.entries(domain).reduce<number[]>((acc, entry) => {
+        if (isSecurityGroupEntry(entry)) {
+            const [, securityGroup] = entry;
 
-            const sharedMembers = securityGroup?.shared ?? {};
-
-            for (const [id, memberValue] of Object.entries(sharedMembers)) {
+            for (const [id, memberValue] of Object.entries(securityGroup.shared)) {
                 if (memberValue === null || memberValue === undefined) {
                     continue;
                 }
@@ -271,6 +269,8 @@ const adminshipRequesterPendingActionSelector = (pendingAction: OnyxEntry<Domain
 const accountMergeRequestPendingActionSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequest ?? {};
 
 const accountMergeRequestDenySuccessSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestDenySuccess ?? {};
+
+const accountMergeRequestApproveSuccessSelector = (pendingAction: OnyxEntry<DomainPendingActions>) => pendingAction?.accountMergeRequestApproveSuccess ?? {};
 
 /**
  * Narrows one domain's merge-requests-to-review entry to its reviewable request IDs, so a denial-error check re-renders only when a request appears or is resolved.
@@ -459,6 +459,7 @@ export {
     pendingAdminRequesterAccountIDsSelector,
     adminshipRequesterPendingActionSelector,
     accountMergeRequestPendingActionSelector,
+    accountMergeRequestApproveSuccessSelector,
     accountMergeRequestDenySuccessSelector,
     reviewableMergeRequestIDsSelector,
     reviewableMergeRequestIDsByDomainSelector,
