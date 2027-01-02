@@ -60,13 +60,7 @@ type FullNameStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPagePro
         enabledWhenOffline?: boolean;
     };
 
-type FullNameStepPropsWidened = Omit<FullNameStepProps<keyof OnyxFormValuesMapping>, never>;
-
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function FullNameStepImpl({
+function FullNameStep<TFormID extends keyof OnyxFormValuesMapping>({
     formID,
     formTitle,
     formSubtitle,
@@ -83,11 +77,11 @@ function FullNameStepImpl({
     shouldShowPatriotActLink = false,
     forwardedFSClass = CONST.FULLSTORY.CLASS.MASK,
     enabledWhenOffline: enabledWhenOfflineProp = true,
-}: FullNameStepPropsWidened) {
+}: FullNameStepProps<TFormID>) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
 
-    const validate = (values: FormOnyxValues<keyof OnyxFormValuesMapping>): FormInputErrors<keyof OnyxFormValuesMapping> => {
+    const validate = (values: FormOnyxValues<TFormID>): FormInputErrors<TFormID> => {
         const errors = getFieldRequiredErrors(values, stepFields, translate);
 
         const firstName = getStringFormValue(values, firstNameInputID);
@@ -174,10 +168,6 @@ function FullNameStepImpl({
             </View>
         </FormProvider>
     );
-}
-
-function FullNameStep<TFormID extends keyof OnyxFormValuesMapping>(props: FullNameStepProps<TFormID>) {
-    return <FullNameStepImpl {...(props as unknown as FullNameStepPropsWidened)} />;
 }
 
 export default FullNameStep;

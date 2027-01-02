@@ -59,6 +59,7 @@ import {
     getReportNotificationPreference,
     getReportParticipantsTitle,
     getViolatingReportIDForRBRInLHN,
+    hasViolatingReportForRBRInLHN,
     hasExpensifyGuidesEmails,
     hasReportErrorsOtherThanFailedReceipt,
     isArchivedNonExpenseReport,
@@ -193,7 +194,7 @@ function shouldDisplayReportInLHN({
 
     // Get report metadata and status
     const parentReportAction = getReportAction(report?.parentReportID, report?.parentReportActionID);
-    const doesReportHaveViolations = !!getViolatingReportIDForRBRInLHN(report, transactionViolations, policy);
+    const doesReportHaveViolations = hasViolatingReportForRBRInLHN(report, transactionViolations, policy);
     const isHidden = isHiddenForCurrentUser(report);
     const isFocused = report.reportID === currentReportId;
     const chatReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.chatReportID}`];

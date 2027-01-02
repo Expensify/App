@@ -615,6 +615,47 @@ describe('CreateBillPage', () => {
         expect(mockNavigationDispatch).toHaveBeenCalledWith({...outsideRHPAction, target: mockRootKey});
     });
 
+    it('locks text inputs while the discard changes modal is visible and unlocks them on cancel', async () => {
+        // Given the Create bill page where the policy admin enters an amount
+        renderCreateBillPage();
+        await waitForBatchedUpdatesWithAct();
+
+        const amountInput = screen.getByLabelText('Amount');
+        const vendorEmailInput = screen.getByLabelText('Vendor email');
+        const merchantInput = screen.getByLabelText('Merchant');
+
+        expect(amountInput).toHaveProp('readOnly', false);
+        expect(vendorEmailInput).toHaveProp('editable', true);
+        expect(merchantInput).toHaveProp('editable', true);
+
+        fireEvent.changeText(amountInput, '25');
+        await waitForBatchedUpdatesWithAct();
+
+        // When the discard guard intercepts a back navigation to open the discard changes modal
+        const goBackAction: MockNavigationAction = {type: CONST.NAVIGATION.ACTION_TYPE.GO_BACK};
+        act(() => {
+            mockLastPreventRemoveCallback?.({data: {action: goBackAction}});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all text inputs lock so iOS cannot refocus them over the modal
+        expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
+        expect(screen.getByLabelText('Amount')).toHaveProp('readOnly', true);
+        expect(screen.getByLabelText('Vendor email')).toHaveProp('editable', false);
+        expect(screen.getByLabelText('Merchant')).toHaveProp('editable', false);
+
+        // When the policy admin cancels the discard changes modal
+        await act(async () => {
+            resolveShowConfirmModal({action: MockModalActions.CLOSE});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then all text inputs unlock so the policy admin can edit them again
+        expect(screen.getByLabelText('Amount')).toHaveProp('readOnly', false);
+        expect(screen.getByLabelText('Vendor email')).toHaveProp('editable', true);
+        expect(screen.getByLabelText('Merchant')).toHaveProp('editable', true);
+    });
+
     it.each([
         CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT,
         ` ${CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT} `,
@@ -1774,6 +1815,188 @@ describe('CreateBillPage', () => {
             // Then the required field error shows on the amount input
             expect(screen.getByText('This field is required')).toBeOnTheScreen();
         } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not show a required error on amount when clicking Attach PDF and closing the file picker', async () => {
+        // Given a policy admin on the Create bill page with the cursor in an empty amount input
+        jest.useFakeTimers();
+        mockIsPickerPending = true;
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            const attachPDFButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'});
+            const preventDefault = jest.fn();
+            fireEvent(amountInput, 'focus');
+
+            // When the admin clicks Attach PDF, mousedown keeps focus on web, the picker opens, the amount input blurs, and the admin closes the picker
+            fireEvent(attachPDFButton, 'mouseDown', {preventDefault});
+            fireEvent.press(attachPDFButton);
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            act(() => {
+                latestOpenPickerOptions?.onCanceled?.();
+                latestOpenPickerOptions?.onClosed?.();
+            });
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then mousedown prevented default focus loss and no required error shows on amount, even after editing another field
+            expect(preventDefault).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            fireEvent.changeText(screen.getByLabelText('Vendor email'), 'vendor@example.com');
+            await waitForBatchedUpdatesWithAct();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin focuses the empty amount input and blurs it after the picker is closed
+            fireEvent(amountInput, 'focus');
+            fireEvent(amountInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the required field error shows normally
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not show required errors on vendor email or merchant when clicking Attach PDF while those fields are focused', async () => {
+        // Given a policy admin on the Create bill page with empty vendor email and merchant inputs
+        jest.useFakeTimers();
+        mockIsPickerPending = true;
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const vendorEmailInput = screen.getByLabelText('Vendor email');
+            const merchantInput = screen.getByLabelText('Merchant');
+            const attachPDFButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'});
+
+            // When the admin focuses vendor email, opens Attach PDF, vendor email blurs, and the admin closes the picker
+            fireEvent(vendorEmailInput, 'focus');
+            fireEvent.press(attachPDFButton);
+            fireEvent(vendorEmailInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+                latestOpenPickerOptions?.onCanceled?.();
+                latestOpenPickerOptions?.onClosed?.();
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // And the admin repeats the same flow from merchant
+            fireEvent(merchantInput, 'focus');
+            fireEvent.press(attachPDFButton);
+            fireEvent(merchantInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+                latestOpenPickerOptions?.onCanceled?.();
+                latestOpenPickerOptions?.onClosed?.();
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then neither vendor email nor merchant shows a required error
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When vendor email blurs after the picker has closed
+            fireEvent(vendorEmailInput, 'focus');
+            fireEvent(vendorEmailInput, 'blur');
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then vendor email validates normally
+            expect(screen.getByText('This field is required')).toBeOnTheScreen();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('prevents blur validation when removing an attached PDF or dismissing a PDF error while Amount is empty', async () => {
+        // Given a policy admin on the Create bill page with an empty focused amount input and a valid PDF attached
+        jest.useFakeTimers();
+        const moveAccessibilityFocusSpy = jest.spyOn(Accessibility, 'moveAccessibilityFocus');
+        const validPDF: FileObject = {
+            name: 'valid.pdf',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PDF,
+            size: 1024,
+            uri: 'file:///tmp/valid.pdf',
+        };
+        const invalidFile: FileObject = {
+            name: 'receipt.png',
+            type: CONST.RECEIPT_ALLOWED_FILE_TYPES.PNG,
+            size: 1024,
+            uri: 'file:///tmp/receipt.png',
+        };
+
+        try {
+            renderCreateBillPage();
+            await waitForBatchedUpdatesWithAct();
+
+            const amountInput = screen.getByLabelText('Amount');
+            fireEvent(amountInput, 'focus');
+
+            mockPickedFiles = [validPDF];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('valid.pdf')).toBeOnTheScreen();
+            });
+
+            // When the admin clicks the remove button on the PDF chip
+            const removeButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Remove'});
+            const removePreventDefault = jest.fn();
+            fireEvent(removeButton, 'mouseDown', {preventDefault: removePreventDefault});
+            fireEvent.press(removeButton);
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then mousedown prevented focus loss and no required error appears
+            expect(removePreventDefault).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('valid.pdf')).toBeNull();
+            expect(screen.queryByText('This field is required')).toBeNull();
+
+            // When the admin picks a rejected file and clicks Dismiss, which moves focus off the empty amount input
+            mockPickedFiles = [invalidFile];
+            fireEvent.press(screen.getByRole(CONST.ROLE.BUTTON, {name: 'Attach PDF'}));
+            await waitFor(() => {
+                expect(screen.getByText('This file type is not allowed. Please try a different file type.')).toBeOnTheScreen();
+            });
+
+            moveAccessibilityFocusSpy.mockImplementationOnce(() => {
+                fireEvent(amountInput, 'blur');
+            });
+            const dismissButton = screen.getByRole(CONST.ROLE.BUTTON, {name: 'Dismiss'});
+            const dismissPreventDefault = jest.fn();
+            fireEvent(dismissButton, 'mouseDown', {preventDefault: dismissPreventDefault});
+            fireEvent.press(dismissButton);
+            act(() => {
+                jest.runOnlyPendingTimers();
+            });
+            await waitForBatchedUpdatesWithAct();
+
+            // Then mousedown prevented focus loss, the PDF error disappears, and moving focus to Attach PDF does not show a required error on amount
+            expect(dismissPreventDefault).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('This file type is not allowed. Please try a different file type.')).toBeNull();
+            expect(screen.queryByText('This field is required')).toBeNull();
+        } finally {
+            moveAccessibilityFocusSpy.mockRestore();
             jest.useRealTimers();
         }
     });

@@ -17,6 +17,7 @@ import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useVendorStepAccess from '@hooks/useVendorStepAccess';
 
+import {setMoneyRequestVendor} from '@libs/actions/IOU/MoneyRequest';
 import {updateMoneyRequestVendor} from '@libs/actions/IOU/UpdateMoneyRequest';
 import {isOptimisticVendorID, openPolicyVendorsPage} from '@libs/actions/Policy/Vendor';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
@@ -97,7 +98,7 @@ function DynamicIOURequestStepVendor({
         policy,
         integrationName,
         transactionID,
-        isDraft: action === CONST.IOU.ACTION.CREATE,
+        isDraft: action !== CONST.IOU.ACTION.EDIT,
         transaction,
         transactionThreadReport: report,
         parentReport,
@@ -105,21 +106,20 @@ function DynamicIOURequestStepVendor({
         transactionViolations,
     });
 
-    // Stale sessions may never have received the policyVendors_ collection, so fetch it if missing.
-    const fetchVendorsIfMissing = () => {
-        if (!isFeatureAvailable || !policy?.id || policyVendors !== undefined) {
+    const fetchVendors = () => {
+        if (!isFeatureAvailable || !policy?.id) {
             return;
         }
         openPolicyVendorsPage(policy.id);
     };
 
-    const {isOffline} = useNetwork({onReconnect: fetchVendorsIfMissing});
+    const {isOffline} = useNetwork({onReconnect: fetchVendors});
 
     useEffect(() => {
-        fetchVendorsIfMissing();
-        // Re-run when the policy loads or the collection is cleared, so a missing fetch retries.
+        fetchVendors();
+        // Re-run only when the policy becomes available or changes. fetchVendors is omitted to avoid re-fetching on every render.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isFeatureAvailable, policy?.id, policyVendors]);
+    }, [isFeatureAvailable, policy?.id]);
     const emptyState = getVendorEmptyState(policy, translate);
 
     const currentVendorID = transaction?.comment?.vendor?.externalID;
@@ -217,19 +217,24 @@ function DynamicIOURequestStepVendor({
 
     const selectVendor = (item: VendorListItem) => {
         if (item.value !== currentVendorID) {
-            updateMoneyRequestVendor({
-                transactionID,
-                vendorID: item.value,
-                // The injected "None" row clears the vendor: its value is '' but its text is the localized "None" label.
-                // Only forward a display name for a real vendor so a clear request never persists a bogus name.
-                vendorName: item.value ? (item.text ?? '') : '',
-                transaction,
-                transactionThreadReport: report,
-                parentReport,
-                policy,
-                delegateAccountID,
-                transactionViolations,
-            });
+            // The injected "None" row clears the vendor: its value is '' but its text is the localized "None" label.
+            // Only forward a display name for a real vendor so a clear request never persists a bogus name.
+            const vendorName = item.value ? (item.text ?? '') : '';
+            if (action !== CONST.IOU.ACTION.EDIT) {
+                setMoneyRequestVendor(transactionID, item.value, vendorName);
+            } else {
+                updateMoneyRequestVendor({
+                    transactionID,
+                    vendorID: item.value,
+                    vendorName,
+                    transaction,
+                    transactionThreadReport: report,
+                    parentReport,
+                    policy,
+                    delegateAccountID,
+                    transactionViolations,
+                });
+            }
         }
         navigateBack();
     };
@@ -286,6 +291,29 @@ function DynamicIOURequestStepVendor({
           ]
         : undefined;
 
+    const content = isLoading ? (
+        <ActivityIndicator
+            size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
+            style={[styles.flex1]}
+        />
+    ) : (
+        <SelectionList
+            data={data}
+            onSelectRow={selectOrCreateVendor}
+            confirmButtonOptions={confirmButtonOptions}
+            textInputOptions={{
+                label: translate('common.search'),
+                value: searchValue,
+                onChangeText: setSearchValue,
+                headerMessage,
+            }}
+            shouldScrollToFocusedIndexOnMount={false}
+            ListItem={SingleSelectListItem}
+            listEmptyContent={listEmptyContent}
+            shouldSingleExecuteRowSelect
+        />
+    );
+
     return (
         <StepScreenWrapper
             headerTitle={translate('common.vendor')}
@@ -297,39 +325,7 @@ function DynamicIOURequestStepVendor({
             threeDotsMenuItems={createVendorMenuItems}
             shouldMinimizeMenuButton
         >
-            {({didScreenTransitionEnd}) => {
-                // Defer mounting the SelectionList (and its policy-derived data / lazy illustrations)
-                // until the RHP entry animation ends. First-open cost otherwise lands mid-transition
-                // and shows up as a backdrop flicker on the underlying expense view.
-                if (!didScreenTransitionEnd) {
-                    return null;
-                }
-                if (isLoading) {
-                    return (
-                        <ActivityIndicator
-                            size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE}
-                            style={[styles.flex1]}
-                        />
-                    );
-                }
-                return (
-                    <SelectionList
-                        data={data}
-                        onSelectRow={selectOrCreateVendor}
-                        confirmButtonOptions={confirmButtonOptions}
-                        textInputOptions={{
-                            label: translate('common.search'),
-                            value: searchValue,
-                            onChangeText: setSearchValue,
-                            headerMessage,
-                        }}
-                        shouldScrollToFocusedIndexOnMount={false}
-                        ListItem={SingleSelectListItem}
-                        listEmptyContent={listEmptyContent}
-                        shouldSingleExecuteRowSelect
-                    />
-                );
-            }}
+            {content}
         </StepScreenWrapper>
     );
 }

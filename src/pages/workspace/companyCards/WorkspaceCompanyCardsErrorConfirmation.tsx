@@ -48,6 +48,7 @@ function WorkspaceCompanyCardsErrorConfirmation({policyID, newFeed, errorMessage
         }
         const {cardList, ...cards} = cardsList ?? {};
         const cardIDs = Object.keys(cards);
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Server feeds can have commercial names such as cdfbmo that the company feed types do not cover.
         const feedToOpen = (Object.keys(companyFeeds) as CompanyCardFeedWithDomainID[]).find(
             (feed) => feed !== newFeed && companyFeeds[feed]?.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE,
         );

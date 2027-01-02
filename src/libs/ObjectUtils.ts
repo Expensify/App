@@ -25,6 +25,7 @@ function filterObject<TObject extends Record<string, unknown>>(obj: TObject, pre
             // eslint-disable-next-line no-param-reassign
             result[key] = obj[key];
             return result;
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- filterObject starts reduce with an empty object and copies matching keys into it, so {} cannot statically satisfy generic TObject.
         }, {} as TObject);
 }
 

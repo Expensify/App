@@ -340,23 +340,6 @@ function selectNewestPageWithIndex(pagesWithIndexes: PageWithIndex[]): PageWithI
 }
 
 /**
- * Collapses pagination to a single page row for the newest window. Used after jumping to the live tail of a chat.
- */
-function prunePagesToNewestWindow<TResource>(sortedItems: TResource[], pages: Pages, getID: (item: TResource) => string): Pages {
-    if (pages.length <= 1) {
-        return pages;
-    }
-
-    const pagesWithIndexes = getPagesWithIndexes(sortedItems, pages, getID);
-    const newestPage = selectNewestPageWithIndex(pagesWithIndexes);
-    if (!newestPage) {
-        return pages;
-    }
-
-    return [newestPage.ids];
-}
-
-/**
  * Returns the page of items that contains the item with the given ID, or the first page if null.
  * Also returns whether next / previous pages can be fetched.
  * See unit tests for example of inputs and expected outputs.
@@ -456,4 +439,4 @@ function getContinuousChain<TResource>(sortedItems: TResource[], pages: Pages, g
     };
 }
 
-export {mergeAndSortContinuousPages, mergePagesByIDOverlap, getContinuousChain, prunePagesToNewestWindow, selectNewestPageWithIndex};
+export {mergeAndSortContinuousPages, mergePagesByIDOverlap, getContinuousChain, selectNewestPageWithIndex};

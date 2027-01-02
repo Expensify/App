@@ -85,6 +85,7 @@ import Onyx from 'react-native-onyx';
 
 import type {GuidedSetupData, TaskForParameters} from './actions/Report';
 import type {AddCommentOrAttachmentParams} from './API/parameters';
+import type {StandaloneReceivedInvoiceParams} from './BillUtils';
 import type {OnboardingCompanySize, OnboardingMessage, OnboardingPurpose, OnboardingTaskLinks} from './buildOnboardingMessages';
 import type {FormulaContext, compute as computeFormula, computeWithMetadata as computeFormulaWithMetadata} from './Formula';
 import type {PersonalDetailsOnyxUpdate} from './PersonalDetailsUtils';
@@ -99,7 +100,7 @@ import hasCreditBankAccount from './actions/ReimbursementAccount/hasCreditBankAc
 import {getAnchorHref, isAttachmentAnchorTag, isOwnAttachmentURL} from './AttachmentAnchorUtils';
 import {convertAttendeesToArray, normalizeAttendees} from './AttendeeUtils';
 import {getBillPayHistoryActorAccountID, isBillPayHistoryAction} from './BillPayReportActionUtils';
-import {isBillReport, shouldHideBillReport} from './BillUtils';
+import {isBillInPayableApprovalState, isBillReport, isStandaloneReceivedInvoice, shouldHideBillReport} from './BillUtils';
 import {buildOnboardingMessagesWithoutManageTeam} from './buildOnboardingMessages';
 import {isCardWithPotentialFraud} from './CardUtils';
 import {getCategoryGLCode} from './CategoryUtils';
@@ -3156,6 +3157,18 @@ function isBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string)
     return (!!reimburser && reimburser === currentUserLogin) || policy?.role === CONST.POLICY.ROLE.ADMIN || policy?.role === CONST.POLICY.ROLE.PAYMENTS_ADMIN;
 }
 
+/**
+ * Returns whether the current user matches Auth's payer filter for a bill on the policy: the designated reimburser
+ * when one is configured, or a policy admin when none is configured.
+ */
+function isDesignatedBillPayer(policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
+    const reimburser = getPolicyReimburserEmail(policy);
+    if (reimburser) {
+        return reimburser === currentUserLogin;
+    }
+    return policy?.role === CONST.POLICY.ROLE.ADMIN;
+}
+
 /** Whether the current user can pay the bill. The header's Pay button, the green dot and the Pay badge all use it. */
 function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<Policy>, currentUserLogin: string): boolean {
     // A bill stores the amount owed as a negative reimbursable total, so a total of zero or more leaves nothing to pay.
@@ -3163,19 +3176,45 @@ function canPayBill(report: OnyxInputOrEntry<Report>, policy: OnyxInputOrEntry<P
         return false;
     }
 
-    const isFinallyApproved =
-        report.stateNum === CONST.REPORT.STATE_NUM.APPROVED && (report.statusNum === CONST.REPORT.STATUS_NUM.APPROVED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
-
-    // When approvals are turned off on the policy, a submitted bill and a bill whose payment was canceled can be paid without approval.
-    const isPayableWithoutApproval =
-        policy?.approvalMode === CONST.POLICY.APPROVAL_MODE.OPTIONAL &&
-        report.stateNum === CONST.REPORT.STATE_NUM.SUBMITTED &&
-        (report.statusNum === CONST.REPORT.STATUS_NUM.SUBMITTED || report.statusNum === CONST.REPORT.STATUS_NUM.CLOSED);
-    if (!isFinallyApproved && !isPayableWithoutApproval) {
+    if (!isBillInPayableApprovalState(report, policy)) {
         return false;
     }
 
     return isBillPayer(policy, currentUserLogin);
+}
+
+type CanPayStandaloneReceivedInvoiceParams = StandaloneReceivedInvoiceParams & {
+    chatReportNameValuePairs?: OnyxInputOrEntry<ReportNameValuePairs>;
+};
+
+/**
+ * Returns whether the current user can pay a standalone received invoice in Spend > Bills > Ready to pay.
+ * Matches Auth's type:bill action:pay filter and the invoice Pay button eligibility rules.
+ */
+function canPayStandaloneReceivedInvoice({
+    report,
+    currentUserAccountID,
+    chatReport,
+    invoiceReceiverPolicy,
+    chatReportNameValuePairs,
+    invoiceReportNameValuePairs,
+}: CanPayStandaloneReceivedInvoiceParams): boolean {
+    if (!isStandaloneReceivedInvoice({report, currentUserAccountID, chatReport, invoiceReceiverPolicy, invoiceReportNameValuePairs})) {
+        return false;
+    }
+    if (
+        !report ||
+        !isProcessingReport(report) ||
+        report.isWaitingOnBankAccount ||
+        report.isWaitingForCancelledReimbursement ||
+        isArchivedReport(chatReportNameValuePairs) ||
+        isArchivedReport(invoiceReportNameValuePairs)
+    ) {
+        return false;
+    }
+
+    // Auth stores amounts owed on invoices as a negative total, so a total of zero or more leaves nothing to pay.
+    return getReimbursableTotal(report) < 0;
 }
 
 function canIOUBePaid(
@@ -3282,31 +3321,19 @@ function canSubmitReport(
     const isReportSubmitter = report?.ownerAccountID === currentUserAccountID;
     // A role that cannot create expenses cannot submit its own report.
     const canSubmitOwnReport = !isReportSubmitter || canSubmitOwnReportOnPolicy(policy, currentUserEmailParam);
-    const hasAllPendingRTERViolations = allHavePendingRTERViolation(transactions, allViolations, currentUserEmailParam, currentUserAccountID, report, reportOwnerLogin, policy);
-    const hasTransactionWithoutRTERViolation = hasAnyTransactionWithoutRTERViolation(
-        transactions,
-        allViolations,
-        currentUserEmailParam,
-        currentUserAccountID,
-        report,
-        reportOwnerLogin,
-        policy,
-    );
-    const hasNoSubmittableTransaction =
-        transactions.length > 0 &&
-        !transactions.some((transaction) =>
-            isTransactionSubmittable(transaction, report, allViolations, currentUserEmailParam, currentUserAccountID, reportOwnerLogin, policy, isScanningTransaction),
-        );
+    const isAllowedToSubmit = isReportSubmitter || report?.managerID === currentUserAccountID || isAdmin;
+
+    // The checks below read every expense and its violations, so return early when the answer is already no
+    if (!isReportOpen || !canSubmitOwnReport || !isAllowedToSubmit || isReportArchived || transactions.length === 0) {
+        return false;
+    }
 
     return (
-        isReportOpen &&
-        canSubmitOwnReport &&
-        (report?.ownerAccountID === currentUserAccountID || report?.managerID === currentUserAccountID || isAdmin) &&
-        !hasNoSubmittableTransaction &&
-        !hasAllPendingRTERViolations &&
-        hasTransactionWithoutRTERViolation &&
-        !isReportArchived &&
-        transactions.length > 0
+        transactions.some((transaction) =>
+            isTransactionSubmittable(transaction, report, allViolations, currentUserEmailParam, currentUserAccountID, reportOwnerLogin, policy, isScanningTransaction),
+        ) &&
+        !allHavePendingRTERViolation(transactions, allViolations, currentUserEmailParam, currentUserAccountID, report, reportOwnerLogin, policy) &&
+        hasAnyTransactionWithoutRTERViolation(transactions, allViolations, currentUserEmailParam, currentUserAccountID, report, reportOwnerLogin, policy)
     );
 }
 
@@ -8328,7 +8355,7 @@ function buildOptimisticAddCommentReportAction({
  */
 
 function updateOptimisticParentReportAction(
-    parentReportAction: OnyxEntry<ReportAction>,
+    parentReportAction: OnyxEntry<Pick<ReportAction, 'childVisibleActionCount' | 'childCommenterCount' | 'childOldestFourAccountIDs'>>,
     lastVisibleActionCreated: string,
     type: string,
     actionCount = 1,
@@ -11442,6 +11469,84 @@ function shouldHideReport(
     return parentReport?.reportID !== report?.reportID && !isChildReportHasComment;
 }
 
+/** The reports that can put an RBR on this expense chat. Empty unless the chat is a workspace chat where the current user submits. */
+function getPotentialViolatingReportsForRBRInLHN(report: OnyxEntry<Report>): Array<OnyxEntry<Report>> {
+    // We only show the RBR in the highest level, which is the expense chat
+    if (!report || !isPolicyExpenseChat(report)) {
+        return [];
+    }
+
+    // We only show the RBR to the submitter
+    if (!isCurrentUserSubmitter(report)) {
+        return [];
+    }
+    if (!report.policyID || !deprecatedReportsByPolicyID) {
+        return [];
+    }
+
+    return Object.values(deprecatedReportsByPolicyID[report.policyID] ?? {});
+}
+
+/** Whether this expense report has violations that the submitter should see in the LHN */
+function isViolatingReportForRBRInLHN(
+    potentialReport: OnyxEntry<Report>,
+    transactionViolations: OnyxCollection<TransactionViolation[]>,
+    policy: OnyxEntry<Policy>,
+    currentUserEmail: string | undefined,
+): boolean {
+    const currentUserLogin = currentUserEmail ?? deprecatedCurrentUserEmail ?? '';
+
+    if (!potentialReport) {
+        return false;
+    }
+
+    // Keeps the RBR in step with Home's "Review X expenses" row.
+    if (!isReportEligibleForViolationFix(potentialReport, policy)) {
+        return false;
+    }
+    // Ignore transactions that are already pending deletion (e.g. a reverted split child) so the LHN RBR stays
+    // consistent with what the opened report renders, which also filters out DELETE-pending transactions.
+    const transactions = getReportTransactions(potentialReport.reportID).filter((transaction) => !isTransactionPendingDelete(transaction));
+
+    const {excludedViolations: excludedViolationNamesForLHN, excludedNotices: excludedNoticeNamesForLHN} = getSubmitterUnfixableViolationNames(potentialReport);
+
+    return (
+        !isInvoiceReport(potentialReport) &&
+        hasVisibleViolationsForUser(
+            potentialReport,
+            transactionViolations,
+            currentUserLogin,
+            deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
+            policy,
+            transactions,
+            excludedViolationNamesForLHN,
+        ) &&
+        hasViolationOfAnyTypeForRBRInLHN(
+            transactionViolations,
+            deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
+            currentUserLogin,
+            transactions,
+            potentialReport,
+            policy,
+            excludedViolationNamesForLHN,
+            excludedNoticeNamesForLHN,
+        )
+    );
+}
+
+/**
+ * Whether the expense chat has a child expense report with violations. Use this when you don't need to know which report it is,
+ * since it stops at the first match without sorting.
+ */
+function hasViolatingReportForRBRInLHN(
+    report: OnyxEntry<Report>,
+    transactionViolations: OnyxCollection<TransactionViolation[]>,
+    policy: OnyxEntry<Policy>,
+    currentUserEmail?: string,
+): boolean {
+    return getPotentialViolatingReportsForRBRInLHN(report).some((potentialReport) => isViolatingReportForRBRInLHN(potentialReport, transactionViolations, policy, currentUserEmail));
+}
+
 /**
  * Returns the reportID of the first child expense report that has violations under the same policy,
  * or undefined if none found. Used to find the REPORT_PREVIEW action to deep-link to.
@@ -11453,65 +11558,11 @@ function getViolatingReportIDForRBRInLHN(
     policy: OnyxEntry<Policy>,
     currentUserEmail?: string,
 ): string | null {
-    // We only show the RBR in the highest level, which is the expense chat
-    if (!report || !isPolicyExpenseChat(report)) {
-        return null;
-    }
-
-    const currentUserLogin = currentUserEmail ?? deprecatedCurrentUserEmail ?? '';
-
-    // We only show the RBR to the submitter
-    if (!isCurrentUserSubmitter(report)) {
-        return null;
-    }
-    if (!report.policyID || !deprecatedReportsByPolicyID) {
-        return null;
-    }
-
-    // If any report has a violation, then it should have a RBR
-    const potentialReports = Object.values(deprecatedReportsByPolicyID[report.policyID] ?? {}) ?? [];
-    const violatingReport = potentialReports
+    const violatingReport = getPotentialViolatingReportsForRBRInLHN(report)
         // eslint-disable-next-line rulesdir/prefer-locale-compare-from-context
         .sort((a, b) => (a?.created ?? '').localeCompare(b?.created ?? ''))
-        .find((potentialReport) => {
-            if (!potentialReport) {
-                return false;
-            }
-
-            // Keeps the RBR in step with Home's "Review X expenses" row.
-            if (!isReportEligibleForViolationFix(potentialReport, policy)) {
-                return false;
-            }
-            // Ignore transactions that are already pending deletion (e.g. a reverted split child) so the LHN RBR stays
-            // consistent with what the opened report renders, which also filters out DELETE-pending transactions.
-            const transactions = getReportTransactions(potentialReport.reportID).filter((transaction) => !isTransactionPendingDelete(transaction));
-
-            const {excludedViolations: excludedViolationNamesForLHN, excludedNotices: excludedNoticeNamesForLHN} = getSubmitterUnfixableViolationNames(potentialReport);
-
-            return (
-                !isInvoiceReport(potentialReport) &&
-                hasVisibleViolationsForUser(
-                    potentialReport,
-                    transactionViolations,
-                    currentUserLogin,
-                    deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
-                    policy,
-                    transactions,
-                    excludedViolationNamesForLHN,
-                ) &&
-                hasViolationOfAnyTypeForRBRInLHN(
-                    transactionViolations,
-                    deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
-                    currentUserLogin,
-                    transactions,
-                    potentialReport,
-                    policy,
-                    excludedViolationNamesForLHN,
-                    excludedNoticeNamesForLHN,
-                )
-            );
-        });
-    return violatingReport ? violatingReport.reportID : null;
+        .find((potentialReport) => isViolatingReportForRBRInLHN(potentialReport, transactionViolations, policy, currentUserEmail));
+    return violatingReport?.reportID ?? null;
 }
 
 /**
@@ -11896,7 +11947,7 @@ function hasReportErrorsOtherThanFailedReceipt(
         const transactionReport = getReport(oneTransactionThreadReportID, deprecatedAllReports);
         // `transactionReport` is a transaction thread, never a policy expense chat, so the lookup below bails out
         // before it reads the policy. There is nothing meaningful to pass here.
-        doesTransactionThreadReportHasViolations = !!transactionReport && !!getViolatingReportIDForRBRInLHN(transactionReport, transactionViolations, undefined);
+        doesTransactionThreadReportHasViolations = !!transactionReport && hasViolatingReportForRBRInLHN(transactionReport, transactionViolations, undefined);
     }
     return (
         doesTransactionThreadReportHasViolations ||
@@ -15735,7 +15786,7 @@ function generateReportAttributes({
 }) {
     const reportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`];
     const parentReportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`];
-    const hasViolationsToDisplayInLHN = !!getViolatingReportIDForRBRInLHN(report, transactionViolations, policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`]);
+    const hasViolationsToDisplayInLHN = hasViolatingReportForRBRInLHN(report, transactionViolations, policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`]);
     const hasAnyTypeOfViolations = hasViolationsToDisplayInLHN;
     const reportErrors = getAllReportErrors(
         report,
@@ -16758,7 +16809,9 @@ export {
     canApproveBill,
     canApproveExpenseReport,
     canPayBill,
+    canPayStandaloneReceivedInvoice,
     isBillPayer,
+    isDesignatedBillPayer,
     canIOUBePaid,
     canSubmitReport,
     canCreateRequest,
@@ -16896,6 +16949,7 @@ export {
     getTransactionsWithReceipts,
     getUserDetailTooltipText,
     getViolatingReportIDForRBRInLHN,
+    hasViolatingReportForRBRInLHN,
     getWhisperDisplayNames,
     getWorkspaceChats,
     getWorkspaceIcon,
