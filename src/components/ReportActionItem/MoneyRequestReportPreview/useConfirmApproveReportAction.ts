@@ -51,7 +51,7 @@ function useConfirmApproveReportAction(actionButtonData: ReturnType<typeof useRe
         } else if (isAccountLocked) {
             showLockedAccountModal();
         } else {
-            confirmApproveReportViolations(() => {
+            const approveReport = () => {
                 approveMoneyRequest({
                     personalDetailsByLogins: getPersonalDetailsByLogin(),
                     getCurrencyDecimals,
@@ -74,7 +74,9 @@ function useConfirmApproveReportAction(actionButtonData: ReturnType<typeof useRe
                     allTransactionViolations,
                     isChatReportArchived,
                 });
-            }, full);
+            };
+            // Either a plain button was pressed, or the approve menu has already closed, so the modal can open right away.
+            confirmApproveReportViolations(approveReport, full, {shouldDeferForPopoverDismiss: false});
         }
     };
 }
