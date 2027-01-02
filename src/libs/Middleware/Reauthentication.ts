@@ -1,9 +1,11 @@
 import {reconnect} from '@libs/actions/Reconnect';
 import redirectToSignIn from '@libs/actions/SignInRedirect';
 import HttpsError from '@libs/Errors/HttpsError';
+import HttpUtils from '@libs/HttpUtils';
 import Log from '@libs/Log';
 import {replay as replayMainQueue} from '@libs/Network/MainQueue';
-import {getAuthToken, getAuthTokenType, isAuthenticating as isAuthenticatingNetworkStore, setIsAuthenticating} from '@libs/Network/NetworkStore';
+import {getAccountID, getAuthToken, getAuthTokenType, isAuthenticating as isAuthenticatingNetworkStore, setIsAuthenticating} from '@libs/Network/NetworkStore';
+import {waitForIdle as waitForSequentialQueueIdle} from '@libs/Network/SequentialQueue';
 import type {RequestError} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import reauthenticateLibs, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
@@ -169,7 +171,7 @@ function getSessionChangeSinceSent<TKey extends OnyxKey>(request: Request<TKey> 
         return 'unchanged';
     }
 
-    // Connecting as a copilot and returning to the original account both change the token type. The session's accountID is not compared:
+    // Connecting as a copilot and returning to the original account both change the token type. The session's accountID is only compared for reads below:
     // the ConnectAsDelegate response updates it before the copilot token is saved, while requests still use the original account's token.
     if (sentRequestState.authTokenType !== getAuthTokenType()) {
         return 'accountChanged';
@@ -180,27 +182,43 @@ function getSessionChangeSinceSent<TKey extends OnyxKey>(request: Request<TKey> 
         return 'unchanged';
     }
 
+    // Signing out and in to another account keeps the token type. Only reads are compared, because a write wrongly dropped while connecting as a copilot would be lost.
+    if (request.data?.apiRequestType === CONST.API_REQUEST_TYPE.READ && sentRequestState.accountID !== getAccountID()) {
+        return 'accountChanged';
+    }
+
     return 'tokenReplaced';
 }
 
-function retryWithCurrentSession<TKey extends OnyxKey>(
+async function retryWithCurrentSession<TKey extends OnyxKey>(
     request: Request<TKey> | PaginatedRequest<TKey>,
     isFromSequentialQueue: boolean,
     apiRequestType: unknown,
     resend: () => Promise<Response<TKey> | void>,
+    data: Response<TKey>,
 ): Promise<Response<TKey> | void> {
-    if (isFromSequentialQueue || apiRequestType === CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS) {
+    if (apiRequestType === CONST.API_REQUEST_TYPE.READ) {
+        requestsReplayedAfterReauth.add(request);
+
+        // Like API.read, wait for the changes made in the meantime, otherwise the answer could overwrite their optimistic data
+        await waitForSequentialQueueIdle();
+
+        const hasSignedOut = !!getSentRequestState(request)?.authToken && !getAuthToken();
+        if (hasSignedOut || getSessionChangeSinceSent(request) === 'accountChanged') {
+            return resolveRequestForChangedAccount(request, isFromSequentialQueue, data);
+        }
+
+        // ReconnectApp brings the account changes the app missed, which may not include the data this page asked for.
+        // It is queued after the wait, so the read doesn't have to wait for it too.
+        reconnect();
         return resend();
     }
 
-    if (apiRequestType === CONST.API_REQUEST_TYPE.READ) {
-        // READ requests are not replayed one by one. ReconnectApp loads their data again with the current session instead.
-        reconnect();
-        return Promise.resolve();
+    if (isFromSequentialQueue || apiRequestType) {
+        return resend();
     }
 
     replayMainQueue(request);
-    return Promise.resolve();
 }
 
 function resolveRequestForChangedAccount<TKey extends OnyxKey>(request: Request<TKey> | PaginatedRequest<TKey>, isFromSequentialQueue: boolean, data: Response<TKey>): Response<TKey> {
@@ -258,7 +276,7 @@ function handleExpiredSession<TKey extends OnyxKey>(
     // overwrite a token the session switched to in the meantime, such as a copilot token.
     if (sessionChange === 'tokenReplaced') {
         Log.hmmm('[Reauthenticate] Retrying a request that failed with a replaced authToken', {command: request.command});
-        return retryWithCurrentSession(request, isFromSequentialQueue, apiRequestType, resend);
+        return retryWithCurrentSession(request, isFromSequentialQueue, apiRequestType, resend, data);
     }
 
     // We are already authenticating and using the DeprecatedAPI so we will replay the request
@@ -303,7 +321,7 @@ function handleExpiredSession<TKey extends OnyxKey>(
             if (isFromSequentialQueue || apiRequestType === CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS) {
                 requestsReplayedAfterReauth.add(request);
             }
-            return retryWithCurrentSession(request, isFromSequentialQueue, apiRequestType, resend);
+            return retryWithCurrentSession(request, isFromSequentialQueue, apiRequestType, resend, data);
         },
         () => {
             if (isFromSequentialQueue || apiRequestType) {
@@ -317,7 +335,14 @@ function handleExpiredSession<TKey extends OnyxKey>(
 }
 
 const Reauthentication: Middleware = (response, request, isFromSequentialQueue) => {
-    const resend = () => resendFromMiddleware(request, isFromSequentialQueue, Reauthentication);
+    const abortSignal = isFromSequentialQueue ? undefined : HttpUtils.getAbortSignal(request.command, request.data);
+    const resend = () => {
+        // Cancelled while the session was being renewed, for example by a newer search whose results it would replace
+        if (abortSignal?.aborted) {
+            return Promise.resolve();
+        }
+        return resendFromMiddleware(request, isFromSequentialQueue, Reauthentication);
+    };
 
     return response
         .then((data) => {

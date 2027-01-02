@@ -70,7 +70,7 @@ function registerMiddlewares() {
     addMiddleware(RestartConciergeTurnWindow);
 
     // Reauthentication - Handles jsonCode 407 which indicates an expired authToken. We need to reauthenticate and get a new authToken with our stored credentials.
-    // Queued writes and requests with side effects are then sent again through the middlewares up to this one. The ones below run once, on the final response.
+    // Queued writes, reads and requests with side effects are then sent again through the middlewares up to this one. The ones below run once, on the final response.
     addMiddleware(Reauthentication);
 
     // Handles the case when the copilot has been deleted. The response contains jsonCode 408 and a message indicating account deletion

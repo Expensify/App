@@ -13,7 +13,7 @@ import isStartupNetworkRequest from './AppStartupNetworkRequest';
 import HttpUtils from './HttpUtils';
 import Log from './Log';
 import enhanceParameters from './Network/enhanceParameters';
-import {getAuthTokenType, hasReadRequiredDataFromStorage} from './Network/NetworkStore';
+import {getAccountID, getAuthTokenType, hasReadRequiredDataFromStorage} from './Network/NetworkStore';
 import {cancelSpan, endSpanWithAttributes} from './telemetry/activeSpans';
 import {endOperation, startOperation} from './telemetry/frameDrops/frameDropTimeline';
 import getRequestPhaseSpanNames, {getNextRequestPhaseAttempt, getRequestPhaseApplyAttributes} from './telemetry/measuredRequestPhaseCommands';
@@ -45,6 +45,7 @@ function makeXHR<TKey extends OnyxKey>(request: Request<TKey>): Promise<Response
         sentRequestStateByRequest.set(request, {
             authToken: typeof finalParameters.authToken === 'string' ? finalParameters.authToken : null,
             authTokenType: getAuthTokenType(),
+            accountID: getAccountID(),
             server: getCurrentActiveServerState().activeServer,
         });
         return HttpUtils.xhr(request.command, finalParameters, request.type, request.shouldUseSecure, request.initiatedOffline);
