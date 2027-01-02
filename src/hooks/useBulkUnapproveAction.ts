@@ -5,8 +5,17 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import {useSearchSelectionActions} from '@components/Search/SearchContext';
 import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@components/Search/types';
 
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {unapproveExpenseReport} from '@libs/actions/IOU/ReportWorkflow';
-import {getPolicyFromSearchSnapshot, getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, getSearchUnapproveOnyxData, queueBulkUnapproveReports} from '@libs/actions/Search';
+import {
+    getPolicyFromSearchSnapshot,
+    getReportActionsFromSearchSnapshot,
+    getReportFromSearchSnapshot,
+    getSearchUnapproveOnyxData,
+    queueBulkUnapproveReports,
+    queueBulkUnapproveSelectedReports,
+} from '@libs/actions/Search';
+import {isBillReport} from '@libs/BillUtils';
 import Log from '@libs/Log';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {hasAccountingConnections} from '@libs/PolicyUtils';
@@ -24,6 +33,7 @@ import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 
 import useConfirmModal from './useConfirmModal';
@@ -50,7 +60,8 @@ type UseBulkUnapproveActionParams = {
 
 /**
  * Unapprove bulk action for Search. Decides which selected reports the user can unapprove and unapproves them,
- * one request per loaded report or one backend job for every report matching the search when "Select all" is checked.
+ * in one request for the selected reports or for every report matching the search when "Select all" is checked. A single
+ * report, a selection with a bill, an offline selection, or one a copilot unapproves goes report by report, so it changes right away.
  */
 function useBulkUnapproveAction({
     queryJSON,
@@ -73,6 +84,7 @@ function useBulkUnapproveAction({
     const {showConfirmModal} = useConfirmModal();
     const {accountID, email, login: currentUserLogin} = useCurrentUserPersonalDetails();
     const {delegateAccountID} = usePaymentContext();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const {isBetaEnabled} = usePermissions();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -139,6 +151,15 @@ function useBulkUnapproveAction({
                 return;
             }
             queueBulkUnapproveReports(serializeQueryJSONForBackend(allMatchingQuery));
+            playSound(SOUNDS.SUCCESS);
+            clearSelectedTransactions();
+            return;
+        }
+
+        // The backend's bulk unapprove doesn't cover bills, so a selection with one is unapproved report by report.
+        const hasSelectedBill = uniqueReportIDs.some((reportID) => isBillReport(getReportFromSearchSnapshot(reportID, searchData, allReports)));
+        if (!hasSelectedBill && canQueueBulkAction(uniqueReportIDs.length, isActingAsDelegate)) {
+            queueBulkUnapproveSelectedReports(uniqueReportIDs);
             playSound(SOUNDS.SUCCESS);
             clearSelectedTransactions();
             return;
