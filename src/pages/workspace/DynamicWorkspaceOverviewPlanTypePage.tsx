@@ -86,6 +86,8 @@ function DynamicWorkspaceOverviewPlanTypePage({policy}: WithPolicyProps) {
     const isAnnual = privateSubscription?.type === CONST.SUBSCRIPTION.TYPE.ANNUAL;
 
     const isPlanTypeLocked = isControl && isAnnual && !policy.canDowngrade;
+    const hasLoadedPlanData = !!policy?.type && (!isControl || !isAnnual || policy.canDowngrade !== undefined);
+    const shouldShowLoadingIndicator = !!policy?.isLoading && !hasLoadedPlanData;
 
     const isCurrentPolicySubmit = isSubmitPolicy(policy);
     const workspacePlanTypes = Object.values(CONST.POLICY.TYPE)
@@ -175,7 +177,7 @@ function DynamicWorkspaceOverviewPlanTypePage({policy}: WithPolicyProps) {
                 enableEdgeToEdgeBottomSafeAreaPadding
             >
                 <HeaderWithBackButtonAndTitle title={translate('workspace.common.planType')} />
-                {policy?.isLoading ? (
+                {shouldShowLoadingIndicator ? (
                     <View style={[styles.flex1, styles.fullScreenLoading]}>
                         <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
                     </View>

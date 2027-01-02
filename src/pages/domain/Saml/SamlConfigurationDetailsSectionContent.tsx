@@ -48,7 +48,9 @@ function SamlConfigurationDetailsSectionContent({accountID, domainName, shouldSh
         getSamlSettings(accountID, domainName);
     }, [accountID, domainName]);
 
-    if (samlMetadata?.isLoading) {
+    const hasLoadedSamlMetadata = samlMetadata?.entityID !== undefined || samlMetadata?.metaIdentity !== undefined || samlMetadata?.nameFormat !== undefined;
+
+    if (samlMetadata?.isLoading && !hasLoadedSamlMetadata) {
         return <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />;
     }
 

@@ -84,7 +84,6 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {isUserValidatedSelector} from '@selectors/Account';
 import {getBankLinkedPersonalCards, hasDisplayableAssignedCardsSelector} from '@selectors/Card';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
-import debounce from 'lodash/debounce';
 import isEmpty from 'lodash/isEmpty';
 import {useContext, useEffect, useState} from 'react';
 import {View} from 'react-native';
@@ -154,7 +153,6 @@ function WalletPage() {
     const {cardPaddingHorizontal, cardEdgeToEdge} = useLayoutSpacing();
     const {paymentMethod, setPaymentMethod, resetSelectedPaymentMethodData} = usePaymentMethodState();
     const {showConfirmModal} = useConfirmModal();
-    const [shouldShowLoadingSpinner, setShouldShowLoadingSpinner] = useState(false);
     const [selectedCard, setSelectedCard] = useState<OnyxTypes.Card | undefined>(undefined);
     const [shouldShowShareButton, setShouldShowShareButton] = useState(false);
     const [shouldShowUnshareButton, setShouldShowUnshareButton] = useState(false);
@@ -163,6 +161,8 @@ function WalletPage() {
     useRefreshPendingDigitalWalletApproval();
 
     const hasWallet = !isEmpty(userWallet);
+    const hasLoadedWallet = userWallet?.tierName !== undefined || userWallet?.currentBalance !== undefined;
+    const shouldShowLoadingSpinner = !network.isOffline && isLoadingPaymentMethods && !hasLoadedWallet;
     const formattedWalletBalance = convertToDisplayString(userWallet?.currentBalance ?? 0, CONST.CURRENCY.USD);
     const hasActivatedWallet = ([CONST.WALLET.TIER_NAME.GOLD, CONST.WALLET.TIER_NAME.PLATINUM] as string[]).includes(userWallet?.tierName ?? '');
     const shouldShowGBDisclaimer = countryByIp === CONST.COUNTRY.GB;
@@ -171,16 +171,6 @@ function WalletPage() {
     const selectedBankAccountID = paymentMethod?.selectedPaymentMethod?.bankAccountID;
     const hasEligibleShareRecipient = hasEligibleBankAccountShareRecipient(allPolicies, currentUserLogin, selectedBankAccountID ? bankAccountList[selectedBankAccountID] : undefined);
     const paidGroupPolicy = Object.values(allPolicies ?? {}).find((policy) => isPaidGroupPolicy(policy) && !isArchivedOrPendingDeletePolicy(policy));
-
-    const updateShouldShowLoadingSpinner = () => {
-        // In order to prevent a loop, only update state of the spinner if there is a change
-        const showLoadingSpinner = isLoadingPaymentMethods ?? false;
-        if (showLoadingSpinner !== shouldShowLoadingSpinner) {
-            setShouldShowLoadingSpinner(showLoadingSpinner && !network.isOffline);
-        }
-    };
-
-    const debounceSetShouldShowLoadingSpinner = debounce(updateShouldShowLoadingSpinner, CONST.TIMING.SHOW_LOADING_SPINNER_DEBOUNCE_TIME);
 
     /**
      * Display the delete/default menu, or the add payment method menu
@@ -434,15 +424,6 @@ function WalletPage() {
         }
         setSelectedCard(undefined);
     };
-
-    useEffect(() => {
-        // If the user was previously offline, skip debouncing showing the loader
-        if (!network.isOffline) {
-            updateShouldShowLoadingSpinner();
-        } else {
-            debounceSetShouldShowLoadingSpinner();
-        }
-    }, [network.isOffline, debounceSetShouldShowLoadingSpinner, updateShouldShowLoadingSpinner]);
 
     useEffect(() => {
         if (network.isOffline) {
