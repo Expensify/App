@@ -1,4 +1,3 @@
-import FadeInView from '@components/FadeInView';
 import Icon from '@components/Icon';
 import {useSession} from '@components/OnyxListItemProvider';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
@@ -23,11 +22,9 @@ import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
 import {useContext} from 'react';
 import {View} from 'react-native';
 
-import ConciergeDraftStreamingContext from './ConciergeDraftStreamingContext';
 import TableChildrenRenderer, {getElementChildren} from './TableChildrenRenderer';
 import TableLinkColumnContext from './TableLinkColumnContext';
 import {getRowLinkURL, getTextContent} from './TableRowLink';
-import TableRowStaggerContext from './TableRowStaggerContext';
 
 function isLastRowOfTable(tnode: TNode): boolean {
     const section = tnode.parent;
@@ -48,7 +45,7 @@ function getRowCellsText(rowTnode: TNode): string {
         .join(', ');
 }
 
-function TableRow({tnode}: CustomRendererProps<TBlock>) {
+function TableRowRenderer({tnode}: CustomRendererProps<TBlock>) {
     // The row's cells are message content, so in a masked chat the row is named from its (masked) cells instead of a label
     const isRowMasked = useIsFSLabelMasked();
     const styles = useThemeStyles();
@@ -117,21 +114,6 @@ function TableRow({tnode}: CustomRendererProps<TBlock>) {
             <TableChildrenRenderer tnode={tnode} />
             {chevron}
         </PressableWithoutFeedback>
-    );
-}
-
-/** While a Concierge reply streams, new rows fade in one after another. */
-function TableRowRenderer(props: CustomRendererProps<TBlock>) {
-    const isStreamingDraft = useContext(ConciergeDraftStreamingContext);
-    const getRowDelay = useContext(TableRowStaggerContext);
-
-    return (
-        <FadeInView
-            shouldAnimate={isStreamingDraft}
-            getDelay={getRowDelay}
-        >
-            <TableRow {...props} />
-        </FadeInView>
     );
 }
 

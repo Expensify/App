@@ -3,7 +3,7 @@ import variables from '@styles/variables';
 import type {CustomRendererProps, TBlock, TNode} from '@native-html/render';
 
 import {useContentWidth} from '@native-html/render';
-import {useContext, useState} from 'react';
+import {useContext} from 'react';
 
 import type {CellHorizontalAlignment} from './TableColumnAlignmentContext';
 
@@ -13,11 +13,6 @@ import TableColumnAlignmentContext from './TableColumnAlignmentContext';
 import TableContentWidthContext from './TableContentWidthContext';
 import TableLinkColumnContext from './TableLinkColumnContext';
 import {getLinkColumnIndex} from './TableRowLink';
-import TableRowStaggerContext from './TableRowStaggerContext';
-
-const ROW_STAGGER_MS = 80;
-// Big tables take their whole space at once, so their rows share this budget to keep the box from sitting empty.
-const MAX_TABLE_STAGGER_MS = 400;
 
 /**
  * Derives the horizontal alignment for each column from the table body. Concierge expense tables put the amount in
@@ -49,29 +44,15 @@ function TableRenderer({tnode}: CustomRendererProps<TBlock>) {
     const columnsWidth = columnAlignments.length * variables.htmlTableColumnMaxWidth + 2 * variables.tableRowPaddingHorizontal + chevronWidth;
     const contentWidth = Math.max(viewportWidth, columnsWidth);
 
-    const [getRowDelay] = useState(() => {
-        const rowCount = getElementChildren(tnode).flatMap((section) => getElementChildren(section)).length;
-        const rowStaggerMS = Math.min(ROW_STAGGER_MS, MAX_TABLE_STAGGER_MS / Math.max(1, rowCount));
-        let nextRowStartTime = 0;
-        return () => {
-            const now = Date.now();
-            const startTime = Math.max(now, nextRowStartTime);
-            nextRowStartTime = startTime + rowStaggerMS;
-            return startTime - now;
-        };
-    });
-
     return (
         <TableColumnAlignmentContext.Provider value={columnAlignments}>
             <TableLinkColumnContext.Provider value={linkColumnIndex}>
-                <TableRowStaggerContext.Provider value={getRowDelay}>
-                    <HTMLTableScroll
-                        viewportWidth={viewportWidth}
-                        contentWidth={contentWidth}
-                    >
-                        <TableChildrenRenderer tnode={tnode} />
-                    </HTMLTableScroll>
-                </TableRowStaggerContext.Provider>
+                <HTMLTableScroll
+                    viewportWidth={viewportWidth}
+                    contentWidth={contentWidth}
+                >
+                    <TableChildrenRenderer tnode={tnode} />
+                </HTMLTableScroll>
             </TableLinkColumnContext.Provider>
         </TableColumnAlignmentContext.Provider>
     );
