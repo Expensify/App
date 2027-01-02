@@ -52,6 +52,8 @@ To create a new Expense Rule:
    - Add to a report
 5. Click or tap **Save rule**
 
+When Expensify suggests a personal expense rule after repeated edits to your expenses, select **Create a rule** to open a rule prefilled with the merchant and suggested updates. Review the settings, then select **Save rule**.
+
 **Note:** Merchant names are case-sensitive. 
 
 ---
