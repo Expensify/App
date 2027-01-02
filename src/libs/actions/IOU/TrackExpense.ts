@@ -2203,6 +2203,7 @@ function convertBulkTrackedExpensesToIOU({
     chatReportActions,
     accountIDToName,
     currentUserPersonalDetails,
+    allReportNameValuePairs,
 }: {
     isVendorMatchingBetaEnabled: boolean | undefined;
     transactions: OnyxTypes.Transaction[];
@@ -2226,6 +2227,9 @@ function convertBulkTrackedExpensesToIOU({
     accountIDToName?: Record<string, string>;
     /** The current user, shown as the sender of the moved expenses in search results */
     currentUserPersonalDetails: CurrentUserPersonalDetails;
+
+    /** All RNVPs, used to find the report to add the expenses to and to recalculate its title when the title is a formula */
+    allReportNameValuePairs: OnyxCollection<OnyxTypes.ReportNameValuePairs>;
 }) {
     const iouReportID = iouReport?.reportID;
 
@@ -2360,6 +2364,7 @@ function convertBulkTrackedExpensesToIOU({
             // so a chat found by participants would never contain it.
             participantChatReportActions: undefined,
             currentUserPersonalDetails,
+            allReportNameValuePairs,
         });
 
         const isDistanceRequest = isDistanceRequestTransactionUtils(transaction);

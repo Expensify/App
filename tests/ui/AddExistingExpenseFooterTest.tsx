@@ -15,7 +15,7 @@ import {changeTransactionsReport} from '@userActions/Transaction';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {CardList, Policy, PolicyTagLists, QuickAction, Report, Rule} from '@src/types/onyx';
+import type {CardList, Policy, PolicyTagLists, QuickAction, Report, ReportNameValuePairs, Rule} from '@src/types/onyx';
 
 import React from 'react';
 import Onyx from 'react-native-onyx';
@@ -50,6 +50,9 @@ const POLICY_TAG_LIST: PolicyTagLists = {Department: {name: 'Department', orderW
 const CHAT_POLICY_TAG_LIST: PolicyTagLists = {Project: {name: 'Project', orderWeight: 0, required: false, tags: {}}};
 const QUICK_ACTION: QuickAction = {action: CONST.QUICK_ACTIONS.REQUEST_SCAN, chatReportID: CHAT_REPORT_ID};
 const RECENTLY_USED_CURRENCIES = ['EUR', 'GBP'];
+const IOU_REPORT_NAME_VALUE_PAIRS_KEY = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}101` as const;
+// eslint-disable-next-line @typescript-eslint/naming-convention
+const IOU_REPORT_NAME_VALUE_PAIRS: ReportNameValuePairs = {private_isArchived: ''};
 
 const policy: Policy = {...createRandomPolicy(1, CONST.POLICY.TYPE.TEAM), id: POLICY_ID};
 const expenseReport: Report = {reportID: '100', type: CONST.REPORT.TYPE.EXPENSE, policyID: POLICY_ID, chatReportID: CHAT_REPORT_ID};
@@ -86,6 +89,7 @@ describe('AddExistingExpenseFooter', () => {
                 [ONYXKEYS.CARD_LIST]: CARD_LIST,
                 [ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE]: QUICK_ACTION,
                 [ONYXKEYS.RECENTLY_USED_CURRENCIES]: RECENTLY_USED_CURRENCIES,
+                [IOU_REPORT_NAME_VALUE_PAIRS_KEY]: IOU_REPORT_NAME_VALUE_PAIRS,
                 [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${POLICY_ID}` as const]: POLICY_TAG_LIST,
                 [`${ONYXKEYS.COLLECTION.POLICY_TAGS}${CHAT_POLICY_ID}` as const]: CHAT_POLICY_TAG_LIST,
                 [`${ONYXKEYS.COLLECTION.REPORT}${CHAT_REPORT_ID}` as const]: {reportID: CHAT_REPORT_ID, policyID: CHAT_POLICY_ID},
@@ -112,17 +116,18 @@ describe('AddExistingExpenseFooter', () => {
     });
 
     it("converts the tracked expenses into an IOU with the stored rules, quick action, currencies and the chat workspace's tags", async () => {
-        // Given stored rules, quick action, recently used currencies and tag lists, and an IOU report with no workspace
+        // Given stored rules, quick action, recently used currencies, tag lists and RNVPs, and an IOU report with no workspace
         // When the user adds the selected expense to it
         await addToReport(iouReport);
 
-        // Then the expenses are converted with the stored values, and the tags come from the chat's workspace since the IOU has none
+        // Then the expenses are converted with the stored values, including the RNVPs, and the tags come from the chat's workspace since the IOU has none
         expect(convertBulkTrackedExpensesToIOU).toHaveBeenCalledWith(
             expect.objectContaining({
                 rules: {[RULE_KEY]: RULE},
                 quickAction: QUICK_ACTION,
                 policyRecentlyUsedCurrencies: RECENTLY_USED_CURRENCIES,
                 policyTagList: CHAT_POLICY_TAG_LIST,
+                allReportNameValuePairs: expect.objectContaining({[IOU_REPORT_NAME_VALUE_PAIRS_KEY]: IOU_REPORT_NAME_VALUE_PAIRS}),
             }),
         );
     });

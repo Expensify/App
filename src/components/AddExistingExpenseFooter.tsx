@@ -80,13 +80,14 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
 
         Navigation.dismissToSuperWideRHP({
             afterTransition: async () => {
-                const [policyRecentlyUsedCurrencies, quickAction, policyTagList, chatReportPolicyTagList, rules, cardList] = await Onyx.multiGet([
+                const [policyRecentlyUsedCurrencies, quickAction, policyTagList, chatReportPolicyTagList, rules, cardList, allReportNameValuePairs] = await Onyx.multiGet([
                     ONYXKEYS.RECENTLY_USED_CURRENCIES,
                     ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE,
                     `${ONYXKEYS.COLLECTION.POLICY_TAGS}${policy?.id}`,
                     `${ONYXKEYS.COLLECTION.POLICY_TAGS}${chatReport?.policyID}`,
                     ONYXKEYS.COLLECTION.RULE,
                     ONYXKEYS.CARD_LIST,
+                    ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS,
                 ]);
                 if (report && isIOUReport(report)) {
                     convertBulkTrackedExpensesToIOU({
@@ -111,6 +112,7 @@ function AddExistingExpenseFooter({selectedIds, report, reportToConfirm, policy,
                         chatReportActions,
                         accountIDToName,
                         currentUserPersonalDetails,
+                        allReportNameValuePairs,
                     });
                 } else {
                     changeTransactionsReport({
