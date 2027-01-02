@@ -13046,6 +13046,7 @@ describe('ReportUtils', () => {
             const report: Report = {
                 ...LHNTestUtils.getFakeReport(),
                 chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+                participants: {[currentUserAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
             };
 
             expect(
@@ -37057,5 +37058,61 @@ describe('canBeExported', () => {
         // When checking whether the report can be exported
         // Then finished bill reports can be exported and unapproved ones cannot
         expect(canBeExported(report)).toBe(expected);
+    });
+});
+
+describe('workspace chat the user cannot open', () => {
+    const userAccountID = 5;
+    const ownerAccountID = 6;
+    const workspaceChat: Report = {
+        reportID: '900',
+        type: CONST.REPORT.TYPE.CHAT,
+        chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+        reportName: 'Chat Report',
+        policyID: 'policy900',
+        ownerAccountID,
+        participants: {[ownerAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}},
+    };
+
+    const getListReason = (report: Report, currentReportId?: string) =>
+        reasonForReportToBeInOptionList({
+            report,
+            chatReport: undefined,
+            currentReportId,
+            currentUserAccountID: userAccountID,
+            isInFocusMode: false,
+            isDefaultRoomsBetaEnabled: true,
+            excludeEmptyChats: false,
+            doesReportHaveViolations: false,
+            hasDraftComment: false,
+            isReportArchived: undefined,
+            conciergeReportID: undefined,
+            derivedIsEmptyReport: undefined,
+            pendingExpenseActionMetadata: undefined,
+            hasGuidesEmails: false,
+            isOffline: false,
+        });
+
+    it('leaves out a workspace chat the user is not a participant of', () => {
+        // Given the copy of a workspace chat sent with a report shared with the user
+        // When the option list checks it
+        // Then it is left out, because the user cannot open it
+        expect(getListReason(workspaceChat)).toBeNull();
+    });
+
+    it('leaves out a workspace chat the user is not a participant of while its link is open', () => {
+        // Given the copy of a workspace chat whose link the user opened
+        // When the option list checks it
+        // Then it is left out, because the page only shows not found
+        expect(getListReason(workspaceChat, workspaceChat.reportID)).toBeNull();
+    });
+
+    it('keeps a workspace chat the user is a participant of', () => {
+        // Given a workspace chat of another member that the user has access to
+        const report: Report = {...workspaceChat, participants: {...workspaceChat.participants, [userAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN}}};
+
+        // When the option list checks it
+        // Then it stays in the list
+        expect(getListReason(report)).not.toBeNull();
     });
 });

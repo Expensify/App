@@ -11,7 +11,7 @@ import {shouldHideBillReport} from '@libs/BillUtils';
 import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Log from '@libs/Log';
 import Navigation from '@libs/Navigation/Navigation';
-import {isReportTransactionThread, isValidReportIDFromPath} from '@libs/ReportUtils';
+import {isPolicyExpenseChatWithoutAccess, isReportTransactionThread, isValidReportIDFromPath} from '@libs/ReportUtils';
 import {logReceiptNotFound} from '@libs/telemetry/ReceiptObservability';
 import {getParentReportActionDeletionStatus} from '@libs/TransactionNavigationUtils';
 
@@ -19,6 +19,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import {isLoadingInitialReportActionsSelector} from '@src/selectors/ReportMetaData';
+import {accountIDSelector} from '@src/selectors/Session';
 
 import type {ReactNode} from 'react';
 
@@ -52,6 +53,7 @@ function ReportNotFoundGuard({children}: ReportNotFoundGuardProps) {
     });
     const [isLoadingReportData = true] = useOnyx(ONYXKEYS.IS_LOADING_REPORT_DATA);
     const [isLoadingApp] = useOnyx(ONYXKEYS.IS_LOADING_APP);
+    const [currentUserAccountID] = useOnyx(ONYXKEYS.SESSION, {selector: accountIDSelector});
     const [deleteTransactionNavigateBackUrl] = useOnyx(ONYXKEYS.RAM_ONLY_PENDING_TRANSACTION_DELETE_URL);
 
     const reportID = report?.reportID;
@@ -80,8 +82,10 @@ function ReportNotFoundGuard({children}: ReportNotFoundGuardProps) {
     }
 
     const isReportMissingAfterLoad = !isLoading && hasSeenLoadingForCurrentReportID && !reportExists && !isPendingCreation;
+    // Opening this chat fails, but the report is in Onyx, so it does not count as missing. Wait for the load to finish so the participants are current.
+    const isWorkspaceChatWithoutAccess = !isLoading && hasSeenLoadingForCurrentReportID && isPolicyExpenseChatWithoutAccess(report, currentUserAccountID);
     const isBillHidden = shouldHideBillReport(report?.type, isBetaEnabled(CONST.BETAS.NEW_DOT_BILL_PAY));
-    const shouldShowNotFoundPage = isBillHidden || (!deleteTransactionNavigateBackUrl && (isInvalidReportPath || isReportMissingAfterLoad));
+    const shouldShowNotFoundPage = isBillHidden || (!deleteTransactionNavigateBackUrl && (isInvalidReportPath || isReportMissingAfterLoad || isWorkspaceChatWithoutAccess));
 
     useEffect(() => {
         if (!shouldShowNotFoundPage) {

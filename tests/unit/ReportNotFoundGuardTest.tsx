@@ -6,6 +6,7 @@ import ReportNotFoundGuard from '@pages/inbox/ReportNotFoundGuard';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {Report} from '@src/types/onyx';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
 
@@ -183,5 +184,60 @@ describe('ReportNotFoundGuard', () => {
         // Then the bill content renders
         expect(isContentVisible()).toBe(true);
         expect(isNotFoundVisible()).toBe(false);
+    });
+
+    describe('workspace chat the user cannot open', () => {
+        const userAccountID = 5;
+        const ownerAccountID = 6;
+        const ownerParticipant = {[ownerAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.ALWAYS}};
+        const workspaceChat = {
+            reportID: REPORT_ID,
+            type: CONST.REPORT.TYPE.CHAT,
+            chatType: CONST.REPORT.CHAT_TYPE.POLICY_EXPENSE_CHAT,
+            participants: ownerParticipant,
+        };
+
+        /** Puts the report in Onyx and runs one full loading phase for it */
+        async function renderAfterLoad(report: Report) {
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: userAccountID});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${REPORT_ID}`, report);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`, {isLoadingInitialReportActions: true});
+            await waitForBatchedUpdates();
+            renderGuard();
+            await waitForBatchedUpdates();
+            expect(isContentVisible()).toBe(true);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${REPORT_ID}`, {isLoadingInitialReportActions: false});
+            await waitForBatchedUpdates();
+        }
+
+        it('shows the not-found page when the user is not a participant', async () => {
+            // Given the copy of a workspace chat sent with a report shared with the user
+            // When loading it finishes
+            await renderAfterLoad(workspaceChat);
+
+            // Then the not-found page shows instead of loading forever
+            expect(isNotFoundVisible()).toBe(true);
+            expect(isContentVisible()).toBe(false);
+        });
+
+        it('shows the content when the user is a participant', async () => {
+            // Given a workspace chat of another member that the user has access to
+            // When loading it finishes
+            await renderAfterLoad({...workspaceChat, participants: {...ownerParticipant, [userAccountID]: {notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN}}});
+
+            // Then the chat shows
+            expect(isContentVisible()).toBe(true);
+            expect(isNotFoundVisible()).toBe(false);
+        });
+
+        it('shows the content of another report that has a not-found error', async () => {
+            // Given a report kept after a failed wallet payment, which carries a not-found error
+            // When loading it finishes
+            await renderAfterLoad({reportID: REPORT_ID, type: CONST.REPORT.TYPE.IOU, participants: ownerParticipant, errorFields: {notFound: {[Date.now()]: 'Report not found'}}});
+
+            // Then it still shows, so the user can see the failed payment
+            expect(isContentVisible()).toBe(true);
+            expect(isNotFoundVisible()).toBe(false);
+        });
     });
 });
