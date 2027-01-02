@@ -24,6 +24,7 @@ import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useSearchShouldCalculateTotals from '@hooks/useSearchShouldCalculateTotals';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {clearSubmitToEmployerReportID} from '@libs/actions/clearSubmitToEmployerReportID';
 import {search} from '@libs/actions/Search';
 import {canUseTouchScreen} from '@libs/DeviceCapabilities';
 import Navigation from '@libs/Navigation/Navigation';
@@ -112,6 +113,15 @@ function ReportSubmitToContent({
     const shouldCalculateTotals = useSearchShouldCalculateTotals(currentSearchKey, true);
     const lazyIllustrations = useMemoizedLazyIllustrations(['PaperAirplane']);
     const reportTransactions = useReportTransactions(report?.reportID);
+    const [retractedReportID] = useOnyx(ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID);
+
+    // If the user opened this picker manually during retraction, closing it must not open it again.
+    useEffect(() => {
+        if (!retractedReportID || retractedReportID !== report?.reportID) {
+            return;
+        }
+        clearSubmitToEmployerReportID();
+    }, [retractedReportID, report?.reportID]);
 
     const [userSelectedManagerEmail, setUserSelectedManagerEmail] = useState<string | undefined>();
     const [extraSubmitToRecipients, setExtraSubmitToRecipients] = useState<WorkspaceMemberItem[]>([]);

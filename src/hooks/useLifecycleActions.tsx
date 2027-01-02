@@ -80,6 +80,8 @@ type UseLifecycleActionsResult = {
     /** A menu that runs the action at the press passes menuHidden, which the action waits on after reading Onyx */
     confirmApproval: (skipAnimation?: boolean, menuHidden?: Promise<void>) => void;
     handleSubmitReport: (skipAnimation?: boolean, menuHidden?: Promise<void>) => Promise<void>;
+    /** Asks who to submit the report to, and never submits it to a default approver. Does nothing outside of a Submit workspace. */
+    openSubmitToPicker: () => void;
     /** Unapproves the report after any export warning is confirmed, clearing the expense selection when it proceeds if shouldClearSelection is true */
     handleUnapproveReport: (shouldClearSelection?: boolean, menuHidden?: Promise<void>) => Promise<void>;
     shouldBlockSubmit: boolean;
@@ -313,6 +315,37 @@ function useLifecycleActions({
         approveExpenseReport(true, skipAnimation, menuHidden);
     };
 
+    const showSubmitBlockReason = () => {
+        const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
+        if (!submitBlockReason) {
+            return false;
+        }
+        showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, transactions);
+        return true;
+    };
+
+    const confirmViolationsAndOpenSubmitToPicker = (skipAnimation = false) => {
+        confirmSubmitReportViolations((shouldResolveAcknowledgedViolations) => {
+            openReportSubmitToPopover({
+                shouldResolveAcknowledgedViolations,
+                onSubmitSuccess: (attempt) => {
+                    if (skipAnimation) {
+                        clearSelectedTransactions(true);
+                        return;
+                    }
+                    startSubmittedAnimation(attempt);
+                },
+            });
+        });
+    };
+
+    const openSubmitToPicker = () => {
+        if (!moneyRequestReport || shouldBlockSubmit || !isSubmitPolicy(policy) || showSubmitBlockReason()) {
+            return;
+        }
+        confirmViolationsAndOpenSubmitToPicker();
+    };
+
     const submitExpenseReport = async (skipAnimation = false, menuHidden?: Promise<void>) => {
         if (!moneyRequestReport || shouldBlockSubmit) {
             return;
@@ -321,25 +354,12 @@ function useLifecycleActions({
         const [userBillingGracePeriodEnds, amountOwed, ownerBillingGracePeriodEnd] = await Onyx.multiGet(approveAndSubmitOnyxKeys);
         await menuHidden;
 
-        const submitBlockReason = getSubmitBlockReason(transactions, !!isCardStatementReport);
-        if (submitBlockReason) {
-            showSubmitBlockModal(submitBlockReason, showConfirmModal, translate, shouldShowMarkAsDoneCopy, transactions);
+        if (showSubmitBlockReason()) {
             return;
         }
 
         if (isSubmitPolicy(policy)) {
-            confirmSubmitReportViolations((shouldResolveAcknowledgedViolations) => {
-                openReportSubmitToPopover({
-                    shouldResolveAcknowledgedViolations,
-                    onSubmitSuccess: (attempt) => {
-                        if (skipAnimation) {
-                            clearSelectedTransactions(true);
-                            return;
-                        }
-                        startSubmittedAnimation(attempt);
-                    },
-                });
-            });
+            confirmViolationsAndOpenSubmitToPicker(skipAnimation);
             return;
         }
 
@@ -579,7 +599,18 @@ function useLifecycleActions({
                     }
                 }
 
-                retractReport(moneyRequestReport, chatReport, policy, accountID, email ?? '', hasViolations, isASAPSubmitBetaEnabled, delegateAccountID, isTrackIntentUser, rules);
+                retractReport({
+                    expenseReport: moneyRequestReport,
+                    chatReport,
+                    policy,
+                    currentUserAccountID: accountID,
+                    currentUserEmail: email ?? '',
+                    hasViolations,
+                    isASAPSubmitBetaEnabled,
+                    delegateAccountID,
+                    isTrackIntentUser,
+                    rules,
+                });
             },
         },
         [CONST.REPORT.SECONDARY_ACTIONS.REOPEN]: {
@@ -622,6 +653,7 @@ function useLifecycleActions({
         actions,
         confirmApproval,
         handleSubmitReport: submitExpenseReport,
+        openSubmitToPicker,
         handleUnapproveReport,
         shouldBlockSubmit,
         isBlockSubmitDueToPreventSelfApproval,

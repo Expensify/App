@@ -3,6 +3,7 @@ import {act, render} from '@testing-library/react-native';
 import FormHelpMessage from '@components/FormHelpMessage';
 import SelectionList from '@components/SelectionList';
 
+import {clearSubmitToEmployerReportID} from '@libs/actions/clearSubmitToEmployerReportID';
 import {getSubmitToEmail} from '@libs/PolicyUtils';
 
 import ReportSubmitToContent from '@pages/ReportSubmitToContent';
@@ -28,6 +29,8 @@ mockPersonalDetailsList[2] = {accountID: 2, login: MANAGER_EMAIL, displayName: '
 // `mock`-prefixed so they can be referenced inside the hoisted `useOnyx` jest.mock factory below.
 const mockPersonalDetailsListKey = ONYXKEYS.PERSONAL_DETAILS_LIST;
 const mockLoginsKey = ONYXKEYS.LOGINS;
+const mockEmployerReportKey = ONYXKEYS.RAM_ONLY_SUBMIT_TO_EMPLOYER_REPORT_ID;
+let mockEmployerReportID: string | undefined;
 
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
 jest.mock('@components/SelectionList/ListItem/InviteMemberListItem', () => jest.fn(() => null));
@@ -69,6 +72,8 @@ jest.mock('@hooks/useOnyx', () =>
         switch (key) {
             case mockPersonalDetailsListKey:
                 return [mockPersonalDetailsList];
+            case mockEmployerReportKey:
+                return [mockEmployerReportID];
             case mockLoginsKey:
                 return [{}];
             default:
@@ -113,6 +118,7 @@ jest.mock('@libs/ReportUtils', () => ({
 jest.mock('@hooks/useReportTransactionsAndViolations', () => jest.fn(() => undefined));
 jest.mock('@libs/tokenizedSearch', () => jest.fn(() => []));
 jest.mock('@libs/UserUtils', () => ({expensifyLoginsSelector: jest.fn()}));
+jest.mock('@libs/actions/clearSubmitToEmployerReportID', () => ({clearSubmitToEmployerReportID: jest.fn()}));
 jest.mock('@libs/actions/Search', () => ({search: jest.fn()}));
 
 jest.mock('@userActions/Report', () => ({searchUserInServer: jest.fn()}));
@@ -152,11 +158,34 @@ describe('ReportSubmitToContent', () => {
     const mockedFormHelpMessage = jest.mocked(FormHelpMessage);
 
     beforeEach(() => {
+        mockEmployerReportID = undefined;
+        jest.mocked(clearSubmitToEmployerReportID).mockClear();
         mockedSelectionList.mockClear();
         mockedSubmitReport.mockClear();
         mockedFormHelpMessage.mockClear();
         // Default: the workspace resolves the submitter's own email (the self-referential single-member case).
         jest.mocked(getSubmitToEmail).mockReturnValue(SUBMITTER_EMAIL);
+    });
+
+    it('consumes only the pending request for the picker already open', () => {
+        // Given a pending request for another report
+        mockEmployerReportID = 'another-report';
+        const {rerender} = renderContent();
+        expect(clearSubmitToEmployerReportID).not.toHaveBeenCalled();
+
+        // When retraction succeeds for the report in this picker
+        mockEmployerReportID = report.reportID;
+        rerender(
+            <ReportSubmitToContent
+                report={report}
+                policy={policy}
+                isLoadingReportData={false}
+                onDismiss={jest.fn()}
+            />,
+        );
+
+        // Then closing this picker will not reopen it
+        expect(clearSubmitToEmployerReportID).toHaveBeenCalledTimes(1);
     });
 
     it('does not auto-select any recipient when opening a submit workspace', () => {

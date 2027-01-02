@@ -11,6 +11,7 @@ import {IsInPreloadedTabContext} from '@hooks/useIsInPreloadedTab';
 
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import type * as ReactNavigationNative from '@react-navigation/native';
 import type {ReactNode} from 'react';
 
 import React, {useLayoutEffect, useState} from 'react';
@@ -24,6 +25,12 @@ const REPORT_ID = '1001';
 
 // The global mock never freezes, so it would hide the bug.
 jest.unmock('react-freeze');
+
+// The preloaded tab mounts its header before navigation gives it focus.
+jest.mock('@react-navigation/native', () => ({
+    ...jest.requireActual<typeof ReactNavigationNative>('@react-navigation/native'),
+    useIsFocused: () => false,
+}));
 
 // Mocked so the test can tell the real menu from the placeholder button.
 jest.mock('@components/MoneyReportHeaderKYCDropdown', () => jest.fn(() => null));

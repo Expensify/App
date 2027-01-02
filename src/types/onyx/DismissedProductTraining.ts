@@ -70,6 +70,11 @@ type DismissedProductTraining = {
     [CONST.MERGE_REPORTS_SUGGESTION_TRAINING_MODAL]: DismissedProductTrainingElement;
 
     /**
+     * When user picks an option in the self-submit explainer, or closes it, we store the timestamp here.
+     */
+    [CONST.SELF_SUBMIT_EXPLAINER_TRAINING_MODAL]: DismissedProductTrainingElement;
+
+    /**
      * When user dismisses the agents rules promo banner, we store the timestamp here.
      */
     [CONST.AGENTS_RULES_BANNER]: DismissedProductTrainingElement;

@@ -142,6 +142,7 @@ function mockLifecycleActionsReturn(overrides?: {shouldBlockSubmit?: boolean; is
         },
         confirmApproval: mockLifecycleConfirmApproval,
         handleSubmitReport: mockLifecycleHandleSubmitReport,
+        openSubmitToPicker: jest.fn(),
         handleUnapproveReport: mockLifecycleHandleUnapproveReport,
         shouldBlockSubmit: overrides?.shouldBlockSubmit ?? false,
         isBlockSubmitDueToPreventSelfApproval: overrides?.isBlockSubmitDueToPreventSelfApproval ?? false,
