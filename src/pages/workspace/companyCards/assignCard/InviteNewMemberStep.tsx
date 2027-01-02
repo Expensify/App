@@ -139,6 +139,9 @@ function InviteNewMemberStep({route, currentUserPersonalDetails}: InviteeNewMemb
                 headerTitle={translate('workspace.companyCards.assignCard')}
                 handleBackButtonPress={handleBackButtonPress}
                 enableEdgeToEdgeBottomSafeAreaPadding
+                // Android scrolls to the line being typed only as far as the bottom of this page, so the page can't continue behind the keyboard or the offline indicator
+                shouldKeyboardOffsetBottomSafeAreaPadding={false}
+                shouldMobileOfflineIndicatorStickToBottom={false}
             >
                 <WorkspaceInviteMessageComponent
                     policy={policy}

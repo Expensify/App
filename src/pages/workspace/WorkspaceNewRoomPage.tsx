@@ -5,7 +5,6 @@ import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues, FormValue} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
-import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import RoomNameInput from '@components/RoomNameInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextInput from '@components/TextInput';
@@ -36,11 +35,10 @@ import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/NewRoomForm';
 import type * as OnyxCommon from '@src/types/onyx/OnyxCommon';
 
-import type {Ref} from 'react';
 import type {ValueOf} from 'type-fest';
 
 import {useIsFocused} from '@react-navigation/core';
-import React, {useEffect, useImperativeHandle, useRef, useState} from 'react';
+import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
 function findRoomOption<TValue extends string>(options: Array<{value: TValue}>, value: FormValue | undefined) {
@@ -76,20 +74,12 @@ function EmptyWorkspaceView() {
     );
 }
 
-type WorkspaceNewRoomPageRef = {
-    focus?: () => void;
-    isValidInput?: () => boolean;
-};
-
 type WorkspaceNewRoomPageProps = {
-    /** Forwarded ref to pass to the room name input */
-    ref?: Ref<WorkspaceNewRoomPageRef>;
-
     /** When provided, the workspace picker is hidden and the room is created under this policy */
     policyID?: string;
 };
 
-function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID}: WorkspaceNewRoomPageProps) {
+function WorkspaceNewRoomPage({policyID: lockedPolicyID}: WorkspaceNewRoomPageProps) {
     const isLocked = !!lockedPolicyID;
     const lockedPolicy = usePolicy(lockedPolicyID);
     const styles = useThemeStyles();
@@ -105,12 +95,6 @@ function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID}: WorkspaceNewRoomP
     const [visibility, setVisibility] = useState<ValueOf<typeof CONST.REPORT.VISIBILITY>>(CONST.REPORT.VISIBILITY.RESTRICTED);
     const [writeCapability, setWriteCapability] = useState<ValueOf<typeof CONST.REPORT.WRITE_CAPABILITIES>>(CONST.REPORT.WRITE_CAPABILITIES.ALL);
     const visibilityDescription = translate(`newRoomPage.${visibility}Description`);
-    const roomPageInputRef = useRef<AnimatedTextInputRef | null>(null);
-
-    useImperativeHandle(ref, () => ({
-        focus: () => roomPageInputRef.current?.focus(),
-        isValidInput: () => !!roomPageInputRef.current,
-    }));
 
     const workspaceOptions = getPoliciesForRoomCreation(policies, session?.email)
         .map((policy) => ({
@@ -255,7 +239,6 @@ function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID}: WorkspaceNewRoomP
         <ScreenWrapper
             {...(isLocked
                 ? {
-                      onEntryTransitionEnd: () => roomPageInputRef.current?.focus(),
                       shouldEnableMaxHeight: true,
                       shouldEnableKeyboardAvoidingView: true,
                       enableEdgeToEdgeBottomSafeAreaPadding: true,
@@ -270,8 +253,14 @@ function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID}: WorkspaceNewRoomP
                       keyboardVerticalOffset: headerAreaHeight + variables.tabSelectorButtonHeight + variables.tabSelectorButtonPadding,
                       // Disable the focus trap of this page to activate the parent focus trap in `NewChatSelectorPage`.
                       focusTrapSettings: {active: false},
+                      // Otherwise the room name, the first control here, would get and lose focus and show its required error
+                      shouldMoveAccessibilityFocus: false,
                   })}
             testID="WorkspaceNewRoomPage"
+            // Android scrolls to the line being typed only as far as the bottom of this page, so the page can't continue behind the keyboard or the offline indicator
+            shouldKeyboardOffsetBottomSafeAreaPadding={false}
+            shouldMobileOfflineIndicatorStickToBottom={false}
+            disableOfflineIndicatorSafeAreaPadding
         >
             {isLocked && (
                 <HeaderWithBackButtonAndTitle
@@ -293,7 +282,6 @@ function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID}: WorkspaceNewRoomP
                 >
                     <View style={styles.mb5}>
                         <InputWrapper
-                            ref={roomPageInputRef}
                             InputComponent={RoomNameInput}
                             inputID={INPUT_IDS.ROOM_NAME}
                             isFocused={isFocused}
@@ -374,4 +362,3 @@ function WorkspaceNewRoomPage({ref, policyID: lockedPolicyID}: WorkspaceNewRoomP
 }
 
 export default WorkspaceNewRoomPage;
-export type {WorkspaceNewRoomPageRef};

@@ -91,6 +91,9 @@ type ScreenWrapperProps = Omit<ScreenWrapperContainerProps, 'children'> &
 
         focusTrapSettings?: FocusTrapForScreenProps['focusTrapSettings'];
 
+        /** On mobile web, a screen that opens in the RHP moves focus to its first control for screen readers. Disable it for a tab or step inside another screen, which already does that. */
+        shouldMoveAccessibilityFocus?: boolean;
+
         /** Called when navigated Screen's transition is finished. It does not fire when user exit the page. */
         onEntryTransitionEnd?: () => void;
     };
@@ -113,6 +116,7 @@ function ScreenWrapper({
     shouldKeyboardOffsetBottomSafeAreaPadding: shouldKeyboardOffsetBottomSafeAreaPaddingProp,
     isOfflineIndicatorTranslucent,
     focusTrapSettings,
+    shouldMoveAccessibilityFocus: shouldMoveAccessibilityFocusProp = true,
     ref,
     ...restContainerProps
 }: ScreenWrapperProps) {
@@ -163,7 +167,7 @@ function ScreenWrapper({
     // This is useful e.g. for the RightModalNavigator, where we want to avoid the safe area padding offsetting the offline indicator because we only show the offline indicator on small screens.
     const {isInNarrowPane} = useContext(NarrowPaneContext);
     const isMobileWebNarrowLayout = getPlatform() === CONST.PLATFORM.WEB && isMobile() && shouldUseNarrowLayout;
-    const shouldMoveAccessibilityFocus = isMobileWebNarrowLayout && isInNarrowPane;
+    const shouldMoveAccessibilityFocus = shouldMoveAccessibilityFocusProp && isMobileWebNarrowLayout && isInNarrowPane;
     const shouldHideFromAccessibility = isMobileWebNarrowLayout && !isFocused;
     const {addSafeAreaPadding, showOnSmallScreens, showOnWideScreens} = useContext(ScreenWrapperOfflineIndicatorContext);
     const newAddSafeAreaPadding = isInNarrowPane ? isSmallScreenWidth : addSafeAreaPadding;

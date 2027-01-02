@@ -96,6 +96,9 @@ function InviteNewMemberStep({policy, route, currentUserPersonalDetails, stepNam
             startStepIndex={startStepIndex}
             stepNames={stepNames}
             enableEdgeToEdgeBottomSafeAreaPadding
+            // Android scrolls to the line being typed only as far as the bottom of this page, so the page can't continue behind the keyboard or the offline indicator
+            shouldKeyboardOffsetBottomSafeAreaPadding={false}
+            shouldMobileOfflineIndicatorStickToBottom={false}
         >
             <WorkspaceInviteMessageComponent
                 policy={policy}

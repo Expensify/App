@@ -16,8 +16,6 @@ import KeyboardUtils from '@src/utils/keyboard';
 
 import React, {useEffect, useRef, useState} from 'react';
 
-import type {WorkspaceNewRoomPageRef} from './workspace/WorkspaceNewRoomPage';
-
 import NewChatPage from './NewChatPage';
 import WorkspaceNewRoomPage from './workspace/WorkspaceNewRoomPage';
 
@@ -29,7 +27,6 @@ function NewChatSelectorPage() {
     const [tabBarContainerElement, setTabBarContainerElement] = useState<HTMLElement | null>(null);
     const [activeTabContainerElement, setActiveTabContainerElement] = useState<HTMLElement | null>(null);
     const chatPageInputRef = useRef<AnimatedTextInputRef | null>(null);
-    const roomPageInputRef = useRef<WorkspaceNewRoomPageRef | null>(null);
 
     // Theoretically, the focus trap container element can be null (due to component unmount/remount), so we filter out the null elements
     const containerElements = [headerWithBackBtnContainerElement, tabBarContainerElement, activeTabContainerElement].filter((element) => !!element);
@@ -38,7 +35,7 @@ function NewChatSelectorPage() {
         setActiveTabContainerElement(activeTabElement ?? null);
     };
 
-    // We're focusing the input using internal onPageSelected to fix input focus inconsistencies.
+    // We're focusing the chat search using internal onPageSelected to fix input focus inconsistencies. The room form doesn't focus a field, so all of it stays in sight.
     // More info: https://github.com/Expensify/App/issues/59388
     const onTabSelectFocusHandler = ({index}: {index: number}) => {
         // We requestAnimationFrame since the function is called in the animate block in the web implementation
@@ -48,11 +45,7 @@ function NewChatSelectorPage() {
             if (index === 0) {
                 chatPageInputRef.current?.focus();
             } else if (index === 1) {
-                if (roomPageInputRef.current?.isValidInput?.()) {
-                    roomPageInputRef.current?.focus?.();
-                } else {
-                    KeyboardUtils.dismiss();
-                }
+                KeyboardUtils.dismiss();
             }
         });
     };
@@ -101,7 +94,7 @@ function NewChatSelectorPage() {
                 <TopTab.Screen name={CONST.TAB.NEW_ROOM}>
                     {() => (
                         <TabScreenWithFocusTrapWrapper>
-                            <WorkspaceNewRoomPage ref={roomPageInputRef} />
+                            <WorkspaceNewRoomPage />
                         </TabScreenWithFocusTrapWrapper>
                     )}
                 </TopTab.Screen>
