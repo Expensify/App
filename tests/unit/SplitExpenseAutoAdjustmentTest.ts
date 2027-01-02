@@ -16,6 +16,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
+import getOnyxValue from '../utils/getOnyxValue';
 import {getCurrencyDecimalsLocal, getCurrencySymbolLocal} from '../utils/TestHelper';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
@@ -456,7 +457,17 @@ describe('Split Expense Auto-Adjustment', () => {
             await waitForBatchedUpdates();
 
             // Action: Edit split1 to $3.00
-            updateSplitExpenseAmountField(mockTransaction, 'split1', 300, undefined, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+            updateSplitExpenseAmountField(
+                mockTransaction,
+                await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction?.comment?.originalTransactionID}`),
+                'split1',
+                300,
+                undefined,
+                false,
+                undefined,
+                getCurrencySymbolLocal,
+                getCurrencyDecimalsLocal,
+            );
             await waitForBatchedUpdates();
 
             // Verify
@@ -498,7 +509,17 @@ describe('Split Expense Auto-Adjustment', () => {
             await waitForBatchedUpdates();
 
             // Action: Edit split1 to $5.00
-            updateSplitExpenseAmountField(mockTransaction, 'split1', 500, undefined, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+            updateSplitExpenseAmountField(
+                mockTransaction,
+                await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction?.comment?.originalTransactionID}`),
+                'split1',
+                500,
+                undefined,
+                false,
+                undefined,
+                getCurrencySymbolLocal,
+                getCurrencyDecimalsLocal,
+            );
             await waitForBatchedUpdates();
 
             // Verify: split2 should remain unchanged
@@ -535,7 +556,17 @@ describe('Split Expense Auto-Adjustment', () => {
             await waitForBatchedUpdates();
 
             // Action: Edit split1 to $3.00
-            updateSplitExpenseAmountField(mockTransaction, 'split1', 300, undefined, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+            updateSplitExpenseAmountField(
+                mockTransaction,
+                await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction?.comment?.originalTransactionID}`),
+                'split1',
+                300,
+                undefined,
+                false,
+                undefined,
+                getCurrencySymbolLocal,
+                getCurrencyDecimalsLocal,
+            );
             await waitForBatchedUpdates();
 
             const draftTransaction = await new Promise<OnyxEntry<Transaction>>((resolve) => {
@@ -566,7 +597,17 @@ describe('Split Expense Auto-Adjustment', () => {
             await waitForBatchedUpdates();
 
             // Action: Try to update with NaN amount (simulates user entering just "-")
-            updateSplitExpenseAmountField(mockTransaction, 'split1', NaN, undefined, false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+            updateSplitExpenseAmountField(
+                mockTransaction,
+                await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${mockTransaction?.comment?.originalTransactionID}`),
+                'split1',
+                NaN,
+                undefined,
+                false,
+                undefined,
+                getCurrencySymbolLocal,
+                getCurrencyDecimalsLocal,
+            );
             await waitForBatchedUpdates();
 
             // Verify: Splits should remain unchanged
@@ -768,10 +809,36 @@ describe('Split Expense Auto-Adjustment', () => {
             await waitForBatchedUpdates();
 
             // When the user types $10 into the first split
-            updateSplitExpenseAmountField(draft, 'split1', 1000, distancePolicy(0.5), false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+            updateSplitExpenseAmountField(
+                draft,
+                await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${draft?.comment?.originalTransactionID}`),
+                'split1',
+                1000,
+                distancePolicy(0.5),
+                false,
+                undefined,
+                getCurrencySymbolLocal,
+                getCurrencyDecimalsLocal,
+            );
             await waitForBatchedUpdates();
 
             // Then its tax is 25% of half the $10, and the untouched split keeps its own tax
+            const splitExpenses = await readSplits();
+            expect(splitExpenses.find((split) => split.transactionID === 'split1')?.taxAmount).toBe(100);
+            expect(splitExpenses.find((split) => split.transactionID === 'split2')?.amount).toBe(500);
+        });
+
+        it('uses the distance original transaction it is given, even when that transaction is not stored in Onyx', async () => {
+            // Given a $20 distance expense split in two, whose original transaction only the caller has
+            const draft = createMockDraftTransaction([distanceSplit('split1', 1500, 15), distanceSplit('split2', 500, 5)], 2000);
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SPLIT_TRANSACTION_DRAFT}${ORIGINAL_TRANSACTION_ID}`, draft);
+            await waitForBatchedUpdates();
+
+            // When the user types $10 into the first split
+            updateSplitExpenseAmountField(draft, distanceTransaction(2000), 'split1', 1000, distancePolicy(0.5), false, undefined, getCurrencySymbolLocal, getCurrencyDecimalsLocal);
+            await waitForBatchedUpdates();
+
+            // Then the edit is treated as a distance split: its tax follows the rate and the other split is not evened out
             const splitExpenses = await readSplits();
             expect(splitExpenses.find((split) => split.transactionID === 'split1')?.taxAmount).toBe(100);
             expect(splitExpenses.find((split) => split.transactionID === 'split2')?.amount).toBe(500);

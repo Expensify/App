@@ -478,10 +478,12 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
     };
 
     const onSplitExpenseValueChange = (id: string, value: number, mode: ValueOf<typeof CONST.TAB.SPLIT>) => {
+        const draftOriginalTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${draftTransaction?.comment?.originalTransactionID}`];
         if (mode === CONST.TAB.SPLIT.AMOUNT || mode === CONST.TAB.SPLIT.DATE) {
             const amountInCents = convertToBackendAmount(value);
             updateSplitExpenseAmountField(
                 draftTransaction,
+                draftOriginalTransaction,
                 id,
                 amountInCents,
                 effectivePolicy,
@@ -496,6 +498,7 @@ function DynamicSplitExpensePage({route}: DynamicSplitExpensePageProps) {
             const amountInCents = calculateSplitAmountFromPercentage(transactionDetailsAmount, value);
             updateSplitExpenseAmountField(
                 draftTransaction,
+                draftOriginalTransaction,
                 id,
                 amountInCents,
                 effectivePolicy,

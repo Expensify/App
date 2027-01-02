@@ -1078,6 +1078,7 @@ function updateSplitExpenseField(
 
 function updateSplitExpenseAmountField(
     draftTransaction: OnyxEntry<OnyxTypes.Transaction>,
+    originalTransaction: OnyxEntry<OnyxTypes.Transaction>,
     currentItemTransactionID: string,
     amount: number,
     policy: OnyxEntry<OnyxTypes.Policy>,
@@ -1099,7 +1100,6 @@ function updateSplitExpenseAmountField(
     }
 
     const originalTransactionID = draftTransaction?.comment?.originalTransactionID;
-    const originalTransaction = getAllTransactions()?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`];
     const isDistanceRequest = originalTransaction && isDistanceRequestTransactionUtils(originalTransaction);
     const splitExpenses = draftTransaction.comment?.splitExpenses ?? [];
     const total = getAmount(draftTransaction, undefined, undefined, true, true);
