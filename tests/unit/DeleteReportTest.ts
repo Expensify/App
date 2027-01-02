@@ -49,6 +49,7 @@ describe('actions/Report/DeleteReport', () => {
         };
 
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`, {isOptimisticReport: true});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`, {
             [reportAction.reportActionID]: reportAction,
         });
@@ -59,8 +60,9 @@ describe('actions/Report/DeleteReport', () => {
 
         await waitForBatchedUpdates();
 
-        // Then the report, its actions, and the linked transaction should be deleted
+        // Then the report, its metadata, its actions, and the linked transaction should be deleted
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${reportID}`)).toBeUndefined();
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${reportID}`)).toBeUndefined();
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`)).toBeUndefined();
     });
@@ -77,7 +79,9 @@ describe('actions/Report/DeleteReport', () => {
         };
 
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, parentReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${parentReportID}`, {isOptimisticReport: true});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`, childReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${childReportID}`, {isOptimisticReport: true});
         await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {
             [parentAction.reportActionID]: parentAction,
         });
@@ -87,9 +91,11 @@ describe('actions/Report/DeleteReport', () => {
 
         await waitForBatchedUpdates();
 
-        // Then both the parent and child reports should be deleted
+        // Then both the parent and child reports and their metadata should be deleted
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${parentReportID}`)).toBeUndefined();
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT_METADATA}${childReportID}`)).toBeUndefined();
     });
 
     it('should delete linked IOU reports recursively', async () => {
@@ -113,5 +119,49 @@ describe('actions/Report/DeleteReport', () => {
         // Then both reports should be deleted
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`)).toBeUndefined();
         expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${iouReportID}`)).toBeUndefined();
+    });
+
+    it('should skip missing transaction IDs and nullish actions when deleting child reports', async () => {
+        // Given a report whose actions include an IOU action without a transaction ID, a deleted action, and a child report action
+        const parentReportID = '10';
+        const childReportID = '11';
+        const parentReport = createRandomReport(Number(parentReportID), undefined);
+        const childReport = createRandomReport(Number(childReportID), undefined);
+        const iouActionWithoutTransactionID: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+            ...createRandomReportAction(101),
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            previousMessage: [],
+            message: [{text: '', html: 'iou', type: 'COMMENT'}],
+            originalMessage: {
+                type: CONST.IOU.REPORT_ACTION_TYPE.PAY,
+                IOUTransactionID: '',
+            },
+        };
+        const childReportAction = {
+            ...createRandomReportAction(102),
+            childReportID,
+        };
+
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`, parentReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`, childReport);
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${parentReportID}`, {
+            [iouActionWithoutTransactionID.reportActionID]: iouActionWithoutTransactionID,
+            [childReportAction.reportActionID]: childReportAction,
+            deletedAction: null,
+        });
+
+        const multiSetSpy = jest.spyOn(Onyx, 'multiSet');
+
+        // When we delete the parent report with child reports included
+        deleteReport(parentReportID, true);
+        await waitForBatchedUpdates();
+
+        // Then both reports are deleted and no empty transaction key is written
+        const writtenKeys = multiSetSpy.mock.calls.flatMap(([data]) => Object.keys(data));
+        expect(writtenKeys).not.toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}`);
+        expect(writtenKeys).not.toContain(`${ONYXKEYS.COLLECTION.TRANSACTION}undefined`);
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${parentReportID}`)).toBeUndefined();
+        expect(await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${childReportID}`)).toBeUndefined();
+        multiSetSpy.mockRestore();
     });
 });
