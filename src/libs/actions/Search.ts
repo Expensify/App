@@ -2915,9 +2915,9 @@ function queueBulkEditExpenses(allMatchingQuery: {jsonQuery: string; excludedTra
     );
 }
 
-/** Queues an edit of the given fields on the expenses the user ticked. */
-function queueBulkEditSelectedExpenses(transactionIDs: string[], changes: BulkEditExpensesChanges) {
-    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.BULK_ACTION.EDIT_EXPENSES);
+/** Queues an edit of the given fields on the expenses the user ticked, which are on reportIDs. */
+function queueBulkEditSelectedExpenses(transactionIDs: string[], changes: BulkEditExpensesChanges, reportIDs: string[]) {
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.BULK_ACTION.EDIT_EXPENSES, undefined, reportIDs);
     write(WRITE_COMMANDS.QUEUE_BULK_EDIT_EXPENSES, {transactionIDList: transactionIDs.join(','), bulkActionID, changes: getBulkEditChangesParam(changes)}, onyxData);
 }
 

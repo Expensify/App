@@ -34,7 +34,6 @@ const mockShowConfirmModal = jest.fn();
 let mockFormProps: EditMultipleExpensesFormProps | undefined;
 let mockExcludedTransactions: Record<string, Partial<SelectedTransactionInfo>> = {};
 let mockIsNetworkOffline = false;
-let mockDelegateAccountID: number | undefined;
 
 jest.mock('@pages/Search/SearchEditMultiple/EditMultipleExpensesForm', () => {
     function MockEditMultipleExpensesForm(props: EditMultipleExpensesFormProps) {
@@ -53,7 +52,6 @@ jest.mock('@libs/NetworkState', () => ({
     ...jest.requireActual<Record<string, unknown>>('@libs/NetworkState'),
     getIsOffline: () => mockIsNetworkOffline,
 }));
-jest.mock('@hooks/useDelegateAccountID', () => () => mockDelegateAccountID);
 jest.mock('@hooks/useConfirmModal', () => () => ({showConfirmModal: mockShowConfirmModal}));
 jest.mock('@libs/actions/Search', () => ({
     queueBulkEditExpenses: jest.fn(),
@@ -93,7 +91,6 @@ describe('SearchEditMultiplePage', () => {
         jest.clearAllMocks();
         mockFormProps = undefined;
         mockIsNetworkOffline = false;
-        mockDelegateAccountID = undefined;
         mockExcludedTransactions = {tx2: {reportID: 'report1'}};
         mockShowConfirmModal.mockResolvedValue({action: ModalActions.CONFIRM});
         await Onyx.clear();
@@ -164,19 +161,19 @@ describe('SearchEditMultiplePage', () => {
 
         // Then one request covers both expenses, and the selection is cleared
         expect(queueBulkEditSelectedExpenses).toHaveBeenCalledTimes(1);
-        expect(queueBulkEditSelectedExpenses).toHaveBeenCalledWith(['tx1', 'tx2'], {category: 'Travel', comment: 'Client visit'});
+        expect(queueBulkEditSelectedExpenses).toHaveBeenCalledWith(['tx1', 'tx2'], {category: 'Travel', comment: 'Client visit'}, []);
         expect(updateMultipleMoneyRequests).not.toHaveBeenCalled();
         expect(mockClearSelectedTransactions).toHaveBeenCalled();
     });
 
     it.each([
-        {reason: 'the backend job cannot set one of the fields', changes: {category: 'Travel', created: '2026-01-01'}, offline: false, delegateAccountID: undefined},
-        {reason: 'the user is offline', changes: {category: 'Travel'}, offline: true, delegateAccountID: undefined},
-        {reason: 'a copilot edits them', changes: {category: 'Travel'}, offline: false, delegateAccountID: 2},
-    ])('edits each selected expense on its own when $reason', async ({changes, offline, delegateAccountID}) => {
+        {reason: 'the backend job cannot set one of the fields', changes: {category: 'Travel', created: '2026-01-01'}, offline: false, delegate: undefined},
+        {reason: 'the user is offline', changes: {category: 'Travel'}, offline: true, delegate: undefined},
+        {reason: 'a copilot edits them', changes: {category: 'Travel'}, offline: false, delegate: 'copilot@example.com'},
+    ])('edits each selected expense on its own when $reason', async ({changes, offline, delegate}) => {
         // Given the edit page opened from two selected expenses
         mockIsNetworkOffline = offline;
-        mockDelegateAccountID = delegateAccountID;
+        await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate}});
         await renderPage(false, ['tx1', 'tx2']);
 
         // When the user saves

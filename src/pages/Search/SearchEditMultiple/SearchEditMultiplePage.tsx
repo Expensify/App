@@ -12,10 +12,10 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePersonalPolicy from '@hooks/usePersonalPolicy';
 import type {StartWithLoading} from '@hooks/usePressLoading';
 
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {updateMultipleMoneyRequests} from '@libs/actions/IOU/BulkEdit';
 import {queueBulkEditExpenses, queueBulkEditSelectedExpenses} from '@libs/actions/Search';
 import Navigation from '@libs/Navigation/Navigation';
-import {getIsOffline} from '@libs/NetworkState';
 import {isReportApproved, isSettled} from '@libs/ReportUtils';
 import {getAllMatchingExpenseActionQuery, getSearchBulkEditExpenseOwnerAccountID, getSearchBulkEditPolicyID} from '@libs/SearchUIUtils';
 
@@ -24,6 +24,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {TransactionChanges} from '@src/types/onyx/Transaction';
 
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import React, {useState} from 'react';
 import Onyx from 'react-native-onyx';
 
@@ -63,6 +64,7 @@ function SearchEditMultiplePage() {
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const personalPolicy = usePersonalPolicy();
     const delegateAccountID = useDelegateAccountID();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [activePolicyID] = useOnyx(ONYXKEYS.NVP_ACTIVE_POLICY_ID);
     const [draftTransaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${CONST.IOU.OPTIMISTIC_BULK_EDIT_TRANSACTION_ID}`);
@@ -193,10 +195,13 @@ function SearchEditMultiplePage() {
             }
         }
 
-        // The job can't set the other fields or record who acted for the owner, so those edits go one by one.
-        const canQueueBulkEdit = selectedTransactionIDs.length > 1 && !getIsOffline() && !delegateAccountID && Object.keys(changes).every((field) => BULK_EDIT_FIELDS.has(field));
+        // The job can't set the other fields, so those edits go one by one.
+        const canQueueBulkEdit = canQueueBulkAction(selectedTransactionIDs.length, isActingAsDelegate) && Object.keys(changes).every((field) => BULK_EDIT_FIELDS.has(field));
         if (canQueueBulkEdit) {
-            queueBulkEditSelectedExpenses(selectedTransactionIDs, changes);
+            const reportIDs = selectedTransactionContexts
+                .map(({report}) => report?.reportID)
+                .filter((reportID): reportID is string => !!reportID && reportID !== CONST.REPORT.UNREPORTED_REPORT_ID);
+            queueBulkEditSelectedExpenses(selectedTransactionIDs, changes, [...new Set(reportIDs)]);
             clearSelectionAndDismiss();
             return;
         }

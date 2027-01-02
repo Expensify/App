@@ -106,7 +106,7 @@ describe('BulkAction actions', () => {
     test('queueBulkEditSelectedExpenses sends every expense in one request', async () => {
         // Given two expenses to be edited
         // When they are queued with a category and a description
-        queueBulkEditSelectedExpenses(['1', '2'], {category: 'Travel', comment: '*Client* visit'});
+        queueBulkEditSelectedExpenses(['1', '2'], {category: 'Travel', comment: '*Client* visit'}, ['3']);
         await waitForBatchedUpdates();
 
         // Then one request lists both expenses, with the description as the HTML the backend stores

@@ -567,7 +567,7 @@ describe('SearchEditMultiplePage', () => {
         await waitForBatchedUpdatesWithAct();
         fireEvent.press(screen.getByText('Save'));
         await waitForBatchedUpdatesWithAct();
-        expect(queueBulkEditSelectedExpenses).toHaveBeenCalledWith([OPEN_TRANSACTION_ID, actionlessTransactionID], {merchant: 'Starbucks'});
+        expect(queueBulkEditSelectedExpenses).toHaveBeenCalledWith([OPEN_TRANSACTION_ID, actionlessTransactionID], {merchant: 'Starbucks'}, [OPEN_REPORT_ID]);
     });
 
     it('shows the currency on the amount input and saves a picked currency', async () => {
