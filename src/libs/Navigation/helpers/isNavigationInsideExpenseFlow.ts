@@ -1,6 +1,7 @@
 /**
  * Tells whether a navigation that removes the first screen of an expense flow still keeps the user in the flow, so the "Discard changes?"
- * prompt shouldn't ask. The flow is told apart from other flows by the `transactionID` of the expense it creates.
+ * prompt shouldn't ask. The flow is told apart from other flows by the `transactionID` of the expense it creates. Flows without a
+ * transaction pass `isRouteInFlow` to name their own screens.
  */
 import {isRecord} from '@libs/ObjectUtils';
 
@@ -35,12 +36,8 @@ function getTransactionIDFromRouteParams(params: unknown): string | undefined {
     return getTransactionIDFromRouteParams(params.params);
 }
 
-function doesStateContainRoute(state: PartialState<NavigationState>, routeToMatch: GuardedRoute, transactionID: string | undefined): boolean {
-    return state.routes.some(
-        (route) =>
-            (route.name === routeToMatch.name && (transactionID === undefined || getTransactionIDFromRouteParams(route.params) === transactionID)) ||
-            (isNavigationStateWithRoutes(route.state) && doesStateContainRoute(route.state, routeToMatch, transactionID)),
-    );
+function doesStateContainRoute(state: PartialState<NavigationState>, isMatchingRoute: (route: GuardedRoute) => boolean): boolean {
+    return state.routes.some((route) => isMatchingRoute(route) || (isNavigationStateWithRoutes(route.state) && doesStateContainRoute(route.state, isMatchingRoute)));
 }
 
 /**
@@ -50,8 +47,10 @@ function doesStateContainRoute(state: PartialState<NavigationState>, routeToMatc
  * - `Navigation.goBack(route)` replaces the current screen (REPLACE) when the route it goes back to isn't in the stack yet. Inside the
  *   flow's own stack and for the same expense, the user is still in the flow. For example, the header back on the confirmation of a
  *   dropped receipt opens the Scan step.
+ *
+ * @param isRouteInFlow - tells which routes of a restored state belong to the flow. By default only the guarded screen for the same expense does.
  */
-function isNavigationInsideExpenseFlow(action: NavigationAction, route: GuardedRoute, stack: GuardedStack | undefined): boolean {
+function isNavigationInsideExpenseFlow(action: NavigationAction, route: GuardedRoute, stack: GuardedStack | undefined, isRouteInFlow?: (route: GuardedRoute) => boolean): boolean {
     if (action.type === CONST.NAVIGATION.ACTION_TYPE.REPLACE) {
         // A screen of the same stack opened for another expense still loses this one
         const guardedTransactionID = getTransactionIDFromRouteParams(route.params);
@@ -71,7 +70,12 @@ function isNavigationInsideExpenseFlow(action: NavigationAction, route: GuardedR
         return false;
     }
 
-    return doesStateContainRoute(action.payload, route, getTransactionIDFromRouteParams(route.params));
+    const transactionID = getTransactionIDFromRouteParams(route.params);
+    const isGuardedRoute = (restoredRoute: GuardedRoute) =>
+        restoredRoute.name === route.name && (transactionID === undefined || getTransactionIDFromRouteParams(restoredRoute.params) === transactionID);
+
+    return doesStateContainRoute(action.payload, isRouteInFlow ?? isGuardedRoute);
 }
 
 export default isNavigationInsideExpenseFlow;
+export type {GuardedRoute};

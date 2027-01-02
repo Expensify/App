@@ -25,6 +25,7 @@ import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import type {Route as Routes} from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
 
@@ -33,6 +34,8 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import {View} from 'react-native';
+
+import useReportFieldDraftDiscardGuard from './useReportFieldDraftDiscardGuard';
 
 type FieldsValueSettingsPageProps = {
     policy: OnyxEntry<Policy>;
@@ -53,6 +56,10 @@ function FieldsValueSettingsPage({policy, policyID, valueIndex, reportFieldID, i
     const {showConfirmModal} = useConfirmModal();
     const [formDraft] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM_DRAFT);
     const {canWrite, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, policyFeature);
+    const isCreatingField = !reportFieldID;
+    const backToRoute = isCreatingField ? (isInvoicePage ? ROUTES.WORKSPACE_INVOICE_FIELDS_LIST_VALUES : ROUTES.WORKSPACE_REPORT_FIELDS_LIST_VALUES).getRoute(policyID) : undefined;
+
+    useReportFieldDraftDiscardGuard(policyID, isInvoicePage, isCreatingField);
 
     let reportFieldValue: string;
     let reportFieldDisabledValue: boolean;
@@ -87,7 +94,7 @@ function FieldsValueSettingsPage({policy, policyID, valueIndex, reportFieldID, i
                 disabledListValues: formDraft?.disabledListValues ?? [],
             });
         }
-        Navigation.goBack();
+        Navigation.goBack(backToRoute);
     };
 
     const showDeleteModal = () => {
@@ -135,7 +142,10 @@ function FieldsValueSettingsPage({policy, policyID, valueIndex, reportFieldID, i
                 style={styles.defaultModalContainer}
                 testID={testID}
             >
-                <HeaderWithBackButtonAndTitle title={currentValueName ?? oldValueName} />
+                <HeaderWithBackButtonAndTitle
+                    title={currentValueName ?? oldValueName}
+                    onBackButtonPress={() => Navigation.goBack(backToRoute)}
+                />
                 <View style={styles.flexGrow1}>
                     <View style={[styles.mt2, styles.mh5]}>
                         <View style={[styles.flexRow, styles.mb5, styles.mr2, styles.alignItemsCenter, styles.justifyContentBetween]}>

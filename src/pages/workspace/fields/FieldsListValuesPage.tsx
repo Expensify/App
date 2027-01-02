@@ -49,6 +49,8 @@ import type {ValueOf} from 'type-fest';
 import React from 'react';
 import {View} from 'react-native';
 
+import useReportFieldDraftDiscardGuard from './useReportFieldDraftDiscardGuard';
+
 type FieldsListValuesPageProps = {
     policy: OnyxEntry<Policy>;
     policyID: string;
@@ -56,6 +58,7 @@ type FieldsListValuesPageProps = {
     isInvoicePage: boolean;
     featureName: ValueOf<typeof CONST.POLICY.MORE_FEATURES>;
     policyFeature: PolicyFeature;
+    createRoute: Routes;
     getValueSettingsRoute: (isInvoiceRoute: boolean, policyID: string, valueIndex: number, reportFieldID?: string) => Routes;
     getAddValueRoute: (isInvoiceRoute: boolean, policyID: string, reportFieldID?: string) => Routes;
     testID: string;
@@ -84,7 +87,18 @@ function FieldsListValuesTableHeader({headerButtons, shouldDisplayButtonsInSepar
     );
 }
 
-function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, featureName, policyFeature, getValueSettingsRoute, getAddValueRoute, testID}: FieldsListValuesPageProps) {
+function FieldsListValuesPage({
+    policy,
+    policyID,
+    reportFieldID,
+    isInvoicePage,
+    featureName,
+    policyFeature,
+    createRoute,
+    getValueSettingsRoute,
+    getAddValueRoute,
+    testID,
+}: FieldsListValuesPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     // We need to use isSmallScreenWidth instead of shouldUseNarrowLayout here to use the mobile selection mode on small screens only
@@ -95,6 +109,10 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
     const isMobileSelectionModeEnabled = useMobileSelectionMode();
     const {showConfirmModal} = useConfirmModal();
     const {canWrite, withReadOnlyFallback} = usePolicyFeatureWriteAccess(policy, policyFeature);
+    const isCreatingField = !reportFieldID;
+    const backToRoute = isCreatingField ? createRoute : undefined;
+
+    useReportFieldDraftDiscardGuard(policyID, isInvoicePage, isCreatingField);
 
     const reportField = reportFieldID ? policy?.fieldList?.[getReportFieldKey(reportFieldID)] : undefined;
     const isImportedReportField = isReportFieldImportedFromIntegration(reportField, policy);
@@ -174,7 +192,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
 
     useSearchBackPress({
         onClearSelection: clearTableSelection,
-        onNavigationCallBack: () => Navigation.goBack(),
+        onNavigationCallBack: () => Navigation.goBack(backToRoute),
     });
 
     const icons = useMemoizedLazyExpensifyIcons(['Checkmark', 'Close', 'Plus', 'Trashcan']);
@@ -379,7 +397,7 @@ function FieldsListValuesPage({policy, policyID, reportFieldID, isInvoicePage, f
                             turnOffMobileSelectionMode();
                             return;
                         }
-                        Navigation.goBack();
+                        Navigation.goBack(backToRoute);
                     }}
                 >
                     {!shouldDisplayButtonsInSeparateLine && headerButtons}

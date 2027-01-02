@@ -23,6 +23,7 @@ import {renameReportFieldsListValue} from '@userActions/Policy/ReportField';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/WorkspaceReportFieldForm';
 import type {Policy} from '@src/types/onyx';
 
@@ -31,6 +32,8 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 import {Keyboard} from 'react-native';
+
+import useReportFieldDraftDiscardGuard from './useReportFieldDraftDiscardGuard';
 
 type FieldsEditValuePageProps = {
     policy: OnyxEntry<Policy>;
@@ -47,6 +50,10 @@ function FieldsEditValuePage({policy, policyID, valueIndex, featureName, policyF
     const {inputCallbackRef} = useAutoFocusInput(true);
     const [formDraft] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM_DRAFT);
     const {canWrite} = usePolicyFeatureWriteAccess(policy, policyFeature);
+    const isInvoiceField = featureName === CONST.POLICY.MORE_FEATURES.ARE_INVOICE_FIELDS_ENABLED;
+    const valueSettingsRoute = (isInvoiceField ? ROUTES.WORKSPACE_INVOICE_FIELDS_VALUE_SETTINGS : ROUTES.WORKSPACE_REPORT_FIELDS_VALUE_SETTINGS).getRoute(policyID, valueIndex);
+
+    useReportFieldDraftDiscardGuard(policyID, isInvoiceField);
 
     const currentValueName = formDraft?.listValues?.[valueIndex] ?? '';
 
@@ -63,7 +70,7 @@ function FieldsEditValuePage({policy, policyID, valueIndex, featureName, policyF
             });
         }
         Keyboard.dismiss();
-        Navigation.goBack();
+        Navigation.goBack(valueSettingsRoute);
     };
 
     return (
@@ -79,7 +86,10 @@ function FieldsEditValuePage({policy, policyID, valueIndex, featureName, policyF
                 testID={testID}
                 shouldEnableMaxHeight
             >
-                <HeaderWithBackButtonAndTitle title={translate('workspace.reportFields.editValue')} />
+                <HeaderWithBackButtonAndTitle
+                    title={translate('workspace.reportFields.editValue')}
+                    onBackButtonPress={() => Navigation.goBack(valueSettingsRoute)}
+                />
                 <FormProvider
                     shouldConstrainWebContentHeight
                     submitFlexEnabled={false}

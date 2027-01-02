@@ -28,6 +28,7 @@ function InvoiceFieldsListValuesPage({
             isInvoicePage
             featureName={CONST.POLICY.MORE_FEATURES.ARE_INVOICE_FIELDS_ENABLED}
             policyFeature={CONST.POLICY.POLICY_FEATURE.MORE_FEATURES}
+            createRoute={ROUTES.WORKSPACE_INVOICE_FIELDS_CREATE.getRoute(policyID)}
             getValueSettingsRoute={(isInvoiceRoute, id, valueIndex, fieldID) =>
                 isInvoiceRoute
                     ? ROUTES.WORKSPACE_INVOICE_FIELDS_VALUE_SETTINGS.getRoute(id, valueIndex, fieldID)

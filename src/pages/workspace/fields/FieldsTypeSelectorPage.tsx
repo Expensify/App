@@ -25,6 +25,8 @@ import type {ValueOf} from 'type-fest';
 import React from 'react';
 import {View} from 'react-native';
 
+import useReportFieldDraftDiscardGuard from './useReportFieldDraftDiscardGuard';
+
 type FieldsTypeSelectorPageProps = {
     policyID: string;
     currentType?: PolicyReportFieldType;
@@ -47,6 +49,8 @@ function getDefaultInitialValueForReportFieldType(type: PolicyReportFieldType): 
 function FieldsTypeSelectorPage({policyID, currentType, featureName, createRoute, subtitleKey, testID}: FieldsTypeSelectorPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+
+    useReportFieldDraftDiscardGuard(policyID, featureName === CONST.POLICY.MORE_FEATURES.ARE_INVOICE_FIELDS_ENABLED);
 
     const selectType = (item: ReportFieldItemType) => {
         if (item.value !== currentType) {

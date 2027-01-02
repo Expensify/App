@@ -7,6 +7,7 @@ import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScreenWrapper from '@components/ScreenWrapper';
 import TextPicker from '@components/TextPicker';
 
+import useDiscardChangesConfirmation from '@hooks/useDiscardChangesConfirmation';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
@@ -17,7 +18,14 @@ import {addErrorMessage} from '@libs/ErrorUtils';
 import {hasCircularReferences} from '@libs/Formula';
 import Navigation from '@libs/Navigation/Navigation';
 import {isRequiredFulfilled} from '@libs/ValidationUtils';
-import {getExistingReportFieldByName, getReportFieldsForTarget, getUnsupportedReportFieldFormulaParts, hasFormulaPartsInInitialValue} from '@libs/WorkspaceReportFieldUtils';
+import {
+    getExistingReportFieldByName,
+    getReportFieldsForTarget,
+    getUnsupportedReportFieldFormulaParts,
+    hasFormulaPartsInInitialValue,
+    hasUnsavedReportFieldDraft,
+    isReportFieldDraftRoute,
+} from '@libs/WorkspaceReportFieldUtils';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import InitialListValueSelector from '@pages/workspace/reports/InitialListValueSelector';
@@ -66,6 +74,16 @@ function CreateFieldsPage({policy, policyID, isInvoiceField, listValuesRoute, ge
 
     const [policyReportIDs] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {selector: policyReportIDsSelector});
 
+    // Add field is the first screen of the create flow, so it keeps guarding the draft while List values, Type or Initial value is open on top of it.
+    // Closing the RHP from any of those steps asks first, and going Back between steps doesn't.
+    const {suppressDiscardPrompt} = useDiscardChangesConfirmation({
+        getHasUnsavedChanges: () => hasUnsavedReportFieldDraft(formDraft),
+        onConfirm: () => setInitialCreateReportFieldsForm(),
+        onTabSwitchDiscard: () => setInitialCreateReportFieldsForm(),
+        shouldPromptWhenUnfocused: true,
+        isRouteInFlow: (route) => isReportFieldDraftRoute(route, policyID, isInvoiceField),
+    });
+
     const availableListValuesLength = (formDraft?.[INPUT_IDS.DISABLED_LIST_VALUES] ?? []).filter((disabledListValue) => !disabledListValue).length;
 
     const submitForm = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM>) => {
@@ -82,6 +100,8 @@ function CreateFieldsPage({policy, policyID, isInvoiceField, listValuesRoute, ge
             reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion(),
         });
         setInitialCreateReportFieldsForm();
+        // The draft is cleared asynchronously, so mute the prompt for this intentional close
+        suppressDiscardPrompt();
         Navigation.goBack();
     };
 

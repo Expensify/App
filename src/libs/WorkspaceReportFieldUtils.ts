@@ -4,6 +4,9 @@ import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 import CONST from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import type ONYXKEYS from '@src/ONYXKEYS';
+import SCREENS from '@src/SCREENS';
+import type {WorkspaceReportFieldForm} from '@src/types/form';
+import INPUT_IDS from '@src/types/form/WorkspaceReportFieldForm';
 import type {InputID} from '@src/types/form/WorkspaceReportFieldForm';
 import type {Policy} from '@src/types/onyx';
 import type {PolicyReportField, PolicyReportFieldType} from '@src/types/onyx/Policy';
@@ -15,6 +18,7 @@ import {deepEqual} from 'fast-equals';
 
 import {addErrorMessage} from './ErrorUtils';
 import {FORMULA_PART_TYPES, parse} from './FormulaParser';
+import {isRecord} from './ObjectUtils';
 import {isRequiredFulfilled} from './ValidationUtils';
 
 /**
@@ -262,6 +266,44 @@ function getUnsupportedReportFieldFormulaParts(initialValue?: string): string[] 
 }
 
 /**
+ * Whether the draft of a report or invoice field being created holds anything the user would lose by leaving the create flow.
+ */
+function hasUnsavedReportFieldDraft(formDraft: OnyxEntry<Partial<WorkspaceReportFieldForm>>): boolean {
+    return !!formDraft?.[INPUT_IDS.NAME] || !!formDraft?.[INPUT_IDS.TYPE] || !!formDraft?.[INPUT_IDS.INITIAL_VALUE] || !!formDraft?.[INPUT_IDS.LIST_VALUES]?.length;
+}
+
+const REPORT_FIELD_CREATE_FLOW_SCREENS = new Set<string>([
+    SCREENS.WORKSPACE.REPORT_FIELDS_CREATE,
+    SCREENS.WORKSPACE.REPORT_FIELDS_TYPE_SELECTOR,
+    SCREENS.WORKSPACE.REPORT_FIELDS_LIST_VALUES,
+    SCREENS.WORKSPACE.REPORT_FIELDS_ADD_VALUE,
+    SCREENS.WORKSPACE.REPORT_FIELDS_VALUE_SETTINGS,
+    SCREENS.WORKSPACE.REPORT_FIELDS_EDIT_VALUE,
+    SCREENS.WORKSPACE.DYNAMIC_REPORT_FIELDS_INITIAL_LIST_VALUE,
+]);
+
+const INVOICE_FIELD_CREATE_FLOW_SCREENS = new Set<string>([
+    SCREENS.WORKSPACE.INVOICE_FIELDS_CREATE,
+    SCREENS.WORKSPACE.INVOICE_FIELDS_TYPE_SELECTOR,
+    SCREENS.WORKSPACE.INVOICE_FIELDS_LIST_VALUES,
+    SCREENS.WORKSPACE.INVOICE_FIELDS_ADD_VALUE,
+    SCREENS.WORKSPACE.INVOICE_FIELDS_VALUE_SETTINGS,
+    SCREENS.WORKSPACE.INVOICE_FIELDS_EDIT_VALUE,
+    SCREENS.WORKSPACE.DYNAMIC_INVOICE_FIELDS_INITIAL_LIST_VALUE,
+]);
+
+/**
+ * Whether a route is one of the screens in the create flow of a new report or invoice field in this workspace.
+ * Moving between them (for example via browser back/forward after a refresh) keeps the same draft.
+ */
+function isReportFieldDraftRoute(route: {name: string; params?: unknown}, policyID: string, isInvoiceField: boolean): boolean {
+    if (!isRecord(route.params) || route.params.policyID !== policyID || !!route.params.reportFieldID) {
+        return false;
+    }
+    return isInvoiceField ? INVOICE_FIELD_CREATE_FLOW_SCREENS.has(route.name) : REPORT_FIELD_CREATE_FLOW_SCREENS.has(route.name);
+}
+
+/**
  * Returns the options a report should keep when its policy field is deleted, or `undefined` to leave the report as-is.
  * Pass `shouldKeepHiddenFieldsHidden` as true only for approved reports, so a hidden field stays hidden like Auth does.
  */
@@ -338,5 +380,7 @@ export {
     isReportFieldTargetValid,
     getReportFieldsForTarget,
     isReportFieldImportedFromIntegration,
+    hasUnsavedReportFieldDraft,
+    isReportFieldDraftRoute,
     getPreservedListFieldOptions,
 };
