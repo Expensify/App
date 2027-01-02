@@ -9,10 +9,12 @@ import {useSearchQueryContext, useSearchResultsContext, useSearchSelectionAction
 import {
     addSelectedGroupsFilter,
     getFullyDeletedGroupKeysByTransactionID,
+    getGroupExportScope,
     getRowsCheckedInExcludedGroups,
     getTemplateGroupExportQuery,
     getUngroupedTemplateExportQuery,
     getUncheckedRowsOfGroupEntries,
+    isGroupSelection,
     mergeRowsIntoPartlyLoadedGroups,
     TEMPLATE_EXPORTABLE_GROUP_BYS,
 } from '@components/Search/selectionBuilders';
@@ -264,36 +266,6 @@ function getRestrictedPolicyID(
                     currentUserAccountID,
                 ),
         );
-}
-
-function isGroupSelection(key: string, transaction: SelectedTransactions[string]): boolean {
-    // Where groups share expenses, a row can be checked through another group's header while stored under a group it was checked in on its own
-    return key.startsWith(CONST.SEARCH.GROUP_PREFIX) || (!!transaction.isSelectedViaGroup && !!transaction.groupKey) || !!transaction.otherGroupChecks;
-}
-
-/**
- * How a selection on a grouped search has to be exported.
- *
- * Selecting a group stores its loaded children with isSelectedViaGroup. The group key is only stored when no children are loaded.
- * Use isGroupSelection rather than the key prefix so exports include every item matching the group filter.
- *
- * `transactionIDList` drops the rows covered by that filter and keeps the rows the user ticked individually
- * alongside them.
- */
-function getGroupExportScope(queryJSON: SearchQueryJSON | undefined, selectedTransactions: SelectedTransactions): {isGroupExport: boolean; transactionIDList: string[]} {
-    const selectedTransactionsKeys = Object.keys(selectedTransactions);
-    const isGroupExport = !!queryJSON?.groupBy && Object.entries(selectedTransactions).some(([key, transaction]) => isGroupSelection(key, transaction));
-    return {
-        isGroupExport,
-        transactionIDList: isGroupExport ? selectedTransactionsKeys.filter((key) => !isGroupSelection(key, selectedTransactions[key])) : selectedTransactionsKeys,
-    };
-}
-
-/** The expenses unchecked out of the selected groups checked while collapsed, which a group's filter would still match. */
-function getUncheckedTransactionIDs(selectedTransactions: SelectedTransactions): string[] {
-    return Object.values(getUncheckedRowsOfGroupEntries(selectedTransactions))
-        .map((transaction) => transaction.transaction?.transactionID)
-        .filter((transactionID): transactionID is string => !!transactionID);
 }
 
 /**
@@ -842,8 +814,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     // Use currentSearchResults, not the lastNonEmpty fallback: the export scope must reflect the query on screen now,
     // so an empty current result yields no selection rather than one derived from the previous query's settlements.
     const expensifyCardStatementSelection = useMemo(
-        () => getExpensifyCardStatementSelection(queryJSON, selectedTransactions, currentSearchResults?.data),
-        [queryJSON, currentSearchResults?.data, selectedTransactions],
+        () => getExpensifyCardStatementSelection(queryJSON, selectedTransactions, excludedTransactions, currentSearchResults?.data),
+        [queryJSON, currentSearchResults?.data, selectedTransactions, excludedTransactions],
     );
 
     const {exportExpensifyCardStatementPDF, exportExpensifyCardSettlementsCSV} = useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelection});
@@ -922,7 +894,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                     true,
                 );
             } else {
-                const {isGroupExport, transactionIDList} = getGroupExportScope(queryJSON, selectedTransactions);
+                const {isGroupExport, transactionIDList} = getGroupExportScope(queryJSON, selectedTransactions, excludedTransactions);
                 const groupExportQueryJSON = isGroupExport && queryJSON ? getTemplateGroupExportQuery(queryJSON, selectedTransactions, currentSearchResults?.data) : undefined;
                 if (isGroupExport && !groupExportQueryJSON) {
                     showDownloadErrorModal();
@@ -952,6 +924,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             hasOnlyEmptyReports,
             emptyReports.length,
             selectedTransactions,
+            excludedTransactions,
             isOffline,
             showOfflineModal,
             showDownloadErrorModal,
@@ -1116,7 +1089,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 return;
             }
 
-            const {isGroupExport, transactionIDList} = getGroupExportScope(queryJSON, selectedTransactions);
+            const {isGroupExport, transactionIDList, excludedTransactionIDList} = getGroupExportScope(queryJSON, selectedTransactions, excludedTransactions);
             let didFail = false;
             const reportIDList = selectedReports.length > 0 ? selectedReportIDs : selectedTransactionReportIDs;
             const queryJSONToExport = isGroupExport && queryJSON ? addSelectedGroupsFilter(queryJSON, selectedTransactions, currentSearchResults?.data) : queryJSON;
@@ -1126,8 +1099,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             }
             const exportParameters = getCSVExportParameters(isBasicExport, queryJSONToExport);
             const searchViolationNameList = isGroupExport && transactionIDList.length > 0 && queryJSON?.groupBy === CONST.SEARCH.GROUP_BY.VIOLATION ? getSearchViolationNames(queryJSON) : [];
-            // The groups' filter still matches the expenses unchecked out of the groups checked while collapsed, so they are left out by ID
-            const excludedTransactionIDList = isGroupExport ? getUncheckedTransactionIDs(selectedTransactions) : [];
             await exportSearchItemsToCSV(
                 {
                     jsonQuery: exportParameters.jsonQuery,
@@ -2295,10 +2266,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 doAllSelectedItemsBelongToCADPolicies,
                 hasCardEnabledAdminPolicy,
             );
-            // A template export can't leave expenses out, which Select all with unchecked expenses and a group with expenses unchecked out of it both need
-            const shouldHideTemplateExports =
-                ((isExpenseType || isExpenseReportType) && areAllMatchingItemsSelected && Object.keys(excludedTransactions).length > 0) ||
-                getUncheckedTransactionIDs(selectedTransactions).length > 0;
+            // Not every template is confirmed to leave expenses out, so an export could include the ones unchecked under Select all or out of a checked group
+            const shouldHideTemplateExports = !isEmptyObject(excludedTransactions) || !isEmptyObject(getUncheckedRowsOfGroupEntries(selectedTransactions));
             const availableCustomTemplates = shouldHideTemplateExports
                 ? customTemplates.filter((template) => template.templateName === CONST.REPORT.EXPORT_OPTIONS.DOWNLOAD_CSV)
                 : customTemplates;

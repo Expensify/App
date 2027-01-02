@@ -645,13 +645,36 @@ describe('useSearchBulkActions - Download report', () => {
         });
 
         // The settlement is backend-marked exportable (makeSettlementGroup defaults canExportStatement), so the action shows.
-        expect(getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, mockSelectedTransactions, mockCurrentSearchResults?.data)).toBeDefined();
+        expect(getExpensifyCardStatementSelection(expensifyCardStatementQueryJSON, mockSelectedTransactions, {}, mockCurrentSearchResults?.data)).toBeDefined();
 
         const {result} = renderHookWithProvider(() => useSearchBulkActions({queryJSON: expensifyCardStatementQueryJSON}));
 
         await waitFor(() => {
             expect(getDownloadStatementPDFOption(result.current.headerButtonsOptions)).toBeDefined();
         });
+    });
+
+    it('should not offer Export as PDF once an expense is unchecked from a settlement checked from its header while it still loads', async () => {
+        // Given a settlement of three with two expenses loaded, checked from its header, then one of them unchecked, so the header check stands for the rest
+        const groupKey = `${CONST.SEARCH.GROUP_PREFIX}123`;
+        mockSelectedTransactions = {
+            txn1: makeSelectedTransaction({groupKey, reportID: undefined, isSelectedViaGroup: true, claimedGroupCount: 3}),
+        };
+        mockExcludedTransactions = {
+            txn0: makeSelectedTransaction({groupKey, reportID: undefined}),
+        };
+        mockCurrentSearchResults = makeCurrentSearchResults({
+            [groupKey]: makeSettlementGroup({count: 3}),
+        });
+
+        // When the bulk actions are built
+        const {result} = renderHookWithProvider(() => useSearchBulkActions({queryJSON: expensifyCardStatementQueryJSON}));
+
+        // Then Export as PDF is not offered, since the statement covers the whole settlement and would include the unchecked expense
+        await waitFor(() => {
+            expect(result.current.headerButtonsOptions).toBeDefined();
+        });
+        expect(getDownloadStatementPDFOption(result.current.headerButtonsOptions)).toBeUndefined();
     });
 
     it('should request an Expensify Card statement PDF when Export as PDF is triggered', async () => {

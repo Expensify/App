@@ -9,7 +9,7 @@ import type {SearchData, SearchSelectionActionsValue, SearchSelectionContextValu
 
 import {useSearchQueryContext, useSearchSelectionActions, useSearchSelectionContext} from './SearchContext';
 import {SearchSelectionActionsContext, SearchSelectionClearGenerationContext, SearchSelectionContext} from './SearchContextDefinitions';
-import {deriveSelectedReports, getClaimedGroupKeys, isRowChecked, releaseGroupChecks} from './selectionBuilders';
+import {deriveSelectedReports, getClaimedGroupKeys, getExclusionsOfStandingGroupClaims, getGroupClaims, isRowChecked, releaseGroupChecks} from './selectionBuilders';
 
 type SearchSelectionProviderProps = {
     children: React.ReactNode;
@@ -175,7 +175,10 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                     }
                 }
             } else if (!areAllMatchingItemsSelected) {
-                excludedTransactions = {};
+                // Select all's exclusions go with it. Without it, only those of a standing header check are kept.
+                const excludedFromGroupClaims = options?.excludedFromGroupClaims;
+                const candidateExclusions = excludedFromGroupClaims ? {...excludedTransactions, ...excludedFromGroupClaims} : excludedTransactions;
+                excludedTransactions = prevState.areAllMatchingItemsSelected ? {} : getExclusionsOfStandingGroupClaims(candidateExclusions, selectedTransactions);
             }
 
             return {
@@ -282,7 +285,7 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                 const partialGroupKeys = new Set<string>(
                     isDeleted ? [] : [...(removedGroupKey && isGroupEntry(removedGroupKey) ? [removedGroupKey] : []), ...getClaimedGroupKeys(removedTransaction)],
                 );
-                const newSelectedTransactions = Object.entries(prevState.selectedTransactions).reduce((acc, [key, value]) => {
+                newState.selectedTransactions = Object.entries(prevState.selectedTransactions).reduce((acc, [key, value]) => {
                     if (key === transactionID) {
                         return acc;
                     }
@@ -293,12 +296,25 @@ function createSelectionActions(setSelectionState: React.Dispatch<React.SetState
                             : remainingValue;
                     return acc;
                 }, {} as SelectedTransactions);
-                newState.selectedTransactions = newSelectedTransactions;
             }
             if (hasExcludedTransactions) {
                 const newExcludedTransactions = {...prevState.excludedTransactions};
-                delete newExcludedTransactions[transactionID];
-                newState.excludedTransactions = newExcludedTransactions;
+                const exclusion = newExcludedTransactions[transactionID];
+                const exclusionGroupKey = exclusion?.groupKey;
+                const leftAtGroupCount =
+                    !prevState.areAllMatchingItemsSelected && isDeleted && exclusionGroupKey && isGroupEntry(exclusionGroupKey)
+                        ? getGroupClaims(prevState.selectedTransactions).get(exclusionGroupKey)?.claimedGroupCount
+                        : undefined;
+                // Without Select all, dropping an exclusion checks its row again, so a deleted row keeps it until the group's count falls
+                if (exclusion && leftAtGroupCount !== undefined) {
+                    newExcludedTransactions[transactionID] = {...exclusion, leftAtGroupCount};
+                } else if (prevState.areAllMatchingItemsSelected || isDeleted) {
+                    delete newExcludedTransactions[transactionID];
+                }
+                // A header check the removal ended takes its exclusions along
+                newState.excludedTransactions = prevState.areAllMatchingItemsSelected
+                    ? newExcludedTransactions
+                    : getExclusionsOfStandingGroupClaims(newExcludedTransactions, newState.selectedTransactions);
             }
             if (hasSelectedIDs) {
                 newState.selectedTransactionIDs = prevState.selectedTransactionIDs.filter((ID) => transactionID !== ID);
