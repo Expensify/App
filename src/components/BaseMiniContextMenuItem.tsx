@@ -92,6 +92,8 @@ function BaseMiniContextMenuItem({
                 sentryLabel={sentryLabel}
                 style={({hovered, pressed}) => [
                     styles.reportActionContextMenuMiniButton,
+                    // Without clipping, Safari reports a wrong size for this button in the inverted chat list, and VoiceOver scrolls the message away.
+                    styles.overflowHidden,
                     StyleUtils.getButtonBackgroundColorStyle(getButtonState({isActive: hovered, isPressed: pressed, isComplete: isDelayButtonStateComplete}), true),
                     isDelayButtonStateComplete && styles.cursorDefault,
                 ]}

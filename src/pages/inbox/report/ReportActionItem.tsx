@@ -270,6 +270,7 @@ function ReportActionItem({
     const StyleUtils = useStyleUtils();
     const [isContextMenuActive, setIsContextMenuActive] = useReportActionItemState(() => isActiveReportAction(action.reportActionID));
     const [isEmojiPickerActive, setIsEmojiPickerActive] = useReportActionItemState<boolean | undefined>(undefined);
+    const [isMiniContextMenuHovered, setIsMiniContextMenuHovered] = useReportActionItemState(false);
     const [isPaymentMethodPopoverActive, setIsPaymentMethodPopoverActive] = useReportActionItemState<boolean | undefined>(undefined);
     const {latestDecision, hasBeenFlagged} = getModerationFlagState(action);
     // A reveal belongs to this action and its current decision. A reaction replaces the action
@@ -643,8 +644,11 @@ function ReportActionItem({
                                     setIsReportActionActive(!!isReportActionLinked);
                                 }}
                             >
-                                {(hovered) => {
+                                {(isRowHovered) => {
+                                    const hovered = isRowHovered || isMiniContextMenuHovered;
                                     const isHoveredOrActive = !!hovered || !!isReportActionLinked || isContextMenuActive || !!isEmojiPickerActive;
+                                    // The row's hover-out brings the highlight look back when the pointer moves onto the floating menu, which still counts as hovering the row
+                                    const isShownAsActive = isReportActionActive && !hovered && !isContextMenuActive;
 
                                     return (
                                         <View style={highlightedBackgroundColorIfNeeded}>
@@ -660,6 +664,8 @@ function ReportActionItem({
                                                     displayAsGroup={displayAsGroup}
                                                     disabledActions={disabledActions}
                                                     isVisible={hovered}
+                                                    onHoverChange={setIsMiniContextMenuHovered}
+                                                    onSecondaryInteraction={showPopover}
                                                     isThreadReportParentAction={isThreadReportParentAction}
                                                     isInSidePanel={isInSidePanel}
                                                     checkIfContextMenuActive={toggleContextMenuFromActiveReportAction}
@@ -711,7 +717,7 @@ function ReportActionItem({
                                                                 isWhisper={isWhisper}
                                                                 isOnSearch={isOnSearch}
                                                                 hovered={isHoveredOrActive}
-                                                                isActive={isReportActionActive && !isContextMenuActive}
+                                                                isActive={isShownAsActive}
                                                             >
                                                                 <ActionContentRouter
                                                                     action={action}
@@ -751,7 +757,7 @@ function ReportActionItem({
                                                                         report={report}
                                                                         isHovered={isHoveredOrActive}
                                                                         onSecondaryInteraction={showPopover}
-                                                                        isActive={isReportActionActive && !isContextMenuActive}
+                                                                        isActive={isShownAsActive}
                                                                         isEditingInline={isEditingInline}
                                                                         processingAgentIDs={isAgentProcessingInThread ? threadProcessingAgentIDs : undefined}
                                                                     />
