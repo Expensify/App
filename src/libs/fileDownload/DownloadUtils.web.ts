@@ -8,15 +8,16 @@ import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
 import CONST from '@src/CONST';
 
-import type {FileDownload} from './types';
+import type {FileDownload, FileDownloadAPIError} from './types';
 
 import createDownloadLink from './createDownloadLink';
-import {appendTimeToFileName, getFileName, isErrorResponseForFileDownload} from './FileUtils';
+import {getDownloadAPIError, throwIfDownloadFailed} from './FileDownloadError';
+import {appendTimeToFileName, getFileName} from './FileUtils';
 
 /**
  * The function downloads an attachment on web platforms.
  */
-const fetchFileDownload: FileDownload = (
+const fetchFileDownload: FileDownload = async (
     translate,
     url,
     fileName,
@@ -24,7 +25,7 @@ const fetchFileDownload: FileDownload = (
     shouldOpenExternalLink = false,
     formData = undefined,
     requestType = 'get',
-    onDownloadFailed?: () => void,
+    onDownloadFailed?: (apiError?: FileDownloadAPIError) => void,
     // `shouldUnlink` is part of the cross-platform FileDownload signature but has no meaning on web, so it is intentionally unused here.
     shouldUnlink = false,
     appendTimestamp = true,
@@ -42,7 +43,7 @@ const fetchFileDownload: FileDownload = (
         // Different origin URLs might pose a CORS issue during direct downloads.
         // Opening in a new tab avoids this limitation, letting the browser handle the download.
         openExternalLink(url);
-        return Promise.resolve();
+        return;
     }
 
     const authorizationHeader = getAPIAuthorizationHeader(url, getAuthToken());
@@ -53,32 +54,27 @@ const fetchFileDownload: FileDownload = (
         headers: authorizationHeader,
     };
 
-    return fetch(url, fetchOptions)
-        .then((response) => {
-            const contentType = response.headers.get('content-type');
-            if (!response.ok || isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
-            }
-            return response.blob();
-        })
-        .then((blob) => {
-            // Create blob link to download
-            const href = URL.createObjectURL(new Blob([blob]));
-            const resolvedFileName = fileName ?? getFileName(url);
-            const completeFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
-            createDownloadLink(href, completeFileName);
-        })
-        .catch(() => {
-            if (onDownloadFailed) {
-                onDownloadFailed();
-            } else if (authorizationHeader) {
-                // A new tab can't send the header, so it would fail the same way
-                alert(translate('fileDownload.generalError.title'), translate('fileDownload.generalError.message'));
-            } else {
-                // file could not be downloaded, open sourceURL in new tab
-                openExternalLink(url);
-            }
-        });
+    try {
+        const response = await fetch(url, fetchOptions);
+        await throwIfDownloadFailed(response, fileName);
+        const blob = await response.blob();
+
+        // Create blob link to download
+        const href = URL.createObjectURL(new Blob([blob]));
+        const resolvedFileName = fileName ?? getFileName(url);
+        const completeFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
+        createDownloadLink(href, completeFileName);
+    } catch (error) {
+        if (onDownloadFailed) {
+            onDownloadFailed(getDownloadAPIError(error));
+        } else if (authorizationHeader) {
+            // A new tab can't send the header, so it would fail the same way
+            alert(translate('fileDownload.generalError.title'), translate('fileDownload.generalError.message'));
+        } else {
+            // file could not be downloaded, open sourceURL in new tab
+            openExternalLink(url);
+        }
+    }
 };
 
 export default fetchFileDownload;

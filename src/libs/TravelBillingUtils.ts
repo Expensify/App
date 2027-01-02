@@ -162,6 +162,14 @@ function getTravelBillingFeedID(fundID: number | string): `${string}_${typeof CO
 }
 
 /**
+ * Gets the key that holds the file name of a generated statement in the travel billing statement Onyx data.
+ * The backend writes the file name under the same key.
+ */
+function getTravelBillingStatementCacheKey(policyID: string, startDate: string, endDate: string): string {
+    return `${policyID}_${startDate}_${endDate}`;
+}
+
+/**
  * Downloads a cached Travel Billing Statement PDF.
  * Constructs a secure URL with encrypted auth token and triggers the download.
  */
@@ -212,6 +220,7 @@ export {
     getTravelSettlementFrequency,
     getTravelBillingCardSettingsKey,
     getTravelBillingFeedID,
+    getTravelBillingStatementCacheKey,
     downloadTravelBillingStatementPDF,
     getTravelBillingCard,
     isTravelCVVEligible,

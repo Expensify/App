@@ -68,6 +68,13 @@ function getMicroSecondOnyxErrorWithTranslationKey(error: TranslationPaths, erro
 }
 
 /**
+ * Returns the server's message when it was written for the user. Only those errors have a UUID, and the others can hold internal details.
+ */
+function getUserFacingServerMessage(response?: Pick<Response<OnyxKey>, 'message' | 'UUID'>): string | undefined {
+    return response?.UUID ? response.message?.trim() || undefined : undefined;
+}
+
+/**
  * Creates an error object with a timestamp (in microseconds) as the key and the translation key as the value.
  * @param translationKey - The translation key for the error message.
  */
@@ -295,6 +302,7 @@ export {
     addErrorMessage,
     getAuthenticateErrorMessage,
     getSearchErrorMessage,
+    getUserFacingServerMessage,
     getEarliestErrorField,
     getErrorCode,
     getErrorMessage,

@@ -1,8 +1,13 @@
 import type {LocalizedTranslate} from '@components/LocaleContextProvider';
 
 import type {RequestType} from '@src/types/onyx/Request';
+import type Response from '@src/types/onyx/Response';
 
 import type {Asset} from 'react-native-image-picker';
+import type {OnyxKey} from 'react-native-onyx';
+
+/** What the API answers when it returns an error instead of the file */
+type FileDownloadAPIError = Pick<Response<OnyxKey>, 'jsonCode' | 'message' | 'UUID'>;
 
 type FileDownload = (
     translate: LocalizedTranslate,
@@ -12,7 +17,7 @@ type FileDownload = (
     shouldOpenExternalLink?: boolean,
     formData?: FormData,
     requestType?: RequestType,
-    onDownloadFailed?: () => void,
+    onDownloadFailed?: (apiError?: FileDownloadAPIError) => void,
     shouldUnlink?: boolean,
     appendTimestamp?: boolean,
 ) => Promise<void>;
@@ -31,4 +36,4 @@ type AttachmentDetails = {
 };
 type GetAttachmentDetails = (html: string, reportActionID?: string) => AttachmentDetails;
 
-export type {SplitExtensionFromFileName, GetAttachmentDetails, ReadFileAsync, FileDownload, GetImageResolution};
+export type {SplitExtensionFromFileName, GetAttachmentDetails, ReadFileAsync, FileDownload, FileDownloadAPIError, GetImageResolution};

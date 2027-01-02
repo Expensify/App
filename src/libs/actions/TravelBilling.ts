@@ -17,10 +17,11 @@ import {READ_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import * as ApiUtils from '@libs/ApiUtils';
 import * as ErrorUtils from '@libs/ErrorUtils';
 import fileDownload from '@libs/fileDownload';
+import type {FileDownloadAPIError} from '@libs/fileDownload/types';
 import localFileDownload from '@libs/localFileDownload';
 import buildDownloadFormData from '@libs/Network/buildDownloadFormData';
 import enhanceParameters from '@libs/Network/enhanceParameters';
-import {getTravelBillingCardSettingsKey} from '@libs/TravelBillingUtils';
+import {getTravelBillingCardSettingsKey, getTravelBillingStatementCacheKey} from '@libs/TravelBillingUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -615,6 +616,9 @@ function getTravelBillingStatementPDF(policyID: string, startDate: string, endDa
             key: ONYXKEYS.TRAVEL_BILLING_STATEMENT,
             value: {
                 isGenerating: true,
+                errors: null,
+                // A refused export must not download the file from an earlier export of the same dates
+                [getTravelBillingStatementCacheKey(policyID, startDate, endDate)]: null,
             },
         },
     ];
@@ -626,6 +630,8 @@ function getTravelBillingStatementPDF(policyID: string, startDate: string, endDa
             key: ONYXKEYS.TRAVEL_BILLING_STATEMENT,
             value: {
                 isGenerating: false,
+                // Replaced with the server's message in reconcileFailureDataWithServerErrors when it has one for the user
+                errors: ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
             },
         },
     ];
@@ -638,6 +644,10 @@ function getTravelBillingStatementPDF(policyID: string, startDate: string, endDa
             failureData,
         },
     );
+}
+
+function clearTravelBillingStatementErrors() {
+    Onyx.merge(ONYXKEYS.TRAVEL_BILLING_STATEMENT, {errors: null});
 }
 
 /**
@@ -656,12 +666,22 @@ function exportTravelBillingStatementCSV(policyID: string, startDate: string, en
     const commandURL = ApiUtils.getCommandURL({command: READ_COMMANDS.EXPORT_TRAVEL_BILLING_STATEMENT_CSV});
     const filename = `Travel_Statement_${startDate}_${endDate}.csv`;
 
-    const onDownloadFailed = () => {
-        // When no data exists for the selected date range, the backend returns a JSON error.
-        // Download an empty CSV file in this case.
-        localFileDownload(filename, translate('common.noResultsFound'), translate, undefined, true);
+    const onDownloadFailed = (apiError?: FileDownloadAPIError) => {
+        const serverMessage = ErrorUtils.getUserFacingServerMessage(apiError);
+
+        // The backend returns this error when the selected date range has no spend, and an empty CSV file says so.
+        // Other 404s, like a missing bank account, have no message for the user.
+        if (serverMessage && Number(apiError?.jsonCode) === CONST.JSON_CODE.NOT_FOUND) {
+            localFileDownload(filename, translate('common.noResultsFound'), translate, undefined, true);
+            return;
+        }
+
+        Onyx.merge(ONYXKEYS.TRAVEL_BILLING_STATEMENT, {
+            errors: serverMessage ? ErrorUtils.getMicroSecondOnyxErrorWithMessage(serverMessage) : ErrorUtils.getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+        });
     };
 
+    clearTravelBillingStatementErrors();
     fileDownload(translate, commandURL, filename, '', false, formData, CONST.NETWORK.METHOD.POST, onDownloadFailed);
 }
 
@@ -753,6 +773,7 @@ export {
     payTravelBillingSpend,
     getTravelBillingStatementPDF,
     exportTravelBillingStatementCSV,
+    clearTravelBillingStatementErrors,
     configureTravelBillingForPolicy,
     deactivateTravelBilling,
     toggleTravelBillingContinuousReconciliation,
