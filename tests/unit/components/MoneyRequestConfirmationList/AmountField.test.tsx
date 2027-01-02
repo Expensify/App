@@ -448,6 +448,12 @@ describe('AmountField refocus on return', () => {
             </ConfirmationFieldsProvider>
         );
         const {rerender} = render(renderAmountField());
+        // The first frame must accept digits typed while the panel is still opening.
+        act(() => {
+            jest.advanceTimersToNextFrame();
+        });
+        expect(mockFocusAmountInput).toHaveBeenCalledTimes(1);
+        // A delayed second focus would take the cursor back from another field.
         act(() => {
             jest.runAllTimers();
         });

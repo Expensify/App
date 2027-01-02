@@ -113,7 +113,6 @@ function AmountField({
     const amountInputRef = useRef<BaseTextInputRef | null>(null);
     const amountFormRef = useRef<AmountFormFieldRef | null>(null);
     const currencyButtonRef = useRef<ComponentRef<typeof View>>(null);
-    const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
     const transactionSlice = useTransactionSelector(transactionID, amountSliceSelector);
 
@@ -185,21 +184,14 @@ function AmountField({
         [navigation],
     );
 
-    // `autoFocus` only runs on mount and the RHP often keeps this instance mounted, so focus again when the screen
-    // regains focus. The timeout waits out the RHP animation.
+    // Focus as soon as the amount is editable so early keystrokes reach it and a later click keeps focus.
     useEffect(() => {
         if (!shouldAutoFocusOnMount || isAmountFieldDisabled || !isScreenFocused || !shouldFocusOnScreenFocusRef.current) {
             return;
         }
 
-        focusTimeoutRef.current = setTimeout(() => amountInputRef.current?.focus(), CONST.ANIMATED_TRANSITION);
-
-        return () => {
-            if (!focusTimeoutRef.current) {
-                return;
-            }
-            clearTimeout(focusTimeoutRef.current);
-        };
+        const frame = requestAnimationFrame(() => amountInputRef.current?.focus());
+        return () => cancelAnimationFrame(frame);
     }, [shouldAutoFocusOnMount, isAmountFieldDisabled, isScreenFocused]);
 
     // The draft drops a sign typed without digits and can't tell the user's currency pick from the workspace default, so the field tracks both itself.
