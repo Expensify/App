@@ -6,6 +6,7 @@ import type {FullPolicySnapshot, Policy} from '@src/types/onyx';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import {
+    createAllPolicyReportFieldsSelector,
     createPolicyViolationVisibilitySelector,
     isCollectingDepositAccountsSelector,
     createIsInternationalCountrySelector,
@@ -26,6 +27,26 @@ import createRandomPolicy from '../../utils/collections/policies';
 import createMock from '../../utils/createMock';
 
 const OWNER_ACCOUNT_ID = 1;
+
+describe('createAllPolicyReportFieldsSelector', () => {
+    it.each([
+        {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors: {save: 'Creation failed'}, shouldInclude: false},
+        {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, errors: undefined, shouldInclude: true},
+        {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE, errors: {save: 'Update failed'}, shouldInclude: true},
+    ])('includes pending fields only when creation has not failed: $pendingAction / $shouldInclude', ({pendingAction, errors, shouldInclude}) => {
+        // Given a failed creation, an offline addition, or an existing field with an update error
+        const field = {fieldID: 'field_id_PROJECT', name: 'Project', type: CONST.REPORT_FIELD_TYPES.TEXT, pendingAction, errors};
+        const policies: OnyxCollection<Policy> = {
+            [`${ONYXKEYS.COLLECTION.POLICY}1`]: createMock<Policy>({id: '1', fieldList: {[field.fieldID]: field}}),
+        };
+
+        // When search aggregates the available workspace fields
+        const fields = createAllPolicyReportFieldsSelector(policies, (a, b) => a.localeCompare(b));
+
+        // Then only failed additions are excluded, leaving offline and correctable existing fields available
+        expect(fields).toEqual(shouldInclude ? {[field.fieldID]: field} : {});
+    });
+});
 
 describe('createOwnedPaidPoliciesCountsSelector', () => {
     it('returns zero counts when there are no policies', () => {

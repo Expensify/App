@@ -161,6 +161,61 @@ describe('usePolicyIndicatorChecks', () => {
             expect(result.current.indicatorPolicyID).toBe(WORKSPACE.policyID);
         });
 
+        it.each([CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD, null])('tracks report field failure and dismissal after mounting: %s', async (pendingAction) => {
+            // Given an admin workspace with no shared errors and an error-free field
+            const policy = createMock<Policy>({
+                id: WORKSPACE.policyID,
+                name: WORKSPACE.policyName,
+                type: CONST.POLICY.TYPE.CORPORATE,
+                owner: userID,
+                role: CONST.POLICY.ROLE.ADMIN,
+                fieldList: {test: {pendingAction}},
+            });
+            await act(async () => {
+                await Onyx.clear();
+                await Onyx.multiSet({
+                    [ONYXKEYS.SESSION]: {email: userID},
+                    ...createPolicyCollectionDataSet(policy),
+                    [ONYXKEYS.CARD_LIST]: {},
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            const {result} = renderHook(() => usePolicyIndicatorChecks());
+            await waitForBatchedUpdatesWithAct();
+            expect(result.current.policyErrorStatus).toBeUndefined();
+
+            // When an offline save fails after the indicator has already mounted
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {fieldList: {test: {errors: {save: 'Field save failed'}}}});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the cached policy check refreshes and points to the affected workspace
+            expect(result.current.policyErrorStatus).toBe(CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS);
+            expect(result.current.indicatorPolicyID).toBe(policy.id);
+
+            // When another field also fails and only the first error is dismissed
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {
+                    fieldList: {test: {errors: null}, other: {errors: {save: 'Another field failed'}}},
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then the remaining failure keeps the indicator visible
+            expect(result.current.policyErrorStatus).toBe(CONST.INDICATOR_STATUS.HAS_POLICY_ERRORS);
+
+            // When the last failed field is removed
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policy.id}`, {fieldList: {other: null}});
+                await waitForBatchedUpdatesWithAct();
+            });
+
+            // Then no stale workspace error indicator remains
+            expect(result.current.policyErrorStatus).toBeUndefined();
+            expect(result.current.indicatorPolicyID).toBeUndefined();
+        });
+
         it('returns HAS_CUSTOM_UNITS_ERROR when custom units have errors', async () => {
             await act(async () => {
                 const customUnitErrorPolicy = createMock<PolicyWithCustomUnitError>({
