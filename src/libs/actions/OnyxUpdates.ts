@@ -327,7 +327,13 @@ function apply<TKey extends OnyxKey>({lastUpdateID, previousUpdateID, type, requ
     const isCatchUpRequest =
         request?.command === SIDE_EFFECT_REQUEST_COMMANDS.GET_MISSING_ONYX_MESSAGES || (request?.command === SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP && !!request?.data?.updateIDFrom);
     const effectiveLastUpdateID = isCatchUpRequest ? (lastUpdateIDAppliedToClient ?? 0) : getEffectiveLastUpdateID();
-    const isUpdateOld = lastUpdateID && effectiveLastUpdateID && Number(lastUpdateID) <= effectiveLastUpdateID;
+    // A ReconnectApp that starts before the client's ID and reaches it isn't old, it brings the updates the client skipped on the way there.
+    const isFillingSkippedUpdates =
+        request?.command === SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP &&
+        isCatchUpRequest &&
+        Number(request.data?.updateIDFrom) < effectiveLastUpdateID &&
+        Number(lastUpdateID) === effectiveLastUpdateID;
+    const isUpdateOld = lastUpdateID && effectiveLastUpdateID && Number(lastUpdateID) <= effectiveLastUpdateID && !isFillingSkippedUpdates;
     const isOpenAppRequest = request?.command === WRITE_COMMANDS.OPEN_APP;
     const isFullReconnectRequest = request?.command === SIDE_EFFECT_REQUEST_COMMANDS.RECONNECT_APP && !request?.data?.updateIDFrom;
 

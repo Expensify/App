@@ -12,7 +12,7 @@ import {
     save as savePersistedRequest,
     update as updatePersistedRequest,
 } from '@libs/actions/PersistedRequests';
-import {flushQueue, isEmpty} from '@libs/actions/QueuedOnyxUpdates';
+import {flushQueue, getCurrentAccountID, isEmpty} from '@libs/actions/QueuedOnyxUpdates';
 import {isClientTheLeader} from '@libs/ActiveClientManager';
 import AgentZeroOptimisticStore from '@libs/AgentZeroOptimisticStore';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -335,6 +335,61 @@ function flushOnyxUpdatesQueue() {
 
 let queueFlushedDataToStore: AnyOnyxUpdate[] = [];
 
+type PendingOpenAppStorage = {
+    promise: Promise<boolean>;
+    resolve: (didStore: boolean) => void;
+    accountID: number | undefined;
+
+    /** The update its data ends at, or 0 when the server sent none */
+    lastUpdateID: number;
+    timeLimit: ReturnType<typeof setTimeout>;
+};
+
+// Only answered OpenApps belong here. Waiting for a request that hasn't answered would prevent recovery from retrying it.
+const pendingOpenAppStorage = new Set<PendingOpenAppStorage>();
+
+// Answered OpenApps that no save has picked up yet. Each save ends only its own, so one that stores other responses can't end the wait early.
+let openAppsToStore: PendingOpenAppStorage[] = [];
+
+/** Resolves once the answered OpenApps are stored, failed to store or ran out of time. Undefined when there is nothing to wait for. */
+function getPendingOpenAppStorage(): Promise<{didStore: boolean; lastUpdateID: number}> | undefined {
+    const pending = [...pendingOpenAppStorage].filter((storage) => storage.accountID === getCurrentAccountID());
+    if (pending.length === 0) {
+        return;
+    }
+    return Promise.all(pending.map((storage) => storage.promise)).then((results) => ({
+        didStore: results.every(Boolean),
+        lastUpdateID: Math.max(...pending.map((storage) => storage.lastUpdateID)),
+    }));
+}
+
+function finishOpenAppStorage(storage: PendingOpenAppStorage, didStore: boolean) {
+    clearTimeout(storage.timeLimit);
+    pendingOpenAppStorage.delete(storage);
+    storage.resolve(didStore);
+}
+
+function trackOpenAppStorage(lastUpdateID: number) {
+    let resolveStorage: (didStore: boolean) => void = () => {};
+    const promise = new Promise<boolean>((resolve) => {
+        resolveStorage = resolve;
+    });
+    const storage: PendingOpenAppStorage = {
+        promise,
+        resolve: resolveStorage,
+        accountID: getCurrentAccountID(),
+        lastUpdateID,
+
+        // A save can hang, and a tab that loses the lead while paused never stores, so reconnects can't wait forever.
+        timeLimit: setTimeout(() => {
+            Log.hmmm('[OnyxUpdateManagerError] OpenApp was not stored in time, reconnects stop waiting for it', {lastUpdateID, isQueuePaused});
+            finishOpenAppStorage(storage, false);
+        }, CONST.NETWORK.MAX_OPEN_APP_STORAGE_TIME_MS),
+    };
+    pendingOpenAppStorage.add(storage);
+    openAppsToStore.push(storage);
+}
+
 // Use connectWithoutView since this is for network queue and don't affect to any UI
 Onyx.connectWithoutView({
     key: ONYXKEYS.QUEUE_FLUSHED_DATA,
@@ -364,7 +419,7 @@ function getQueueFlushedData() {
     return queueFlushedDataToStore;
 }
 
-function applyQueueFlushedData() {
+async function applyQueueFlushedData(): Promise<void> {
     const queueFlushedData = getQueueFlushedData();
     if (queueFlushedData.length === 0) {
         Log.info('[SequentialQueue] No queueFlushedData to apply');
@@ -373,12 +428,41 @@ function applyQueueFlushedData() {
     Log.info('[SequentialQueue] Applying queueFlushedData', false, {
         queueFlushedDataLength: queueFlushedData.length,
     });
-    Onyx.update(queueFlushedData).then(() => {
-        Log.info('[SequentialQueue] QueueFlushedData has been applied and stored', false, {
-            queueFlushedDataLength: queueFlushedData.length,
-        });
-        clearQueueFlushedData();
+    try {
+        await Onyx.update(queueFlushedData);
+    } catch (error) {
+        Log.alert('[OnyxUpdateManagerError] Failed to store queueFlushedData', {error: error instanceof Error ? error.message : String(error)});
+        throw error;
+    }
+    Log.info('[SequentialQueue] QueueFlushedData has been applied and stored', false, {
+        queueFlushedDataLength: queueFlushedData.length,
     });
+    clearQueueFlushedData();
+}
+
+/** Stores the responses of a drained queue, then the data that has to land after them, like HAS_LOADED_APP. */
+async function storeQueuedData({isAfterPause = false} = {}): Promise<void> {
+    // Nothing is stored while paused. unpause() does it later, so the OpenApps stay pending until then.
+    if (isQueuePaused) {
+        Log.info('[SequentialQueue] Queue already paused');
+        return;
+    }
+    const openApps = openAppsToStore;
+    openAppsToStore = [];
+    let didStore = false;
+    try {
+        await flushOnyxUpdatesQueue();
+        if (!isAfterPause || isClientTheLeader()) {
+            await applyQueueFlushedData();
+        }
+        didStore = true;
+    } catch {
+        // Both steps log their own failure.
+    } finally {
+        for (const openApp of openApps) {
+            finishOpenAppStorage(openApp, didStore);
+        }
+    }
 }
 
 /**
@@ -464,6 +548,10 @@ function process(): Promise<void> {
     // Set the current request to a promise awaiting its processing so that getCurrentRequest can be used to take some action after the current request has processed.
     currentRequestPromise = processWithMiddleware(requestToProcess, true)
         .then((response) => {
+            if (requestToProcess.command === WRITE_COMMANDS.OPEN_APP && response?.jsonCode === CONST.JSON_CODE.SUCCESS) {
+                trackOpenAppStorage(Number(response.lastUpdateID ?? CONST.DEFAULT_NUMBER_ID));
+            }
+
             // Remember the server time of messages sent offline, for the read above.
             if (requestToProcess.initiatedOffline && OFFLINE_COMMENT_COMMANDS.has(requestToProcess.command)) {
                 const reportID = requestToProcess.data?.reportID;
@@ -762,7 +850,7 @@ function flush(shouldResetPromise = true) {
                 // The queue can be paused when we sync the data with backend so we should only update the Onyx data when the queue is empty
                 if (!hasRemainingRequests) {
                     Log.info('[SequentialQueue] Queue is empty, flushing Onyx updates');
-                    flushOnyxUpdatesQueue()?.then(applyQueueFlushedData);
+                    storeQueuedData();
                 } else {
                     Log.info('[SequentialQueue] Queue still has requests, NOT flushing Onyx updates', false, {
                         remainingRequests: remainingPersistedRequests,
@@ -802,12 +890,7 @@ function unpause() {
         Log.info('[SequentialQueue] No persisted requests, flushing Onyx updates queue');
         // The queue drained while paused, so it skipped the flush data then. The flush data is shared by all tabs, and a tab
         // that lost leadership while paused can still get here through the pause watchdog, so leave it to the leader.
-        flushOnyxUpdatesQueue()?.then(() => {
-            if (!isClientTheLeader()) {
-                return;
-            }
-            applyQueueFlushedData();
-        });
+        storeQueuedData({isAfterPause: true});
     }
 
     // We pass shouldResetPromise=false to preserve the existing isReadyPromise so that
@@ -1006,6 +1089,10 @@ async function waitForIdle(): Promise<unknown> {
  * This is to prevent previous requests interfering with other tests
  */
 function resetQueue(): void {
+    for (const storage of pendingOpenAppStorage) {
+        finishOpenAppStorage(storage, false);
+    }
+    openAppsToStore = [];
     isSequentialQueueRunning = false;
     currentRequestPromise = null;
     isQueuePaused = false;
@@ -1025,6 +1112,7 @@ export {
     claimReadGateForDeferredWrite,
     flush,
     getCurrentRequest,
+    getPendingOpenAppStorage,
     isPaused,
     isRunning,
     pause,

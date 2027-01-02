@@ -129,7 +129,7 @@ function processWithMiddleware<TKey extends OnyxKey>(request: Request<TKey>, isF
                     return response;
                 }
 
-                getCurrentFlushPromise().then(endApplyPhase);
+                getCurrentFlushPromise().then(endApplyPhase, () => cancelSpan(getRequestPhaseSpanId(phaseSpanNames.APPLY, applyAttempt)));
                 return response;
             },
             (error: unknown) => {
