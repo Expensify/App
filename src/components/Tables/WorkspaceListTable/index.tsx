@@ -32,6 +32,7 @@ import type {ValueOf} from 'type-fest';
 
 import React from 'react';
 
+import WorkspaceListSelectionModeSync from './WorkspaceListSelectionModeSync';
 import WorkspaceRow from './WorkspaceTableRow';
 
 type WorkspaceTableColumnKey = 'workspaces' | 'owner' | 'type' | 'actions';
@@ -265,6 +266,7 @@ export default function WorkspaceListTable({ref, workspaces, headerComponent, se
             <Table.Header />
             <Table.Body />
             <Table.BulkActionBar options={bulkActionOptions} />
+            <WorkspaceListSelectionModeSync />
         </Table>
     );
 }
