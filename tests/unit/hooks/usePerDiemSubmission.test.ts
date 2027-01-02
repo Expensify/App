@@ -26,6 +26,7 @@ jest.mock('@userActions/IOU/PerDiem', () => ({
     commitPerDiemExpense: jest.fn(),
     submitPerDiemExpenseForSelfDM: jest.fn(),
     hasCompletePerDiemCustomUnit: jest.fn(),
+    getPerDiemExpenseChatReport: jest.fn(),
     getPerDiemExpensePolicyID: jest.fn(),
 }));
 jest.mock('@libs/Navigation/helpers/cleanupAfterExpenseCreate', () => ({__esModule: true, default: jest.fn()}));

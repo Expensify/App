@@ -75,9 +75,9 @@ type PerDiemExpensePolicyIDParams = Parameters<typeof getPerDiemExpensePolicyID>
 
 /** Reads the workspace chat and IOU report from Onyx the same way `usePerDiemSubmission` subscribes to them */
 async function getPolicyIDParamsWithReportsFromOnyx(params: Omit<PerDiemExpensePolicyIDParams, 'policyExpenseChat' | 'chatIOUReport'>): Promise<PerDiemExpensePolicyIDParams> {
-    const policyExpenseChat = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${params.participantParams.participant.reportID}`);
+    const policyExpenseChat = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${params.participantParams.participant.reportID}`);
     const chatReport = getPerDiemExpenseChatReport({...params, policyExpenseChat});
-    const chatIOUReport = await Onyx.get(`${ONYXKEYS.COLLECTION.REPORT}${chatReport?.iouReportID}`);
+    const chatIOUReport = await getOnyxValue(`${ONYXKEYS.COLLECTION.REPORT}${chatReport?.iouReportID}`);
     return {...params, policyExpenseChat, chatIOUReport};
 }
 
