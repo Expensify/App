@@ -81,7 +81,7 @@ function handleActionButtonPress({
     personalDetailsByLogins,
     getCurrencyDecimals,
 }: HandleActionButtonPressParams) {
-    const allReportTransactions = (isTransactionGroupListItemType(item) ? item.transactions : [item]) as Transaction[];
+    const allReportTransactions: Transaction[] = isTransactionGroupListItemType(item) ? item.transactions : [item];
     const hasHeldExpense = hasHeldExpenses(allReportTransactions);
 
     if (hasHeldExpense && item.action !== CONST.SEARCH.ACTION_TYPES.SUBMIT && item.action !== CONST.SEARCH.ACTION_TYPES.UNDELETE) {

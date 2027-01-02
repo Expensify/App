@@ -409,6 +409,60 @@ describe('handleActionButtonPress', () => {
         expect(onSubmitBlock).not.toHaveBeenCalled();
         expect(confirmSubmitReportViolations).toHaveBeenCalledTimes(1);
     });
+
+    test('Should open the restricted action page instead of submitting when billing is past due', () => {
+        // Given a report ready to submit in a workspace whose owner still owes money after the grace period ended
+        const confirmSubmitReportViolations = jest.fn();
+
+        // When the owner presses Submit on its row
+        handleActionButtonPress({
+            ...baseParams,
+            item: {...updatedMockReportItem, action: CONST.SEARCH.ACTION_TYPES.SUBMIT},
+            goToItem: jest.fn(),
+            amountOwed: 100,
+            ownerBillingGracePeriodEnd: Math.floor(Date.now() / 1000) - 86400,
+            confirmSubmitReportViolations,
+        });
+
+        // Then the restricted action page opens and the submit never starts, because the workspace is blocked until the bill is paid
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.RESTRICTED_ACTION.getRoute(snapshotPolicy.id));
+        expect(confirmSubmitReportViolations).not.toHaveBeenCalled();
+    });
+
+    test('Should undelete from the row even when an expense is on hold', () => {
+        // Given a deleted row with an expense on hold, which would open the report for most other actions
+        const goToItem = jest.fn();
+        const onUndelete = jest.fn();
+
+        // When Undelete is pressed on the row
+        handleActionButtonPress({
+            ...baseParams,
+            item: {...mockReportItemWithHold, action: CONST.SEARCH.ACTION_TYPES.UNDELETE},
+            goToItem,
+            onUndelete,
+            confirmSubmitReportViolations: jest.fn(),
+        });
+
+        // Then it is restored without leaving Search, because a hold doesn't matter for bringing an expense back
+        expect(onUndelete).toHaveBeenCalledTimes(1);
+        expect(goToItem).not.toHaveBeenCalled();
+    });
+
+    test('Should open the row when View is pressed', () => {
+        // Given a report with no expense on hold, so that only the View action can open it
+        const goToItem = jest.fn();
+
+        // When View is pressed on its row
+        handleActionButtonPress({
+            ...baseParams,
+            item: {...updatedMockReportItem, action: CONST.SEARCH.ACTION_TYPES.VIEW},
+            goToItem,
+            confirmSubmitReportViolations: jest.fn(),
+        });
+
+        // Then the report opens, because View has nothing else to run
+        expect(goToItem).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('handleBulkPayItemSelected', () => {
