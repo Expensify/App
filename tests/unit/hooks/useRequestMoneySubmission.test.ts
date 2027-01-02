@@ -128,6 +128,21 @@ describe('useRequestMoneySubmission', () => {
         expect(mockCommitRequestMoney).toHaveBeenCalledWith(mockPlanRequestMoney.mock.results.at(0)?.value, writeBarrier);
     });
 
+    it('gives every expense of one submit the same flag scope, and the next submit its own', async () => {
+        // Given two expenses confirmed together
+        const transactions = [buildTransaction({transactionID: 'batch-1'}), buildTransaction({transactionID: 'batch-2'})];
+
+        // When they are submitted, then submitted again
+        await submit(buildParams({transactions}), false);
+        await submit(buildParams({transactions}), false);
+
+        // Then the two expenses of a submit share a scope, so the second one isn't highlighted because of the first, and nothing carries over to the next submit
+        const [firstScope, secondScope, nextSubmitScope] = mockPlanRequestMoney.mock.calls.map(([params]) => params.newTransactionFlagScope);
+        expect(firstScope).toBeInstanceOf(Map);
+        expect(secondScope).toBe(firstScope);
+        expect(nextSubmitScope).not.toBe(firstScope);
+    });
+
     describe('receipt state on a Scan the user filled in', () => {
         function buildScanParams(transactionOverrides: Partial<Transaction>, cachedReceiptState: Receipt['state']) {
             const transaction = buildTransaction({iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN, ...transactionOverrides});
@@ -408,6 +423,47 @@ describe('useRequestMoneySubmission', () => {
 
             // Then the first scan defers auto-submit because both scans land on the existing report
             expect(mockPlanRequestMoney.mock.calls.map(([callParams]) => callParams.shouldDeferAutoSubmit)).toEqual([true, false]);
+        });
+    });
+
+    describe('vendor forwarding', () => {
+        it('forwards a selected vendor to planRequestMoney', async () => {
+            // Given a workspace manual expense draft with an enabled vendor selected during creation
+            const selectedVendor = {externalID: 'vendor-42', name: 'Acme Supplies', wasManuallySet: true};
+            const transaction = buildTransaction({
+                comment: {vendor: selectedVendor},
+            });
+
+            // When the expense is submitted
+            await submit(buildParams({transaction, transactions: [transaction], isPolicyExpenseChat: true}), false);
+
+            // Then the selected vendor is included in transactionParams passed to planRequestMoney
+            expect(mockPlanRequestMoney).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    transactionParams: expect.objectContaining({
+                        vendor: selectedVendor,
+                    }),
+                }),
+            );
+        });
+
+        it('omits an unresolved optimistic vendor ID from planRequestMoney', async () => {
+            // Given a draft transaction carrying an unresolved optimistic vendor placeholder
+            const transaction = buildTransaction({
+                comment: {vendor: {externalID: 'optimistic_vendor_123', name: 'Pending Vendor', wasManuallySet: true}},
+            });
+
+            // When the expense is submitted
+            await submit(buildParams({transaction, transactions: [transaction], isPolicyExpenseChat: true}), false);
+
+            // Then the placeholder vendor is omitted instead of sending an invalid vendorID to the backend
+            expect(mockPlanRequestMoney).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    transactionParams: expect.objectContaining({
+                        vendor: undefined,
+                    }),
+                }),
+            );
         });
     });
 });

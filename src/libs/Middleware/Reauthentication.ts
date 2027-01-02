@@ -8,7 +8,7 @@ import type {RequestError} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import reauthenticateLibs, {UnableToRetryAuthenticateError} from '@libs/Reauthentication';
 import type {ReauthenticationResult} from '@libs/Reauthentication';
-import {getSentAuthState, processWithMiddleware} from '@libs/Request';
+import {getSentRequestState, resendFromMiddleware} from '@libs/Request';
 import RequestThrottle from '@libs/RequestThrottle';
 import trackAuthenticationError from '@libs/telemetry/trackAuthenticationError';
 
@@ -113,6 +113,15 @@ function retryReauthenticate(authTokenAtFlowStart: string | null, commandName?: 
     });
 }
 
+/** Resolves once the re-authentication in progress, if any, ends, whether it succeeded or not. */
+async function waitForReauthentication(): Promise<void> {
+    try {
+        await isAuthenticating;
+    } catch {
+        // A failed re-authentication leaves no valid token, and the caller checks the token after waiting.
+    }
+}
+
 // Used in tests to reset the reauthentication state
 function resetReauthentication(): void {
     // Resets the authentication state flag to allow new reauthentication flows to start fresh
@@ -148,21 +157,21 @@ function shouldResolveAuthenticateHTTPError(error: unknown, request: {command: s
  * connecting as a copilot) must not run under the current account's token.
  */
 function getSessionChangeSinceSent<TKey extends OnyxKey>(request: Request<TKey> | PaginatedRequest<TKey>): SessionChange {
-    const sentAuthState = getSentAuthState(request);
+    const sentRequestState = getSentRequestState(request);
 
     // A request that carries its own authToken is always sent with it, and one sent without a token is waiting for a session.
-    if (!sentAuthState?.authToken || request.data?.authToken) {
+    if (!sentRequestState?.authToken || request.data?.authToken) {
         return 'unchanged';
     }
 
     const currentAuthToken = getAuthToken();
-    if (sentAuthState.authToken === currentAuthToken) {
+    if (sentRequestState.authToken === currentAuthToken) {
         return 'unchanged';
     }
 
     // Connecting as a copilot and returning to the original account both change the token type. The session's accountID is not compared:
     // the ConnectAsDelegate response updates it before the copilot token is saved, while requests still use the original account's token.
-    if (sentAuthState.authTokenType !== getAuthTokenType()) {
+    if (sentRequestState.authTokenType !== getAuthTokenType()) {
         return 'accountChanged';
     }
 
@@ -178,9 +187,10 @@ function retryWithCurrentSession<TKey extends OnyxKey>(
     request: Request<TKey> | PaginatedRequest<TKey>,
     isFromSequentialQueue: boolean,
     apiRequestType: unknown,
+    resend: () => Promise<Response<TKey> | void>,
 ): Promise<Response<TKey> | void> {
     if (isFromSequentialQueue || apiRequestType === CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS) {
-        return processWithMiddleware(request, isFromSequentialQueue);
+        return resend();
     }
 
     if (apiRequestType === CONST.API_REQUEST_TYPE.READ) {
@@ -209,6 +219,7 @@ function resolveRequestForChangedAccount<TKey extends OnyxKey>(request: Request<
 function handleExpiredSession<TKey extends OnyxKey>(
     request: Request<TKey> | PaginatedRequest<TKey>,
     isFromSequentialQueue: boolean,
+    resend: () => Promise<Response<TKey> | void>,
     data: Response<TKey> = {jsonCode: CONST.JSON_CODE.NOT_AUTHENTICATED} as Response<TKey>,
 ): Promise<Response<TKey> | void> {
     if (getIsOffline()) {
@@ -247,7 +258,7 @@ function handleExpiredSession<TKey extends OnyxKey>(
     // overwrite a token the session switched to in the meantime, such as a copilot token.
     if (sessionChange === 'tokenReplaced') {
         Log.hmmm('[Reauthenticate] Retrying a request that failed with a replaced authToken', {command: request.command});
-        return retryWithCurrentSession(request, isFromSequentialQueue, apiRequestType);
+        return retryWithCurrentSession(request, isFromSequentialQueue, apiRequestType, resend);
     }
 
     // We are already authenticating and using the DeprecatedAPI so we will replay the request
@@ -292,7 +303,7 @@ function handleExpiredSession<TKey extends OnyxKey>(
             if (isFromSequentialQueue || apiRequestType === CONST.API_REQUEST_TYPE.MAKE_REQUEST_WITH_SIDE_EFFECTS) {
                 requestsReplayedAfterReauth.add(request);
             }
-            return retryWithCurrentSession(request, isFromSequentialQueue, apiRequestType);
+            return retryWithCurrentSession(request, isFromSequentialQueue, apiRequestType, resend);
         },
         () => {
             if (isFromSequentialQueue || apiRequestType) {
@@ -305,8 +316,10 @@ function handleExpiredSession<TKey extends OnyxKey>(
     );
 }
 
-const Reauthentication: Middleware = (response, request, isFromSequentialQueue) =>
-    response
+const Reauthentication: Middleware = (response, request, isFromSequentialQueue) => {
+    const resend = () => resendFromMiddleware(request, isFromSequentialQueue, Reauthentication);
+
+    return response
         .then((data) => {
             // If there is no data for some reason then we cannot reauthenticate
             if (!data) {
@@ -315,7 +328,7 @@ const Reauthentication: Middleware = (response, request, isFromSequentialQueue) 
             }
 
             if (data.jsonCode === CONST.JSON_CODE.NOT_AUTHENTICATED) {
-                return handleExpiredSession(request, isFromSequentialQueue, data);
+                return handleExpiredSession(request, isFromSequentialQueue, resend, data);
             }
 
             if (isFromSequentialQueue) {
@@ -332,7 +345,7 @@ const Reauthentication: Middleware = (response, request, isFromSequentialQueue) 
         .catch((error) => {
             if (isExpiredSessionError(error)) {
                 return Promise.resolve()
-                    .then(() => handleExpiredSession(request, isFromSequentialQueue))
+                    .then(() => handleExpiredSession(request, isFromSequentialQueue, resend))
                     .catch((reauthenticationError) => {
                         if (isFromSequentialQueue) {
                             throw reauthenticationError;
@@ -365,6 +378,7 @@ const Reauthentication: Middleware = (response, request, isFromSequentialQueue) 
                 request.resolve({jsonCode: CONST.JSON_CODE.UNABLE_TO_RETRY});
             }
         });
+};
 
 export default Reauthentication;
-export {resetReauthentication};
+export {resetReauthentication, waitForReauthentication};

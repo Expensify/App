@@ -6,15 +6,10 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import * as Rules from '@libs/actions/Policy/Rules';
 import * as API from '@libs/API';
+import {buildImportedCategoryLookup, buildImportedVendorLookup} from '@libs/MerchantRuleImportUtils';
 import {toIndexMap} from '@libs/RuleUtils';
 
-import ImportedMerchantRulesPage, {
-    buildImportedCategoryLookup,
-    buildImportedVendorLookup,
-    normalizeImportedTag,
-    parseSpreadsheetRules,
-    willImportShortCircuitLocally,
-} from '@pages/workspace/rules/MerchantRules/ImportedMerchantRulesPage';
+import ImportedMerchantRulesPage, {normalizeImportedTag, parseSpreadsheetRules, willImportShortCircuitLocally} from '@pages/workspace/rules/MerchantRules/ImportedMerchantRulesPage';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

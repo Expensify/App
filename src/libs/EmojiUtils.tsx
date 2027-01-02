@@ -511,14 +511,15 @@ function replaceEmojis(text: string, preferredSkinTone: OnyxEntry<number | strin
         if (!checkEmoji?.metaData?.code && englishTrie) {
             checkEmoji = englishTrie.search(name);
         }
-        if (checkEmoji?.metaData?.code && checkEmoji?.metaData?.name) {
-            const meta = checkEmoji.metaData;
+        const meta = checkEmoji?.metaData;
+        if (meta?.code && meta.name) {
             const code = meta.code;
-            const hexcode = meta.hexcode ?? (code ? findEmojiByCode(code)?.hexcode : undefined) ?? findEmojiByName(name)?.hexcode;
-            if (!code || !hexcode) {
+            const metaName = meta.name;
+            const hexcode = meta.hexcode ?? findEmojiByCode(code)?.hexcode ?? findEmojiByName(name)?.hexcode;
+            if (!hexcode) {
                 continue;
             }
-            const emojiReplacement = getEmojiCodeWithSkinColor({...meta, code, hexcode} as Emoji, preferredSkinTone);
+            const emojiReplacement = getEmojiCodeWithSkinColor({...meta, code, name: metaName, hexcode}, preferredSkinTone);
             emojis.push({
                 name,
                 code,
@@ -835,13 +836,9 @@ function getSpacersIndexes(allEmojis: EmojiPickerList): number[] {
 
 /** Splits the text with emojis into array if emojis exist in the text */
 function splitTextWithEmojis(text = ''): TextWithEmoji[] {
-    if (!text) {
-        return [];
-    }
-
-    const doesTextContainEmojis = new RegExp(CONST.REGEX.EMOJIS, CONST.REGEX.EMOJIS.flags.concat('g')).test(text);
-
-    if (!doesTextContainEmojis) {
+    // The shared EMOJIS regex has no global flag, so test() keeps no state between calls and needs no copy.
+    // Most text has no emoji, so we return before building the global regex that `exec()` needs below.
+    if (!text || !CONST.REGEX.EMOJIS.test(text)) {
         return [];
     }
 

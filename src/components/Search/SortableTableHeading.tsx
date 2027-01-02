@@ -37,9 +37,12 @@ type SortableTableHeadingProps = {
 
     /** Replaces the heading when it shows a label or an icon, reading the column from `useSortableColumn`. */
     children?: React.ReactNode;
+
+    /** How far past the column's edge its resize grip and line sit. */
+    resizeEdgeOffset?: number;
 };
 
-function SortableTableHeading({column, columnStyleOptions, shouldShowSorting, sortBy, sortOrder, onSortPress, children}: SortableTableHeadingProps) {
+function SortableTableHeading({column, columnStyleOptions, shouldShowSorting, sortBy, sortOrder, onSortPress, children, resizeEdgeOffset}: SortableTableHeadingProps) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const getSearchColumnStyles = useSearchColumnStyles();
@@ -73,6 +76,7 @@ function SortableTableHeading({column, columnStyleOptions, shouldShowSorting, so
         <ColumnResizeHandle
             columnKey={columnName}
             columnLabel={columnLabel}
+            edgeOffset={resizeEdgeOffset}
         />
     );
 

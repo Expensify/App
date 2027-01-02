@@ -22,14 +22,15 @@ const isDOMPlatform = getPlatform() === CONST.PLATFORM.WEB;
 type TableAccessibilityProps = {
     role?: Role;
 
-    /* eslint-disable @typescript-eslint/naming-convention -- ARIA attributes are kebab-case by spec. */
+    /* eslint-disable hosted/naming-convention -- ARIA attributes are kebab-case by spec. */
     'aria-label'?: string;
     'aria-rowcount'?: number;
     'aria-colcount'?: number;
     'aria-rowindex'?: number;
     'aria-colindex'?: number;
     'aria-sort'?: 'ascending' | 'descending' | 'none';
-    /* eslint-enable @typescript-eslint/naming-convention */
+    'aria-owns'?: string;
+    /* eslint-enable hosted/naming-convention */
 };
 
 type VirtualizedRowTarget = 'Cell' | 'Measurement' | 'StickyHeader';
@@ -40,6 +41,12 @@ type VirtualizedRowTarget = 'Cell' | 'Measurement' | 'StickyHeader';
  */
 function shouldUseTableSemantics(shouldUseNarrowTableLayout: boolean): boolean {
     return isDOMPlatform && !shouldUseNarrowTableLayout;
+}
+
+/** Keeps page controls outside the table in the accessibility tree without moving them out of the scroller. */
+function getPageHeaderOwnerAccessibilityProps(pageHeaderID: string): TableAccessibilityProps {
+    // eslint-disable-next-line hosted/naming-convention -- ARIA attributes are kebab-case by spec.
+    return {'aria-owns': pageHeaderID};
 }
 
 /**
@@ -56,14 +63,14 @@ function getTableContainerAccessibilityProps(isEnabled: boolean, label: string |
     return {
         role: CONST.ROLE.TABLE,
 
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         'aria-label': label,
 
         // The header row is rendered as a sibling of the data rows when present, so count it separately.
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         'aria-rowcount': rowCount + (hasHeaderRow ? 1 : 0),
 
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         'aria-colcount': columnCount,
     };
 }
@@ -90,7 +97,7 @@ function getRowAccessibilityProps(isEnabled: boolean, rowIndex: number, isHeader
     return {
         role: CONST.ROLE.ROW,
 
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         'aria-rowindex': isHeaderRow ? 1 : rowIndex + (hasHeaderRow ? 2 : 1),
     };
 }
@@ -150,13 +157,13 @@ function getCellAccessibilityProps(isEnabled: boolean, columnIndex?: number): Ta
     return cellProps;
 }
 
-/* eslint-disable @typescript-eslint/naming-convention -- ARIA attributes are kebab-case by spec. */
+/* eslint-disable hosted/naming-convention -- ARIA attributes are kebab-case by spec. */
 type CellElementProps = {
     role?: string;
     children?: React.ReactNode;
     'aria-colindex'?: number;
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 /**
  * Clones a row's cell subtree, tagging each `role="cell"` element with a 1-based `aria-colindex` in document order. This
@@ -179,7 +186,7 @@ function assignCellColumnIndexes(node: React.ReactNode): React.ReactNode {
                 const columnIndex = nextColumnIndex;
                 nextColumnIndex += 1;
 
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 return React.cloneElement(child, {'aria-colindex': columnIndex});
             }
 
@@ -195,6 +202,7 @@ function assignCellColumnIndexes(node: React.ReactNode): React.ReactNode {
 
 export {
     shouldUseTableSemantics,
+    getPageHeaderOwnerAccessibilityProps,
     getTableContainerAccessibilityProps,
     getRowGroupAccessibilityProps,
     getRowAccessibilityProps,

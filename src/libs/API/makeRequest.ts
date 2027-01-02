@@ -4,13 +4,14 @@ import {push as pushToSequentialQueue} from '@libs/Network/SequentialQueue';
 import {getIsOffline} from '@libs/NetworkState';
 import Pusher from '@libs/Pusher';
 import {processWithMiddleware} from '@libs/Request';
-import sanitizeLogParams from '@libs/sanitizeLogParams';
+import {sanitizeLogRecord} from '@libs/sanitizeLogParams';
 
+import notifyBillReportWrites, {hasBillOrInvoiceReportUpdate} from '@userActions/notifyBillReportWrites';
 import {getAll} from '@userActions/PersistedRequests';
 
 import CONST from '@src/CONST';
 import type OnyxRequest from '@src/types/onyx/Request';
-import type {OnyxData, RequestConflictResolver} from '@src/types/onyx/Request';
+import type {AnyOnyxUpdate, OnyxData, RequestConflictResolver} from '@src/types/onyx/Request';
 import type Response from '@src/types/onyx/Response';
 
 import type {OnyxKey} from 'react-native-onyx';
@@ -26,7 +27,17 @@ import type {ApiCommand, ApiRequestCommandParameters, ApiRequestType} from './ty
 let requestIndex = Date.now();
 
 function buildLogParams(command: string, params: Record<string, unknown>): Record<string, unknown> {
-    return sanitizeLogParams({command, ...params});
+    return sanitizeLogRecord({command, ...params});
+}
+
+async function applyOptimisticDataAndNotifyBillWrites(optimisticData: AnyOnyxUpdate[]) {
+    try {
+        await Onyx.update(optimisticData);
+    } catch (error) {
+        Log.warn('[API] Failed to apply optimistic data', {error});
+        return;
+    }
+    notifyBillReportWrites(optimisticData);
 }
 
 /**
@@ -44,6 +55,7 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
     let shouldApplyOptimisticData = true;
     if (conflictResolver?.checkAndFixConflictingRequest) {
         const requests = getAll();
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- The queue can contain different Onyx keys, but the resolver expects the new request's key. Filtering would change conflict indices.
         const {conflictAction} = conflictResolver.checkAndFixConflictingRequest(requests as Array<OnyxRequest<TKey>>);
         shouldApplyOptimisticData = conflictAction.type !== 'noAction';
     }
@@ -52,7 +64,11 @@ function prepareRequest<TCommand extends ApiCommand, TKey extends OnyxKey>(
 
     if (optimisticData && shouldApplyOptimisticData) {
         Log.info('[API] Applying optimistic data', false, {command, type}, undefined, optimisticData);
-        Onyx.update(optimisticData);
+        if (hasBillOrInvoiceReportUpdate(optimisticData)) {
+            applyOptimisticDataAndNotifyBillWrites(optimisticData);
+        } else {
+            Onyx.update(optimisticData);
+        }
     }
 
     const isWriteRequest = type === CONST.API_REQUEST_TYPE.WRITE;

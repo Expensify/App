@@ -1,12 +1,15 @@
 import {renderHook} from '@testing-library/react-native';
 
 import type {SearchColumnSizing} from '@components/Search/hooks/useSearchColumnWidths';
+import {PINNED_GROUP_TRAILING_INSET} from '@components/Search/pinnedCellStyles';
 import {PINNED_LINE_WIDTH_VARIABLE} from '@components/Search/pinnedCellStyles/pinnedScrollVariables';
-import {PinnedColumnsContext, usePinnedColumnSplit, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
+import {PinnedColumnsContext, usePinnedColumnSplit, usePinnedGroupTrailingInset, usePinnedLineStyle} from '@components/Search/PinnedColumnsContext';
 import {ListScrollAxesContext} from '@components/Search/primitives/ListScrollAxesContext';
 import {SearchColumnWidthsProvider} from '@components/Search/SearchColumnWidthsContext';
 import type {SearchColumnType} from '@components/Search/types';
 import {getColumnWidthValue} from '@components/Table/columnResize/columnWidthExpressions';
+
+import useTheme from '@hooks/useTheme';
 
 import variables from '@styles/variables';
 
@@ -19,6 +22,7 @@ const {MERCHANT, DESCRIPTION, DATE, TOTAL_AMOUNT} = CONST.SEARCH.TABLE_COLUMNS;
 const ROW_PADDING = 12;
 const GAP = variables.searchTableColumnGap;
 const CHECKBOX = variables.tableCheckboxColumnWidth;
+const TRAILING = PINNED_GROUP_TRAILING_INSET;
 
 /** Columns are plain names here. */
 const getColumnName = (column: SearchColumnType) => column;
@@ -107,8 +111,28 @@ describe('pinned columns', () => {
         // When a row asks for its error line style
         const lineStyle = renderWithLeftPins([DATE], () => usePinnedLineStyle(ROW_PADDING));
 
-        // Then the line starts after the padding and ends at the group's border
-        expect(lineStyle).toMatchObject({position: 'sticky', left: ROW_PADDING, width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${ROW_PADDING}px)`, borderRightWidth: 1});
+        // Then the line starts after the padding and ends at the group's border, with the group's trailing gap before it
+        expect(lineStyle).toMatchObject({
+            position: 'sticky',
+            left: ROW_PADDING,
+            width: `calc(var(${PINNED_LINE_WIDTH_VARIABLE}) - ${ROW_PADDING}px)`,
+            paddingRight: PINNED_GROUP_TRAILING_INSET,
+            borderRightWidth: 1,
+        });
+    });
+
+    it("keeps the error line's border visible on a selected row", () => {
+        // Given a pinned column, whose default border has the selected row's background color
+        // When an unselected and a selected row ask for their error line style
+        const {unselected, selected, theme} = renderWithLeftPins([DATE], () => ({
+            unselected: usePinnedLineStyle(ROW_PADDING, false),
+            selected: usePinnedLineStyle(ROW_PADDING, true),
+            theme: useTheme(),
+        }));
+
+        // Then only the selected row's border switches to the selected border color, like the group's, so it doesn't blend into the background
+        expect(unselected?.borderColor).toBe(theme.border);
+        expect(selected?.borderColor).toBe(theme.borderSelected);
     });
 
     it('sizes the group from its columns, so a growing pinned column keeps the width it has without the group', () => {
@@ -119,13 +143,13 @@ describe('pinned columns', () => {
             () => usePinnedColumnSplit({columns: [MERCHANT, DESCRIPTION], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: true, columnStyleOptions: {}}).pinnedGroupFlexStyle,
         );
 
-        // Then the basis adds up the padding, checkbox, gaps and columns, and the group grows like Merchant
+        // Then the basis adds up the padding, checkbox, gaps, columns and the gap the group keeps after them, and the group grows like Merchant
         const merchantBasis = SIZED_COLUMNS[MERCHANT]?.width ?? 0;
         const descriptionBasis = SIZED_COLUMNS[DESCRIPTION]?.contentWidth ?? 0;
         expect(flexStyle).toEqual({
             flexGrow: 1,
             flexShrink: 1,
-            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${merchantBasis}px + ${GAP}px + ${descriptionBasis}px)`,
+            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${merchantBasis}px + ${GAP}px + ${descriptionBasis}px + ${TRAILING}px)`,
         });
     });
 
@@ -144,7 +168,7 @@ describe('pinned columns', () => {
         ).result.current;
 
         // Then Total adds nothing to the basis, like its own cell
-        expect(flexStyle).toMatchObject({flexGrow: 1, flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + 0px)`});
+        expect(flexStyle).toMatchObject({flexGrow: 1, flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + 0px + ${TRAILING}px)`});
     });
 
     it('leaves the checkbox out of the basis of a row that has none', () => {
@@ -155,8 +179,8 @@ describe('pinned columns', () => {
             () => usePinnedColumnSplit({columns: [MERCHANT], getColumnName, edgeInset: ROW_PADDING, hasCheckbox: false, columnStyleOptions: {}}).pinnedGroupFlexStyle,
         );
 
-        // Then the basis is padding plus the column
-        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${SIZED_COLUMNS[MERCHANT]?.width ?? 0}px)`);
+        // Then the basis is padding plus the column and the gap the group keeps after it
+        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${SIZED_COLUMNS[MERCHANT]?.width ?? 0}px + ${TRAILING}px)`);
     });
 
     it("follows the columns' width variables while they are resizable, so a drag resizes the group without a render", () => {
@@ -176,7 +200,7 @@ describe('pinned columns', () => {
         expect(flexStyle).toEqual({
             flexGrow: 0,
             flexShrink: 0,
-            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${getColumnWidthValue(MERCHANT, 190)} + ${GAP}px + ${getColumnWidthValue(DESCRIPTION, 130)})`,
+            flexBasis: `calc(${ROW_PADDING}px + ${CHECKBOX}px + ${GAP}px + ${getColumnWidthValue(MERCHANT, 190)} + ${GAP}px + ${getColumnWidthValue(DESCRIPTION, 130)} + ${TRAILING}px)`,
         });
     });
 
@@ -191,6 +215,20 @@ describe('pinned columns', () => {
         );
 
         // Then the basis uses the wide Date width
-        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${variables.w102}px)`);
+        expect(flexStyle?.flexBasis).toBe(`calc(${ROW_PADDING}px + ${variables.w102}px + ${TRAILING}px)`);
+    });
+
+    it('asks the table for the room the pinned group keeps after its last column only while pins hold', () => {
+        // Given Merchant pinned left, read from above the list, where whether it scrolls both ways is passed in instead of read from context
+
+        // When the table asks how much room the group adds, for a list that scrolls both ways, one that doesn't, and with no pins
+        const inBothAxes = renderWithLeftPins([MERCHANT], () => usePinnedGroupTrailingInset(true));
+        const inOneAxis = renderWithLeftPins([MERCHANT], () => usePinnedGroupTrailingInset(false));
+        const withoutPins = renderWithLeftPins([], () => usePinnedGroupTrailingInset(true));
+
+        // Then only the list where pins hold gets the group's trailing gap, so the columns of every other table keep their room
+        expect(inBothAxes).toBe(TRAILING);
+        expect(inOneAxis).toBe(0);
+        expect(withoutPins).toBe(0);
     });
 });

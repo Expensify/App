@@ -2,7 +2,7 @@ import {DialogLabelProvider, useDialogLabelData} from '@components/DialogLabelCo
 import NoDropZone from '@components/DragAndDrop/NoDropZone';
 import FocusTrapExtraContainersContext from '@components/FocusTrap/FocusTrapExtraContainersContext';
 import RHPResizeHandle from '@components/RHPResizeHandle';
-import {expandedRHPProgress, thirdOverlayProgress, useWideRHPState} from '@components/WideRHPContextProvider';
+import {expandedRHPProgress, thirdOverlayProgress, useWideRHPActions, useWideRHPState} from '@components/WideRHPContextProvider';
 
 import useOnyx from '@hooks/useOnyx';
 import useResizableSingleRHP from '@hooks/useResizableSingleRHP';
@@ -27,6 +27,7 @@ import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import Animations from '@libs/Navigation/PlatformStackNavigation/navigationOptions/animation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
+import {isRecord} from '@libs/ObjectUtils';
 
 import createRightModalNavigator from '@navigation/AppNavigator/createRightModalNavigator';
 import type {AuthScreensParamList, RightModalNavigatorParamList} from '@navigation/types';
@@ -45,7 +46,6 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
 import type ReactComponentModule from '@src/types/utils/ReactComponentModule';
 
-import type {NavigatorScreenParams} from '@react-navigation/native';
 import type {ComponentRef} from 'react';
 import type {StyleProp, ViewStyle} from 'react-native';
 
@@ -198,6 +198,7 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         isWideRHPFocused,
         isSuperWideRHPFocused,
     } = useWideRHPState();
+    const {getRHPScreenCountToClose} = useWideRHPActions();
     const {windowWidth} = useWindowDimensions();
     const modalStackScreenOptions = useModalStackScreenOptions();
     const styles = useThemeStyles();
@@ -272,11 +273,11 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
 
     const screenListeners = {
         blur: () => {
-            const rhpParams = navigation.getState().routes.find((innerRoute) => innerRoute.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR)?.params as
-                | NavigatorScreenParams<RightModalNavigatorParamList>
-                | undefined;
+            // The route name does not narrow the root params union, so read the params as unknown and check them.
+            const rhpParams: unknown = navigation.getState().routes.find((innerRoute) => innerRoute.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR)?.params;
+            const isTransactionDuplicateStillOpen = isRecord(rhpParams) && rhpParams.screen === SCREENS.RIGHT_MODAL.TRANSACTION_DUPLICATE;
 
-            if (rhpParams?.screen === SCREENS.RIGHT_MODAL.TRANSACTION_DUPLICATE || route.params?.screen !== SCREENS.RIGHT_MODAL.TRANSACTION_DUPLICATE) {
+            if (isTransactionDuplicateStillOpen || route.params?.screen !== SCREENS.RIGHT_MODAL.TRANSACTION_DUPLICATE) {
                 return;
             }
             // Delay clearing review duplicate data till the RHP is completely closed
@@ -296,7 +297,12 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         // We need to block overlay press function in such case because it would go back from the currently active full screen.
         // Without this, the bug described in https://github.com/Expensify/App/issues/78440 would occur.
         if (currentState.routes.at(-1)?.name === NAVIGATORS.RIGHT_MODAL_NAVIGATOR) {
-            navigation.goBack();
+            const rhpScreenCountToClose = getRHPScreenCountToClose();
+            if (rhpScreenCountToClose > 0) {
+                Navigation.closeRHPFlow(rhpScreenCountToClose);
+            } else {
+                navigation.goBack();
+            }
             setTimeout(() => {
                 isExecutingRef.current = false;
             }, CONST.ANIMATED_TRANSITION);
@@ -305,9 +311,19 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
         }
     };
 
+    // Wide RHP screens go back to the nearest narrow or wider screen, which dismissToPreviousRHP would skip when it is narrow.
+    const dismissToScreenBelow = () => {
+        const rhpScreenCountToClose = getRHPScreenCountToClose();
+        if (rhpScreenCountToClose > 0) {
+            Navigation.closeRHPFlow(rhpScreenCountToClose);
+            return;
+        }
+        Navigation.dismissToPreviousRHP();
+    };
+
     // Pressing the dimmed gap around the focused card goes back one level when a card is stacked below, and closes the RHP when it is not.
     const floatingCardGapProgress = shouldRenderTertiaryOverlay ? thirdOverlayProgress : undefined;
-    const handleFloatingCardGapPress = shouldRenderTertiaryOverlay ? Navigation.dismissToPreviousRHP : handleOverlayPress;
+    const handleFloatingCardGapPress = shouldRenderTertiaryOverlay ? dismissToScreenBelow : handleOverlayPress;
     // The gap on the right stops before the Side Panel, which shares that edge.
     const floatingCardGapRightBandLeft = Animated.subtract(Animated.subtract(windowWidth, sidePanelOffset.current), variables.rhpFloatingCardMargin);
 
@@ -425,6 +441,10 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                                 <Stack.Screen
                                     name={SCREENS.RIGHT_MODAL.DOMAIN_CARD}
                                     component={ModalStackNavigators.DomainCardModalStackNavigator}
+                                />
+                                <Stack.Screen
+                                    name={SCREENS.RIGHT_MODAL.TRAVEL_CVV}
+                                    component={ModalStackNavigators.TravelCVVModalStackNavigator}
                                 />
                                 <Stack.Screen
                                     name={SCREENS.RIGHT_MODAL.PARTICIPANTS}
@@ -611,7 +631,7 @@ function RightModalNavigator({navigation, route}: RightModalNavigatorProps) {
                         <RHPOverlay
                             progress={thirdOverlayProgress}
                             positionRightValue={tertiaryOverlayColumn}
-                            onPress={Navigation.dismissToPreviousRHP}
+                            onPress={dismissToScreenBelow}
                             transparent
                         />
                     )}

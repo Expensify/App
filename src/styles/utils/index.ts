@@ -13,7 +13,6 @@ import variables from '@styles/variables';
 import CONST from '@src/CONST';
 import type {Transaction} from '@src/types/onyx';
 import type {Dimensions} from '@src/types/utils/Layout';
-import type Nullable from '@src/types/utils/Nullable';
 
 // eslint-disable-next-line no-restricted-imports
 import type {Animated, ColorValue, ImageStyle, PressableStateCallbackType, StyleProp, TextStyle, ViewStyle} from 'react-native';
@@ -41,6 +40,7 @@ import type {
 } from './types';
 
 import shouldPreventScrollOnAutoCompleteSuggestion from './autoCompleteSuggestion';
+import getAutoGrowHeightInputContainerStyles from './autoGrowHeightInputContainerStyles';
 import getCardStyles from './cardStyles';
 import containerComposeStyles from './containerComposeStyles';
 import flex from './flex';
@@ -579,8 +579,14 @@ function getBackgroundColorStyle(backgroundColor: ColorValue): ViewStyle {
  *
  * When `shouldFillPortraitViewport` is true (the default), a portrait viewfinder with a known aspect ratio overflows the
  * container so the preview fills the screen and is cropped. Pass false to keep the preview fully visible instead.
+ *
+ * When `shouldFitInside` is true, the viewfinder keeps the aspect ratio and fits inside the container along its longer
+ * side. This is for a photo shaped across the window, as on a display mounted a quarter turn from the camera.
  */
-function getCameraViewfinderStyle(aspectRatio: number | undefined, isInLandscapeMode: boolean, shouldFillPortraitViewport = true): ViewStyle {
+function getCameraViewfinderStyle(aspectRatio: number | undefined, isInLandscapeMode: boolean, shouldFillPortraitViewport = true, shouldFitInside = false): ViewStyle {
+    if (shouldFitInside && aspectRatio) {
+        return aspectRatio > 1 ? {aspectRatio, width: '100%', maxHeight: '100%'} : {aspectRatio, height: '100%', maxWidth: '100%'};
+    }
     if (isInLandscapeMode && aspectRatio) {
         return {aspectRatio, height: '100%', maxWidth: '100%'};
     }
@@ -747,6 +753,9 @@ type ModalPaddingStylesParams = {
     modalContainerStyle: ViewStyle;
     insets: EdgeInsets;
 
+    /** Whether the modal reaches the sides of the window, from getModalStyles. Defaults to true. */
+    shouldAddSideSafeAreaPadding?: boolean;
+
     /** Whether the side inset is a foldable iPhone's vertical bar, read with useHasVerticalBar. The whole side inset is kept then. */
     hasVerticalBar: boolean;
 };
@@ -758,6 +767,7 @@ function getModalPaddingStyles({
     shouldAddTopSafeAreaPadding,
     modalContainerStyle,
     insets,
+    shouldAddSideSafeAreaPadding = true,
     hasVerticalBar,
 }: ModalPaddingStylesParams): ViewStyle {
     const {
@@ -775,8 +785,8 @@ function getModalPaddingStyles({
         marginBottom: getCombinedSpacing(modalContainerStyle.marginBottom, safeAreaPaddingBottomWithFallback, shouldAddBottomSafeAreaMargin),
         paddingTop: getCombinedSpacing(modalContainerStyle.paddingTop, safeAreaPaddingTop, shouldAddTopSafeAreaPadding),
         paddingBottom: getCombinedSpacing(modalContainerStyle.paddingBottom, safeAreaPaddingBottom, shouldAddBottomSafeAreaPadding),
-        paddingLeft: safeAreaPaddingLeft ?? 0,
-        paddingRight: safeAreaPaddingRight ?? 0,
+        paddingLeft: shouldAddSideSafeAreaPadding ? (safeAreaPaddingLeft ?? 0) : 0,
+        paddingRight: shouldAddSideSafeAreaPadding ? (safeAreaPaddingRight ?? 0) : 0,
     };
 }
 
@@ -956,6 +966,21 @@ function hasSafeAreas(windowWidth: number, windowHeight: number): boolean {
 function getHeight(height: number): ViewStyle {
     return {
         height,
+    };
+}
+
+/**
+ * Pins a scroll view to the bottom of its container, raised by the given distance. The scroll view keeps the given
+ * height, or fills the container without one, and draws its content outside its bounds.
+ */
+function getBottomPinnedScrollViewStyle(height: number | undefined, raisedBy: number): ViewStyle {
+    return {
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: raisedBy,
+        height: height ?? '100%',
+        overflow: 'visible',
     };
 }
 
@@ -1540,6 +1565,7 @@ const staticStyleUtils = {
     getHorizontalInsetsFromStyle,
     getAutoGrowHeightInputVerticalInset,
     hasSafeAreas,
+    getBottomPinnedScrollViewStyle,
     getHeight,
     getMinimumHeight,
     getMinimumWidth,
@@ -1594,6 +1620,7 @@ const staticStyleUtils = {
     getNavigationModalCardStyle,
     getCardStyles,
     getSearchPageNarrowHeaderStyles,
+    getAutoGrowHeightInputContainerStyles,
     splitPercentageInputStyles,
     getOpacityStyle,
     getMultiGestureCanvasContainerStyle,
@@ -1653,6 +1680,7 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
             alignment = CONST.SEARCH.TABLE_COLUMN_ALIGNMENT.CENTER;
             break;
         case CONST.SEARCH.TABLE_COLUMNS.PAID_STATUS:
+        case CONST.SEARCH.TABLE_COLUMNS.APPROVAL_CHANGE:
             columnWidth = {...getWidthStyle(variables.w130)};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.GROUP_WITHDRAWAL_STATUS:
@@ -1669,7 +1697,8 @@ function getReportTableColumnLayout(styles: ThemeStyles, columnName: string, opt
             columnWidth = {...getWidthStyle(isPaidColumnWide ? variables.w102 : variables.w62)};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.FIRST_APPROVED:
-            // Fixed width: wide enough for both the long "First approved" header and a past-year date, so no year-based widening is needed.
+        case CONST.SEARCH.TABLE_COLUMNS.EXPORT_FAILED:
+            // These columns use a fixed width that fits the long header and a date from a past year. Therefore the width does not change for the year.
             columnWidth = {...getWidthStyle(variables.w102)};
             break;
         case CONST.SEARCH.TABLE_COLUMNS.POSTED:
@@ -2006,9 +2035,9 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
     getButtonBackgroundColorStyle: (buttonState: ButtonStateName = CONST.BUTTON_STATES.DEFAULT, isMenuItem = false): ViewStyle => {
         switch (buttonState) {
             case CONST.BUTTON_STATES.PRESSED:
-                return isMenuItem ? {backgroundColor: theme.buttonHoveredBG} : {backgroundColor: theme.buttonPressedBG};
+                return isMenuItem ? {backgroundColor: theme.activeComponentBG} : {backgroundColor: theme.buttonPressedBG};
             case CONST.BUTTON_STATES.ACTIVE:
-                return isMenuItem ? {backgroundColor: theme.border} : {backgroundColor: theme.buttonHoveredBG};
+                return isMenuItem ? {backgroundColor: theme.hoverComponentBG} : {backgroundColor: theme.buttonHoveredBG};
             case CONST.BUTTON_STATES.DISABLED:
             case CONST.BUTTON_STATES.DEFAULT:
             default:
@@ -2234,7 +2263,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
     getSearchTableRowBorderStyle: (isLastItem?: boolean, isSelected?: boolean): ViewStyle => ({
         borderRadius: 0,
         borderBottomWidth: isLastItem ? 0 : 1,
-        borderColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
         ...(isLastItem ? styles.tableBottomRadius : {}),
     }),
 
@@ -2242,7 +2271,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         borderRadius: 0,
         borderWidth: isFirstItem ? 0 : 1,
         borderColor: theme.transparent,
-        borderTopColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderTopColor: isSelected ? theme.borderSelected : theme.border,
 
         ...(isLastItem ? styles.tableBottomRadius : {}),
     }),
@@ -2254,7 +2283,7 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         borderBottomLeftRadius: 0,
         borderBottomRightRadius: 0,
         borderBottomWidth: isLastItem ? 0 : 1,
-        borderColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
         ...(isLastItem ? styles.tableBottomRadius : {}),
         ...(padding?.vertical !== undefined && {
             paddingVertical: padding.vertical,
@@ -2266,7 +2295,12 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
 
     getSelectedBorderBottomStyle: (isSelected?: boolean): ViewStyle => ({
         ...styles.borderBottom,
-        borderColor: isSelected ? theme.buttonHoveredBG : theme.border,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
+    }),
+
+    getSelectedBorderRightStyle: (isSelected?: boolean): ViewStyle => ({
+        ...styles.borderRight,
+        borderColor: isSelected ? theme.borderSelected : theme.border,
     }),
 
     getSearchRowBackgroundStyle: (isSelected?: boolean): ViewStyle => ({
@@ -2339,11 +2373,6 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
     getFullscreenCenteredContentStyles: () => [StyleSheet.absoluteFill, styles.justifyContentCenter, styles.alignItemsCenter],
 
     /**
-     * Returns the styles for the Tools modal
-     */
-    getTestToolsModalStyle: (windowWidth: number): ViewStyle[] => [styles.settingsPageBody, styles.p5, {width: windowWidth * 0.9}],
-
-    /**
      * When adding a new prefix character, adjust this method to add expected character width.
      * This is because character width isn't known before it's rendered to the screen, and once it's rendered,
      * it's too late to calculate it's width because the change in padding would cause a visible jump.
@@ -2389,32 +2418,6 @@ const createStyleUtils = (theme: ThemeColors, styles: ThemeStyles) => ({
         isTaskCompleted ? [styles.textSupporting, styles.textLineThrough] : [],
         {marginTop: (iconHeight - variables.fontSizeNormalHeight) / 2},
     ],
-    getResetStyle: <K extends TextStyle | ViewStyle>(keys: Array<keyof K>) =>
-        keys.reduce((styleObj: Nullable<K>, key) => {
-            // eslint-disable-next-line no-param-reassign
-            styleObj[key] = null;
-            return styleObj;
-        }, {} as Nullable<K>) as K,
-    getFeatureTrainingCarouselDotStyle: (size: number, color: string, isActive: boolean): ViewStyle => ({
-        width: size,
-        height: size,
-        borderRadius: size / 2,
-        marginHorizontal: size,
-        backgroundColor: color,
-        opacity: isActive ? 1 : 0.3,
-    }),
-
-    getFeatureTrainingCarouselCloseButtonContainerStyle: (padding: number): ViewStyle => ({
-        position: 'absolute',
-        top: padding,
-        right: padding,
-        zIndex: 1,
-    }),
-
-    getFeatureTrainingCarouselDotsContainerStyle: (bottomOffset: number): ViewStyle => ({
-        bottom: bottomOffset,
-    }),
-
     getScrollableFeatureTrainingModalStyles: (
         insets: EdgeInsets,
         isKeyboardOpen = false,

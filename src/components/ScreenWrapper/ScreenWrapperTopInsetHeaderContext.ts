@@ -6,6 +6,9 @@ type ScreenWrapperTopInsetHeaderContextType = {
 
     /** Lets a header ask to place itself in the top inset; the returned function withdraws the request */
     registerTopInsetHeader: (headerID: string) => () => void;
+
+    /** Whether the screen or modal providing this pads the top inset, so a ScreenWrapper inside it that adds no padding passes its headers' requests up */
+    isTopInsetPadded: boolean;
 };
 
 /**

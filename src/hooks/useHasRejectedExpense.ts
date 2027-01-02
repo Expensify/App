@@ -14,6 +14,8 @@ import {accountIDSelector, emailSelector} from '@selectors/Session';
 // eslint-disable-next-line no-restricted-imports
 import {useOnyx} from 'react-native-onyx';
 
+import useNonPersonalAndWorkspaceCardList from './useNonPersonalAndWorkspaceCardList';
+
 type RejectedTransactionsLocation = {
     hasUnreportedRejectedTransaction: boolean;
     reportIDs: string[];
@@ -84,7 +86,7 @@ function useHasRejectedExpense(shouldWatch = true): boolean {
     const [transactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS, {selector: shouldWatch ? undefined : noExpenseDataSelector});
     const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION, {selector: shouldWatch ? undefined : noExpenseDataSelector});
     const [cardList] = useOnyx(ONYXKEYS.CARD_LIST, {selector: shouldWatch ? undefined : noExpenseDataSelector});
-    const [nonPersonalAndWorkspaceCards] = useOnyx(ONYXKEYS.DERIVED.NON_PERSONAL_AND_WORKSPACE_CARD_LIST, {selector: shouldWatch ? undefined : noExpenseDataSelector});
+    const nonPersonalAndWorkspaceCards = useNonPersonalAndWorkspaceCardList((cards): CardList | undefined => (shouldWatch ? cards : undefined));
     const rejectedTransactionIDs = shouldWatch ? getRejectedTransactionIDs(transactionViolations, email) : [];
     const rejectedTransactionsLocation = getRejectedTransactionsLocation(transactions, rejectedTransactionIDs, accountID, cardList, nonPersonalAndWorkspaceCards);
     const [hasOwnRejectedReport = false] = useOnyx(ONYXKEYS.COLLECTION.REPORT, {

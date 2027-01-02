@@ -79,9 +79,16 @@ const JS_PLUGIN_CRASH_MESSAGE = 'Error running JS plugin';
 const OXLINT_WARNING_SEVERITIES = new Set(['warning', 'advice']);
 const GIB = 1073741824;
 
+// oxlint reports unused disable directives without a rule code, so they are matched by message. Their ruleID is null, which the seatbelt never baselines.
+const UNUSED_DIRECTIVE_MESSAGE = /^Unused (?:eslint|oxlint)-(?:disable|enable) directive/;
+
+function isUnusedDirectiveMessage(message: LintMessage): boolean {
+    return message.ruleID === null && UNUSED_DIRECTIVE_MESSAGE.test(message.message);
+}
+
 // oxlint runs every JS plugin on one thread (oxc#26621), so JS-plugin rules are split across
 // `--threads=1` processes without type information. Type-aware rules run in one separate process,
-// because each oxlint process spawns its own multi-GB `oxlint-tsgolint` type program.
+// because each oxlint process spawns its own multi-GB `tsrs-lint` type program.
 const JS_SHARD_MEM_GB = 2;
 const TYPE_AWARE_MEM_GB = 10;
 
@@ -176,18 +183,30 @@ function messageKey(message: LintMessage): string {
     return [message.ruleID, message.severity, message.line, message.column, message.message].join('\u0000');
 }
 
+/**
+ * Each leg skips some rules and flags them as unused, so a message stays only if every leg that linted the file flags
+ * the same text: the same rule name, or the whole directive around it.
+ */
+function isUnusedInEveryLeg({range}: LintMessage, legs: LintMessage[][]): boolean {
+    return !!range && legs.every((leg) => leg.some((other) => !!other.range && other.range[0] <= range[0] && range[1] <= other.range[1]));
+}
+
 function mergeShardResults(results: LinterResult[]): LinterResult {
     const fatalShard = results.find((result) => result.exitCode >= FATAL_EXIT_CODE);
     if (fatalShard) {
         return fatalShard;
     }
-    const byFile = new Map<string, {seen: Set<string>; messages: LintMessage[]}>();
+    type FileEntry = {
+        seen: Set<string>;
+        messages: LintMessage[];
+        /** Each leg's unused-directive messages for this file. */
+        unusedByLeg: LintMessage[][];
+    };
+    const byFile = new Map<string, FileEntry>();
     for (const result of results) {
         for (const file of result.files) {
-            const entry = byFile.get(file.filePath) ?? {
-                seen: new Set<string>(),
-                messages: [],
-            };
+            const entry = byFile.get(file.filePath) ?? {seen: new Set<string>(), messages: [], unusedByLeg: []};
+            entry.unusedByLeg.push(file.messages.filter(isUnusedDirectiveMessage));
             entry.messages.push(...file.messages.filter((message) => !entry.seen.has(messageKey(message))));
             for (const message of file.messages) {
                 entry.seen.add(messageKey(message));
@@ -196,9 +215,9 @@ function mergeShardResults(results: LinterResult[]): LinterResult {
         }
     }
     return {
-        files: [...byFile].map(([filePath, {messages}]) => ({
+        files: [...byFile].map(([filePath, entry]) => ({
             filePath,
-            messages,
+            messages: entry.messages.filter((message) => !isUnusedDirectiveMessage(message) || isUnusedInEveryLeg(message, entry.unusedByLeg)),
         })),
         exitCode: results.reduce((worst, result) => Math.max(worst, result.exitCode), 0),
         stderr: results
@@ -221,8 +240,16 @@ function toAbsolute(projectRoot: string, filename: string): string {
     return path.isAbsolute(filename) ? filename : path.resolve(projectRoot, filename);
 }
 
+// Disable comments for hosted and core rules must use the oxlint name (`hosted/<rule>`, `core/<rule>`), because the
+// ESLint ID is reported as unused. Findings carry that name next to the ESLint ID the seatbelt uses.
+function hostedOrCoreDisableID(code: string | null | undefined): string | undefined {
+    const match = /^(hosted|core)\(([^()]+)\)$/.exec(code ?? '');
+    return match ? `${match[1]}/${match[2]}` : undefined;
+}
+
 function toLintMessage(projectRoot: string, diagnostic: OxlintDiagnostic, ruleID: string | null): LintMessage {
     const span = diagnostic.labels?.at(0)?.span;
+    const disableID = hostedOrCoreDisableID(diagnostic.code);
     return {
         filePath: toAbsolute(projectRoot, diagnostic.filename),
         ruleID,
@@ -230,6 +257,7 @@ function toLintMessage(projectRoot: string, diagnostic: OxlintDiagnostic, ruleID
         message: joinDiagnosticText(diagnostic),
         line: span?.line ?? 0,
         column: span?.column ?? 0,
+        ...(disableID ? {disableID} : {}),
     };
 }
 
@@ -237,7 +265,7 @@ function isJSPluginCrash(diagnostic: OxlintDiagnostic): boolean {
     return !diagnostic.code && (diagnostic.message.startsWith(JS_PLUGIN_CRASH_MESSAGE) || !diagnostic.labels?.length);
 }
 
-/** A codeless diagnostic that is not a plugin crash is a parse error; ESLint reports those with `ruleId: null`. */
+/** A codeless diagnostic that is neither a plugin crash nor an unused directive is a parse error. */
 function toParseErrorMessage(projectRoot: string, diagnostic: OxlintDiagnostic): LintMessage {
     const message = toLintMessage(projectRoot, diagnostic, null);
     return {...message, message: `Parsing error: ${message.message}`};
@@ -253,7 +281,14 @@ function normalizeOxlintDiagnostics(diagnostics: OxlintDiagnostic[], projectRoot
     for (const diagnostic of diagnostics) {
         const filePath = toAbsolute(projectRoot, diagnostic.filename);
         const messages = byFile.get(filePath) ?? [];
-        messages.push(diagnostic.code ? toLintMessage(projectRoot, diagnostic, oxlintCodeToESLintRuleID(diagnostic.code)) : toParseErrorMessage(projectRoot, diagnostic));
+        if (diagnostic.code) {
+            messages.push(toLintMessage(projectRoot, diagnostic, oxlintCodeToESLintRuleID(diagnostic.code)));
+        } else if (UNUSED_DIRECTIVE_MESSAGE.test(diagnostic.message)) {
+            const span = diagnostic.labels?.at(0)?.span;
+            messages.push({...toLintMessage(projectRoot, diagnostic, null), ...(span ? {range: [span.offset, span.offset + span.length]} : {})});
+        } else {
+            messages.push(toParseErrorMessage(projectRoot, diagnostic));
+        }
         byFile.set(filePath, messages);
     }
 
@@ -270,8 +305,8 @@ function extractJSONObject(text: string): string | null {
     return text.slice(start, end + 1);
 }
 
-// A killed oxlint writes nothing; a killed `oxlint-tsgolint` makes oxlint print
-// `Error running tsgolint: "exit status: exit status: 1"` instead of a report and exit 1.
+// A killed oxlint writes nothing; a killed `tsrs-lint` makes oxlint print
+// `Error running tsgolint: "exit status: signal: 9 (SIGKILL)"` instead of a report and exit 1.
 function producedNoJSON(stdout: string): boolean {
     return extractJSONObject(stdout) === null;
 }

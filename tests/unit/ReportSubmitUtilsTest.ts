@@ -110,19 +110,19 @@ describe('canSubmitAndIsAwaitingForCurrentUser', () => {
         const transactionViolations: Record<string, TransactionViolations> = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]: [{name: CONST.VIOLATIONS.AUTO_REPORTED_REJECTED_EXPENSE, type: 'violation'}],
         };
-        const result = canSubmitAndIsAwaitingForCurrentUser(managerReport, chatReport, basePolicy, transactions, transactionViolations, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(managerReport, chatReport, basePolicy, transactions, transactionViolations, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(false);
     });
 
     it('returns false when the report is not submittable', () => {
         const submittedReport: Report = {...iouReport, statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED};
-        const result = canSubmitAndIsAwaitingForCurrentUser(submittedReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(submittedReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(false);
     });
 
     it('returns false when report is not waiting for submission from current user', () => {
         const otherChatReport = createPolicyExpenseChat(1, false);
-        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(false);
     });
 
@@ -132,7 +132,7 @@ describe('canSubmitAndIsAwaitingForCurrentUser', () => {
         const allHavePendingRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'allHavePendingRTERViolation');
 
         // When the badge logic asks whether the report is waiting on the current user to submit it
-        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, otherChatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
 
         // Then it returns false without running the transaction and violation checks of canSubmitReport, because a report that is not waiting on the current user gets no badge either way
         expect(result).toBe(false);
@@ -141,8 +141,21 @@ describe('canSubmitAndIsAwaitingForCurrentUser', () => {
     });
 
     it('returns true when all conditions are met', () => {
-        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID, undefined);
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
         expect(result).toBe(true);
+    });
+
+    it('resolves the owner login without reading the personal details store', () => {
+        // Given a submittable report the current user owns, in their own workspace chat
+        const getAllPersonalDetailsSpy = jest.spyOn(require('@libs/PersonalDetailsStore'), 'getAllPersonalDetails');
+
+        // When the badge logic asks whether the report is waiting on the current user to submit it
+        const result = canSubmitAndIsAwaitingForCurrentUser(iouReport, chatReport, basePolicy, transactions, {}, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
+
+        // Then it answers from the current user's login, so the badge doesn't depend on the owner's personal details having loaded
+        expect(result).toBe(true);
+        expect(getAllPersonalDetailsSpy).not.toHaveBeenCalled();
+        getAllPersonalDetailsSpy.mockRestore();
     });
 });
 
@@ -189,6 +202,50 @@ describe('canSubmitReport reportOwnerLogin', () => {
         // Then only the call with the login sees the dismissal, so only that call allows submitting
         expect(withOwnerLogin).toBe(true);
         expect(withoutOwnerLogin).toBe(false);
+    });
+});
+
+describe('canSubmitReport cheap checks', () => {
+    const openReport: Report = {
+        ...createExpenseReport(5),
+        ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+        stateNum: CONST.REPORT.STATE_NUM.OPEN,
+        statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+    };
+    const approvedReport: Report = {...openReport, stateNum: CONST.REPORT.STATE_NUM.APPROVED, statusNum: CONST.REPORT.STATUS_NUM.APPROVED};
+    const strangerReport: Report = {...openReport, ownerAccountID: OTHER_USER_ACCOUNT_ID, managerID: OTHER_USER_ACCOUNT_ID};
+    const transaction: Transaction = {
+        transactionID: '5',
+        reportID: openReport.reportID,
+        amount: 1000,
+        currency: CONST.CURRENCY.USD,
+        created: '2024-01-01 12:00:00.000',
+        merchant: 'Test merchant',
+        status: CONST.TRANSACTION.STATUS.POSTED,
+        reimbursable: true,
+    };
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it.each([
+        ['the report is already approved', approvedReport, false, [transaction]],
+        ['the current user has no part in the report', strangerReport, false, [transaction]],
+        ['the report is archived', openReport, true, [transaction]],
+        ['the report has no expenses', openReport, false, []],
+    ])('does not scan the expenses when %s', (_reason, report, isArchived, reportTransactions) => {
+        // Given a report that cannot be submitted for a reason that is cheap to check
+        const allHavePendingRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'allHavePendingRTERViolation');
+        const hasAnyTransactionWithoutRTERViolationSpy = jest.spyOn(require('@libs/TransactionUtils/violations'), 'hasAnyTransactionWithoutRTERViolation');
+
+        // When we check whether it can be submitted
+        const result = canSubmitReport(report, undefined, basePolicy, reportTransactions, {}, isArchived, 'user@test.com', CURRENT_USER_ACCOUNT_ID);
+
+        // Then it returns false without reading the expenses and their violations, since they cannot change the answer
+        expect(result).toBe(false);
+        expect(allHavePendingRTERViolationSpy).not.toHaveBeenCalled();
+        expect(hasAnyTransactionWithoutRTERViolationSpy).not.toHaveBeenCalled();
     });
 });
 

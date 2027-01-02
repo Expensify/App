@@ -40,7 +40,8 @@ function SearchColumnsPage() {
     // Without the TravelApproval beta a trip search is an expense search with no trip columns to pick
     const shouldReturnTripRooms = useShouldReturnTripRooms(queryType);
     const canPickTypeColumns = queryType !== CONST.SEARCH.DATA_TYPES.TRIP || shouldReturnTripRooms;
-    const allTypeCustomColumns = canPickTypeColumns ? getCustomColumns(queryType).filter(isColumnAvailable) : [];
+    // Spreading before filtering lets React Compiler cache the column selection.
+    const allTypeCustomColumns = canPickTypeColumns ? [...getCustomColumns(queryType)].filter(isColumnAvailable) : [];
     const allGroupCustomColumns = getCustomColumns(groupBy);
     const defaultGroupCustomColumns = getCustomColumnDefault(groupBy);
     const defaultTypeCustomColumns = canPickTypeColumns ? [...getCustomColumnDefault(queryType)] : [];

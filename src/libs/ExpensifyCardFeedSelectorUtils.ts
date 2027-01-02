@@ -15,7 +15,7 @@ import {
     getPreferredPolicyFromExpensifyCardSettings,
     isPolicyIDInLinkedExpensifyCardPolicyList,
 } from './CardUtils';
-import {getDescriptionForPolicyDomainCard, isPolicyAdmin} from './PolicyUtils';
+import {getDescriptionForPolicyDomainCard, getPolicyIDFromDomainName, isPolicyAdmin} from './PolicyUtils';
 import {getIsTravelBillingPayByInvoice, hasTravelBillingSettlementAccount} from './TravelBillingUtils';
 
 type ExpensifyCardFeedEntry = {
@@ -25,7 +25,7 @@ type ExpensifyCardFeedEntry = {
 };
 
 /** Which program blocks of the card settings NVP count as a configured feed. Regular card feeds use US/GB; Travel Billing uses TRAVEL_US. */
-type ExpensifyCardFeedProgram = 'US' | 'CURRENT' | 'GB' | 'TRAVEL_US';
+type ExpensifyCardFeedProgram = 'US' | 'GB' | 'TRAVEL_US';
 
 const DEFAULT_CARD_FEED_PROGRAMS: ExpensifyCardFeedProgram[] = [CONST.COUNTRY.US, CONST.COUNTRY.GB];
 
@@ -33,11 +33,6 @@ const DEFAULT_CARD_FEED_PROGRAMS: ExpensifyCardFeedProgram[] = [CONST.COUNTRY.US
 function hasConfiguredExpensifyCardFeed(settings: ExpensifyCardSettings | undefined, programs: ExpensifyCardFeedProgram[]): boolean {
     if (!settings) {
         return false;
-    }
-
-    // The pre-2024 US program is stored un-nested, with its settlement account on the settings root, so CURRENT also matches that layout.
-    if (programs.includes(CONST.EXPENSIFY_CARD.CARD_PROGRAM.CURRENT) && settings.paymentBankAccountID != null) {
-        return true;
     }
 
     for (const programKey of programs) {
@@ -123,6 +118,29 @@ function getAdminExpensifyCardFeedEntries(
     });
 }
 
+/**
+ * Returns the travel feeds a workspace can use: the ones it's already linked to, the ones on a company domain, and its own.
+ * A feed on another workspace's account is left out, because members of the joining workspace can't get travel cards from it.
+ */
+function filterTravelBillingFeedsForPolicy(entries: ExpensifyCardFeedEntry[], policyID: string, policies: OnyxCollection<Policy>, domains: OnyxCollection<Domain>): ExpensifyCardFeedEntry[] {
+    if (entries.length === 0) {
+        return [];
+    }
+    const policyIDsByAccountID = new Map(Object.values(policies ?? {}).map((policy) => [policy?.policyAccountID, policy?.id]));
+
+    return entries.filter(({fundID, settings}) => {
+        // The fund's regular card feed has its own linked workspaces, so only the travel program's list counts here.
+        if (isPolicyIDInLinkedExpensifyCardPolicyList(settings[CONST.TRAVEL.PROGRAM_TRAVEL_US]?.linkedPolicyIDs, policyID)) {
+            return true;
+        }
+
+        // The hosting workspace may not be loaded, but the domain name of its account still contains its policyID.
+        const hostPolicyID =
+            policyIDsByAccountID.get(fundID) ?? getPolicyIDFromDomainName(getDomainByFundID(domains, fundID)?.email ?? getDomainNameFromExpensifyCardSettings(settings) ?? '');
+        return !hostPolicyID || hostPolicyID.toUpperCase() === policyID.toUpperCase();
+    });
+}
+
 function partitionExpensifyCardFeedsForSelector(entries: ExpensifyCardFeedEntry[], policyID: string): {primary: ExpensifyCardFeedEntry[]; other: ExpensifyCardFeedEntry[]} {
     if (entries.length === 0) {
         return {primary: [], other: []};
@@ -170,4 +188,11 @@ function getExpensifyCardFeedDescription(
     return policyOwner ? getDescriptionForPolicyDomainCard(Str.extractEmailDomain(policyOwner), policies) : '';
 }
 
-export {getAdminExpensifyCardFeedEntries, getExpensifyCardFeedDescription, partitionExpensifyCardFeedsForSelector, type ExpensifyCardFeedEntry, type ExpensifyCardFeedProgram};
+export {
+    filterTravelBillingFeedsForPolicy,
+    getAdminExpensifyCardFeedEntries,
+    getExpensifyCardFeedDescription,
+    partitionExpensifyCardFeedsForSelector,
+    type ExpensifyCardFeedEntry,
+    type ExpensifyCardFeedProgram,
+};

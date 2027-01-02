@@ -46,6 +46,7 @@ const FLAT_NAV_SECTION_ICON_NAMES = FLAT_NAV_SECTION_DEFINITIONS.map((definition
 const SECTION_SENTRY_LABELS: Record<FlatNavSectionID, SentryLabel> = {
     [FLAT_NAV.SECTION.EXPENSES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.EXPENSES,
     [FLAT_NAV.SECTION.REPORTS]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.REPORTS,
+    [FLAT_NAV.SECTION.BILLS]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.BILLS,
     [FLAT_NAV.SECTION.INVOICES]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.INVOICES,
     [FLAT_NAV.SECTION.ACCOUNTING]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.ACCOUNTING,
     [FLAT_NAV.SECTION.TRAVEL]: CONST.SENTRY_LABEL.NAVIGATION_TAB_BAR.FLAT_NAV_SECTION.TRAVEL,
@@ -73,7 +74,7 @@ function FlatNavSpendSections({isSearchSelected, isVisuallyCollapsed}: FlatNavSp
                 const isActiveSection = activeItem?.sectionID === section.id;
                 const shouldShowSubnav = isActiveSection && shouldShowFlatNavSectionSubnav(section, shouldUseAccountingSubtabs);
                 const subnavContent = getFlatNavSubnavContent(section, activeItem?.itemKey, shouldUseAccountingSubtabs);
-                const sectionRoute = getSectionRoute(section);
+                const sectionRoute = getSectionRoute(section, isSearchSelected && isActiveSection);
                 // Pressing the row neither opens nor closes its subnav, so a row whose subnav is hidden is not announced as collapsed.
                 const isSubnavListed = shouldShowSubnav && !isVisuallyCollapsed;
                 const rowProps = {

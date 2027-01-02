@@ -6,6 +6,7 @@ import FormProvider from '@components/Form/FormProvider';
 import InputWrapperWithRef from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
+import type {AnimatedTextInputRef} from '@components/RNTextInput';
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useContentHeaderHeight from '@hooks/useContentHeaderHeight';
@@ -159,7 +160,7 @@ function DynamicIOURequestStepWaypoint({
                 name: values.name,
                 lat: values.lat,
                 lng: values.lng,
-                keyForList: `${(values.name ?? 'waypoint') as string}_${Date.now()}`,
+                keyForList: `${typeof values.name === 'string' ? values.name : 'waypoint'}_${Date.now()}`,
             };
             await save(waypoint);
         }
@@ -252,8 +253,8 @@ function DynamicIOURequestStepWaypoint({
                             locationBias={locationBias}
                             canUseCurrentLocation
                             inputID={`waypoint${pageIndex}`}
-                            ref={(e: HTMLElement | null) => {
-                                textInput.current = e as unknown as ComponentRef<typeof TextInput>;
+                            ref={(e: AnimatedTextInputRef | null) => {
+                                textInput.current = e;
                             }}
                             hint={!isOffline ? translate('distance.error.selectSuggestedAddress') : ''}
                             containerStyles={[styles.mt4]}

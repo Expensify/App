@@ -52,9 +52,12 @@ const is2FARequiredBecauseOfXeroSelector = (email?: string) => {
     };
 };
 
-function RequireTwoFactorAuthenticationOverlay() {
-    const {isRequire2FAOverlayVisible, isTestToolsRouteFocused} = useRequire2FAOverlayVisibility();
+type RequireTwoFactorAuthenticationContentProps = {
+    /** Test tools are the focused route, so the overlay must not trap focus or take Enter */
+    isTestToolsRouteFocused: boolean;
+};
 
+function RequireTwoFactorAuthenticationContent({isTestToolsRouteFocused}: RequireTwoFactorAuthenticationContentProps) {
     const illustrations = useMemoizedLazyIllustrations(['Encryption']);
     const styles = useThemeStyles();
     const testToolsTapResponder = useTestToolsTapResponder();
@@ -102,11 +105,8 @@ function RequireTwoFactorAuthenticationOverlay() {
     };
 
     useEffect(() => {
-        if (!isRequire2FAOverlayVisible) {
-            return;
-        }
         snapshotOnboardingResumePathIfNeeded();
-    }, [isRequire2FAOverlayVisible, snapshotOnboardingResumePathIfNeeded]);
+    }, [snapshotOnboardingResumePathIfNeeded]);
 
     const onEscapePress = () => {
         if (isEscapeInFlight) {
@@ -123,10 +123,6 @@ function RequireTwoFactorAuthenticationOverlay() {
         snapshotOnboardingResumePathIfNeeded();
         Navigation.navigate(getTwoFactorAuthRoute(ROUTES.SETTINGS_SECURITY.getRoute(true), {forceSetup: true}));
     };
-
-    if (!isRequire2FAOverlayVisible) {
-        return null;
-    }
 
     return (
         <>
@@ -202,6 +198,17 @@ function RequireTwoFactorAuthenticationOverlay() {
             </FocusTrapForModal>
         </>
     );
+}
+
+function RequireTwoFactorAuthenticationOverlay() {
+    const {isRequire2FAOverlayVisible, isTestToolsRouteFocused} = useRequire2FAOverlayVisibility();
+
+    // The overlay is always mounted, so the content and its subscriptions to every workspace wait until it is shown
+    if (!isRequire2FAOverlayVisible) {
+        return null;
+    }
+
+    return <RequireTwoFactorAuthenticationContent isTestToolsRouteFocused={isTestToolsRouteFocused} />;
 }
 
 export default RequireTwoFactorAuthenticationOverlay;

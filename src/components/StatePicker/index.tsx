@@ -5,6 +5,7 @@ import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
+import {translatePlainTextOrKey} from '@libs/Localize';
 import type {Option} from '@libs/searchOptions';
 
 import {callIfAuthenticated} from '@userActions/Session';
@@ -12,14 +13,10 @@ import {callIfAuthenticated} from '@userActions/Session';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import type {CONST as COMMON_CONST} from 'expensify-common';
-
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useState} from 'react';
 
 import StateSelectorModal from './StateSelectorModal';
-
-type State = keyof typeof COMMON_CONST.STATES;
 
 type StatePickerProps = ForwardedFSClassProps & {
     value?: string;
@@ -53,7 +50,7 @@ function StatePicker({value, errorText, onInputChange = () => {}, forwardedFSCla
             >
                 <MenuItemField.Row
                     name={translate('common.state')}
-                    value={value ? translate(`allStates.${value as State}.stateName`) : undefined}
+                    value={value ? translatePlainTextOrKey(`allStates.${value}.stateName`, translate) : undefined}
                     forwardedFSClass={forwardedFSClass}
                 >
                     {!!errorText && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}

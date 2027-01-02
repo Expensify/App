@@ -9,4 +9,6 @@ const lastExpensesSearchQuerySelector = (searchFilters: OnyxEntry<SearchFilters>
 
 const lastReportsSearchQuerySelector = (searchFilters: OnyxEntry<SearchFilters>): string | undefined => getLastSearchQuery(searchFilters, CONST.SEARCH.SEARCH_KEYS.REPORTS);
 
-export {lastExpensesSearchQuerySelector, lastReportsSearchQuerySelector};
+const lastMyReportsSearchQuerySelector = (searchFilters: OnyxEntry<SearchFilters>): string | undefined => getLastSearchQuery(searchFilters, CONST.SEARCH.SEARCH_KEYS.MY_REPORTS);
+
+export {lastExpensesSearchQuerySelector, lastReportsSearchQuerySelector, lastMyReportsSearchQuerySelector};

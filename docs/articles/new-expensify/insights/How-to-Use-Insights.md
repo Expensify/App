@@ -36,6 +36,14 @@ Filters apply across the selected Spend, Compliance, or Efficiency visualization
 
 Spend uses expense dates, Compliance uses submission or approval dates, and Efficiency uses report creation dates.
 
+To exclude items from a ranking visualization:
+
+1. On the visualization, select **More (⋮) > Exclude**.
+2. Select the items to leave out.
+3. Select **Apply**.
+
+Exclusions apply only to that visualization; other visualizations aren't affected. **View on Spend** and **Download CSV** also leave out the excluded items.
+
 ![Insights page with Date, Workspace, and Group currency filters highlighted]({{site.url}}/assets/images/insights-filters.png){:width="100%"}
 
 ## How to explore expenses from an insight
@@ -84,6 +92,8 @@ You can start with an insight, open its results in **Spend**, and customize the 
 ## How to export insight data
 
 In **Insights**, select **Export** to export the current set of visualizations as a PNG image. On web, the image downloads; on mobile, you can save or share it.
+
+On web in a supported desktop browser, select **More (⋮) > Copy as image** on a loaded chart or table to copy it as a PNG image, then paste it into another app or document.
 
 To download a loaded visualization's data, select **More (⋮) > Download CSV** on that visualization.
 

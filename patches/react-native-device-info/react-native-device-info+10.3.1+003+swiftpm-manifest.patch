@@ -1,0 +1,100 @@
+diff --git a/node_modules/react-native-device-info/Package.swift b/node_modules/react-native-device-info/Package.swift
+new file mode 100644
+index 0000000..ec27b09
+--- /dev/null
++++ b/node_modules/react-native-device-info/Package.swift
+@@ -0,0 +1,63 @@
++// swift-tools-version: 6.0
++
++import Foundation
++import PackageDescription
++
++// React Native links this package under ios/build/generated/autolinking/libs/.
++// The dependency paths below resolve from that location in the consuming app.
++// Exclude unused root entries so SwiftPM does not discover resources in examples,
++// dependencies, or repository metadata. This also works in an npm package.
++let usedRootEntries: Set<String> = ["ios", "include", "Package.swift"]
++let unusedRootEntries = try! FileManager.default.contentsOfDirectory(atPath: Context.packageDirectory)
++    .filter { !usedRootEntries.contains($0) }
++    .sorted()
++
++let package = Package(
++    name: "RNDeviceInfo",
++    platforms: [.iOS("15.1")],
++    products: [
++        .library(name: "RNDeviceInfo", targets: ["RNDeviceInfo"]),
++    ],
++    dependencies: [
++        .package(name: "ReactNative", path: "../../../../xcframeworks"),
++        .package(name: "React-GeneratedCode", path: "../../../ios"),
++    ],
++    targets: [
++        .target(
++            name: "RNDeviceInfo",
++            dependencies: [
++                .product(name: "ReactHeaders", package: "ReactNative"),
++                .product(name: "ReactNativeHeaders", package: "ReactNative"),
++                .product(name: "ReactNativeDependenciesHeaders", package: "ReactNative"),
++                .product(name: "ReactAppHeaders", package: "React-GeneratedCode"),
++            ],
++            path: ".",
++            exclude: ["ios/RNDeviceInfo.xcodeproj"] + unusedRootEntries,
++            sources: ["ios/RNDeviceInfo"],
++            // Keep the public header namespace separate from the Xcode project.
++            publicHeadersPath: "include",
++            cSettings: [
++                .define("RCT_NEW_ARCH_ENABLED", to: "1"),
++                .headerSearchPath("ios/RNDeviceInfo"),
++            ],
++            cxxSettings: [
++                .define("RCT_NEW_ARCH_ENABLED", to: "1"),
++                .headerSearchPath("ios/RNDeviceInfo"),
++                .define("DEBUG", .when(configuration: .debug)),
++                .define("NDEBUG", .when(configuration: .release)),
++            ],
++            linkerSettings: [
++                .linkedFramework("UIKit"),
++                .linkedFramework("Foundation"),
++                .linkedFramework("AVFoundation"),
++                .linkedFramework("CoreLocation"),
++                .linkedFramework("CoreTelephony"),
++                .linkedFramework("DeviceCheck"),
++                .linkedFramework("LocalAuthentication"),
++                .linkedFramework("Security"),
++                .linkedFramework("WebKit"),
++            ]
++        ),
++    ],
++    cxxLanguageStandard: .cxx20
++)
+diff --git a/node_modules/react-native-device-info/include/RNDeviceInfo/RNDeviceInfo.h b/node_modules/react-native-device-info/include/RNDeviceInfo/RNDeviceInfo.h
+new file mode 100644
+index 0000000..29a8faf
+--- /dev/null
++++ b/node_modules/react-native-device-info/include/RNDeviceInfo/RNDeviceInfo.h
+@@ -0,0 +1 @@
++#import "../../ios/RNDeviceInfo/RNDeviceInfo.h"
+diff --git a/node_modules/react-native-device-info/package.json b/node_modules/react-native-device-info/package.json
+index 8afd532..5c4238f 100644
+--- a/node_modules/react-native-device-info/package.json
++++ b/node_modules/react-native-device-info/package.json
+@@ -18,7 +18,9 @@
+     "RNDeviceInfo.podspec",
+     "babel.config.js",
+     "jest.config.js",
+-    "jest.setup.ts"
++    "jest.setup.ts",
++    "Package.swift",
++    "include/"
+   ],
+   "repository": {
+     "type": "git",
+@@ -142,5 +144,8 @@
+     "android": {
+       "javaPackageName": "com.learnium.RNDeviceInfo"
+     }
++  },
++  "swiftpmConfig": {
++    "name": "RNDeviceInfo"
+   }
+ }

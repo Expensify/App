@@ -14,7 +14,6 @@ import CLI from 'expensify-common/CLI';
 import fs from 'fs';
 import path from 'path';
 
-// eslint-disable-next-line import/extensions
 import type {CompilationResult, CompilerError} from '../config/reactCompiler/checkWithOxc.mjs';
 import type {LostCacheGuard} from './utils/findLostCacheGuards';
 
@@ -204,7 +203,7 @@ async function main() {
                 variadic: true,
                 default: [],
             },
-        ],
+        ] as const,
         namedArgs: {
             remote: {
                 description: 'Git remote name (default: origin in CI, none locally)',
@@ -219,7 +218,7 @@ async function main() {
     });
 
     const {command} = cli.positionalArgs;
-    const files = cli.positionalArgs.files as string[];
+    const files = cli.positionalArgs.files;
     const {remote} = cli.namedArgs;
     const {verbose} = cli.flags;
 

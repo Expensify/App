@@ -5,23 +5,42 @@ import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isRecord} from '@libs/ObjectUtils';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
+import type {WebViewMessageEvent} from 'react-native-webview';
+import type {ShouldStartLoadRequest} from 'react-native-webview/lib/WebViewTypes';
+
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
-import React, {useEffect, useRef, useState} from 'react';
+import noop from 'lodash/noop';
+import React, {useRef} from 'react';
 import {StyleSheet, View} from 'react-native';
+import {WebView} from 'react-native-webview';
 
-import type {WalletStatementMessage, WalletStatementProps} from './types';
+import type {WalletStatementProps} from './types';
 
+import getStatementWebViewSource from './getStatementWebViewSource';
 import handleWalletStatementNavigation from './walletNavigationUtils';
 
-function WalletStatementModal({statementPageURL}: WalletStatementProps) {
-    const [session] = useOnyx(ONYXKEYS.SESSION);
-    const styles = useThemeStyles();
-    const [isLoading, setIsLoading] = useState(true);
-    const authToken = session?.authToken ?? null;
+/** Reject other schemes even when they embed an HTTP or HTTPS origin. */
+function getWebOrigin(url: string): string | undefined {
+    try {
+        const parsedURL = new URL(url);
+        if (parsedURL.protocol !== 'https:' && parsedURL.protocol !== 'http:') {
+            return undefined;
+        }
+        return parsedURL.origin;
+    } catch {
+        // An invalid URL should be rejected without interrupting the statement.
+        return undefined;
+    }
+}
 
+function WalletStatementModal({statementPageURL}: WalletStatementProps) {
+    const styles = useThemeStyles();
+    const [session] = useOnyx(ONYXKEYS.SESSION);
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
     const [guidedSetupAndTourStatus] = useOnyx(ONYXKEYS.NVP_ONBOARDING, {selector: guidedSetupAndTourStatusSelector});
@@ -29,21 +48,58 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
     const hasCompletedGuidedSetupFlow = guidedSetupAndTourStatus?.hasCompletedGuidedSetupFlow;
     const [conciergePersonalDetails] = usePersonalDetailsByIDs([CONST.ACCOUNT_ID.CONCIERGE]);
     const delegateAccountID = useDelegateAccountID();
-    const iframeRef = useRef<HTMLIFrameElement>(null);
-    const statementPageOrigin = new URL(statementPageURL).origin;
 
-    /**
-     * Handles in-app navigation for iframe links
-     */
-    const navigate = (event: MessageEvent<WalletStatementMessage>) => {
-        // Any page that holds a reference to this window can post a message to it,
-        // so we only act on messages sent by the statement page inside our iframe.
-        if (event.origin !== statementPageOrigin || event.source !== iframeRef.current?.contentWindow) {
+    const webViewRef = useRef<WebView>(null);
+
+    const authToken = session?.authToken;
+
+    const renderLoading = () => (
+        <View style={[StyleSheet.absoluteFill, styles.fullScreenLoading]}>
+            <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
+        </View>
+    );
+
+    // Android WebView skips another load of the same URL even if its request body changes.
+    if (!authToken) {
+        return <View style={styles.flex1}>{renderLoading()}</View>;
+    }
+
+    const statementPageOrigin = getWebOrigin(statementPageURL);
+
+    // Android does not call the navigation callback for the initial request.
+    if (!statementPageOrigin) {
+        return null;
+    }
+
+    const canLoadStatementPage = (request: ShouldStartLoadRequest) => getWebOrigin(request.url) === statementPageOrigin;
+
+    const navigateFromStatement = (event: WebViewMessageEvent) => {
+        if (!webViewRef.current || getWebOrigin(event.nativeEvent.url) !== statementPageOrigin) {
             return;
         }
 
-        const {data} = event;
-        const {type, url} = data || {};
+        let parsedData: unknown;
+        try {
+            parsedData = JSON.parse(event.nativeEvent.data);
+        } catch {
+            // Page messages may contain sensitive data, so do not log parse errors.
+            return;
+        }
+
+        if (!isRecord(parsedData) || !('type' in parsedData)) {
+            return;
+        }
+
+        const type = parsedData.type;
+        if (type !== CONST.WALLET.WEB_MESSAGE_TYPE.STATEMENT && type !== CONST.WALLET.WEB_MESSAGE_TYPE.CONCIERGE) {
+            return;
+        }
+
+        const url = 'url' in parsedData ? parsedData.url : undefined;
+        if (type === CONST.WALLET.WEB_MESSAGE_TYPE.STATEMENT && (typeof url !== 'string' || !url)) {
+            return;
+        }
+
         handleWalletStatementNavigation(
             conciergeReportID,
             introSelected,
@@ -53,39 +109,25 @@ function WalletStatementModal({statementPageURL}: WalletStatementProps) {
             conciergePersonalDetails,
             delegateAccountID,
             type,
-            url,
+            typeof url === 'string' ? url : undefined,
         );
     };
 
-    // The statement page posts a message to this window when a link is clicked.
-    // This lets us handle the navigation in the app, outside of the iframe.
-    useEffect(() => {
-        window.addEventListener('message', navigate);
-        return () => {
-            window.removeEventListener('message', navigate);
-        };
-    }, [navigate]);
-
     return (
-        <View style={styles.flex1}>
-            {isLoading && (
-                <View style={[StyleSheet.absoluteFill, styles.fullScreenLoading]}>
-                    <ActivityIndicator size={CONST.ACTIVITY_INDICATOR_SIZE.LARGE} />
-                </View>
-            )}
-            <iframe
-                ref={iframeRef}
-                src={`${statementPageURL}&authToken=${authToken}`}
-                title="Statements"
-                height="100%"
-                width="100%"
-                seamless
-                // frameBorder is deprecated in HTML5 but needed for consistent cross-browser iframe border removal
-                // eslint-disable-next-line @typescript-eslint/no-deprecated
-                frameBorder="0"
-                onLoad={() => setIsLoading(false)}
-            />
-        </View>
+        <WebView
+            ref={webViewRef}
+            // All URLs must reach our callback; the WebView can otherwise open rejected URLs in another app.
+            originWhitelist={['*']}
+            onShouldStartLoadWithRequest={canLoadStatementPage}
+            // Popups can bypass the navigation callback and the statement does not use them.
+            onOpenWindow={noop}
+            source={getStatementWebViewSource(statementPageURL, authToken)}
+            // Avoid saving wallet statement data in the WebView cache.
+            incognito
+            startInLoadingState
+            renderLoading={renderLoading}
+            onMessage={navigateFromStatement}
+        />
     );
 }
 

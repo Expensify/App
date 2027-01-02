@@ -5,6 +5,7 @@ import OnyxListItemProvider from '@components/OnyxListItemProvider';
 import {IsHiddenWideTabPreMountContext} from '@hooks/useIsHiddenWideTabPreMount';
 import {IsInPreloadedTabContext} from '@hooks/useIsInPreloadedTab';
 
+import useReportActionsNewActionLiveTail from '@pages/inbox/report/useReportActionsNewActionLiveTail';
 import ReportFetchHandler from '@pages/inbox/ReportFetchHandler';
 
 import type * as UserActionsReport from '@userActions/Report';
@@ -14,7 +15,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 
 import type * as ReactNavigationNative from '@react-navigation/native';
 
-import React from 'react';
+import React, {useEffect} from 'react';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
@@ -89,6 +90,37 @@ function renderHandler(isInPreloadedTab = false, isHiddenPreMount = false) {
     );
 }
 
+const pressLatestMessagesPillRef: {current?: () => void} = {};
+
+/** The list's "Latest messages" pill, which leaves the linked message through the same screen as the fetch handler. */
+function LatestMessagesPill() {
+    const {jumpToNewestMessages} = useReportActionsNewActionLiveTail({
+        reportID: REPORT_ID,
+        reportScrollManager: {scrollToBottom: jest.fn(), scrollToIndex: jest.fn(), scrollToEnd: jest.fn(), scrollToOffset: jest.fn()},
+        resetScrollOffset: jest.fn(),
+        setIsFloatingMessageCounterVisible: jest.fn(),
+        unreadMarkerReportActionID: null,
+        hasNewerActions: true,
+        linkedReportActionID: typeof mockRoute.params.reportActionID === 'string' ? mockRoute.params.reportActionID : undefined,
+        hasNewestReportAction: false,
+        sortedVisibleReportActions: [],
+        jumpToNewestActions: jest.fn(),
+    });
+    useEffect(() => {
+        pressLatestMessagesPillRef.current = jumpToNewestMessages;
+    });
+    return null;
+}
+
+function ScreenTree() {
+    return (
+        <OnyxListItemProvider>
+            <ReportFetchHandler />
+            <LatestMessagesPill />
+        </OnyxListItemProvider>
+    );
+}
+
 /** Regression tests for the guards that suppress openReport for a client-generated report ID that doesn't exist on the server yet. */
 describe('ReportFetchHandler', () => {
     beforeEach(async () => {
@@ -106,6 +138,32 @@ describe('ReportFetchHandler', () => {
             [ONYXKEYS.IS_LOADING_REPORT_DATA]: false,
         });
         await waitForBatchedUpdates();
+    });
+
+    it('opens the report without a comment of one of its expense threads as the page cursor', async () => {
+        // Given the route links a comment of one of the report's expense threads, which the route names
+        setRouteParams({reportID: REPORT_ID, reportActionID: 'thread-comment', transactionThreadReportID: 'expense-thread'});
+
+        // When the report screen fetches the report
+        renderHandler();
+        await waitForBatchedUpdates();
+
+        // Then the report is opened from its newest actions, because the comment isn't one of them
+        expect(mockOpenReport).toHaveBeenCalled();
+        expect(mockOpenReport.mock.calls.at(-1)?.at(0)).toEqual(expect.objectContaining({reportID: REPORT_ID}));
+        expect(mockOpenReport.mock.calls.at(-1)?.at(0)?.reportActionID).toBeUndefined();
+    });
+
+    it('opens the report around a linked comment of its own', async () => {
+        // Given the route links one of the report's own comments
+        setRouteParams({reportID: REPORT_ID, reportActionID: 'report-comment'});
+
+        // When the report screen fetches the report
+        renderHandler();
+        await waitForBatchedUpdates();
+
+        // Then the comment is the page cursor, so the report opens around it
+        expect(mockOpenReport.mock.calls.at(-1)?.at(0)?.reportActionID).toBe('report-comment');
     });
 
     it('does NOT call openReport when isPendingCreation is set and the report does not exist locally yet', async () => {
@@ -602,5 +660,24 @@ describe('ReportFetchHandler', () => {
         await waitForBatchedUpdates();
 
         expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: PUBLIC_ROOM_ID}));
+    });
+
+    it('requests the newest page once when the "Latest messages" pill leaves a link', async () => {
+        // Given a screen opened at an old message
+        setRouteParams({reportID: REPORT_ID, reportActionID: 'old-message'});
+        mockSetParams.mockImplementation((params: Record<string, unknown>) => setRouteParams({...mockRoute.params, ...params}));
+        const {rerender} = render(<ScreenTree />);
+        await waitForBatchedUpdates();
+        mockOpenReport.mockClear();
+
+        // When the reader presses the pill and the screen leaves the link
+        act(() => pressLatestMessagesPillRef.current?.());
+        rerender(<ScreenTree />);
+        await waitForBatchedUpdates();
+
+        // Then the route change alone requests the newest page, because the pill only clears the link
+        expect(mockOpenReport).toHaveBeenCalledTimes(1);
+        expect(mockOpenReport).toHaveBeenCalledWith(expect.objectContaining({reportID: REPORT_ID, reportActionID: ''}));
+        mockSetParams.mockReset();
     });
 });

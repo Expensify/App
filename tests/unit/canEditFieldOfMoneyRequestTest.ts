@@ -1,3 +1,5 @@
+import {outstandingReportsByPolicyIDSelector} from '@hooks/useOutstandingReportsByPolicyID';
+
 import {navigationRef} from '@libs/Navigation/Navigation';
 import {canEditFieldOfMoneyRequest} from '@libs/ReportUtils';
 import type {EditRequestField} from '@libs/ReportUtils';
@@ -12,13 +14,18 @@ import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
 import type {ValueOf} from 'type-fest';
 
 import Onyx from 'react-native-onyx';
-import OnyxUtils from 'react-native-onyx/dist/OnyxUtils';
 
 import createRandomPolicy from '../utils/collections/policies';
 import createRandomReportAction from '../utils/collections/reportActions';
 import {createExpenseReport, createInvoiceReport} from '../utils/collections/reports';
 import createRandomTransaction from '../utils/collections/transaction';
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
+
+/** Groups the reports stored in Onyx the way the outstanding reports hooks do for the screens */
+async function getOutstandingReportsByPolicyID() {
+    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- the outstanding reports hooks read live reports on Search too, so this test does the same
+    return outstandingReportsByPolicyIDSelector(await Onyx.get(ONYXKEYS.COLLECTION.REPORT));
+}
 
 const currentUserAccountID = 5;
 const currentUserEmail = 'bjorn@vikings.net';
@@ -111,7 +118,7 @@ describe('canEditFieldOfMoneyRequest', () => {
             });
 
             it('should return false for invoice report action if it is not outstanding report', async () => {
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
                     rules: undefined,
@@ -127,7 +134,7 @@ describe('canEditFieldOfMoneyRequest', () => {
             it('should return true for invoice report action when there are outstanding reports', async () => {
                 await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, outstandingExpenseReport);
                 await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
                     rules: undefined,
@@ -323,7 +330,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     },
                 });
                 await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When the submitter tries to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
@@ -375,7 +382,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     },
                 });
                 await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
                 const failedCreateTransaction = {
                     ...moneyRequestTransaction,
                     pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD,
@@ -396,6 +403,74 @@ describe('canEditFieldOfMoneyRequest', () => {
                 expect(canEditReportField).toBe(false);
             });
 
+            it.each([
+                {isCardStatementReport: true, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT, expected: false},
+                {isCardStatementReport: true, liabilityType: undefined, expected: false},
+                {isCardStatementReport: true, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.ALLOW, expected: true},
+                {isCardStatementReport: false, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT, expected: true},
+            ])(
+                'should return $expected for a card expense with liability type $liabilityType when the report is a card statement: $isCardStatementReport',
+                async ({isCardStatementReport, liabilityType, expected}) => {
+                    // Given the same expense the submitter could move, but paid with a company card whose feed sets this liability type
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, expenseReport);
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
+                    await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
+                    await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, expensePolicy);
+                    await Onyx.set(ONYXKEYS.PERSONAL_DETAILS_LIST, {
+                        [currentUserAccountID]: {
+                            accountID: currentUserAccountID,
+                            login: currentUserEmail,
+                        },
+                    });
+                    await waitForBatchedUpdates();
+                    const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
+                    const cardTransaction = {
+                        ...moneyRequestTransaction,
+                        managedCard: true,
+                        comment: {...moneyRequestTransaction.comment, liabilityType},
+                    };
+                    // And the expense's report is either a card statement report from Automatic Statement Reporting or a regular report
+                    // eslint-disable-next-line hosted/naming-convention -- The backend names this name value pair
+                    const cardStatementReportNameValuePairs = {expensify_statementCardID: 12345};
+                    const reportNameValuePairs = isCardStatementReport ? {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${IOUReportID}`]: cardStatementReportNameValuePairs} : undefined;
+
+                    // When the submitter tries to move it to another report
+                    const canEditReportField = canEditFieldOfMoneyRequest({
+                        rules: undefined,
+                        reportAction,
+                        fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                        outstandingReportsByPolicyID,
+                        transaction: cardTransaction,
+                        reportNameValuePairs,
+                    });
+
+                    // Then only a corporate liability expense on a card statement report is locked, because that is the only move Auth rejects
+                    expect(canEditReportField).toBe(expected);
+                },
+            );
+
+            it('should return true for an unreported corporate liability card expense', () => {
+                // Given a corporate liability card expense that is not on any report yet
+                const unreportedCardTransaction = {
+                    ...moneyRequestTransaction,
+                    reportID: CONST.REPORT.UNREPORTED_REPORT_ID,
+                    managedCard: true,
+                    comment: {...moneyRequestTransaction.comment, liabilityType: CONST.TRANSACTION.LIABILITY_TYPE.RESTRICT},
+                };
+
+                // When the user tries to add it to a report
+                const canEditReportField = canEditFieldOfMoneyRequest({
+                    rules: undefined,
+                    reportAction: undefined,
+                    fieldToEdit: CONST.EDIT_REQUEST_FIELD.REPORT,
+                    transaction: unreportedCardTransaction,
+                    reportNameValuePairs: undefined,
+                });
+
+                // Then it is allowed, because Auth only blocks moving these expenses off a card statement report
+                expect(canEditReportField).toBe(true);
+            });
+
             it('should return true while the expense create is still pending without an error', async () => {
                 // Given an expense whose create is queued or in flight, so it is pending as added but has no error
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${IOUReportID}`, expenseReport);
@@ -409,7 +484,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     },
                 });
                 await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
                 const pendingCreateTransaction = {...moneyRequestTransaction, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD};
 
                 // When the submitter tries to move it to another report
@@ -438,7 +513,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     },
                 });
                 await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 const canEditReportField = canEditFieldOfMoneyRequest({
                     rules: undefined,
@@ -469,7 +544,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
                 await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When a user tries to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
@@ -504,7 +579,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, approvedReport1);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, reimbursedReport2);
                 await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When trying to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
@@ -526,7 +601,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_1_ID}`, outstandingExpenseReport1);
                 await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${EXPENSE_OUTSTANDING_REPORT_2_ID}`, outstandingExpenseReport2);
                 await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When the submitter tries to move an expense between reports
                 const canEditReportField = canEditFieldOfMoneyRequest({
@@ -559,7 +634,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     },
                 });
                 await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When checking if the user can move the expense
                 const canEditReportField = canEditFieldOfMoneyRequest({
@@ -605,7 +680,7 @@ describe('canEditFieldOfMoneyRequest', () => {
                     },
                 });
                 await waitForBatchedUpdates();
-                const outstandingReportsByPolicyID = await OnyxUtils.get(ONYXKEYS.DERIVED.OUTSTANDING_REPORTS_BY_POLICY_ID);
+                const outstandingReportsByPolicyID = await getOutstandingReportsByPolicyID();
 
                 // When checking if the admin can move the expense
                 const canEditReportField = canEditFieldOfMoneyRequest({
