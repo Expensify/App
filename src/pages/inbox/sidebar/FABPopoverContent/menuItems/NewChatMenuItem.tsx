@@ -1,3 +1,5 @@
+import MenuItem from '@components/MenuItem';
+
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 
@@ -7,6 +9,7 @@ import {WRITE_COMMANDS} from '@libs/API/types';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
+import FABMenuItemIcon from '@pages/inbox/sidebar/FABPopoverContent/FABMenuItemIcon';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -37,12 +40,17 @@ function NewChatMenuItem() {
         <FABFocusableMenuItem
             sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.START_CHAT}
             itemId={ITEM_ID}
-            pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.START_CHAT}
-            icon={icons.ChatBubble}
-            title={translate('sidebarScreen.fabNewChat')}
+            testID={CONST.SENTRY_LABEL.FAB_MENU.START_CHAT}
             onPress={startChat}
             shouldPassMenuHidden
-        />
+        >
+            <MenuItem.Leading>
+                <FABMenuItemIcon src={icons.ChatBubble} />
+            </MenuItem.Leading>
+            <MenuItem.Content>
+                <MenuItem.Title>{translate('sidebarScreen.fabNewChat')}</MenuItem.Title>
+            </MenuItem.Content>
+        </FABFocusableMenuItem>
     );
 }
 

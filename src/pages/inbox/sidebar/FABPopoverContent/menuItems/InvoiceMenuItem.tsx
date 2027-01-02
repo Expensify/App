@@ -1,3 +1,5 @@
+import MenuItem from '@components/MenuItem';
+
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useMappedPolicies from '@hooks/useMappedPolicies';
@@ -8,6 +10,7 @@ import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import {canSendInvoice as canSendInvoicePolicyUtils} from '@libs/PolicyUtils';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
+import FABMenuItemIcon from '@pages/inbox/sidebar/FABPopoverContent/FABMenuItemIcon';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -48,12 +51,17 @@ function InvoiceMenuItem({reportID}: InvoiceMenuItemProps) {
             sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.SEND_INVOICE}
             itemId={ITEM_ID}
             isVisible={canSendInvoice}
-            pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.SEND_INVOICE}
-            icon={icons.InvoiceGeneric}
-            title={translate('workspace.invoices.sendInvoice')}
+            testID={CONST.SENTRY_LABEL.FAB_MENU.SEND_INVOICE}
             onPress={createInvoice}
             shouldPassMenuHidden
-        />
+        >
+            <MenuItem.Leading>
+                <FABMenuItemIcon src={icons.InvoiceGeneric} />
+            </MenuItem.Leading>
+            <MenuItem.Content>
+                <MenuItem.Title>{translate('workspace.invoices.sendInvoice')}</MenuItem.Title>
+            </MenuItem.Content>
+        </FABFocusableMenuItem>
     );
 }
 

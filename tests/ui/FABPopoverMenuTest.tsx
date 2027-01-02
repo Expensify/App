@@ -1,5 +1,7 @@
 import {act, fireEvent, render, renderHook, screen} from '@testing-library/react-native';
 
+import MenuItem from '@components/MenuItem';
+
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import type * as BrowserModule from '@libs/Browser';
@@ -61,11 +63,14 @@ function pressItemInMenu(itemProps: {shouldPassMenuHidden?: boolean} = {}) {
         >
             <FABFocusableMenuItem
                 itemId={CONST.FAB_MENU_ITEM_IDS.NEW_CHAT}
-                title={ITEM_TITLE}
                 sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.START_CHAT}
                 onPress={onPress}
                 shouldPassMenuHidden={itemProps.shouldPassMenuHidden}
-            />
+            >
+                <MenuItem.Content>
+                    <MenuItem.Title>{ITEM_TITLE}</MenuItem.Title>
+                </MenuItem.Content>
+            </FABFocusableMenuItem>
         </FABPopoverMenu>,
     );
     fireEvent.press(screen.getByText(ITEM_TITLE), {nativeEvent: {}});

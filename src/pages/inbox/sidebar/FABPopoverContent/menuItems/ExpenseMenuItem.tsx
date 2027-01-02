@@ -1,3 +1,5 @@
+import MenuItem from '@components/MenuItem';
+
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 
@@ -6,6 +8,7 @@ import getIconForAction from '@libs/getIconForAction';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
+import FABMenuItemIcon from '@pages/inbox/sidebar/FABPopoverContent/FABMenuItemIcon';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -37,12 +40,17 @@ function ExpenseMenuItem({reportID}: ExpenseMenuItemProps) {
         <FABFocusableMenuItem
             sentryLabel={CONST.SENTRY_LABEL.FAB_MENU.CREATE_EXPENSE}
             itemId={ITEM_ID}
-            pressableTestID={CONST.SENTRY_LABEL.FAB_MENU.CREATE_EXPENSE}
-            icon={getIconForAction(CONST.IOU.TYPE.CREATE, icons)}
-            title={translate('iou.createExpense')}
+            testID={CONST.SENTRY_LABEL.FAB_MENU.CREATE_EXPENSE}
             onPress={createExpense}
             shouldPassMenuHidden
-        />
+        >
+            <MenuItem.Leading>
+                <FABMenuItemIcon src={getIconForAction(CONST.IOU.TYPE.CREATE, icons)} />
+            </MenuItem.Leading>
+            <MenuItem.Content>
+                <MenuItem.Title>{translate('iou.createExpense')}</MenuItem.Title>
+            </MenuItem.Content>
+        </FABFocusableMenuItem>
     );
 }
 

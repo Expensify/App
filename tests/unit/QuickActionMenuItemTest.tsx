@@ -1,4 +1,4 @@
-import {act, render} from '@testing-library/react-native';
+import {act, render, screen} from '@testing-library/react-native';
 
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
@@ -8,6 +8,7 @@ import {startMoneyRequest} from '@libs/actions/IOU/MoneyRequest';
 import {getDisplayNameForParticipant, getIcons} from '@libs/ReportUtils';
 
 import FABFocusableMenuItem from '@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem';
+import QuickActionAvatar from '@pages/inbox/sidebar/FABPopoverContent/menuItems/QuickActionAvatar';
 import QuickActionMenuItem from '@pages/inbox/sidebar/FABPopoverContent/menuItems/QuickActionMenuItem';
 
 import CONST from '@src/CONST';
@@ -37,7 +38,10 @@ jest.mock('@hooks/useLazyAsset', () => ({
     useMemoizedLazyExpensifyIcons: () => new Proxy({}, {get: (_, name) => String(name)}),
 }));
 
-jest.mock('@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem', () => jest.fn(() => null));
+// The row renders only its cells, so the tests read the text the quick action puts in it
+jest.mock('@pages/inbox/sidebar/FABPopoverContent/FABFocusableMenuItem', () => jest.fn(({children}: {children?: React.ReactNode}) => children));
+jest.mock('@pages/inbox/sidebar/FABPopoverContent/FABMenuItemIcon', () => jest.fn(() => null));
+jest.mock('@pages/inbox/sidebar/FABPopoverContent/menuItems/QuickActionAvatar', () => jest.fn(() => null));
 
 const AVATAR_ACCOUNT_ID = 555001;
 
@@ -58,6 +62,7 @@ const mockGetIcons = jest.mocked(getIcons);
 const mockUseCurrentUserPersonalDetails = jest.mocked(useCurrentUserPersonalDetails);
 const mockStartMoneyRequest = jest.mocked(startMoneyRequest);
 const mockFABFocusableMenuItem = jest.mocked(FABFocusableMenuItem);
+const mockQuickActionAvatar = jest.mocked(QuickActionAvatar);
 
 const QUICK_ACTION_REPORT_ID = '991001';
 const ACTIVE_POLICY_ID = '1234';
@@ -73,6 +78,7 @@ describe('QuickActionMenuItem', () => {
     beforeEach(() => {
         mockUseCurrentUserPersonalDetails.mockReturnValue({accountID: 1});
         mockFABFocusableMenuItem.mockClear();
+        mockQuickActionAvatar.mockClear();
         mockTranslate.mockClear();
         mockFormatPhoneNumber.mockClear();
         mockGetDisplayNameForParticipant.mockClear();
@@ -128,7 +134,9 @@ describe('QuickActionMenuItem', () => {
         const props = await renderWithActivePolicy(CONST.POLICY.TYPE.TEAM);
 
         expect(mockFABFocusableMenuItem).toHaveBeenCalled();
-        expect(props).toEqual(expect.objectContaining({isVisible: true, title: 'quickAction.scanReceipt', rightIconReportID: POLICY_CHAT_REPORT_ID}));
+        expect(props).toEqual(expect.objectContaining({isVisible: true}));
+        expect(screen.getByText('quickAction.scanReceipt')).toBeTruthy();
+        expect(mockQuickActionAvatar.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({reportID: POLICY_CHAT_REPORT_ID}));
     });
 
     it('starts a scan request in the selected workspace chat', async () => {
@@ -172,7 +180,8 @@ describe('QuickActionMenuItem', () => {
         const props = await renderWithActivePolicy(CONST.POLICY.TYPE.TEAM, false);
 
         expect(mockFABFocusableMenuItem).toHaveBeenCalled();
-        expect(props).toEqual(expect.objectContaining({isVisible: false, rightIconReportID: undefined}));
+        expect(props).toEqual(expect.objectContaining({isVisible: false}));
+        expect(mockQuickActionAvatar).not.toHaveBeenCalled();
     });
 
     it('uses the mapped title for a non-send quick action', async () => {
@@ -188,7 +197,7 @@ describe('QuickActionMenuItem', () => {
         );
         await waitForBatchedUpdates();
 
-        expect(mockFABFocusableMenuItem.mock.calls.at(-1)?.[0]).toEqual(expect.objectContaining({title: 'quickAction.requestMoney'}));
+        expect(screen.getByText('quickAction.requestMoney')).toBeTruthy();
     });
 
     it('passes the Concierge report ID to getIcons so a Concierge thread keeps the Concierge avatar', async () => {
