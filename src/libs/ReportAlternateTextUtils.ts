@@ -953,9 +953,12 @@ function getLastMessageTextForReport({
         );
     } else if (isActionableMentionWhisper(lastReportAction)) {
         const targetAccountIDs = getOriginalMessage(lastReportAction)?.inviteeAccountIDs;
-        lastMessageTextFromReport = Parser.htmlToText(getActionableMentionWhisperMessage(translate, lastReportAction, getPersonalDetailsListByIDs(targetAccountIDs, personalDetails)), {
-            accountIDToName,
-        });
+        lastMessageTextFromReport = Parser.htmlToText(
+            getActionableMentionWhisperMessage(translate, formatPhoneNumber, lastReportAction, getPersonalDetailsListByIDs(targetAccountIDs, personalDetails)),
+            {
+                accountIDToName,
+            },
+        );
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.DYNAMIC_EXTERNAL_WORKFLOW_ROUTED)) {
         lastMessageTextFromReport = getDynamicExternalWorkflowRoutedMessage(lastReportAction, translate);
     } else if (isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.CONCIERGE_AUTO_SELECT_DISTANCE_RATE)) {
@@ -1034,7 +1037,7 @@ function getLastMessageTextForReport({
         lastMessageTextFromReport = getWorkspaceCustomUnitRateUpdatedMessage(translate, dateFnsLocale, lastReportAction);
     }
     if (lastReportAction?.actionName && isCategoryModificationAction(lastReportAction.actionName)) {
-        lastMessageTextFromReport = getWorkspaceCategoryUpdateMessage(translate, lastReportAction, policy);
+        lastMessageTextFromReport = getWorkspaceCategoryUpdateMessage(translate, lastReportAction, formatPhoneNumber, policy);
     }
     if (
         isActionOfType(lastReportAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_TAX) ||
@@ -1625,7 +1628,7 @@ function getReportAlternateText({
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.PLAID_BALANCE_FAILURE)) {
             alternateText = Parser.htmlToText(getPlaidBalanceFailureMessage(translate, lastAction), {accountIDToName});
         } else if (lastAction?.actionName && isCategoryModificationAction(lastAction.actionName)) {
-            alternateText = getWorkspaceCategoryUpdateMessage(translate, lastAction);
+            alternateText = getWorkspaceCategoryUpdateMessage(translate, lastAction, formatPhoneNumber);
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORIES)) {
             alternateText = getWorkspaceCategoriesUpdatedMessage(translate, lastAction);
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.IMPORT_TAGS)) {
@@ -1870,9 +1873,12 @@ function getReportAlternateText({
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.SETTLEMENT_ACCOUNT_LOCKED)) {
             alternateText = Parser.htmlToText(getSettlementAccountLockedMessage(translate, lastAction), {accountIDToName});
         } else if (isActionOfType(lastAction, CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE)) {
-            alternateText = Parser.htmlToText(getAutoPayFeeDisclosureMessage(translate, lastAction, getPersonalDetailsByID(getOriginalMessage(lastAction)?.accountID, personalDetails)), {
-                accountIDToName,
-            });
+            alternateText = Parser.htmlToText(
+                getAutoPayFeeDisclosureMessage(translate, formatPhoneNumber, lastAction, getPersonalDetailsByID(getOriginalMessage(lastAction)?.accountID, personalDetails)),
+                {
+                    accountIDToName,
+                },
+            );
         } else if (lastAction?.actionName !== CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW && lastActorDisplayName && lastMessageTextFromReport) {
             alternateText = formatReportLastMessageText(`${getLastActorDisplayNamePrefix()}: ${lastMessageText}`);
         } else {

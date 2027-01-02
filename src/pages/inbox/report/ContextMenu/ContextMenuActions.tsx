@@ -1335,6 +1335,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                     const logMessage =
                         getMemberChangeMessageFragment(
                             translate,
+                            formatPhoneNumber,
                             reportAction,
                             getPersonalDetailsByID(reportAction.actorAccountID, personalDetails),
                             getPersonalDetailsListByIDs(targetAccountIDs, personalDetails),
@@ -1352,7 +1353,7 @@ const ContextMenuActions: ContextMenuAction[] = [
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_AUTO_REPORTING_FREQUENCY) {
                     setClipboardText(getWorkspaceFrequencyUpdateMessage(translate, reportAction));
                 } else if (reportAction?.actionName && isCategoryModificationAction(reportAction.actionName)) {
-                    setClipboardText(getWorkspaceCategoryUpdateMessage(translate, reportAction, policy, isThreadReportParentAction, personalDetails));
+                    setClipboardText(getWorkspaceCategoryUpdateMessage(translate, reportAction, formatPhoneNumber, policy, isThreadReportParentAction, personalDetails));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.UPDATE_CATEGORIES) {
                     setClipboardText(getWorkspaceCategoriesUpdatedMessage(translate, reportAction));
                 } else if (reportAction?.actionName === CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.IMPORT_TAGS) {
@@ -1494,7 +1495,12 @@ const ContextMenuActions: ContextMenuAction[] = [
                     setClipboardText(getReimbursementQueuedActionMessage({reportAction, translate, formatPhoneNumber, report: queuedPaymentReport, shouldUseShortDisplayName: false}));
                 } else if (isActionableMentionWhisper(reportAction)) {
                     const targetAccountIDs = getOriginalMessage(reportAction)?.inviteeAccountIDs;
-                    const mentionWhisperMessage = getActionableMentionWhisperMessage(translate, reportAction, getPersonalDetailsListByIDs(targetAccountIDs, personalDetails));
+                    const mentionWhisperMessage = getActionableMentionWhisperMessage(
+                        translate,
+                        formatPhoneNumber,
+                        reportAction,
+                        getPersonalDetailsListByIDs(targetAccountIDs, personalDetails),
+                    );
                     setClipboardMessage(mentionWhisperMessage);
                 } else if (isActionableTrackExpense(reportAction)) {
                     setClipboardMessage(CONST.ACTIONABLE_TRACK_EXPENSE_WHISPER_MESSAGE);
@@ -1784,7 +1790,9 @@ const ContextMenuActions: ContextMenuAction[] = [
                     const missingFields = getOriginalMessage(reportAction)?.missingFields;
                     setClipboardMessage(translate('violations.smartscanFailed', {canEdit: wasActionTakenByCurrentUser(reportParentAction, currentUserAccountID), missingFields}));
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE)) {
-                    setClipboardMessage(getAutoPayFeeDisclosureMessage(translate, reportAction, getPersonalDetailsByID(getOriginalMessage(reportAction)?.accountID, personalDetails)));
+                    setClipboardMessage(
+                        getAutoPayFeeDisclosureMessage(translate, formatPhoneNumber, reportAction, getPersonalDetailsByID(getOriginalMessage(reportAction)?.accountID, personalDetails)),
+                    );
                 } else if (content) {
                     setClipboardMessageWithCleanedMentions(content, reportIDToName, accountIDToName);
                 } else if (isActionOfType(reportAction, CONST.REPORT.ACTIONS.TYPE.SETTLEMENT_ACCOUNT_LOCKED)) {

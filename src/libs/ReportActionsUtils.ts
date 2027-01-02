@@ -58,7 +58,6 @@ import {getEnvironmentURL, getOldDotEnvironmentURL} from './Environment/Environm
 import getBase62ReportID from './getBase62ReportID';
 import {isReportMessageAttachment} from './isReportMessageAttachment';
 import {toLocaleOrdinal} from './LocaleDigitUtils';
-import {formatPhoneNumber as legacyFormatPhoneNumber} from './LocalePhoneNumber';
 import {formatList, formatMessageElementList} from './Localize';
 import Log from './Log';
 import getReportURLForCurrentContext from './Navigation/helpers/getReportURLForCurrentContext';
@@ -2934,6 +2933,7 @@ function isReportActionAttachment(reportAction: OnyxInputOrEntry<ReportAction>):
 
 function getMemberChangeMessageElements(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     reportAction: OnyxEntry<ReportAction>,
     actorDetails: OnyxEntry<PersonalDetails>,
     targetAccountDetailsList: OnyxEntry<PersonalDetailsList>,
@@ -2953,7 +2953,7 @@ function getMemberChangeMessageElements(
     }
 
     if (isLeaveAction) {
-        verb = getPolicyChangeLogEmployeeLeftMessage(translate, legacyFormatPhoneNumber, reportAction, actorDetails);
+        verb = getPolicyChangeLogEmployeeLeftMessage(translate, formatPhoneNumber, reportAction, actorDetails);
     }
 
     const originalMessage = getOriginalMessage(reportAction);
@@ -2961,7 +2961,7 @@ function getMemberChangeMessageElements(
 
     const mentionElements = targetAccountIDs.map((accountID): MemberChangeMessageUserMentionElement => {
         const personalDetail = targetAccountDetailsList?.[accountID];
-        const handleText = personalDetail ? getEffectiveDisplayName(legacyFormatPhoneNumber, personalDetail) : translate('common.hidden');
+        const handleText = personalDetail ? getEffectiveDisplayName(formatPhoneNumber, personalDetail) : translate('common.hidden');
 
         return {
             kind: 'userMention',
@@ -3361,6 +3361,7 @@ function getDynamicExternalWorkflowApproveFailedActionMessage(translate: Localiz
 
 function getMemberChangeMessageFragment(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     reportAction: OnyxEntry<ReportAction>,
     actorDetails: OnyxEntry<PersonalDetails>,
     targetAccountDetailsList: OnyxEntry<PersonalDetailsList>,
@@ -3369,6 +3370,7 @@ function getMemberChangeMessageFragment(
 ): Message {
     const messageElements: readonly MemberChangeMessageElement[] = getMemberChangeMessageElements(
         translate,
+        formatPhoneNumber,
         reportAction,
         actorDetails,
         targetAccountDetailsList,
@@ -3540,6 +3542,7 @@ function hasRequestFromCurrentAccount(report: OnyxEntry<Report>, currentAccountI
  */
 function getActionableMentionWhisperMessage(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     reportAction: OnyxEntry<ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.ACTIONABLE_MENTION_WHISPER>>,
     targetAccountDetails: OnyxEntry<PersonalDetailsList>,
 ): string {
@@ -3551,7 +3554,7 @@ function getActionableMentionWhisperMessage(
 
     const mentionElements = targetAccountIDs.map((accountID): string => {
         const personalDetail = targetAccountDetails?.[accountID];
-        const displayName = personalDetail ? getEffectiveDisplayName(legacyFormatPhoneNumber, personalDetail) : undefined;
+        const displayName = personalDetail ? getEffectiveDisplayName(formatPhoneNumber, personalDetail) : undefined;
         const handleText = isEmpty(displayName) ? translate('common.hidden') : displayName;
         return `<mention-user accountID=${accountID}>@${handleText}</mention-user>`;
     });
@@ -4367,6 +4370,7 @@ function getCategoryVisibilityUpdateMessage(
     translate: LocalizedTranslate,
     action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY>,
     shouldShowFullList: boolean,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     personalDetails?: OnyxEntry<PersonalDetailsList>,
 ): string | undefined {
     const {categoryNames, accountIDs, hadRestriction, reason} = getOriginalMessage(action) ?? {};
@@ -4383,7 +4387,7 @@ function getCategoryVisibilityUpdateMessage(
     const getQuotedCategoryNames = () => normalizedCategoryNames.map((name) => translate('workspaceActions.quotedCategoryName', getDecodedCategoryName(name)));
     const getMemberNames = () => {
         const hiddenTranslation = translate('common.hidden');
-        return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber: legacyFormatPhoneNumber, hiddenTranslation}));
+        return accountIDs.map((accountID) => getDisplayNameForParticipant({accountID, personalDetailsData: personalDetails, formatPhoneNumber, hiddenTranslation}));
     };
 
     let members: string;
@@ -4434,6 +4438,7 @@ function getCategoryVisibilityUpdateMessage(
 function getWorkspaceCategoryUpdateMessage(
     translate: LocalizedTranslate,
     action: ReportAction,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     policy?: OnyxEntry<Policy>,
     shouldShowFullList = false,
     personalDetails?: OnyxEntry<PersonalDetailsList>,
@@ -4554,7 +4559,7 @@ function getWorkspaceCategoryUpdateMessage(
     }
 
     if (isActionOfType(action, CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.SET_CATEGORY_VISIBILITY)) {
-        const categoryVisibilityMessage = getCategoryVisibilityUpdateMessage(translate, action, shouldShowFullList, personalDetails);
+        const categoryVisibilityMessage = getCategoryVisibilityUpdateMessage(translate, action, shouldShowFullList, formatPhoneNumber, personalDetails);
         if (categoryVisibilityMessage) {
             return categoryVisibilityMessage;
         }
@@ -6513,11 +6518,12 @@ function getSettlementAccountLockedMessage(translate: LocalizedTranslate, action
 
 function getAutoPayFeeDisclosureMessage(
     translate: LocalizedTranslate,
+    formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     action: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.AUTO_PAY_FEE_DISCLOSURE>,
     adminDetails: OnyxEntry<PersonalDetails>,
 ): string {
     const {policyID = '', bankName = '', lastFour = ''} = getOriginalMessage(action) ?? {};
-    const adminName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: adminDetails, translate, formatPhoneNumber: legacyFormatPhoneNumber});
+    const adminName = temporaryGetDisplayNameOrDefault({passedPersonalDetails: adminDetails, translate, formatPhoneNumber});
     const autoPaySettingsURL = `${environmentURL}/${ROUTES.RULES_AUTO_PAY_REPORTS_UNDER.getRoute(policyID)}`;
     return translate('report.actions.type.autoPayFeeDisclosure', Str.htmlEncode(adminName), Str.htmlEncode(bankName), lastFour, autoPaySettingsURL);
 }

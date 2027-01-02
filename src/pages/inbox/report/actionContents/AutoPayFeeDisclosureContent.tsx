@@ -20,12 +20,12 @@ type AutoPayFeeDisclosureContentProps = {
 };
 
 function AutoPayFeeDisclosureContent({action}: AutoPayFeeDisclosureContentProps) {
-    const {translate} = useLocalize();
+    const {translate, formatPhoneNumber} = useLocalize();
     const [adminDetails] = usePersonalDetail(getOriginalMessage(action)?.accountID);
 
     return (
         <ReportActionItemBasicMessage>
-            <RenderHTML html={`<comment>${getAutoPayFeeDisclosureMessage(translate, action, adminDetails)}</comment>`} />
+            <RenderHTML html={`<comment>${getAutoPayFeeDisclosureMessage(translate, formatPhoneNumber, action, adminDetails)}</comment>`} />
         </ReportActionItemBasicMessage>
     );
 }
