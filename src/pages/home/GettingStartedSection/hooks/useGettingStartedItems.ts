@@ -5,6 +5,7 @@ import useOnboardingIntent from '@hooks/useOnboardingIntent';
 import useOnyx from '@hooks/useOnyx';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useRulesPrefetch from '@hooks/useRulesPrefetch';
+import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 
 import {isOnboardingAccountingConnector} from '@libs/AccountingUtils';
@@ -13,6 +14,7 @@ import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/crea
 import Navigation from '@libs/Navigation/Navigation';
 import {
     arePolicyRulesEnabled,
+    getDefaultApprover,
     getValidConnectedIntegration,
     hasAccountingFeatureConnection,
     hasConfiguredRules,
@@ -26,6 +28,7 @@ import {
     isSubmitPolicy,
     isWorkspaceProvisionedForTravel,
 } from '@libs/PolicyUtils';
+import {hasCustomApprovalWorkflowRules} from '@libs/WorkflowUtils';
 
 import isWithinGettingStartedPeriod from '@pages/home/GettingStartedSection/utils/isWithinGettingStartedPeriod';
 
@@ -90,8 +93,26 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
     const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${activePolicyID}`);
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${activePolicyID}`);
 
-    // The checklist reads the rules collection, and nothing on Home opens a workspace to populate it.
-    useRulesPrefetch(activePolicyID, arePolicyRulesEnabled(policy, policyCategories));
+    // "Submit expenses to my employer" writes EMPLOYER when the user picks it themselves and SUBMIT when they were
+    // invited to someone else's workspace. Only the former should see this section, which the ownership gate below enforces.
+    const isSubmitIntent = intent === CONST.ONBOARDING_CHOICES.EMPLOYER || intent === CONST.ONBOARDING_CHOICES.SUBMIT;
+
+    // Submit is a free plan, so nvp_private_firstDayFreeTrial is only ever written if the user later upgrades, and by then the
+    // workspace is a paid one that the isSubmitPolicy gate below excludes. nvp_private_firstPolicyCreatedDate is no good
+    // either: it points at the account's very first workspace, which can be an older one the user has since deleted, so a
+    // brand-new Submit workspace would inherit an expired window. Anchor on the Submit workspace's own creation time, which
+    // createWorkspace also writes optimistically so the section still renders while the user is offline.
+    const isInGettingStartedPeriod = isWithinGettingStartedPeriod(isSubmitIntent ? policy?.created : firstDayFreeTrial);
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
+    const needsApprovalRules =
+        shouldUseApprovalWorkflowRules && intent === CONST.ONBOARDING_CHOICES.MANAGE_TEAM && isInGettingStartedPeriod && !!policy?.areWorkflowsEnabled && isPolicyAdmin(policy);
+    const defaultApprover = getDefaultApprover(policy);
+    const [hasCustomApprovalRules] = useOnyx(ONYXKEYS.DERIVED.RAM_ONLY_APPROVAL_RULES_BY_POLICY_ID, {
+        selector: (rulesByPolicyID) => needsApprovalRules && !!activePolicyID && hasCustomApprovalWorkflowRules(rulesByPolicyID?.[activePolicyID], defaultApprover),
+    });
+
+    // The workflow editor can save approval rules even when the workspace's Rules feature is off.
+    useRulesPrefetch(activePolicyID, needsApprovalRules || arePolicyRulesEnabled(policy, policyCategories));
     const [allCardFeeds] = useCardFeeds(activePolicyID);
     const workspaceAccountID = useWorkspaceAccountID(activePolicyID);
 
@@ -116,20 +137,11 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
         return {shouldShowSection: true, items: builtItems};
     };
 
-    // "Submit expenses to my employer" writes EMPLOYER when the user picks it themselves and SUBMIT when they were
-    // invited to someone else's workspace. Only the former should see this section, which the ownership gate below enforces.
-    const isSubmitIntent = intent === CONST.ONBOARDING_CHOICES.EMPLOYER || intent === CONST.ONBOARDING_CHOICES.SUBMIT;
-
     if (intent !== CONST.ONBOARDING_CHOICES.MANAGE_TEAM && intent !== CONST.ONBOARDING_CHOICES.TRACK_WORKSPACE && intent !== CONST.ONBOARDING_CHOICES.TRACK_PERSONAL && !isSubmitIntent) {
         return emptyResult;
     }
 
-    // Submit is a free plan, so nvp_private_firstDayFreeTrial is only ever written if the user later upgrades, and by then the
-    // workspace is a paid one that the isSubmitPolicy gate below excludes. nvp_private_firstPolicyCreatedDate is no good
-    // either: it points at the account's very first workspace, which can be an older one the user has since deleted, so a
-    // brand-new Submit workspace would inherit an expired window. Anchor on the Submit workspace's own creation time, which
-    // createWorkspace also writes optimistically so the section still renders while the user is offline.
-    if (!isWithinGettingStartedPeriod(isSubmitIntent ? policy?.created : firstDayFreeTrial)) {
+    if (!isInGettingStartedPeriod) {
         return emptyResult;
     }
 
@@ -369,7 +381,7 @@ function useGettingStartedItems(): UseGettingStartedItemsResult {
             key: 'configureApprovals',
             label: translate('homePage.gettingStartedSection.configureApprovals'),
             subText: translate('homePage.gettingStartedSection.configureApprovalsSubText'),
-            isComplete: hasCustomApprovalWorkflow(policy),
+            isComplete: hasCustomApprovalRules || hasCustomApprovalWorkflow(policy),
             route: ROUTES.WORKSPACE_WORKFLOWS.getRoute(activePolicyID, CONST.TAB.WORKFLOWS.APPROVALS),
         });
     }

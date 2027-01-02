@@ -1,9 +1,15 @@
 /* eslint-disable hosted/naming-convention -- test fixtures use backend-shaped object keys that don't follow camelCase: email addresses for PolicyEmployeeList entries and human-readable names / 'GL Code' for PolicyCategories */
 import {act, renderHook, waitFor} from '@testing-library/react-native';
 
+import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
+
+import {getPolicyRules} from '@libs/actions/Policy/Rules';
 import Navigation from '@libs/Navigation/Navigation';
+import {buildApprovalWorkflowRules} from '@libs/WorkflowUtils';
 
 import useGettingStartedItems from '@pages/home/GettingStartedSection/hooks/useGettingStartedItems';
+
+import initOnyxDerivedValues from '@userActions/OnyxDerived';
 
 import CONST from '@src/CONST';
 import type {OnboardingAccounting} from '@src/CONST';
@@ -31,6 +37,7 @@ jest.mock('@hooks/useLocalize', () =>
 );
 
 jest.mock('@hooks/useResponsiveLayout', () => jest.fn(() => ({shouldUseNarrowLayout: false})));
+jest.mock('@hooks/useShouldUseApprovalWorkflowRules', () => jest.fn(() => false));
 
 const useResponsiveLayoutMock = jest.requireMock<jest.Mock>('@hooks/useResponsiveLayout');
 
@@ -1181,6 +1188,62 @@ describe('useGettingStartedItems', () => {
     });
 
     describe('row - Configure approval workflow', () => {
+        beforeAll(() => {
+            initOnyxDerivedValues();
+        });
+
+        afterEach(() => {
+            jest.mocked(useShouldUseApprovalWorkflowRules).mockReturnValue(false);
+        });
+
+        it('should follow a rule-based second approver without changes to the employee list', async () => {
+            // Given the owner approves by default and the separate Rules feature is off
+            jest.mocked(getPolicyRules).mockClear();
+            jest.mocked(useShouldUseApprovalWorkflowRules).mockReturnValue(true);
+            const owner = {email: 'owner@test.com', displayName: 'Owner'};
+            const member = {email: 'member@test.com', displayName: 'Member'};
+            await setupManageTeamScenario({
+                accounting: CONST.POLICY.CONNECTIONS.NAME.QBO,
+                policy: {
+                    areWorkflowsEnabled: true,
+                    owner: owner.email,
+                    approver: owner.email,
+                    employeeList: {[member.email]: {email: member.email, submitsTo: owner.email}},
+                },
+            });
+            const [submit, forward, approve] = buildApprovalWorkflowRules({members: [member], approvers: [owner, member], isDefault: true});
+            const scope = {scope: CONST.RULES.SCOPE.POLICY, scopeID: POLICY_ID};
+            const forwardKey = `${ONYXKEYS.COLLECTION.RULE}2` as const;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}1`, {...submit, ...scope});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.RULE}4`, {...forward, ...scope, scopeID: 'other'});
+            const {result} = renderHook(() => useGettingStartedItems());
+            const isComplete = () => result.current.items.find((item) => item.key === 'configureApprovals')?.isComplete;
+            await waitForBatchedUpdates();
+            expect(isComplete()).toBe(false);
+
+            // When the editor saves a second approver, only the workflow rules change
+            await act(() => Onyx.set(forwardKey, {...forward, ...scope, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}));
+            await act(() => Onyx.set(`${ONYXKEYS.COLLECTION.RULE}3`, {...approve, ...scope}));
+
+            // Then Home recognizes the extra approval even when merchant rules are disabled
+            await waitFor(() => expect(isComplete()).toBe(true));
+            expect(getPolicyRules).toHaveBeenCalledWith(POLICY_ID);
+
+            // When the save fails, the pending addition remains in Onyx until the error is dismissed
+            await act(() => Onyx.merge(forwardKey, {errors: {1: 'Failed to save'}}));
+
+            // Then the unsaved step no longer counts, but a successful retry does
+            await waitFor(() => expect(isComplete()).toBe(false));
+            await act(() => Onyx.set(forwardKey, {...forward, ...scope}));
+            await waitFor(() => expect(isComplete()).toBe(true));
+
+            // When the extra approval is removed, the owner-only workflow and another workspace's rules remain
+            await act(() => Onyx.merge(forwardKey, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}));
+
+            // Then neither counts as a custom workflow for the active workspace
+            await waitFor(() => expect(isComplete()).toBe(false));
+        });
+
         it('should be shown when the workflows feature is enabled', async () => {
             await setupManageTeamScenario({accounting: CONST.POLICY.CONNECTIONS.NAME.QBO, policy: {areWorkflowsEnabled: true}});
 

@@ -2432,6 +2432,23 @@ function hasApprovalWorkflowRules(rulesCollection: OnyxCollection<Rule> | undefi
     return !isEmptyObject(getApprovalWorkflowRulesForPolicy(rulesCollection, policyID));
 }
 
+/** A saved owner-only workflow also has rules. Only a different first approver or another approval step customizes it. */
+function hasCustomApprovalWorkflowRules(policyRules: OnyxCollection<Rule>, defaultApprover: string): boolean {
+    return Object.values(policyRules ?? {}).some((rule) => {
+        if (!rule || rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE || !isApprovalWorkflowRule(rule)) {
+            return false;
+        }
+
+        // Failed additions stay in Onyx until dismissed, while failed edits restore the previous rule.
+        if (rule.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD && !isEmptyObject(rule.errors)) {
+            return false;
+        }
+
+        const approver = getForwardApprover(rule);
+        return !!approver && (!isSubmitRule(rule) || approver !== defaultApprover);
+    });
+}
+
 /**
  * Map every member whose approver is mid-change to that change's pending state.
  *
@@ -3063,6 +3080,7 @@ export {
     getMembersApprovalWorkflowRuleEntries,
     hasApprovalWorkflowRules,
     hasApprovalWorkflowWithNonMemberApprover,
+    hasCustomApprovalWorkflowRules,
     hasMultiLevelApprovalWorkflow,
     getFirstApproverLabel,
     getUnsafeLegacyMemberWorkflowFirstApprovers,
