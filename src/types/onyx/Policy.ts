@@ -3461,6 +3461,9 @@ type BusinessCentralConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether categories newly imported from Business Central are enabled on the workspace */
         enableNewCategories: boolean;
 
+        /** Whether workspace admins can create new Business Central vendors from Expensify */
+        canCreateVendors?: boolean;
+
         /** Coding settings */
         coding?: BusinessCentralCoding;
 
@@ -3479,7 +3482,7 @@ type BusinessCentralConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Collection of form field errors  */
         errorFields?: OnyxCommon.ErrorFields;
     },
-    'companyID' | 'enableNewCategories' | 'autoSync' | BusinessCentralCodingOfflineFeedbackKeys | BusinessCentralExportOfflineFeedbackKeys | keyof BusinessCentralSync
+    'companyID' | 'enableNewCategories' | 'canCreateVendors' | 'autoSync' | BusinessCentralCodingOfflineFeedbackKeys | BusinessCentralExportOfflineFeedbackKeys | keyof BusinessCentralSync
 >;
 
 /** Gusto connection data */

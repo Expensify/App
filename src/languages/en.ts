@@ -8419,6 +8419,7 @@ const translations = {
                     },
                 },
                 autoCreateEntities: 'Auto-create employees/vendors',
+                autoCreateEntitiesDescription: "Automatically create employees' vendor records in Dynamics 365 Business Central if they don't exist already.",
                 exportToNextOpenPeriod: 'Export to next open period',
                 exportToNextOpenPeriodDescription: 'When a report is dated in a closed Dynamics 365 Business Central period, export it to the next open period.',
                 syncReimbursedReports: 'Sync reimbursed reports',

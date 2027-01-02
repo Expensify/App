@@ -8,12 +8,14 @@ import useAccordionAnimation from '@hooks/useAccordionAnimation';
 import useExpensifyCardProgramFeeds from '@hooks/useExpensifyCardProgramFeeds';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {
     clearBusinessCentralErrorField,
     updateBusinessCentralAutoCreateEntities,
     updateBusinessCentralAutoSync,
+    updateBusinessCentralCanCreateVendors,
     updateBusinessCentralExportToNextOpenPeriod,
     updateBusinessCentralSyncExpensifyCardSettlements,
     updateBusinessCentralSyncReimbursedReports,
@@ -22,6 +24,7 @@ import {isExpensifyCardFullySetUp} from '@libs/CardUtils';
 import {getLatestErrorField} from '@libs/ErrorUtils';
 import Navigation from '@libs/Navigation/Navigation';
 import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
+import {isBusinessCentralVendorMatchingActive} from '@libs/PolicyUtils/vendor';
 
 import withPolicyConnections from '@pages/workspace/withPolicyConnections';
 import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
@@ -41,6 +44,7 @@ import {View} from 'react-native';
 function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const {translate} = useLocalize();
+    const {isBetaEnabled} = usePermissions();
     const styles = useThemeStyles();
     const policyID = policy?.id;
     const businessCentralConfig = policy?.connections?.businessCentral?.config;
@@ -49,6 +53,10 @@ function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
     const accountingMethod = businessCentralConfig?.export?.accountingMethod ?? COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.ACCRUAL;
     const postingMode = businessCentralConfig?.export?.postingMode ?? CONST.BUSINESS_CENTRAL_POSTING_MODE.CREATE_AND_POST;
     const autoCreateEntities = businessCentralConfig?.export?.autoCreateEntities ?? true;
+    const canCreateVendors = businessCentralConfig?.canCreateVendors ?? false;
+    const shouldShowCreateVendorsToggle = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING) && isBusinessCentralVendorMatchingActive(policy);
+    const createVendorsTitle = translate('workspace.accounting.createVendors', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.businessCentral);
+    const createVendorsDescription = translate('workspace.accounting.createVendorsDescription', CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.businessCentral);
     const exportToNextOpenPeriod = businessCentralConfig?.export?.exportToNextOpenPeriod ?? false;
     const syncReimbursedReports = businessCentralConfig?.sync?.syncReimbursedReports ?? true;
     const reimbursementBankAccount = bankAccounts?.find((bankAccount) => bankAccount.id === businessCentralConfig?.sync?.reimbursementBankAccountID);
@@ -132,8 +140,10 @@ function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
             </OfflineWithFeedback>
             <ToggleSettingOptionRow
                 title={translate('workspace.businessCentral.advanced.autoCreateEntities')}
+                subtitle={translate('workspace.businessCentral.advanced.autoCreateEntitiesDescription')}
                 switchAccessibilityLabel={translate('workspace.businessCentral.advanced.autoCreateEntities')}
                 switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.AUTO_CREATE_ENTITIES_SWITCH}
+                shouldPlaceSubtitleBelowSwitch
                 wrapperStyle={[styles.mv3, styles.mh5]}
                 isActive={autoCreateEntities}
                 onToggle={() => policyID && updateBusinessCentralAutoCreateEntities(policyID, !autoCreateEntities, autoCreateEntities)}
@@ -141,6 +151,21 @@ function BusinessCentralAdvancedPage({policy}: WithPolicyConnectionsProps) {
                 errors={getLatestErrorField(businessCentralConfig ?? {}, CONST.BUSINESS_CENTRAL_CONFIG.AUTO_CREATE_ENTITIES)}
                 onCloseError={() => policyID && clearBusinessCentralErrorField(policyID, CONST.BUSINESS_CENTRAL_CONFIG.AUTO_CREATE_ENTITIES)}
             />
+            {shouldShowCreateVendorsToggle && (
+                <ToggleSettingOptionRow
+                    title={createVendorsTitle}
+                    subtitle={createVendorsDescription}
+                    switchAccessibilityLabel={createVendorsDescription}
+                    switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL.CAN_CREATE_VENDORS_SWITCH}
+                    shouldPlaceSubtitleBelowSwitch
+                    wrapperStyle={[styles.mv3, styles.mh5]}
+                    isActive={canCreateVendors}
+                    onToggle={(isEnabled: boolean) => policyID && updateBusinessCentralCanCreateVendors(policyID, isEnabled, businessCentralConfig?.canCreateVendors)}
+                    pendingAction={settingsPendingAction([CONST.BUSINESS_CENTRAL_CONFIG.CAN_CREATE_VENDORS], businessCentralConfig?.pendingFields)}
+                    errors={getLatestErrorField(businessCentralConfig ?? {}, CONST.BUSINESS_CENTRAL_CONFIG.CAN_CREATE_VENDORS)}
+                    onCloseError={() => policyID && clearBusinessCentralErrorField(policyID, CONST.BUSINESS_CENTRAL_CONFIG.CAN_CREATE_VENDORS)}
+                />
+            )}
             <ToggleSettingOptionRow
                 title={translate('workspace.businessCentral.advanced.exportToNextOpenPeriod')}
                 subtitle={translate('workspace.businessCentral.advanced.exportToNextOpenPeriodDescription')}

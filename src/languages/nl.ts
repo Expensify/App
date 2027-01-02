@@ -11147,6 +11147,7 @@ er bestedingsregels toe om de kasstroom van het bedrijf te beschermen.`,
                     },
                 },
                 autoCreateEntities: 'Medewerkers/leveranciers automatisch aanmaken',
+                autoCreateEntitiesDescription: 'Maak automatisch leveranciersgegevens van werknemers aan in Dynamics 365 Business Central als ze nog niet bestaan.',
                 exportToNextOpenPeriod: 'Exporteren naar volgende open periode',
                 exportToNextOpenPeriodDescription:
                     'Als een rapport is gedateerd in een afgesloten periode in Dynamics 365 Business Central, wordt het geëxporteerd naar de volgende open periode.',

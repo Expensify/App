@@ -2561,6 +2561,7 @@ const SENTRY_LABEL = {
                 REIMBURSEMENT_BANK_ACCOUNT: 'WorkspaceAccountingBusinessCentral-ReimbursementBankAccount',
                 SETTLEMENTS_BANK_ACCOUNT: 'WorkspaceAccountingBusinessCentral-SettlementsBankAccount',
                 AUTO_CREATE_ENTITIES_SWITCH: 'WorkspaceAccountingBusinessCentral-AutoCreateEntitiesSwitch',
+                CAN_CREATE_VENDORS_SWITCH: 'WorkspaceAccountingBusinessCentral-CanCreateVendorsSwitch',
                 EXPORT_TO_NEXT_OPEN_PERIOD_SWITCH: 'WorkspaceAccountingBusinessCentral-ExportToNextOpenPeriodSwitch',
                 SYNC_REIMBURSED_REPORTS_SWITCH: 'WorkspaceAccountingBusinessCentral-SyncReimbursedReportsSwitch',
                 SYNC_EXPENSIFY_CARD_SETTLEMENTS_SWITCH: 'WorkspaceAccountingBusinessCentral-SyncExpensifyCardSettlementsSwitch',

@@ -4,6 +4,7 @@ import type {
     UpdateBusinessCentralAccountingMethodParams,
     UpdateBusinessCentralAutoCreateEntitiesParams,
     UpdateBusinessCentralAutoSyncParams,
+    UpdateBusinessCentralCanCreateVendorsParams,
     UpdateBusinessCentralCardProgramAccountParams,
     UpdateBusinessCentralCompanyParams,
     UpdateBusinessCentralCustomerMappingParams,
@@ -228,6 +229,73 @@ function updateBusinessCentralEnableNewCategories(policyID: string, enabled: boo
 
     const parameters: UpdateBusinessCentralEnableNewCategoriesParams = {policyID, enabled};
     write(WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_ENABLE_NEW_CATEGORIES, parameters, {optimisticData, successData, failureData});
+}
+
+function updateBusinessCentralCanCreateVendors(policyID: string, enabled: boolean, oldEnabled?: boolean) {
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {
+                        config: {
+                            [CONST.BUSINESS_CENTRAL_CONFIG.CAN_CREATE_VENDORS]: enabled,
+                            pendingFields: {
+                                [CONST.BUSINESS_CENTRAL_CONFIG.CAN_CREATE_VENDORS]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                            },
+                            errorFields: {
+                                [CONST.BUSINESS_CENTRAL_CONFIG.CAN_CREATE_VENDORS]: null,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {
+                        config: {
+                            pendingFields: {
+                                [CONST.BUSINESS_CENTRAL_CONFIG.CAN_CREATE_VENDORS]: null,
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
+            value: {
+                connections: {
+                    [CONST.POLICY.CONNECTIONS.NAME.BUSINESS_CENTRAL]: {
+                        config: {
+                            [CONST.BUSINESS_CENTRAL_CONFIG.CAN_CREATE_VENDORS]: oldEnabled ?? null,
+                            pendingFields: {
+                                [CONST.BUSINESS_CENTRAL_CONFIG.CAN_CREATE_VENDORS]: null,
+                            },
+                            errorFields: {
+                                [CONST.BUSINESS_CENTRAL_CONFIG.CAN_CREATE_VENDORS]: getMicroSecondOnyxErrorWithTranslationKey('common.genericErrorMessage'),
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    const parameters: UpdateBusinessCentralCanCreateVendorsParams = {policyID, enabled};
+    write(WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_CAN_CREATE_VENDORS, parameters, {optimisticData, successData, failureData});
 }
 
 /**
@@ -723,6 +791,7 @@ export {
     clearBusinessCentralErrorField,
     updateBusinessCentralCompany,
     updateBusinessCentralEnableNewCategories,
+    updateBusinessCentralCanCreateVendors,
     updateBusinessCentralSyncTaxRates,
     updateBusinessCentralSyncItems,
     updateBusinessCentralFieldMapping,
