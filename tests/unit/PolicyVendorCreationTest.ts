@@ -1,6 +1,7 @@
 import type {LocaleContextProps} from '@components/LocaleContextProvider';
 
 import {updateNetSuiteCanCreateVendors} from '@libs/actions/connections/NetSuiteCommands';
+import {updateXeroCanCreateVendors} from '@libs/actions/connections/Xero';
 import {createPolicyVendor, isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import * as API from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -255,6 +256,109 @@ describe('Policy vendor creation', () => {
                 },
             ]);
             expect(JSON.stringify(onyxData?.failureData)).toContain('"errorFields":{"canCreateVendors":{');
+        });
+
+        it('supports configured Xero workspaces when canCreateVendors is enabled', () => {
+            // Given a workspace connected to Xero with isConfigured and canCreateVendors enabled
+            const basePolicy = createRandomPolicy(3);
+            const xeroAdminPolicy: Policy = {
+                ...basePolicy,
+                id: 'policy3',
+                role: CONST.POLICY.ROLE.ADMIN,
+                connections: {
+                    xero: createMock<Connections['xero']>({
+                        config: {
+                            isConfigured: true,
+                            canCreateVendors: true,
+                        },
+                    }),
+                },
+            };
+
+            // When checking if an admin can create a vendor and resolving the integration name
+            // Then creation is allowed and returns Xero
+            expect(canCreatePolicyVendor(xeroAdminPolicy)).toBe(true);
+            const mockTranslate: LocaleContextProps['translate'] = (path, ...parameters) => translate(CONST.LOCALES.EN, path, ...parameters);
+            expect(getVendorCreationIntegrationName(xeroAdminPolicy, mockTranslate)).toBe(CONST.POLICY.CONNECTIONS.NAME_USER_FRIENDLY.xero);
+
+            // Given the Xero toggle is turned off
+            const disabledXeroPolicy: Policy = {
+                ...xeroAdminPolicy,
+                connections: {
+                    xero: createMock<Connections['xero']>({
+                        config: {
+                            isConfigured: true,
+                            canCreateVendors: false,
+                        },
+                    }),
+                },
+            };
+
+            // Then creation is not allowed
+            expect(canCreatePolicyVendor(disabledXeroPolicy)).toBe(false);
+        });
+
+        it('writes UpdateXeroCanCreateVendors with optimistic, success, and failure Onyx payloads', () => {
+            // Given a Xero policy ID
+            // When the admin enables Create Xero vendors
+            updateXeroCanCreateVendors('policy3', true, false);
+
+            // Then API.write is called with UpdateXeroCanCreateVendors and the expected Onyx payloads
+            expect(writeSpy).toHaveBeenCalledTimes(1);
+            const [command, params, onyxData] = writeSpy.mock.calls.at(0) ?? [];
+            expect(command).toBe(WRITE_COMMANDS.UPDATE_XERO_CAN_CREATE_VENDORS);
+            expect(params).toEqual({
+                policyID: 'policy3',
+                settingValue: 'true',
+                idempotencyKey: CONST.XERO_CONFIG.CAN_CREATE_VENDORS,
+            });
+            const policyKey = `${ONYXKEYS.COLLECTION.POLICY}policy3`;
+            expect(onyxData?.optimisticData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            xero: {
+                                config: {
+                                    canCreateVendors: true,
+                                    pendingFields: {canCreateVendors: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                    errorFields: {canCreateVendors: null},
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(onyxData?.successData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            xero: {
+                                config: {
+                                    pendingFields: {canCreateVendors: null},
+                                    errorFields: {canCreateVendors: null},
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
+            expect(onyxData?.failureData).toMatchObject([
+                {
+                    key: policyKey,
+                    value: {
+                        connections: {
+                            xero: {
+                                config: {
+                                    canCreateVendors: false,
+                                    pendingFields: {canCreateVendors: null},
+                                },
+                            },
+                        },
+                    },
+                },
+            ]);
         });
     });
 

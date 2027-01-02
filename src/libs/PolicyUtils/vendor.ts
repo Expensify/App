@@ -869,6 +869,13 @@ function canCreateNetSuiteVendors(policy: OnyxEntry<Policy>): boolean {
 }
 
 /**
+ * Returns whether Xero vendor creation is enabled for this workspace.
+ */
+function canCreateXeroVendors(policy: OnyxEntry<Policy>): boolean {
+    return isXeroVendorMatchingActive(policy) && !!policy?.connections?.[CONST.POLICY.CONNECTIONS.NAME.XERO]?.config?.canCreateVendors;
+}
+
+/**
  * Returns whether the current user can create a vendor on this workspace.
  */
 function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: string): boolean {
@@ -883,6 +890,8 @@ function canCreatePolicyVendor(policy: OnyxEntry<Policy>, currentUserEmail?: str
             return canCreateSageIntacctVendors(policy);
         case CONST.POLICY.CONNECTIONS.NAME.NETSUITE:
             return canCreateNetSuiteVendors(policy);
+        case CONST.POLICY.CONNECTIONS.NAME.XERO:
+            return canCreateXeroVendors(policy);
         default:
             return false;
     }

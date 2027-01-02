@@ -415,6 +415,22 @@ function updateXeroEnableNewCategories(
     API.write(WRITE_COMMANDS.UPDATE_XERO_ENABLE_NEW_CATEGORIES, parameters, {optimisticData, failureData, successData});
 }
 
+function updateXeroCanCreateVendors(policyID: string | undefined, canCreateVendors: boolean, oldCanCreateVendors?: boolean) {
+    if (!policyID) {
+        return;
+    }
+
+    const parameters: UpdateXeroGenericTypeParams = {
+        policyID,
+        settingValue: JSON.stringify(canCreateVendors),
+        idempotencyKey: String(CONST.XERO_CONFIG.CAN_CREATE_VENDORS),
+    };
+
+    const {optimisticData, failureData, successData} = prepareXeroOptimisticData(policyID, CONST.XERO_CONFIG.CAN_CREATE_VENDORS, canCreateVendors, oldCanCreateVendors);
+
+    API.write(WRITE_COMMANDS.UPDATE_XERO_CAN_CREATE_VENDORS, parameters, {optimisticData, failureData, successData});
+}
+
 function updateXeroAutoSync(policyID: string | undefined, autoSync: Partial<Connections['xero']['config']['autoSync']>, oldAutoSync?: Partial<Connections['xero']['config']['autoSync']>) {
     if (!policyID) {
         return;
@@ -611,6 +627,7 @@ export {
     updateXeroMappings,
     updateXeroImportCustomers,
     updateXeroEnableNewCategories,
+    updateXeroCanCreateVendors,
     updateXeroAutoSync,
     updateXeroAccountingMethod,
     updateXeroExportBillStatus,

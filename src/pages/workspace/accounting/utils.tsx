@@ -284,6 +284,7 @@ function getAccountingIntegrationData(
                 subscribedAdvancedSettings: [
                     CONST.XERO_CONFIG.ENABLED,
                     CONST.XERO_CONFIG.SYNC_REIMBURSED_REPORTS,
+                    CONST.XERO_CONFIG.CAN_CREATE_VENDORS,
                     CONST.XERO_CONFIG.REIMBURSEMENT_ACCOUNT_ID,
                     CONST.XERO_CONFIG.INVOICE_COLLECTIONS_ACCOUNT_ID,
                     CONST.XERO_CONFIG.FX_EXPENSE_ACCOUNT,
