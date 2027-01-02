@@ -600,6 +600,7 @@ function requestValidateCodeAction(params: ResendValidateCodeReasonParams & {ema
             key: ONYXKEYS.VALIDATE_ACTION_CODE,
             value: {
                 isLoading: false,
+                validateCodeRetryAt: null,
                 errorFields: {
                     actionVerified: null,
                 },

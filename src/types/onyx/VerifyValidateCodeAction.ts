@@ -26,6 +26,9 @@ type VerifyValidateCodeAction = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         /** Whether the validateCode is sending */
         isLoading?: boolean;
+
+        /** Epoch-ms time until which the server rejects new validate code requests for this account because too many were sent */
+        validateCodeRetryAt?: number;
     },
     'actionVerified'
 >;

@@ -639,6 +639,19 @@ describe('actions/User', () => {
             expect(failureUpdate?.value).toEqual(expect.objectContaining({lastValidateCodeRequestedAt: null, lastValidateCodeReason: null}));
         });
 
+        it('should clear the server retry time once a code is sent', () => {
+            // Given a contact that can receive a security code.
+            const email = 'user@example.com';
+
+            // When the caller requests a code.
+            UserActions.requestValidateCodeAction({email, reasonCode: null});
+
+            // Then a successful request clears validateCodeRetryAt, so forms stop treating resend as rate limited.
+            const onyxData = mockAPI.write.mock.calls.at(0)?.[2];
+            const successUpdate = onyxData?.successData?.find((update) => update.key === ONYXKEYS.VALIDATE_ACTION_CODE);
+            expect(successUpdate?.value).toEqual(expect.objectContaining({validateCodeRetryAt: null}));
+        });
+
         it.each([
             {email: 'work@example.com', expectedEmail: 'work@example.com'},
             {email: '', expectedEmail: undefined},

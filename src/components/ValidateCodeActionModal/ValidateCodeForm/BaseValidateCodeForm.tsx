@@ -78,7 +78,7 @@ type ValidateCodeFormProps = {
     /** Send failures are displayed without marking the code input invalid. */
     resendError?: Errors;
 
-    /** Epoch-ms time before which the server rejects a new code, so resending stays disabled until then */
+    /** Epoch-ms time before which the server rejects a new code, so resending stays disabled until then. The later of this and `validateActionCode.validateCodeRetryAt` applies. */
     resendAvailableAt?: number;
     handleSubmitForm: (validateCode: string) => void;
     buttonStyles?: StyleProp<ViewStyle>;
@@ -136,12 +136,15 @@ function BaseValidateCodeForm({
     const inputValidateCodeRef = useRef<ValidateCodeInputHandle>(null);
     const [account = getEmptyObject<Account>()] = useOnyx(ONYXKEYS.ACCOUNT);
 
-    const hasResendBecomeAvailable = useIsPastDate(resendAvailableAt);
-    const isResendThrottled = !!resendAvailableAt && !hasResendBecomeAvailable;
+    const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
+
+    // The server limits codes per account, so a retry time from any validate code request also applies to this form
+    const resendRetryAt = Math.max(resendAvailableAt ?? 0, validateCodeAction?.validateCodeRetryAt ?? 0) || undefined;
+    const hasResendBecomeAvailable = useIsPastDate(resendRetryAt);
+    const isResendThrottled = !!resendRetryAt && !hasResendBecomeAvailable;
     const shouldDisableResendValidateCode = !!isOffline || account?.isLoading || isResendThrottled;
     const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const [canShowError, setCanShowError] = useState<boolean>(false);
-    const [validateCodeAction] = useOnyx(ONYXKEYS.VALIDATE_ACTION_CODE);
     const lastValidateCodeRequestedAt = validateCodeAction?.lastValidateCodeRequestedAt;
     // A code is sent (or resumed) on mount and re-sent on resend, so the resend countdown is running whenever a code was recently requested.
     const [isCountdownRunning, setIsCountdownRunning] = useState(true);
@@ -342,7 +345,7 @@ function BaseValidateCodeForm({
     // stale sign-in error would otherwise show up here in an unrelated flow.
     const errorText = canShowError && formError?.validateCode ? translate(formError.validateCode) : '';
 
-    // The server rejects new codes until resendAvailableAt, so the countdown is stopped and the disabled link shows instead.
+    // The server rejects new codes until resendRetryAt, so the countdown is stopped and the disabled link shows instead.
     // Stopping it, rather than only hiding it, lets the link become usable as soon as the server accepts new codes again.
     if (isResendThrottled && resendThrottleStatus !== 'throttled') {
         setIsCountdownRunning(false);
