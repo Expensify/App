@@ -1,0 +1,81 @@
+diff --git a/node_modules/eslint-config-expensify/configs/public/jest.js b/node_modules/eslint-config-expensify/configs/public/jest.js
+--- a/node_modules/eslint-config-expensify/configs/public/jest.js
++++ b/node_modules/eslint-config-expensify/configs/public/jest.js
+@@ -1,13 +1,16 @@
+ import {defineConfig} from 'eslint/config';
+-import jestPlugin from 'eslint-plugin-jest';
+ import globals from 'globals';
+
+ import jestFiles from '../constants/jest-files.js';
+
++// The explicit rules and globals below are all Oxlint uses from this preset.
++// Importing the ESLint plugin would also load its typed rule.
++const jestPlugin = new URL(import.meta.url).searchParams.has('oxlint') ? undefined : (await import('eslint-plugin-jest')).default;
++
+ const config = defineConfig([{
+     files: jestFiles,
+-    ...jestPlugin.configs['flat/recommended'],
+-    ...jestPlugin.configs['flat/style'],
++    ...jestPlugin?.configs['flat/recommended'],
++    ...jestPlugin?.configs['flat/style'],
+     languageOptions: {
+         globals: {
+             ...globals.jest,
+diff --git a/node_modules/eslint-config-expensify/configs/public/typescript.js b/node_modules/eslint-config-expensify/configs/public/typescript.js
+--- a/node_modules/eslint-config-expensify/configs/public/typescript.js
++++ b/node_modules/eslint-config-expensify/configs/public/typescript.js
+@@ -1,5 +1,6 @@
+ import {defineConfig} from 'eslint/config';
+-import tseslint from 'typescript-eslint';
++import {createRequire} from 'node:module';
++import path from 'node:path';
+ import _ from 'underscore';
+
+ import bestPractices from '../private/best-practices.js';
+@@ -10,6 +11,32 @@
+ import variables from '../private/variables.js';
+ import formatting from './formatting.js';
+
++async function loadTypeScriptPresetInputs() {
++    if (!new URL(import.meta.url).searchParams.has('oxlint')) {
++        return (await import('typescript-eslint')).default;
++    }
++
++    // The flat config factories contain the rule settings without loading the parser or plugin.
++    const require = createRequire(import.meta.url);
++    const requireFromTypeScriptESLint = createRequire(require.resolve('typescript-eslint/package.json'));
++    const pluginRoot = path.dirname(requireFromTypeScriptESLint.resolve('@typescript-eslint/eslint-plugin/package.json'));
++    // The converter reads rule settings and parser metadata; it never invokes these placeholders.
++    const plugin = {};
++    const parser = {meta: {name: 'typescript-eslint/parser'}};
++    const loadConfig = name => require(path.join(pluginRoot, 'dist/configs/flat', `${name}.js`)).default(plugin, parser);
++
++    return {
++        plugin,
++        parser,
++        configs: {
++            recommendedTypeChecked: loadConfig('recommended-type-checked'),
++            stylisticTypeChecked: loadConfig('stylistic-type-checked'),
++            disableTypeChecked: loadConfig('disable-type-checked'),
++        },
++    };
++}
++
++const tseslint = await loadTypeScriptPresetInputs();
+ const tsFiles = ['**/*.ts', '**/*.tsx', '**/*.cts', '**/*.mts'];
+ const jsFiles = ['**/*.js', '**/*.jsx', '**/*.mjs', '**/*.cjs'];
+
+diff --git a/node_modules/eslint-config-expensify/oxlint/presets.js b/node_modules/eslint-config-expensify/oxlint/presets.js
+--- a/node_modules/eslint-config-expensify/oxlint/presets.js
++++ b/node_modules/eslint-config-expensify/oxlint/presets.js
+@@ -64,7 +64,9 @@
+     if (!PRESET_NAMES.includes(name)) {
+         throw new Error(`Unknown preset "${name}". Use one of: ${VALID_PRESETS}.`);
+     }
+-    const module = await import(`../configs/public/${name}.js`);
++    // These presets use the query flag to provide their rules without loading the classic compiler.
++    const dataOnly = name === 'typescript' || name === 'jest';
++    const module = await import(`../configs/public/${name}.js${dataOnly ? '?oxlint' : ''}`);
+     const blocks = [module.default].flat();
+     checkScopedImportSettings(name, blocks);
+     return blocks;
