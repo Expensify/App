@@ -384,10 +384,9 @@ function WorkspaceInitialPage({policyDraft, policy: policyProp, route}: Workspac
                                                 sentryLabel={item.sentryLabel}
                                                 shouldGreyOutWhenDisabled={hasPolicyCreationError}
                                                 shouldRenderTooltip={isConnectionsItem && shouldShowConnectionsTooltip}
-                                                renderTooltipContent={renderConnectionsTooltip}
+                                                renderTooltipContent={() => renderConnectionsTooltip(onPress)}
                                                 tooltipWrapperStyle={styles.productTrainingTooltipWrapper}
                                                 tooltipAnchorAlignment={{horizontal: CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.LEFT, vertical: CONST.MODAL.ANCHOR_ORIGIN_VERTICAL.TOP}}
-                                                onEducationTooltipPress={onPress}
                                                 // The workspace menu is the sidebar, which isn't the navigation-focused screen on wide layouts.
                                                 shouldHideTooltipOnNavigate={false}
                                                 shouldHideOnScroll
