@@ -167,6 +167,8 @@ const KEYS_TO_PRESERVE: OnyxKey[] = [
     // Preserve IS_USING_IMPORTED_STATE so that when the app restarts (especially in HybridApp mode),
     // we know if we're in imported state mode and should skip API calls that would cause infinite loading
     ONYXKEYS.IS_USING_IMPORTED_STATE,
+    // Keep the Supportal permission modal visible while clearOnyxAndResetApp reloads the app; cold boots still clear it in src/setup/index.ts
+    ONYXKEYS.SUPPORTAL_PERMISSION_DENIED,
 ];
 
 /*
@@ -732,10 +734,12 @@ function setPreservedAccount(account: OnyxTypes.Account) {
     Onyx.set(ONYXKEYS.PRESERVED_ACCOUNT, account);
 }
 
-function clearOnyxAndResetApp(shouldNavigateToHomepage?: boolean) {
+function clearOnyxAndResetApp(shouldNavigateToHomepage?: boolean, shouldRollbackOngoingRequest = true) {
     // The value of isUsingImportedState will be lost once Onyx is cleared, so we need to store it
     const isStateImported = isUsingImportedState;
-    rollbackOngoingRequest();
+    if (shouldRollbackOngoingRequest) {
+        rollbackOngoingRequest();
+    }
     const sequentialQueue = getAll();
 
     Navigation.clearPreloadedRoutes();

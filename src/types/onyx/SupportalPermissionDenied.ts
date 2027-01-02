@@ -5,6 +5,9 @@
 type SupportalPermissionDenied = {
     /** API command that was blocked */
     command: string;
+
+    /** Set when a server 411 triggered a full app refresh to reset optimistic changes; defaults to false */
+    isRefreshing?: boolean;
 };
 
 export default SupportalPermissionDenied;

@@ -3,6 +3,7 @@ import {waitFor} from '@testing-library/react-native';
 import {initReconnect} from '@libs/actions/Reconnect';
 import {READ_COMMANDS, WRITE_COMMANDS, AUTHENTICATION_COMMAND} from '@libs/API/types';
 import type {ApiRequestCommandParameters} from '@libs/API/types';
+import Navigation from '@libs/Navigation/Navigation';
 
 import CONST from '@src/CONST';
 import * as PersistedRequests from '@src/libs/actions/PersistedRequests';
@@ -916,6 +917,7 @@ describe('APITests', () => {
 
     test('Write request with supportal insufficient permissions (411) suppresses retry, applies failureData, and triggers modal', () => {
         const xhr = jest.spyOn(HttpUtils, 'xhr').mockResolvedValue({jsonCode: 411, message: 'You are not authorized to take this action when support logged in.'});
+        jest.spyOn(Navigation, 'clearPreloadedRoutes').mockImplementation(() => {});
 
         const onyxUpdateSpy = jest.spyOn(Onyx, 'update');
         const onyxSetSpy = jest.spyOn(Onyx, 'set');
@@ -938,8 +940,8 @@ describe('APITests', () => {
             })
             .then(waitForBatchedUpdates)
             .then(() => {
-                // Should only call once (no retries)
-                expect(xhr).toHaveBeenCalledTimes(1);
+                // Should only call MOCK_COMMAND once (no retries)
+                expect(xhr.mock.calls.filter(([command]) => command === MOCK_COMMAND)).toHaveLength(1);
 
                 // Request should not remain in the persisted queue
                 expect(PersistedRequests.getAll().length).toBe(0);
