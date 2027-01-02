@@ -37,12 +37,12 @@ function createOnyxResult<T>(value: NonNullable<T> | undefined): UseOnyxResult<T
     return [value, {status: 'loaded'}];
 }
 
-const mockApprovalButtonProps: {current?: {onApprove: (full: boolean) => void; isAnyTransactionOnHold: boolean; isSecondary: boolean}} = {
+const mockApprovalButtonProps: {current?: {onApprove: (full: boolean) => void; isAnyTransactionOnHold: boolean; isSecondary: boolean; isLoading?: boolean}} = {
     current: undefined,
 };
 jest.mock('@components/ExpenseHeaderApprovalButton', () => ({
     __esModule: true,
-    default: (props: {onApprove: (full: boolean) => void; isAnyTransactionOnHold: boolean; isSecondary: boolean}) => {
+    default: (props: {onApprove: (full: boolean) => void; isAnyTransactionOnHold: boolean; isSecondary: boolean; isLoading?: boolean}) => {
         mockApprovalButtonProps.current = props;
         return null;
     },
@@ -181,6 +181,17 @@ describe('ApproveActionButton', () => {
         // Then approval still uses the existing report and animation
         expect(mockApprovalButtonProps.current?.isSecondary).toBe(true);
         expect(mockedApproveMoneyRequest).toHaveBeenCalledWith(expect.objectContaining({expenseReport: iouReport, full: true, onApproved: mockStartApprovedAnimation}));
+    });
+
+    it('keeps loading while a bulk action runs on the report', () => {
+        // Given a bulk action that is removing the hold from expenses on the report
+        mockedUseOnyx.mockImplementation((key) => createOnyxResult<boolean>(key === `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${TEST_IOU_REPORT_ID}` ? true : undefined));
+
+        // When the Approve button renders
+        render(<ApproveActionButton />);
+
+        // Then the user can't approve with the amounts from before the hold is removed
+        expect(mockApprovalButtonProps.current?.isLoading).toBe(true);
     });
 
     it('approves only the non-held amount when a partial approval is confirmed', () => {

@@ -39,6 +39,7 @@ import type ReportActionAttempt from '@src/types/ReportActionAttempt';
 
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {getArchiveReason} from '@selectors/Report';
+import {isActionLoadingSelector} from '@selectors/ReportMetaData';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
 import React, {useEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
@@ -155,6 +156,7 @@ function useLifecycleActions({
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
 
     const {isOffline} = useNetwork();
+    const [isActionLoading] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(moneyRequestReport?.reportID)}`, {selector: isActionLoadingSelector});
     const {translate} = useLocalize();
     const {getCurrencyDecimals} = useCurrencyListActions();
     const styles = useThemeStyles();
@@ -447,6 +449,7 @@ function useLifecycleActions({
             backButtonText: shouldShowApprovalSecondaryActions ? translate('iou.approve') : undefined,
             icon: expensifyIcons.ThumbsUp,
             sentryLabel: CONST.SENTRY_LABEL.MORE_MENU.APPROVE,
+            disabled: !isOffline && !!isActionLoading,
             subMenuItems: secondaryApprovalActions,
             shouldUpdateSelectedIndex: true,
             subMenuHeaderText: shouldShowApprovalSecondaryActions ? approvalOptionsHeaderText : undefined,

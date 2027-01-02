@@ -2,13 +2,18 @@ import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvide
 import ExpenseHeaderApprovalButton from '@components/ExpenseHeaderApprovalButton';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useNetwork from '@hooks/useNetwork';
+import useOnyx from '@hooks/useOnyx';
 import useReportTransactionsCollection from '@hooks/useReportTransactionsCollection';
 import useReportTransactionViolations from '@hooks/useReportTransactionViolations';
 
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import {hasViolations as hasViolationsReportUtils, hasHeldExpensesFromTransactions as hasHeldExpensesReportUtils} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 
+import {isActionLoadingSelector} from '@selectors/ReportMetaData';
 import React from 'react';
 
 import {useReportPreviewActionState, useReportPreviewData} from './MoneyRequestReportPreviewContext';
@@ -22,6 +27,10 @@ function ApproveActionButton() {
     const {shouldShowPayButton, reportPreviewAction} = useReportPreviewActionState();
 
     const {iouReportID} = useReportPreviewData();
+
+    // While the hold is being removed the amounts still leave out the held expenses, so the button waits for it to finish
+    const {isOffline} = useNetwork();
+    const [isActionLoading] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(iouReportID)}`, {selector: isActionLoadingSelector});
 
     const actionButtonData = useReportPreviewActionButtonData(iouReportID);
     const {iouReport} = actionButtonData;
@@ -48,6 +57,7 @@ function ApproveActionButton() {
             moneyRequestReport={iouReport}
             transactions={transactions}
             shouldShowPayButton={shouldShowPayButton}
+            isLoading={!isOffline && !!isActionLoading}
         />
     );
 }
