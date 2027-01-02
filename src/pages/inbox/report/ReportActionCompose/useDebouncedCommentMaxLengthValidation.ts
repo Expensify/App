@@ -43,7 +43,9 @@ function useDebouncedCommentMaxLengthValidation({reportID, isEditing = false}: U
         return !exceeded;
     }
 
-    const debouncedCommentMaxLengthValidation = lodashDebounce(validateMaxLength, CONST.TIMING.COMMENT_LENGTH_DEBOUNCE_TIME, {leading: true});
+    // Send is disabled while the warning is visible. Group rapid deletions without making the user wait for the normal typing delay.
+    const delay = !isEditing && exceededMaxLength ? CONST.TIMING.COMMENT_LENGTH_CORRECTION_DEBOUNCE_TIME : CONST.TIMING.COMMENT_LENGTH_DEBOUNCE_TIME;
+    const debouncedCommentMaxLengthValidation = lodashDebounce(validateMaxLength, delay, {leading: true});
 
     return {debouncedCommentMaxLengthValidation, exceededMaxLength, isTaskTitle, isExceedingMaxLength: !!exceededMaxLength};
 }
