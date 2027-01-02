@@ -2,6 +2,7 @@
 import tokenizeForReveal, {EMPTY_REVEAL_STAGES, findRevealStage, findRevealStageByText} from '@libs/ReportActionFollowupUtils/tokenizeForReveal';
 
 import {isTag} from 'domhandler';
+import {Str} from 'expensify-common';
 import {parseDocument} from 'htmlparser2';
 
 /** Tag names of the chart element's direct element children, as a renderer walking the tree would see them. */
@@ -43,6 +44,17 @@ describe('tokenizeForReveal', () => {
         // Char-level reveal yields one stage per character of the text content
         // ("The quick brown fox." = 20 chars), plus stage 0 (empty).
         expect(stages.length).toBe(21);
+    });
+
+    it('reveals an emoji whole, never half of it', () => {
+        // Given server HTML with emoji that take two and several UTF-16 units, and no <emoji> wrapper
+        const html = '<p>Hi 👋👨‍👩‍👧</p>';
+
+        // When it is split into stages
+        const stages = getAllStages(html);
+
+        // Then each emoji shows up in one stage, so no stage holds a broken character
+        expect(stages.map((stage) => Str.htmlDecode(stage))).toEqual(['', '<p>H</p>', '<p>Hi</p>', '<p>Hi </p>', '<p>Hi 👋</p>', '<p>Hi 👋👨‍👩‍👧</p>']);
     });
 
     it('preserves the <strong> wrapper while revealing words inside it (formatting applies as text grows)', () => {
@@ -108,6 +120,18 @@ describe('tokenizeForReveal', () => {
         for (const content of codeContents) {
             expect(content).toBe('npm install');
         }
+    });
+
+    it('reveals a table one whole row at a time', () => {
+        // Given a table with a header row and one body row
+        const html = 'Your spend:<table><tr><th>Category</th></tr><tr><td>Meals</td></tr></table>';
+
+        // When it is split into reveal stages
+        const stages = getAllStages(html);
+
+        // Then the table shows the header row alone before the body row, and no stage holds a partly written row
+        const tableContents = stages.flatMap((s) => Array.from(s.matchAll(/<table>(.*?)<\/table>/g)).map((m) => m[1]));
+        expect(tableContents).toEqual(['<tr><th>Category</th></tr>', '<tr><th>Category</th></tr><tr><td>Meals</td></tr>']);
     });
 
     it('reveals each top-level child progressively (multi-paragraph + list shape)', () => {
