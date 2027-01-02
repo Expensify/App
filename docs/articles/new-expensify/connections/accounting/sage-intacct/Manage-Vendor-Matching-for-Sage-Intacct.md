@@ -34,6 +34,8 @@ If your workspace isn't connected to Sage Intacct yet, learn how to [connect to 
 4. Select the vendor you want to assign, or select **None** to clear the current selection.
 5. Select **Save**.
 
+To let workspace admins create vendors, enable automatic vendor numbering in Sage Intacct, then select **Workspaces > [workspace name] > Connections**, select **Configure** next to Sage Intacct, and enable **Create Sage Intacct vendors** under **Advanced**. Admins can then select **Workspaces > [workspace name] > Vendors > Add vendor**, enter a name in the **Name** field, and select **Save** to create the vendor in Sage Intacct. Alternatively, on an editable non-reimbursable expense, admins can select **Vendor**, search for a new name with no results, and select **Create “[vendor name]” vendor** to create and assign it.
+
 ![Expense showing the Vendor field with a vendor selected]({{site.url}}/assets/images/Expense_select-vendor.png){:width="100%"}
 
 ## How to set a fallback (default) vendor for Sage Intacct company card expenses
