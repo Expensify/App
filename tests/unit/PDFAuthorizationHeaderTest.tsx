@@ -22,7 +22,7 @@ const mockNativePDF = jest.fn<null, [{source: {headers?: Record<string, string>}
 
 jest.mock('pdfjs-dist/legacy/build/pdf.worker.min.mjs', () => '', {virtual: true});
 jest.mock('react-pdf', () => ({
-    pdfjs: {GlobalWorkerOptions: {}},
+    pdfjs: {GlobalWorkerOptions: {}, PDFDataRangeTransport: class {}},
     Document: (props: {options?: {httpHeaders?: Record<string, string>}}) => mockDocument(props),
     Thumbnail: () => null,
 }));
