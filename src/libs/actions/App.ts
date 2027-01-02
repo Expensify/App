@@ -5,7 +5,7 @@ import clearWorkboxRecoveryCaches from '@libs/clearWorkboxRecoveryCaches';
 import {getLastFullReconnectTimeToRecord} from '@libs/FullReconnectUtils';
 import Log from '@libs/Log';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
-import {getLastUpdateIDAppliedToClient, getPendingOpenAppStorage} from '@libs/Network/SequentialQueue';
+import {getPendingOpenAppStorage} from '@libs/Network/SequentialQueue';
 import {getIsOffline, subscribe as subscribeToNetworkState} from '@libs/NetworkState';
 import {rand64} from '@libs/NumberUtils';
 import {isPublicRoom, isValidReport} from '@libs/ReportUtils';
@@ -566,7 +566,7 @@ function loadPersonalDetails() {
 /**
  * Fetches data when the app reconnects to the network
  * @param [updateIDFrom] the ID of the Onyx update that we want to start fetching from
- * @param [shouldForceFull] whether all the data is needed again, even right after an OpenApp. A missing updateIDFrom alone can also mean that the client has no ID yet.
+ * @param [shouldForceFull] pass true, without updateIDFrom, when all the data is needed again. Otherwise a reconnect that waited for OpenApp to be stored becomes incremental.
  */
 function reconnectApp(updateIDFrom: OnyxEntry<number> = 0, shouldForceFull = false) {
     const bootsplashSpan = getSpan(CONST.TELEMETRY.SPAN_BOOTSPLASH.ROOT);
@@ -582,14 +582,24 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0, shouldForceFull = fal
     const reconnectAfterAppLoads = async () => {
         await hasLoadedAppPromise;
 
-        // A loaded app can reconnect right away, so a save that gets stuck never keeps it from syncing.
+        // A loaded app can reconnect right away, so a slow save never holds back its sync.
         const pendingStorage = hasLoadedApp ? undefined : getPendingOpenAppStorage();
+        let reconnectUpdateID = updateIDFrom;
         let didStore = true;
         if (pendingStorage) {
             const generation = sessionGeneration;
-            didStore = await pendingStorage;
+            const storedOpenApp = await pendingStorage;
             if (generation !== sessionGeneration) {
+                Log.info('[App] Skipping the reconnect because the account changed while it waited for OpenApp to be stored');
+                if (bootsplashSpan) {
+                    endSpan(CONST.TELEMETRY.SPAN_NAVIGATION.APP_OPEN);
+                }
                 return;
+            }
+            didStore = storedOpenApp.didStore;
+            if (!shouldForceFull) {
+                // Starts at the OpenApp even if newer updates were applied meanwhile, because its older data may have been written over them.
+                reconnectUpdateID = storedOpenApp.hasGap ? 0 : storedOpenApp.lastUpdateID;
             }
         }
         if (!hasLoadedApp || !didStore) {
@@ -616,8 +626,6 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0, shouldForceFull = fal
             return;
         }
 
-        // The caller's ID is older than the OpenApp we just stored.
-        const reconnectUpdateID = pendingStorage && !shouldForceFull ? getLastUpdateIDAppliedToClient() : updateIDFrom;
         console.debug(`[OnyxUpdates] App reconnecting with updateIDFrom: ${reconnectUpdateID}`);
         const params: ReconnectAppParams = getPolicyParamsForOpenOrReconnect();
 
@@ -644,7 +652,7 @@ function reconnectApp(updateIDFrom: OnyxEntry<number> = 0, shouldForceFull = fal
 
         return reconnectAppPromise;
     };
-    reconnectAfterAppLoads().catch((error: unknown) => Log.alert('[App] Reconnect failed', {error: String(error)}));
+    reconnectAfterAppLoads();
 }
 
 /**
@@ -683,29 +691,17 @@ function finalReconnectAppAfterActivatingReliableUpdates(): Promise<void | OnyxT
 /**
  * Incremental ReconnectApp as a side-effect request (bypasses the paused queue) so the pause watchdog can
  * close the update gap before unpausing. Must not clear IS_LOADING_APP — outside the queue it could race an
- * in-flight OpenApp (see getOnyxDataForOpenOrReconnect).
+ * in-flight OpenApp (see getOnyxDataForOpenOrReconnect). While an OpenApp is being stored, it leaves the reconnect to reconnectApp.
  */
 async function reconnectAppWithSideEffects(updateIDFrom = 0): Promise<void | OnyxTypes.Response<OnyxDataForOpenOrReconnectKeys>> {
     // Mirror reconnectApp's guards — an incremental reconnect assumes base app state that isn't there yet.
     // hasLoadedApp is undefined until Onyx hydrates, so reading it before hasLoadedAppPromise settles would treat a
     // loaded app as unloaded and fire a full openApp instead.
     await hasLoadedAppPromise;
-    const pendingStorage = hasLoadedApp ? undefined : getPendingOpenAppStorage();
-    if (pendingStorage) {
-        // The watchdog unpauses only after this function returns, and nothing is stored before that, so don't wait here.
-        const generation = sessionGeneration;
-        const reconnectAfterStorage = async () => {
-            const didStore = await pendingStorage;
-            if (generation !== sessionGeneration) {
-                return;
-            }
-            if (!hasLoadedApp || !didStore) {
-                openApp();
-                return;
-            }
-            await reconnectAppWithSideEffects(getLastUpdateIDAppliedToClient());
-        };
-        reconnectAfterStorage().catch((error: unknown) => Log.alert('[App] Reconnect after OpenApp storage failed', {error: String(error)}));
+    if (!hasLoadedApp && getPendingOpenAppStorage()) {
+        // Nothing is stored while the queue is paused, and the watchdog keeps it paused until this returns or runs out of time,
+        // so the wait can't happen here. The queue is running again by the time reconnectApp sends its request.
+        reconnectApp(updateIDFrom);
         return;
     }
     if (!hasLoadedApp) {

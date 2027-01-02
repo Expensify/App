@@ -288,7 +288,7 @@ function subscribeToNetworkStateForPauseWatchdog() {
 
 // Progress while paused re-arms the watchdog. Gated on leadership + an actual advance — this key syncs
 // cross-tab on web, so a demoted tab would otherwise be re-armed forever by the new leader's progress.
-// Use connectWithoutView since this only drives the network queue's watchdog timer and reconnects, and doesn't affect any UI.
+// Use connectWithoutView since this only drives the network queue's watchdog timer and OpenApp tracking, and doesn't affect any UI.
 Onyx.connectWithoutView({
     key: ONYXKEYS.ONYX_UPDATES_LAST_UPDATE_ID_APPLIED_TO_CLIENT,
     callback: (value) => {
@@ -341,36 +341,69 @@ type PendingOpenAppStorage = {
     promise: Promise<boolean>;
     resolve: (didStore: boolean) => void;
     accountID: number | undefined;
+
+    /** The update its data ends at, or 0 when the server sent none */
+    lastUpdateID: number;
+
+    /** Whether the client can lack updates after that one, which an incremental reconnect wouldn't bring */
+    hasGap: boolean;
+    timeLimit: ReturnType<typeof setTimeout>;
 };
 
 // Only answered OpenApps belong here. Waiting for a request that hasn't answered would prevent recovery from retrying it.
 const pendingOpenAppStorage = new Set<PendingOpenAppStorage>();
 
-// The ones no save has picked up yet. Each save ends only its own, so one that stores other responses can't end the wait early.
+// Answered OpenApps that no save has picked up yet. Each save ends only its own, so one that stores other responses can't end the wait early.
 let openAppsToStore: PendingOpenAppStorage[] = [];
 
-/** Resolves with whether all data of the answered OpenApps was stored. Undefined when there is nothing to wait for. */
-function getPendingOpenAppStorage(): Promise<boolean> | undefined {
+/** Resolves once the answered OpenApps are stored, failed to store or ran out of time. Undefined when there is nothing to wait for. */
+function getPendingOpenAppStorage(): Promise<{didStore: boolean; lastUpdateID: number; hasGap: boolean}> | undefined {
     const pending = [...pendingOpenAppStorage].filter((storage) => storage.accountID === getCurrentAccountID());
     if (pending.length === 0) {
         return;
     }
-    return Promise.all(pending.map((storage) => storage.promise)).then((results) => results.every(Boolean));
+    return Promise.all(pending.map((storage) => storage.promise)).then((results) => ({
+        didStore: results.every(Boolean),
+        lastUpdateID: Math.max(...pending.map((storage) => storage.lastUpdateID)),
+        hasGap: pending.some((storage) => storage.hasGap),
+    }));
 }
 
-function trackOpenAppStorage() {
+/** Call it when a response moves the client to the given update without saying which update came before it. */
+function markGapAfterOpenApp(lastUpdateID: number) {
+    for (const storage of pendingOpenAppStorage) {
+        storage.hasGap ||= lastUpdateID > storage.lastUpdateID;
+    }
+}
+
+function finishOpenAppStorage(storage: PendingOpenAppStorage, didStore: boolean) {
+    clearTimeout(storage.timeLimit);
+    pendingOpenAppStorage.delete(storage);
+    storage.resolve(didStore);
+}
+
+function trackOpenAppStorage(lastUpdateID: number) {
     let resolveStorage: (didStore: boolean) => void = () => {};
     const promise = new Promise<boolean>((resolve) => {
         resolveStorage = resolve;
     });
-    const storage = {promise, resolve: resolveStorage, accountID: getCurrentAccountID()};
+    const storage: PendingOpenAppStorage = {
+        promise,
+        resolve: resolveStorage,
+        accountID: getCurrentAccountID(),
+        lastUpdateID,
+
+        // A response outside the queue can be applied before OpenApp is answered
+        hasGap: lastUpdateIDAppliedToClient > lastUpdateID,
+
+        // A save can hang, and a tab that loses the lead while paused never stores, so reconnects can't wait forever.
+        timeLimit: setTimeout(() => {
+            Log.hmmm('[OnyxUpdateManagerError] OpenApp was not stored in time, reconnects stop waiting for it', {lastUpdateID, isQueuePaused});
+            finishOpenAppStorage(storage, false);
+        }, CONST.NETWORK.MAX_OPEN_APP_STORAGE_TIME_MS),
+    };
     pendingOpenAppStorage.add(storage);
     openAppsToStore.push(storage);
-}
-
-function finishOpenAppStorage(storage: PendingOpenAppStorage, didStore: boolean) {
-    pendingOpenAppStorage.delete(storage);
-    storage.resolve(didStore);
 }
 
 // Use connectWithoutView since this is for network queue and don't affect to any UI
@@ -411,19 +444,20 @@ async function applyQueueFlushedData(): Promise<void> {
     Log.info('[SequentialQueue] Applying queueFlushedData', false, {
         queueFlushedDataLength: queueFlushedData.length,
     });
-    await Onyx.update(queueFlushedData);
+    try {
+        await Onyx.update(queueFlushedData);
+    } catch (error) {
+        Log.alert('[OnyxUpdateManagerError] Failed to store queueFlushedData', {error: error instanceof Error ? error.message : String(error)});
+        throw error;
+    }
     Log.info('[SequentialQueue] QueueFlushedData has been applied and stored', false, {
         queueFlushedDataLength: queueFlushedData.length,
     });
     clearQueueFlushedData();
 }
 
-function getLastUpdateIDAppliedToClient(): number {
-    return lastUpdateIDAppliedToClient;
-}
-
 /** Stores the responses of a drained queue, then the data that has to land after them, like HAS_LOADED_APP. */
-async function storeQueuedData({shouldLeaveFlushedDataToLeader = false} = {}): Promise<void> {
+async function storeQueuedData({isAfterPause = false} = {}): Promise<void> {
     // Nothing is stored while paused. unpause() does it later, so the OpenApps stay pending until then.
     if (isQueuePaused) {
         Log.info('[SequentialQueue] Queue already paused');
@@ -431,15 +465,19 @@ async function storeQueuedData({shouldLeaveFlushedDataToLeader = false} = {}): P
     }
     const openApps = openAppsToStore;
     openAppsToStore = [];
+    if (isAfterPause) {
+        // An update applied during the pause is about to be overwritten by the older OpenApp data
+        markGapAfterOpenApp(lastUpdateIDAppliedToClient);
+    }
     let didStore = false;
     try {
         await flushOnyxUpdatesQueue();
-        if (!shouldLeaveFlushedDataToLeader || isClientTheLeader()) {
+        if (!isAfterPause || isClientTheLeader()) {
             await applyQueueFlushedData();
         }
         didStore = true;
-    } catch (error) {
-        Log.alert('[SequentialQueue] Failed to store queued data', {error: String(error)});
+    } catch {
+        // Both steps log their own failure.
     } finally {
         for (const openApp of openApps) {
             finishOpenAppStorage(openApp, didStore);
@@ -531,7 +569,7 @@ function process(): Promise<void> {
     currentRequestPromise = processWithMiddleware(requestToProcess, true)
         .then((response) => {
             if (requestToProcess.command === WRITE_COMMANDS.OPEN_APP && response?.jsonCode === CONST.JSON_CODE.SUCCESS) {
-                trackOpenAppStorage();
+                trackOpenAppStorage(Number(response.lastUpdateID ?? CONST.DEFAULT_NUMBER_ID));
             }
 
             // Remember the server time of messages sent offline, for the read above.
@@ -872,7 +910,7 @@ function unpause() {
         Log.info('[SequentialQueue] No persisted requests, flushing Onyx updates queue');
         // The queue drained while paused, so it skipped the flush data then. The flush data is shared by all tabs, and a tab
         // that lost leadership while paused can still get here through the pause watchdog, so leave it to the leader.
-        storeQueuedData({shouldLeaveFlushedDataToLeader: true});
+        storeQueuedData({isAfterPause: true});
     }
 
     // We pass shouldResetPromise=false to preserve the existing isReadyPromise so that
@@ -1095,10 +1133,10 @@ export {
     claimReadGateForDeferredWrite,
     flush,
     getCurrentRequest,
-    getLastUpdateIDAppliedToClient,
     getPendingOpenAppStorage,
     isPaused,
     isRunning,
+    markGapAfterOpenApp,
     pause,
     push,
     registerPauseWatchdogEscalation,
