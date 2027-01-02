@@ -4,6 +4,7 @@ import {usePopoverActions} from '@components/PopoverProvider';
 import ScreenWrapperOfflineIndicatorContext from '@components/ScreenWrapper/ScreenWrapperOfflineIndicatorContext';
 
 import useHasVerticalBar from '@hooks/useHasVerticalBar';
+import usePrevious from '@hooks/usePrevious';
 import useSafeAreaInsets from '@hooks/useSafeAreaInsets';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -57,7 +58,15 @@ function PopoverWithoutOverlay({
             enableEdgeToEdgeBottomSafeAreaPadding,
         });
 
+    const wasVisible = usePrevious(isVisible);
+
     useEffect(() => {
+        // Mounting hidden isn't a close. A shared popover mounts this hidden when it switches from the overlay variant
+        // to open its next menu, and running the close callbacks then would clear what that menu was just given.
+        if (!isVisible && !wasVisible) {
+            return;
+        }
+
         let removeOnClose: () => void;
         if (isVisible) {
             onModalShow();
