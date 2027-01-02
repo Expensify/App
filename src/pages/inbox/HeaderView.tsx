@@ -104,7 +104,7 @@ import EarlyDiscountBanner from '@pages/settings/Subscription/CardSection/Billin
 import FreeTrial from '@pages/settings/Subscription/FreeTrial';
 
 import {joinRoom} from '@userActions/Report';
-import {callIfAuthenticated} from '@userActions/Session';
+import {callIfAuthenticated, isAnonymousUser} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -352,9 +352,13 @@ function HeaderView({onNavigationMenuButtonClicked, reportID}: HeaderViewProps) 
 
     const joinButton = (
         <Button
+            // The header stays mounted when another chat opens, and that room must not start with the spinner of this one
+            key={reportID}
             sentryLabel={CONST.SENTRY_LABEL.HEADER_VIEW.JOIN_BUTTON}
             variant={CONST.BUTTON_VARIANT.SUCCESS}
             onPress={join}
+            // Pressing it only opens the sign-in page for an anonymous user, so there is nothing to wait for
+            shouldShowLoadingImmediatelyOnPress={!isAnonymousUser(session)}
         >
             <Button.Text>{translate('common.join')}</Button.Text>
         </Button>

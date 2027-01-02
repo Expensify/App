@@ -495,6 +495,7 @@ function ActionContentRouter({
     if (isActionableMentionWhisper(action)) {
         return (
             <MentionWhisperContent
+                key={action.reportActionID}
                 action={action}
                 actionOwnerReportStable={actionOwnerReportStable}
                 originalReportID={originalReportID}

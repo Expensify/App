@@ -1,5 +1,6 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
+import ActivityIndicator from '@components/ActivityIndicator';
 import ComposeProviders from '@components/ComposeProviders';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
@@ -386,6 +387,7 @@ describe('HeaderView', () => {
         // Then the joinRoom action should be called with the fields it joins by. The header subscribes to a projection without
         // the chat heartbeat fields (`last*`), so the call gets that projection rather than the stored object.
         fireEvent.press(joinButton);
+        await waitForBatchedUpdatesWithAct();
         expect(joinRoom).toHaveBeenCalledWith(
             expect.objectContaining({
                 reportID: report.reportID,
@@ -395,6 +397,72 @@ describe('HeaderView', () => {
             }),
             currentUserAccountID,
         );
+    });
+
+    it.each([
+        {name: 'shows the spinner before joining the room, for a signed-in user', authTokenType: undefined, shouldSpin: true},
+        {name: 'opens the sign-in page without a spinner, for an anonymous user', authTokenType: CONST.AUTH_TOKEN_TYPES.ANONYMOUS, shouldSpin: false},
+    ])('$name', async ({authTokenType, shouldSpin}) => {
+        // Given the header of a room the user can join
+        const report = {
+            ...createRandomReport(1, CONST.REPORT.CHAT_TYPE.POLICY_ROOM),
+            reportName: 'Test Room',
+            notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN,
+        };
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: currentUserAccountID, authTokenType});
+        render(
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <HeaderView
+                    onNavigationMenuButtonClicked={() => {}}
+                    reportID={report.reportID}
+                />
+            </ComposeProviders>,
+        );
+        await waitForBatchedUpdatesWithAct();
+        const spinnersBefore = screen.UNSAFE_queryAllByType(ActivityIndicator).length;
+
+        // When the user presses Join, before any work can start
+        fireEvent.press(screen.getByText(translateLocal('common.join')));
+
+        // Then only a user who really joins sees a spinner, because joining updates the room and signing in only opens a page
+        expect(screen.UNSAFE_queryAllByType(ActivityIndicator).length - spinnersBefore).toBe(shouldSpin ? 1 : 0);
+        expect(joinRoom).not.toHaveBeenCalled();
+        await waitForBatchedUpdatesWithAct();
+        expect(joinRoom).toHaveBeenCalledTimes(shouldSpin ? 1 : 0);
+    });
+
+    it('does not keep the spinner of Join when another room opens in the same header', async () => {
+        // Given two rooms the user can join
+        const [first, second] = [1, 2].map((index) => ({
+            ...createRandomReport(index, CONST.REPORT.CHAT_TYPE.POLICY_ROOM),
+            reportName: `Room ${index}`,
+            notificationPreference: CONST.REPORT.NOTIFICATION_PREFERENCE.HIDDEN,
+        }));
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${first.reportID}`, first);
+        await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${second.reportID}`, second);
+        await Onyx.set(ONYXKEYS.SESSION, {accountID: currentUserAccountID});
+        const buildHeader = (reportID: string) => (
+            <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider]}>
+                <HeaderView
+                    onNavigationMenuButtonClicked={() => {}}
+                    reportID={reportID}
+                />
+            </ComposeProviders>
+        );
+        const {rerender} = render(buildHeader(first.reportID));
+        await waitForBatchedUpdatesWithAct();
+        const spinnersBefore = screen.UNSAFE_queryAllByType(ActivityIndicator).length;
+
+        // When the user presses Join and opens the other room before the first join has started
+        fireEvent.press(screen.getByText(translateLocal('common.join')));
+        rerender(buildHeader(second.reportID));
+
+        // Then the other room can be joined too, because nobody pressed its button yet
+        expect(screen.UNSAFE_queryAllByType(ActivityIndicator)).toHaveLength(spinnersBefore);
+        fireEvent.press(screen.getByText(translateLocal('common.join')));
+        await waitForBatchedUpdatesWithAct();
+        expect(jest.mocked(joinRoom).mock.calls.map(([report]) => report?.reportID)).toEqual([first.reportID, second.reportID]);
     });
 
     it('should display correct title for report with CREATED_REPORT_FOR_UNAPPROVED_TRANSACTIONS parent action', async () => {

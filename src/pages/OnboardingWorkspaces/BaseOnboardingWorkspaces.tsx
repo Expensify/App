@@ -20,6 +20,7 @@ import useOnboardingMessages from '@hooks/useOnboardingMessages';
 import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import usePressLoadingGroup from '@hooks/usePressLoadingGroup';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useReturnToOriginReport from '@hooks/useReturnToOriginReport';
 import useTheme from '@hooks/useTheme';
@@ -41,14 +42,17 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {JoinablePolicy} from '@src/types/onyx/JoinablePolicies';
 
-import {useFocusEffect, useNavigationState} from '@react-navigation/native';
+import {useFocusEffect, useNavigation, useNavigationState} from '@react-navigation/native';
 import {hasSeenTourSelector} from '@selectors/Onboarding';
 import React, {useCallback, useEffect, useEffectEvent, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {BaseOnboardingWorkspacesProps} from './types';
 
+const SKIP_BUTTON = 'skip';
+
 function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboardingWorkspacesProps) {
+    const navigation = useNavigation();
     const icons = useMemoizedLazyExpensifyIcons(['DownArrow']);
     const theme = useTheme();
     const styles = useThemeStyles();
@@ -122,6 +126,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         delegateAccountID,
     });
     const returnToOriginReport = useReturnToOriginReport();
+    const {isButtonLoading, pressButton} = usePressLoadingGroup();
     // Nothing in this stack to go back to. The work email merge and the private domain screen force-replace into this
     // screen, so it is the only route there. `canGoBack()` can't answer this: it bubbles to the root stack.
     const shouldHideBackButton = useNavigationState((state) => state.routes.length === 1);
@@ -149,12 +154,17 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         returnToOriginReport();
     };
 
-    const finishOnboarding = (policy: JoinablePolicy) => {
-        if (isFinishingOnboarding.current) {
+    /** The user can leave while the spinner is drawn, and moving them again would replace or close the screen they went to */
+    const leaveIfFocused = (leave: () => void) => {
+        if (!navigation.isFocused()) {
+            // Another screen can also just cover this one, so the buttons have to work when the user comes back
+            isFinishingOnboarding.current = false;
             return;
         }
-        isFinishingOnboarding.current = true;
+        leave();
+    };
 
+    const finishOnboarding = (policy: JoinablePolicy) => {
         const shouldUseSubmitFlow = isAutoJoinSubmitPolicy(policy);
 
         // Auto-joining finishes the join-workspace task immediately, so the welcome message drops its task list.
@@ -172,7 +182,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         setOnboardingPolicyID(policy.policyID);
 
         if (isJoiningCompanyWorkspace && !onboardingPersonalDetails?.firstName?.trim()) {
-            Navigation.navigate(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(), {forceReplace: true});
+            leaveIfFocused(() => Navigation.navigate(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(), {forceReplace: true}));
             return;
         }
 
@@ -225,11 +235,27 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
         }
 
         if (isConciergeTaskFlow) {
-            returnToOriginReport();
+            leaveIfFocused(returnToOriginReport);
             return;
         }
 
         finishOnboarding(policy);
+    };
+
+    const pressFinishingButton = (button: string, finish: () => void | Promise<void>) => {
+        if (isFinishingOnboarding.current) {
+            return;
+        }
+        // Set on the press and not when the work runs, because the list can already change while the spinner is drawn
+        isFinishingOnboarding.current = true;
+        pressButton(button, async () => {
+            try {
+                await finish();
+            } catch (error) {
+                isFinishingOnboarding.current = false;
+                throw error;
+            }
+        });
     };
 
     const allPolicyIDItems = Object.values(joinablePolicies ?? {})
@@ -250,9 +276,8 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                 <ButtonDisabledWhenOffline
                     variant={CONST.BUTTON_VARIANT.SUCCESS}
                     size={CONST.BUTTON_SIZE.MEDIUM}
-                    onPress={() => {
-                        handleJoinWorkspace(policyInfo);
-                    }}
+                    isLoading={isButtonLoading(policyInfo.policyID)}
+                    onPress={() => pressFinishingButton(policyInfo.policyID, () => handleJoinWorkspace(policyInfo))}
                     sentryLabel={CONST.SENTRY_LABEL.ONBOARDING.JOIN_WORKSPACE}
                 >
                     <Button.Text>{policyInfo.automaticJoiningEnabled ? translate('workspace.workspaceList.joinNow') : translate('workspace.workspaceList.askToJoin')}</Button.Text>
@@ -369,10 +394,11 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
 
     useEffect(() => {
         // The Join Workspace flow handles empty results above, including completion when a name is already saved.
-        if (isJoiningCompanyWorkspace || joinablePoliciesLoading !== false || joinablePoliciesLength > 0 || !defaultPolicy?.id) {
+        if (isJoiningCompanyWorkspace || joinablePoliciesLoading !== false || joinablePoliciesLength > 0 || !defaultPolicy?.id || isFinishingOnboarding.current) {
             return;
         }
 
+        isFinishingOnboarding.current = true;
         finishOnboardingFromEffect({
             policyID: defaultPolicy.id,
             policyName: defaultPolicy.name,
@@ -385,10 +411,13 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
     }, [isJoiningCompanyWorkspace, joinablePoliciesLoading, joinablePoliciesLength, defaultPolicy?.id, defaultPolicy?.name, defaultPolicy?.owner, defaultPolicy?.type]);
 
     const skipJoiningWorkspaces = () => {
+        if (isFinishingOnboarding.current) {
+            return;
+        }
         setOnboardingErrorMessage(null);
 
         if (isEmployerWithSubmit) {
-            autoCreateSubmitWorkspace(onboardingPersonalDetails?.firstName ?? '', onboardingPersonalDetails?.lastName ?? '');
+            pressFinishingButton(SKIP_BUTTON, () => autoCreateSubmitWorkspace(onboardingPersonalDetails?.firstName ?? '', onboardingPersonalDetails?.lastName ?? ''));
             return;
         }
 
@@ -405,32 +434,34 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                 return;
             }
 
-            completeOnboarding({
-                engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
-                onboardingMessage: joinWorkspaceMessages.joinWorkspace,
-                firstName: onboardingPersonalDetails?.firstName ?? '',
-                lastName: onboardingPersonalDetails?.lastName ?? '',
-                companySize: onboardingCompanySize,
-                introSelected,
-                isSelfTourViewed,
-                conciergeChat,
-                companyDomain: session?.email ? getEmailDomain(session.email) : '',
-                workEmail: session?.email ?? '',
-                currentUserAccountID,
-                delegateAccountID,
-            });
-            setOnboardingAdminsChatReportID();
+            pressFinishingButton(SKIP_BUTTON, () => {
+                completeOnboarding({
+                    engagementChoice: CONST.ONBOARDING_CHOICES.JOIN_WORKSPACE,
+                    onboardingMessage: joinWorkspaceMessages.joinWorkspace,
+                    firstName: onboardingPersonalDetails?.firstName ?? '',
+                    lastName: onboardingPersonalDetails?.lastName ?? '',
+                    companySize: onboardingCompanySize,
+                    introSelected,
+                    isSelfTourViewed,
+                    conciergeChat,
+                    companyDomain: session?.email ? getEmailDomain(session.email) : '',
+                    workEmail: session?.email ?? '',
+                    currentUserAccountID,
+                    delegateAccountID,
+                });
+                setOnboardingAdminsChatReportID();
 
-            navigateAfterOnboardingWithMicrotaskQueue(
-                isSmallScreenWidth,
-                isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
-                conciergeReportID,
-                reportNameValuePairs,
-                isAnonymousUser,
-                undefined,
-                undefined,
-                false,
-            );
+                navigateAfterOnboardingWithMicrotaskQueue(
+                    isSmallScreenWidth,
+                    isBetaEnabled(CONST.BETAS.DEFAULT_ROOMS),
+                    conciergeReportID,
+                    reportNameValuePairs,
+                    isAnonymousUser,
+                    undefined,
+                    undefined,
+                    false,
+                );
+            });
             return;
         }
 
@@ -523,6 +554,7 @@ function BaseOnboardingWorkspaces({route, shouldUseNativeStyles}: BaseOnboarding
                         <Button
                             size={CONST.BUTTON_SIZE.LARGE}
                             testID="onboardingWorkSpaceSkipButton"
+                            isLoading={isButtonLoading(SKIP_BUTTON)}
                             onPress={skipJoiningWorkspaces}
                             style={[styles.mt5]}
                             sentryLabel={CONST.SENTRY_LABEL.ONBOARDING.SKIP}

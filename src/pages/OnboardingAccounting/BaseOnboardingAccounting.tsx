@@ -16,6 +16,7 @@ import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -40,6 +41,7 @@ import type {OnboardingAccounting} from '@src/CONST';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
@@ -142,7 +144,7 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
     const confirmSoftwareLabel = translate('onboarding.accounting.confirmSoftware', trimmedQuery);
     useDebouncedAccessibilityAnnouncement(unsupportedTitle, filteredOptions.length === 0 && !!trimmedQuery, trimmedQuery);
 
-    const submitAccounting = async () => {
+    const submitAccounting = async (event?: PressEvent, startWithLoading?: StartWithLoading) => {
         if (!selectedAnswerIntegration || !hasSelectedOption) {
             setError(translate('onboarding.errorSelection'));
             return;
@@ -150,14 +152,17 @@ function BaseOnboardingAccounting({shouldUseNativeStyles}: BaseOnboardingAccount
 
         const integrationValue: OnboardingAccounting = selectedAnswerIntegration;
         const integrationName = integrationValue === 'other' ? selectedAnswerName?.trim() || undefined : undefined;
-        setOnboardingAccountingEnabled(true);
-        setOnboardingUserReportedIntegration(selectedConnector ?? integrationValue);
-        await completeOnboardingFlow({
-            featuresMap: onboardingFeaturesMap ?? getDefaultOnboardingFeaturesMap(),
-            userReportedIntegration: integrationValue,
-            userReportedIntegrationName: integrationName,
-            waitlistConnectionName: selectedWaitlistConnectionName,
-        });
+        const finishOnboarding = async () => {
+            setOnboardingAccountingEnabled(true);
+            setOnboardingUserReportedIntegration(selectedConnector ?? integrationValue);
+            await completeOnboardingFlow({
+                featuresMap: onboardingFeaturesMap ?? getDefaultOnboardingFeaturesMap(),
+                userReportedIntegration: integrationValue,
+                userReportedIntegrationName: integrationName,
+                waitlistConnectionName: selectedWaitlistConnectionName,
+            });
+        };
+        await (startWithLoading ? startWithLoading(finishOnboarding) : finishOnboarding());
     };
 
     const selectIntegration = (option: AccountingOption) => {

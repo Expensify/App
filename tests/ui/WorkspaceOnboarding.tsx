@@ -747,6 +747,7 @@ describe('OnboardingWorkspaces Page', () => {
         await waitForBatchedUpdatesWithAct();
 
         fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.workspaceList.joinNow')));
+        await waitForBatchedUpdatesWithAct();
 
         expect(mockJoinAccessiblePolicy).toHaveBeenCalledWith(policyID, undefined, undefined, false, false, undefined, 1);
         expect(mockCompleteOnboarding).not.toHaveBeenCalled();
@@ -781,6 +782,7 @@ describe('OnboardingWorkspaces Page', () => {
 
         // When the user joins the workspace.
         fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.workspaceList.joinNow')));
+        await waitForBatchedUpdatesWithAct();
 
         // Then onboarding completes instead of trying to reopen the personal-details step.
         expect(mockCompleteOnboarding).toHaveBeenCalledTimes(1);
@@ -916,6 +918,7 @@ describe('OnboardingWorkspaces Page', () => {
 
         // When the user joins the workspace
         fireEvent.press(screen.getByText(TestHelper.translateLocal('workspace.workspaceList.joinNow')));
+        await waitForBatchedUpdatesWithAct();
 
         // Then the name step opens to collect the missing first name
         expect(mockCompleteOnboarding).not.toHaveBeenCalled();

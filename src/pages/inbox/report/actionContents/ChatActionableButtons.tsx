@@ -9,6 +9,7 @@ import useLastWorkspaceNumber from '@hooks/useLastWorkspaceNumber';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
+import usePressLoadingGroup from '@hooks/usePressLoadingGroup';
 import useRestrictedPolicyCreationModal from '@hooks/useRestrictedPolicyCreationModal';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceCreationParams from '@hooks/useWorkspaceCreationParams';
@@ -89,6 +90,7 @@ function ConciergeOptionsButtons({action, actionOwnerReport, reportID, options}:
     const personalDetail = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const {isButtonLoading, pressButton} = usePressLoadingGroup();
 
     const resolveOptions = isConciergeCategoryOptions(action) ? resolveConciergeCategoryOptions : resolveConciergeDescriptionOptions;
 
@@ -102,18 +104,21 @@ function ConciergeOptionsButtons({action, actionOwnerReport, reportID, options}:
                     sentryLabel={CONST.SENTRY_LABEL.REPORT.CONCIERGE_OPTION_BUTTON}
                     key={`${action.reportActionID}-conciergeOptions-${option}`}
                     innerStyles={styles.actionableItemButton}
-                    onPress={() => {
-                        resolveOptions(
-                            actionOwnerReport,
-                            reportID,
-                            action.reportActionID,
-                            option,
-                            personalDetail.timezone ?? CONST.DEFAULT_TIME_ZONE,
-                            personalDetail.accountID,
-                            delegateAccountID,
-                            conciergeReportID,
-                        );
-                    }}
+                    isLoading={isButtonLoading(option)}
+                    onPress={() =>
+                        pressButton(option, () =>
+                            resolveOptions(
+                                actionOwnerReport,
+                                reportID,
+                                action.reportActionID,
+                                option,
+                                personalDetail.timezone ?? CONST.DEFAULT_TIME_ZONE,
+                                personalDetail.accountID,
+                                delegateAccountID,
+                                conciergeReportID,
+                            ),
+                        )
+                    }
                 >
                     <Button.Text
                         numberOfLines={3}
@@ -144,6 +149,7 @@ function SuggestedFollowupButtons({action, actionOwnerReport, reportID, followup
     const personalDetail = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
     const [conciergeReportID] = useOnyx(ONYXKEYS.CONCIERGE_REPORT_ID);
+    const {isButtonLoading, pressButton} = usePressLoadingGroup();
 
     return (
         <ActionableItemButtons
@@ -155,19 +161,22 @@ function SuggestedFollowupButtons({action, actionOwnerReport, reportID, followup
                     sentryLabel={CONST.SENTRY_LABEL.REPORT.SUGGESTED_FOLLOWUP_BUTTON}
                     key={`${action.reportActionID}-followup-${followup.text}`}
                     innerStyles={styles.actionableItemButton}
-                    onPress={() => {
-                        resolveSuggestedFollowup(
-                            actionOwnerReport,
-                            reportID,
-                            action,
-                            followup,
-                            personalDetail.timezone ?? CONST.DEFAULT_TIME_ZONE,
-                            personalDetail.accountID,
-                            personalDetail.email,
-                            delegateAccountID,
-                            conciergeReportID,
-                        );
-                    }}
+                    isLoading={isButtonLoading(followup.text)}
+                    onPress={() =>
+                        pressButton(followup.text, () =>
+                            resolveSuggestedFollowup(
+                                actionOwnerReport,
+                                reportID,
+                                action,
+                                followup,
+                                personalDetail.timezone ?? CONST.DEFAULT_TIME_ZONE,
+                                personalDetail.accountID,
+                                personalDetail.email,
+                                delegateAccountID,
+                                conciergeReportID,
+                            ),
+                        )
+                    }
                 >
                     <Button.Text
                         numberOfLines={3}
@@ -334,6 +343,7 @@ function ChatActionableButtons({action, originalReportID, reportID, hasPendingFo
 
         return (
             <ConciergeOptionsButtons
+                key={action.reportActionID}
                 action={action}
                 actionOwnerReport={actionOwnerReport}
                 reportID={reportID}
@@ -347,6 +357,7 @@ function ChatActionableButtons({action, originalReportID, reportID, hasPendingFo
     if (followups?.length && actionOwnerReport) {
         return (
             <SuggestedFollowupButtons
+                key={action.reportActionID}
                 action={action}
                 actionOwnerReport={actionOwnerReport}
                 reportID={reportID}

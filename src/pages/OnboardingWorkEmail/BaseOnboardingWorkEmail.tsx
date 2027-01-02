@@ -21,6 +21,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnboardingIntent from '@hooks/useOnboardingIntent';
 import useOnboardingTaskInformation from '@hooks/useOnboardingTaskInformation';
 import useOnyx from '@hooks/useOnyx';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useReturnToOriginReport from '@hooks/useReturnToOriginReport';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -51,13 +52,14 @@ import ROUTES from '@src/ROUTES';
 import INPUT_IDS from '@src/types/form/OnboardingWorkEmailForm';
 import type {Account} from '@src/types/onyx';
 import type IconAsset from '@src/types/utils/IconAsset';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {useIsFocused} from '@react-navigation/native';
 import {hasCompletedGuidedSetupFlowSelector} from '@selectors/Onboarding';
 import {PUBLIC_DOMAINS_SET, Str} from 'expensify-common';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {BaseOnboardingWorkEmailProps} from './types';
@@ -118,6 +120,7 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
     const {inputCallbackRef} = useAutoFocusInput();
     const [shouldValidateOnChange, setShouldValidateOnChange] = useState(false);
     const [hasSubmittedWorkEmail, setHasSubmittedWorkEmail] = useState(false);
+    const isFinishingWithoutEmail = useRef(false);
     const {isOffline} = useNetwork();
     const ICON_SIZE = 48;
     const operatingSystem = getOperatingSystem();
@@ -247,6 +250,10 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
     ]);
 
     const submitWorkEmail = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.ONBOARDING_WORK_EMAIL_FORM>) => {
+        // The user pressed Skip first and this page is about to close, so the email must not be added
+        if (isFinishingWithoutEmail.current) {
+            return;
+        }
         const submittedWorkEmail = values[INPUT_IDS.ONBOARDING_WORK_EMAIL].trim();
         const isCurrentUnvalidatedWorkEmail =
             isConciergeTaskFlow &&
@@ -274,6 +281,37 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
             setHasSubmittedWorkEmail(true);
             addWorkEmail(submittedWorkEmail, addWorkEmailTaskReport);
         });
+    };
+
+    const skipWorkEmail = (event?: PressEvent, startWithLoading?: StartWithLoading) => {
+        setOnboardingErrorMessage(null);
+
+        // Reached from a task link, so skipping returns to wherever it was opened from
+        // rather than continuing onboarding. goBack() falls through to Home here.
+        if (isConciergeTaskFlow) {
+            returnToOriginReport();
+            return;
+        }
+
+        const skipStep = async () => {
+            setOnboardingMergeAccountStepValue(true, true);
+
+            // The user already picked an intent, so skipping continues to the last onboarding
+            // step rather than returning them to the intent list they came from.
+            if (isJoiningCompanyWorkspace) {
+                // Finishing can fail, and then the page stays open and adding the email has to work
+                isFinishingWithoutEmail.current = await continueJoinWorkspaceOnboarding();
+            }
+        };
+
+        // Only finishing onboarding is slow. Without a saved name another step opens first, which is instant.
+        const willFinishOnboarding = isJoiningCompanyWorkspace && !!onboardingPersonalDetails?.firstName?.trim();
+        if (!startWithLoading || !willFinishOnboarding) {
+            skipStep();
+            return;
+        }
+        isFinishingWithoutEmail.current = true;
+        return startWithLoading(skipStep);
     };
 
     const isBackButtonMessage = onboardingErrorMessageTranslationKey === 'onboarding.purpose.errorBackButton';
@@ -458,24 +496,7 @@ function BaseOnboardingWorkEmail({shouldUseNativeStyles, route}: BaseOnboardingW
                             <Button
                                 size={CONST.BUTTON_SIZE.LARGE}
                                 testID="onboardingPrivateEmailSkipButton"
-                                onPress={() => {
-                                    setOnboardingErrorMessage(null);
-
-                                    // Reached from a task link, so skipping returns to wherever it was opened from
-                                    // rather than continuing onboarding. goBack() falls through to Home here.
-                                    if (isConciergeTaskFlow) {
-                                        returnToOriginReport();
-                                        return;
-                                    }
-
-                                    setOnboardingMergeAccountStepValue(true, true);
-
-                                    // The user already picked an intent, so skipping continues to the last onboarding
-                                    // step rather than returning them to the intent list they came from.
-                                    if (isJoiningCompanyWorkspace) {
-                                        continueJoinWorkspaceOnboarding();
-                                    }
-                                }}
+                                onPress={skipWorkEmail}
                                 sentryLabel={CONST.SENTRY_LABEL.ONBOARDING.SKIP}
                             >
                                 <Button.Text>{translate('common.skip')}</Button.Text>

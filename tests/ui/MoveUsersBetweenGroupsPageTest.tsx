@@ -35,7 +35,7 @@ const mockSelectedMembersKey = ONYXKEYS.RAM_ONLY_DOMAIN_MEMBERS_SELECTED_FOR_MOV
 
 jest.mock('@react-navigation/native', () => {
     const actualNavigation: typeof ReactNavigation = jest.requireActual('@react-navigation/native');
-    return {...actualNavigation, useFocusEffect: jest.fn()};
+    return {...actualNavigation, useFocusEffect: jest.fn(), useIsFocused: () => true};
 });
 
 jest.mock('@components/SelectionList', () => jest.fn(() => null));
@@ -107,7 +107,11 @@ describe.each(['single', 'bulk'] as const)('%s member destination group picker',
                 />,
             );
         }
-        return render(<MoveUsersBetweenGroupsPage {...createMock<BulkPageProps>({route: {key: 'bulk', name: SCREENS.DOMAIN.MEMBERS_MOVE_TO_GROUP, params: {domainAccountID: 1}}})} />);
+        return render(
+            <MoveUsersBetweenGroupsPage
+                {...createMock<BulkPageProps>({route: {key: 'bulk', name: SCREENS.DOMAIN.MEMBERS_MOVE_TO_GROUP, params: {domainAccountID: 1}}, navigation: {isFocused: () => true}})}
+            />,
+        );
     }
 
     beforeEach(() => {

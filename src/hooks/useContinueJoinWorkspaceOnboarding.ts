@@ -45,6 +45,8 @@ type UseContinueJoinWorkspaceOnboardingParams = {
  *
  * The name step is the last step of this flow. When a name is already saved, onboarding completes with it exactly as
  * pressing Continue on the name step would; otherwise the name step opens to collect one.
+ *
+ * Resolves to whether onboarding is finished, so the caller knows if its screen stays open.
  */
 function useContinueJoinWorkspaceOnboarding({
     session,
@@ -80,7 +82,7 @@ function useContinueJoinWorkspaceOnboarding({
 
     const completeOnboardingWithSavedName = async (savedFirstName: string) => {
         if (isCompletingOnboarding.current) {
-            return;
+            return true;
         }
         isCompletingOnboarding.current = true;
 
@@ -113,18 +115,20 @@ function useContinueJoinWorkspaceOnboarding({
                 mergedAccountConciergeReportID,
                 false,
             );
+            return true;
         } catch (error) {
             Log.warn('[useContinueJoinWorkspaceOnboarding] Error completing onboarding with the saved name', {error});
             isCompletingOnboarding.current = false;
+            return false;
         }
     };
 
-    return (navigationOptions?: LinkToOptions) => {
+    return async (navigationOptions?: LinkToOptions) => {
         if (!firstName) {
             Navigation.navigate(ROUTES.ONBOARDING_PERSONAL_DETAILS.getRoute(), navigationOptions);
-            return;
+            return false;
         }
-        completeOnboardingWithSavedName(firstName);
+        return completeOnboardingWithSavedName(firstName);
     };
 }
 

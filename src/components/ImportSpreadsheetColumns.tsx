@@ -12,6 +12,7 @@ import type {Errors} from '@src/types/onyx/OnyxCommon';
 import React from 'react';
 import {View} from 'react-native';
 
+import type {ButtonProps} from './Button';
 import type {ColumnRole} from './ImportColumn';
 
 import Button from './Button';
@@ -29,7 +30,7 @@ type ImportSpreadsheetColumnsProps = {
     columnRoles?: ColumnRole[];
     /** Omit irrelevant columns without compacting indexes used by saved mappings. Unset preserves blank columns for clearing imported fields. */
     shouldSkipColumn?: (column: string[]) => boolean;
-    importFunction: () => void | Promise<void>;
+    importFunction: NonNullable<ButtonProps['onPress']>;
     errors?: Errors | null;
     isButtonLoading?: boolean;
 

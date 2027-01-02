@@ -7,6 +7,7 @@ import useCloseImportPage from '@hooks/useCloseImportPage';
 import useImportSpreadsheetConfirmModal from '@hooks/useImportSpreadsheetConfirmModal';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 
 import {applySavedColumnMappings} from '@libs/actions/ImportSpreadsheet';
 import importTransactionsFromCSV, {getExistingCardImportSettings, hasTagExceedingMaxLength} from '@libs/actions/ImportTransactions';
@@ -22,6 +23,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Errors} from '@src/types/onyx/OnyxCommon';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import {cardByIdSelector} from '@selectors/Card';
 import {accountIDSelector} from '@selectors/Session';
@@ -107,7 +109,7 @@ function TransactionsImportedPage({route}: TransactionsImportedPageProps) {
         Navigation.dismissModal();
     };
 
-    const importTransactions = async () => {
+    const importTransactions = async (event?: PressEvent, startWithLoading?: StartWithLoading) => {
         setIsValidationEnabled(true);
         const errors = validate();
         if (Object.keys(errors).length > 0) {
@@ -118,23 +120,28 @@ function TransactionsImportedPage({route}: TransactionsImportedPageProps) {
             return;
         }
 
-        setIsImporting(true);
-        const [session, cardList, customCardNames] = await Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CARD_LIST, ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES]);
-        const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
-        // If existingCardID is provided, add transactions to that card instead of creating a new one
-        const cardIDNumber = existingCardID ? Number(existingCardID) : undefined;
-        const previouslySavedLayout = cardIDNumber && savedColumnLayouts ? savedColumnLayouts[String(cardIDNumber)] : undefined;
-        // Re-uploading a file to an existing card skips the settings step, so keep the configuration the card was imported with
-        const existingCardSettings = cardIDNumber
-            ? getExistingCardImportSettings(cardByIdSelector(String(cardIDNumber))(cardList), previouslySavedLayout, customCardNames?.[String(cardIDNumber)])
-            : undefined;
-        const importFinalModal = await importTransactionsFromCSV(spreadsheet, accountID, cardIDNumber, previouslySavedLayout, existingCardSettings);
-        const didShowImportFinalModal = await showImportSpreadsheetConfirmModal(importFinalModal, {shouldHandleNavigationBack: false});
-        if (!didShowImportFinalModal) {
-            setIsImporting(false);
-            return;
-        }
-        closeImportPageAndModal();
+        // Read at the press and not when the import runs, so the file goes to the account that was signed in at the press
+        const storedValues = Onyx.multiGet([ONYXKEYS.SESSION, ONYXKEYS.CARD_LIST, ONYXKEYS.NVP_EXPENSIFY_COMPANY_CARDS_CUSTOM_NAMES]);
+        const importAndShowResult = async () => {
+            setIsImporting(true);
+            const [session, cardList, customCardNames] = await storedValues;
+            const accountID = accountIDSelector(session) ?? CONST.DEFAULT_NUMBER_ID;
+            // If existingCardID is provided, add transactions to that card instead of creating a new one
+            const cardIDNumber = existingCardID ? Number(existingCardID) : undefined;
+            const previouslySavedLayout = cardIDNumber && savedColumnLayouts ? savedColumnLayouts[String(cardIDNumber)] : undefined;
+            // Re-uploading a file to an existing card skips the settings step, so keep the configuration the card was imported with
+            const existingCardSettings = cardIDNumber
+                ? getExistingCardImportSettings(cardByIdSelector(String(cardIDNumber))(cardList), previouslySavedLayout, customCardNames?.[String(cardIDNumber)])
+                : undefined;
+            const importFinalModal = await importTransactionsFromCSV(spreadsheet, accountID, cardIDNumber, previouslySavedLayout, existingCardSettings);
+            const didShowImportFinalModal = await showImportSpreadsheetConfirmModal(importFinalModal, {shouldHandleNavigationBack: false});
+            if (!didShowImportFinalModal) {
+                setIsImporting(false);
+                return;
+            }
+            closeImportPageAndModal();
+        };
+        await (startWithLoading ? startWithLoading(importAndShowResult) : importAndShowResult());
     };
 
     const spreadsheetColumns = spreadsheet?.data;

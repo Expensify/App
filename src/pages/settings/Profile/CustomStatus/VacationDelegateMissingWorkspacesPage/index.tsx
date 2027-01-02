@@ -11,6 +11,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearDraftValues} from '@libs/actions/FormActions';
@@ -28,7 +29,7 @@ import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {NavigationAction} from '@react-navigation/native';
 
-import {usePreventRemove} from '@react-navigation/native';
+import {useIsFocused, useNavigation, usePreventRemove} from '@react-navigation/native';
 import React, {useEffect, useRef, useState} from 'react';
 
 import MissingWorkspacesFooter from './MissingWorkspacesFooter';
@@ -42,6 +43,8 @@ type ScreenInput = {
 };
 
 function VacationDelegateMissingWorkspacesPage() {
+    const navigation = useNavigation();
+    const isFocused = useIsFocused();
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
@@ -50,6 +53,7 @@ function VacationDelegateMissingWorkspacesPage() {
     const [vacationDelegate] = useOnyx(ONYXKEYS.NVP_PRIVATE_VACATION_DELEGATE);
 
     const [submittedInput, setSubmittedInput] = useState<ScreenInput>();
+    const [shouldCloseOnReturn, setShouldCloseOnReturn] = useState(false);
 
     const creator = currentUserPersonalDetails.login ?? '';
     const delegate = submittedInput?.delegate ?? vacationDelegate?.pendingDelegate ?? '';
@@ -101,37 +105,59 @@ function VacationDelegateMissingWorkspacesPage() {
         navigationRef.dispatch(data.action);
     });
 
+    // The delegate was saved while another screen covered this one, so there is nothing left to do here when the user comes back
+    useEffect(() => {
+        if (!shouldCloseOnReturn || !isFocused) {
+            return;
+        }
+        Navigation.dismissModal();
+    }, [shouldCloseOnReturn, isFocused]);
+
     if (!policyDiff) {
         return <NotFoundPage />;
     }
 
-    const submit = (policiesToInvite?: Policy[]) => {
+    const submit = (policiesToInvite?: Policy[], startWithLoading?: StartWithLoading) => {
         if (isSubmittingRef.current) {
             return;
         }
 
         isSubmittingRef.current = true;
 
-        if (policiesToInvite?.length) {
-            inviteVacationDelegateToWorkspaces({
-                delegate,
-                policies: policiesToInvite,
-                inviter: {
-                    accountID: currentUserPersonalDetails.accountID,
-                    displayName: currentUserPersonalDetails.displayName,
-                    email: currentUserPersonalDetails.email,
-                    avatar: currentUserPersonalDetails.avatar,
-                },
-                personalDetailsByLogins: getPersonalDetailsByLogin(),
-                translate,
-                formatPhoneNumber,
-            });
-        }
+        const saveAndClose = () => {
+            try {
+                if (policiesToInvite?.length) {
+                    inviteVacationDelegateToWorkspaces({
+                        delegate,
+                        policies: policiesToInvite,
+                        inviter: {
+                            accountID: currentUserPersonalDetails.accountID,
+                            displayName: currentUserPersonalDetails.displayName,
+                            email: currentUserPersonalDetails.email,
+                            avatar: currentUserPersonalDetails.avatar,
+                        },
+                        personalDetailsByLogins: getPersonalDetailsByLogin(),
+                        translate,
+                        formatPhoneNumber,
+                    });
+                }
 
-        setSubmittedInput({delegate, clearAfter, policyDiff});
-        setVacationDelegate({creator, delegate, clearAfter, currentDelegate: previousDelegate, currentClearAfter: previousClearAfter, shouldOverridePolicyDiffWarning: true});
-        clearDraftValues(ONYXKEYS.FORMS.VACATION_DELEGATE_FORM);
-        Navigation.dismissModal();
+                setSubmittedInput({delegate, clearAfter, policyDiff});
+                setVacationDelegate({creator, delegate, clearAfter, currentDelegate: previousDelegate, currentClearAfter: previousClearAfter, shouldOverridePolicyDiffWarning: true});
+            } catch (error) {
+                // Without this neither button would work again after the spinner is gone
+                isSubmittingRef.current = false;
+                throw error;
+            }
+            clearDraftValues(ONYXKEYS.FORMS.VACATION_DELEGATE_FORM);
+            // On a busy device the user can leave before this runs, and closing the panel would also close the screen they went to
+            if (navigation.isFocused()) {
+                Navigation.dismissModal();
+                return;
+            }
+            setShouldCloseOnReturn(true);
+        };
+        return startWithLoading ? startWithLoading(saveAndClose) : saveAndClose();
     };
 
     return (
@@ -167,8 +193,10 @@ function VacationDelegateMissingWorkspacesPage() {
             <MissingWorkspacesFooter
                 canInvite={canInvite}
                 isInviteDisabled={hasUnresolvedAdminPolicy}
-                onInvite={() => submit(adminWorkspaces)}
-                onSkip={() => submit()}
+                onInvite={(event, startWithLoading) => submit(adminWorkspaces, startWithLoading)}
+                onSkip={() => {
+                    submit();
+                }}
             />
         </ScreenWrapper>
     );
