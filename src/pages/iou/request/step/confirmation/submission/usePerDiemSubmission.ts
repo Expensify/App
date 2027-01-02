@@ -2,6 +2,7 @@ import {useCurrencyListActions} from '@hooks/useCurrencyList';
 import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
+import useOutstandingReportsForPolicy from '@hooks/useOutstandingReportsForPolicy';
 import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useReportTransactions from '@hooks/useReportTransactions';
@@ -120,6 +121,7 @@ function usePerDiemSubmission({
           })
         : undefined;
     const [perDiemChatIOUReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(perDiemChatReport?.iouReportID)}`);
+    const perDiemOutstandingReports = useOutstandingReportsForPolicy(perDiemChatReport?.policyID);
     const earlyPerDiemExpensePolicyID = perDiemParticipantParams
         ? getPerDiemExpensePolicyID({
               report,
@@ -263,6 +265,11 @@ function usePerDiemSubmission({
             delegateAccountID,
             isTrackIntentUser,
             rules,
+            existingReports: {
+                policyExpenseChat: perDiemPolicyExpenseChat,
+                chatIOUReport: perDiemChatIOUReport,
+                outstandingReportsForPolicy: perDiemOutstandingReports,
+            },
         });
 
         const targetReportID = backToReport ?? activeReportID;

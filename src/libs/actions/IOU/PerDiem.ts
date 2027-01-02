@@ -289,6 +289,21 @@ type PerDiemExpenseInformation = {
     rules: OnyxCollection<OnyxTypes.Rule>;
     isVendorMatchingBetaEnabled: boolean | undefined;
     personalDetailsByLogins: PersonalDetailsByLogin;
+
+    /** The reports the expense can land in. Optional until the duplicate flow passes them, which falls back to the module-level reports meanwhile. */
+    existingReports?: PerDiemExpenseExistingReports;
+};
+
+/** The existing reports `getPerDiemExpenseInformation` resolves the chat report and the IOU report from. */
+type PerDiemExpenseExistingReports = {
+    /** The participant's workspace chat, the report at `participantParams.participant.reportID` */
+    policyExpenseChat: OnyxEntry<OnyxTypes.Report>;
+
+    /** The IOU report of the chat `getPerDiemExpenseChatReport` resolves to */
+    chatIOUReport: OnyxEntry<OnyxTypes.Report>;
+
+    /** The outstanding reports of the chat's workspace, searched when the chat has no IOU report */
+    outstandingReportsForPolicy: OnyxCollection<OnyxTypes.Report>;
 };
 
 /** A per diem expense for another person that planPerDiemExpense built and commitPerDiemExpense writes. */
@@ -338,6 +353,12 @@ type PerDiemExpenseInformationParams = {
     /** Keeps a newly created optimistic expense report open when auto-submit is deferred for a batch item. */
     shouldDeferAutoSubmit?: boolean;
     newTransactionFlagScope?: NewTransactionFlagScope;
+
+    /** The existing reports, plus the money request report the expense is created from. Optional until the duplicate flow passes them. */
+    existingReports?: PerDiemExpenseExistingReports & {
+        /** The report at `moneyRequestReportID` */
+        moneyRequestReport: OnyxEntry<OnyxTypes.Report>;
+    };
 };
 
 type PerDiemExpenseInformationForSelfDM = {
@@ -478,6 +499,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
         personalDetailsByLogins,
         shouldDeferAutoSubmit,
         newTransactionFlagScope,
+        existingReports,
     } = perDiemExpenseInformation;
     const {payeeAccountID = currentUserAccountIDParam, payeeEmail = currentUserEmailParam, participant} = participantParams;
     const {policy, policyCategories, policyTagList, policyRecentlyUsedCategories, policyRecentlyUsedTags} = policyParams;
@@ -493,7 +515,8 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
     const payerAccountID = Number(participant.accountID);
     const isPolicyExpenseChat = participant.isPolicyExpenseChat;
 
-    const allReports = getAllReports();
+    // The duplicate flow doesn't pass the existing reports yet, so it still reads them from the module-level reports
+    const allReports = existingReports ? undefined : getAllReports();
     const allPersonalDetails = getAllPersonalDetails();
 
     // STEP 1: Get existing chat report OR build a new optimistic one
@@ -503,7 +526,7 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
     // If this is a policyExpenseChat, the chatReport must exist and we can get it from Onyx.
     // report is null if the flow is initiated from the global create menu. However, participant always stores the reportID if it exists, which is the case for policyExpenseChats
     if (!chatReport && isPolicyExpenseChat) {
-        chatReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${participant.reportID}`] ?? null;
+        chatReport = (existingReports ? existingReports.policyExpenseChat : allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${participant.reportID}`]) ?? null;
     }
 
     if (!chatReport) {
@@ -526,12 +549,20 @@ function getPerDiemExpenseInformation(perDiemExpenseInformation: PerDiemExpenseI
     if (existingIOUReportParam) {
         iouReport = existingIOUReportParam;
     } else if (moneyRequestReportID) {
-        iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReportID}`] ?? null;
+        iouReport = (existingReports ? existingReports.moneyRequestReport : allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${moneyRequestReportID}`]) ?? null;
     } else {
-        iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
+        if (existingReports) {
+            // Only trust the IOU report passed in when it is the one this chat points at
+            const {chatIOUReport} = existingReports;
+            iouReport = chatReport.iouReportID && chatIOUReport?.reportID === chatReport.iouReportID ? chatIOUReport : null;
+        } else {
+            iouReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${chatReport.iouReportID}`] ?? null;
+        }
 
         if (!iouReport && isPolicyExpenseChat) {
-            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, payeeEmail, rules, personalDetails, getAllReportNameValuePairs(), allReports);
+            // A workspace without outstanding reports has no entry, so default to an empty collection rather than the helper's module-level reports
+            const reports = existingReports ? (existingReports.outstandingReportsForPolicy ?? {}) : allReports;
+            iouReport = getNewestOutstandingReportForUser(chatReport.policyID, payeeAccountID, payeeEmail, rules, personalDetails, getAllReportNameValuePairs(), reports);
         }
     }
 
@@ -1158,6 +1189,7 @@ function planPerDiemExpense(perDiemExpenseInformation: PerDiemExpenseInformation
         rules,
         isVendorMatchingBetaEnabled,
         personalDetailsByLogins,
+        existingReports,
     } = perDiemExpenseInformation;
     const {currency, comment = '', category, tag, created, customUnit, attendees, isFromGlobalCreate} = transactionParams;
 
@@ -1215,6 +1247,7 @@ function planPerDiemExpense(perDiemExpenseInformation: PerDiemExpenseInformation
         personalDetailsByLogins,
         shouldDeferAutoSubmit,
         newTransactionFlagScope,
+        existingReports: existingReports && {...existingReports, moneyRequestReport: isMoneyRequestReport ? report : undefined},
     });
 
     const customUnitRate = getPerDiemRateCustomUnitRate(policyParams.policy, customUnit.customUnitRateID);

@@ -1037,8 +1037,14 @@ describe('PerDiem', () => {
                 };
             }
 
-            function getPerDiemInformation(parentChatReport: Report, policy?: Policy, personalDetailsByLogins: PersonalDetailsByLogin = RORY_PERSONAL_DETAILS_BY_LOGINS) {
+            function getPerDiemInformation(
+                parentChatReport: Report,
+                policy?: Policy,
+                personalDetailsByLogins: PersonalDetailsByLogin = RORY_PERSONAL_DETAILS_BY_LOGINS,
+                existingReports?: Parameters<typeof getPerDiemExpenseInformation>[0]['existingReports'],
+            ) {
                 return getPerDiemExpenseInformation({
+                    existingReports,
                     parentChatReport,
                     getCurrencyDecimals: getCurrencyDecimalsLocal,
                     transactionParams: createMock<PerDiemExpenseTransactionParams>({
@@ -1128,6 +1134,36 @@ describe('PerDiem', () => {
                 await waitForBatchedUpdates();
 
                 expect(getPerDiemInformation({...perDiemChatReport, iouReportID: PENDING_REPORT_ID}).iouReport.reportID).toBe(OLDER_REPORT_ID);
+            });
+
+            it('uses the outstanding reports passed in instead of the reports in Onyx', () => {
+                // Given an outstanding report that is only passed in, so the expense can land on it only if the passed reports are read
+                const outstandingReport = buildOutstandingExpenseReport(OLDER_REPORT_ID, '2024-01-02');
+
+                // When the per diem expense information is built with the existing reports
+                const {iouReport} = getPerDiemInformation(perDiemChatReport, undefined, undefined, {
+                    policyExpenseChat: perDiemChatReport,
+                    chatIOUReport: undefined,
+                    outstandingReportsForPolicy: {[`${ONYXKEYS.COLLECTION.REPORT}${OLDER_REPORT_ID}`]: outstandingReport},
+                    moneyRequestReport: undefined,
+                });
+
+                // Then the expense is added to the passed outstanding report
+                expect(iouReport.reportID).toBe(OLDER_REPORT_ID);
+            });
+
+            it('uses the chat IOU report passed in only when the chat points at it', () => {
+                // Given a chat pointing at a report that is only passed in, and a second chat IOU report the chat doesn't point at
+                const chatIOUReport = buildOutstandingExpenseReport(NEWER_REPORT_ID, '2024-03-04');
+                const existingReports = {policyExpenseChat: perDiemChatReport, outstandingReportsForPolicy: {}, moneyRequestReport: undefined};
+
+                // When the per diem expense information is built with each of them
+                const matchingResult = getPerDiemInformation({...perDiemChatReport, iouReportID: NEWER_REPORT_ID}, undefined, undefined, {...existingReports, chatIOUReport});
+                const mismatchedResult = getPerDiemInformation({...perDiemChatReport, iouReportID: PENDING_REPORT_ID}, undefined, undefined, {...existingReports, chatIOUReport});
+
+                // Then the expense lands on the chat IOU report only when the chat points at it, and a new report is created otherwise
+                expect(matchingResult.iouReport.reportID).toBe(NEWER_REPORT_ID);
+                expect(mismatchedResult.iouReport.reportID).not.toBe(NEWER_REPORT_ID);
             });
 
             it('creates a new report when the submitter only has a report that is awaiting approval', async () => {
