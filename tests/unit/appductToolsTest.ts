@@ -1,3 +1,4 @@
+import importTransactionsFromCSV from '@libs/actions/ImportTransactions';
 import {waitForWrites} from '@libs/API';
 import type {CreateWorkspaceParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -5,7 +6,7 @@ import {navigateAfterOnboardingWithMicrotaskQueue} from '@libs/navigateAfterOnbo
 import navigationRef from '@libs/Navigation/navigationRef';
 
 import {addMembersToWorkspace} from '@userActions/Policy/Member';
-import {createWorkspace, openPolicyInitialPage, openWorkspace} from '@userActions/Policy/Policy';
+import {createWorkspace, openPolicyInitialPage, openWorkspace, upgradeToCorporate} from '@userActions/Policy/Policy';
 import {generatePolicyID} from '@userActions/Policy/PolicyDraft';
 import {completeOnboarding} from '@userActions/Report';
 import {beginSignIn, signUpUser} from '@userActions/Session';
@@ -14,7 +15,7 @@ import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ONYXKEYS from '@src/ONYXKEYS';
 import tools from '@src/setup/appduct/tools';
-import type {AnyRequest, Policy} from '@src/types/onyx';
+import type {AnyRequest, Card, Policy} from '@src/types/onyx';
 import type Account from '@src/types/onyx/Account';
 import type PolicyEmployee from '@src/types/onyx/PolicyEmployee';
 import {toCollectionDataSet} from '@src/types/utils/CollectionDataSet';
@@ -33,7 +34,8 @@ jest.mock('@userActions/Session', () => ({
 }));
 jest.mock('@userActions/Report', () => ({completeOnboarding: jest.fn()}));
 jest.mock('@userActions/Policy/Member', () => ({addMembersToWorkspace: jest.fn()}));
-jest.mock('@userActions/Policy/Policy', () => ({createWorkspace: jest.fn(), openWorkspace: jest.fn(), openPolicyInitialPage: jest.fn()}));
+jest.mock('@userActions/Policy/Policy', () => ({createWorkspace: jest.fn(), openWorkspace: jest.fn(), openPolicyInitialPage: jest.fn(), upgradeToCorporate: jest.fn()}));
+jest.mock('@libs/actions/ImportTransactions', () => ({__esModule: true, default: jest.fn()}));
 jest.mock('@userActions/Policy/PolicyDraft', () => ({
     ...jest.requireActual<Record<string, unknown>>('@userActions/Policy/PolicyDraft'),
     generatePolicyID: jest.fn(),
@@ -61,6 +63,7 @@ const POLICY_ID = 'abc123';
 const ADMIN_LOGIN = 's@gmail.com';
 const INVITEE_LOGIN = 'mate@gmail.com';
 const INVITEE_ACCOUNT_ID = 11;
+const CARD_ID = 42;
 const POLICY_KEY = `${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}` as const;
 const REJECTION_ERROR_KEY = '1';
 const FIRST_ATTEMPT_ERROR_KEY = '123';
@@ -105,6 +108,8 @@ beforeEach(async () => {
         createWorkspace,
         openWorkspace,
         openPolicyInitialPage,
+        upgradeToCorporate,
+        importTransactionsFromCSV,
         generatePolicyID,
     ]) {
         jest.mocked(mock).mockReset();
@@ -142,7 +147,15 @@ describe('registration', () => {
         await jest.runAllTimersAsync();
 
         // Then the three tools are registered, in order
-        expect(jest.mocked(registerTool).mock.calls.map(([tool]) => tool.name)).toEqual(['get_state', 'sign_in', 'complete_onboarding', 'create_workspace', 'invite_members']);
+        expect(jest.mocked(registerTool).mock.calls.map(([tool]) => tool.name)).toEqual([
+            'get_state',
+            'sign_in',
+            'complete_onboarding',
+            'create_workspace',
+            'invite_members',
+            'upgrade_workspace',
+            'add_personal_card',
+        ]);
     });
 });
 
@@ -882,5 +895,76 @@ describe('invite_members', () => {
         expect(result?.ok).toBe(false);
         expect(result?.already).toBeUndefined();
         expect(result?.reason).toContain('did not include this address');
+    });
+});
+
+describe('upgrade_workspace', () => {
+    async function seedCollectWorkspace() {
+        await Onyx.multiSet({
+            [ONYXKEYS.SESSION]: SIGNED_IN_SESSION,
+            [ONYXKEYS.PERSONAL_DETAILS_LIST]: {[ACCOUNT_ID]: {accountID: ACCOUNT_ID, login: ADMIN_LOGIN}},
+            [ONYXKEYS.IS_LOADING_APP]: false,
+            [POLICY_KEY]: createMock<Policy>({id: POLICY_ID, type: CONST.POLICY.TYPE.TEAM, role: CONST.POLICY.ROLE.ADMIN, owner: ADMIN_LOGIN}),
+        });
+    }
+
+    function mockUpgradeResponse(type: Policy['type']) {
+        jest.mocked(upgradeToCorporate).mockImplementation(() => {
+            Onyx.merge(POLICY_KEY, {type: CONST.POLICY.TYPE.CORPORATE, isPendingUpgrade: true});
+            setTimeout(() => {
+                Onyx.merge(POLICY_KEY, {type, isPendingUpgrade: false});
+            }, 1_000);
+        });
+    }
+
+    it('reports success only after the server accepts the upgrade', async () => {
+        // Given a Collect workspace whose upgrade the server will accept
+        await seedCollectWorkspace();
+        mockUpgradeResponse(CONST.POLICY.TYPE.CORPORATE);
+
+        // When upgrading, with the optimistic Control type set but no response yet
+        let settled = false;
+        const pending = tools.find((tool) => tool.name === 'upgrade_workspace')?.handler({policyID: POLICY_ID});
+        Promise.resolve(pending).then(() => {
+            settled = true;
+        });
+        await jest.advanceTimersByTimeAsync(500);
+
+        // Then the optimistic type is not reported as success, and the response is
+        expect(upgradeToCorporate).toHaveBeenCalledTimes(1);
+        expect(settled).toBe(false);
+        await jest.runAllTimersAsync();
+        expect(await pending).toEqual({ok: true, state: {policyID: POLICY_ID, type: CONST.POLICY.TYPE.CORPORATE}});
+    });
+
+    it('fails when the server rejects the upgrade and the workspace returns to Collect', async () => {
+        // Given a Collect workspace whose upgrade the server will roll back
+        await seedCollectWorkspace();
+        mockUpgradeResponse(CONST.POLICY.TYPE.TEAM);
+
+        // When upgrading
+        const result = await call('upgrade_workspace', {policyID: POLICY_ID});
+
+        // Then the rollback is reported as a failure
+        expect(result?.ok).toBe(false);
+        expect(result?.reason).toContain('rejected the upgrade');
+    });
+});
+
+describe('add_personal_card', () => {
+    it('reports already for a card imported under the same name, without importing again', async () => {
+        // Given a signed-in user who already imported a card with this name
+        await Onyx.multiSet({
+            [ONYXKEYS.SESSION]: SIGNED_IN_SESSION,
+            [ONYXKEYS.IS_LOADING_APP]: false,
+            [ONYXKEYS.CARD_LIST]: {[CARD_ID]: createMock<Card>({cardID: CARD_ID, bank: CONST.PERSONAL_CARDS.BANK_NAME.CSV, nameValuePairs: {cardTitle: 'QA card'}})},
+        });
+
+        // When adding a card with that name
+        const result = await call('add_personal_card', {name: 'QA card'});
+
+        // Then the existing card is reported, and no expenses are imported
+        expect(result).toEqual({ok: true, already: true, state: {cardID: CARD_ID, name: 'QA card'}});
+        expect(importTransactionsFromCSV).not.toHaveBeenCalled();
     });
 });
