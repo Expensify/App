@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import SelectionScreen from '@components/SelectionScreen';
 
@@ -122,7 +122,9 @@ describe('DualEntrySettlementStreamAccountPage', () => {
         expect(selectionScreenProps.data.map((item) => item.keyForList)).toEqual([GBP_BANK_ACCOUNT.id]);
 
         // When the admin picks it
-        selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id));
+        act(() => selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id)));
+        expect(updateDualEntrySettlementStreamBankAccount).not.toHaveBeenCalled();
+        act(() => jest.mocked(SelectionScreen).mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
 
         // Then it is saved as the GBP stream's bank account, not its card account, and the admin returns to the advanced page
         expect(updateDualEntrySettlementStreamBankAccount).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, undefined);
@@ -135,7 +137,9 @@ describe('DualEntrySettlementStreamAccountPage', () => {
         const selectionScreenProps = renderPicker(CONST.CURRENCY.GBP, CONST.ACCOUNTING_SETTLEMENT_STREAM_SETTING.CARD_ACCOUNT_ID, {cardAccountID: GBP_CARD_ACCOUNT.id});
 
         // When the admin picks a different account
-        selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id));
+        act(() => selectionScreenProps.onSelectRow(getOption(selectionScreenProps, GBP_BANK_ACCOUNT.id)));
+        expect(updateDualEntrySettlementStreamCardAccount).not.toHaveBeenCalled();
+        act(() => jest.mocked(SelectionScreen).mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
 
         // Then it replaces the card account, with the old one passed along for rollback
         expect(updateDualEntrySettlementStreamCardAccount).toHaveBeenCalledWith(POLICY_ID, CONST.ACCOUNTING_SETTLEMENT_STREAM.GBP, GBP_BANK_ACCOUNT.id, GBP_CARD_ACCOUNT.id);

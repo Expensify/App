@@ -1,4 +1,4 @@
-import {render} from '@testing-library/react-native';
+import {act, render} from '@testing-library/react-native';
 
 import SelectionScreen from '@components/SelectionScreen';
 
@@ -72,8 +72,10 @@ describe('CountCompanyCardAccountPage', () => {
 
         // When the admin picks another account
         if (visaRow) {
-            mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(visaRow);
+            act(() => mockedSelectionScreen.mock.lastCall?.[0].onSelectRow(visaRow));
         }
+        expect(updateCountCreditCardAccount).not.toHaveBeenCalled();
+        act(() => mockedSelectionScreen.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
 
         // Then the new account is saved, with the old one ready to restore if the server rejects it
         expect(updateCountCreditCardAccount).toHaveBeenCalledWith('1', COMPANY_VISA.id, CASH_ON_HAND.id);
