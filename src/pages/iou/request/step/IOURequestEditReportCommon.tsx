@@ -15,6 +15,7 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useOnyxState from '@hooks/useOnyxState';
 import useOutstandingReports, {shouldListAllPolicies} from '@hooks/useOutstandingReports';
 import usePolicy from '@hooks/usePolicy';
 import usePolicyForMovingExpenses from '@hooks/usePolicyForMovingExpenses';
@@ -24,7 +25,17 @@ import {fetchOutstandingReports} from '@libs/actions/OutstandingReports';
 import canFocusInputOnScreenFocus from '@libs/canFocusInputOnScreenFocus';
 import Navigation from '@libs/Navigation/Navigation';
 import {canSubmitPerDiemExpenseFromWorkspace, isPerDiemEnabled, isPolicyAdmin, isTimeTrackingEnabled} from '@libs/PolicyUtils';
-import {canAddTransaction, getIconsForExpenseReport, isIOUReport, isOpenExpenseReport, isOpenReport, isReportOwner, isSelfDM, sortOutstandingReportsBySelected} from '@libs/ReportUtils';
+import {
+    canAddTransaction,
+    getIconsForExpenseReport,
+    isIOUReport,
+    isOpenExpenseReport,
+    isOpenReport,
+    isReportIneligibleForMoveExpenses,
+    isReportOwner,
+    isSelfDM,
+    sortOutstandingReportsBySelected,
+} from '@libs/ReportUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {isPerDiemRequest as isPerDiemRequestUtil} from '@libs/TransactionUtils';
 import wouldExceedMaxTransactions from '@libs/wouldExceedMaxTransactions';
@@ -42,6 +53,7 @@ import type {SentryLabel} from '@src/types/utils/SentryLabel';
 import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
+import {getReportTransactionsAndViolationsIndex} from '@selectors/ReportTransactionsAndViolations';
 import {authTokenTypeSelector} from '@selectors/Session';
 import React, {useEffect, useRef} from 'react';
 import Onyx from 'react-native-onyx';
@@ -232,6 +244,27 @@ function IOURequestEditReportCommon({
 
     const reportOwnerLogin = personalDetails?.[resolvedReportOwnerAccountID]?.login;
     const outstandingReports = useOutstandingReports(selectedReportID, selectedPolicyID, resolvedReportOwnerAccountID, isEditing, reportOwnerLogin);
+    // Keep this result small when another report's transactions change; creation uses its own eligibility rule.
+    const ineligibleReportIDs = useOnyxState(
+        (state) => {
+            const ineligibleIDs: Record<string, true> = {};
+            if (isCreatingExpense) {
+                return ineligibleIDs;
+            }
+            const transactionIndex = getReportTransactionsAndViolationsIndex(state[ONYXKEYS.COLLECTION.TRANSACTION], state[ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS]);
+            for (const report of outstandingReports) {
+                if (!report) {
+                    continue;
+                }
+                const policy = allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`];
+                if (isReportIneligibleForMoveExpenses(report, policy, transactionIndex?.[report.reportID]?.transactions)) {
+                    ineligibleIDs[report.reportID] = true;
+                }
+            }
+            return ineligibleIDs;
+        },
+        {shouldUseLiveData: true},
+    );
 
     // Outstanding reports belong to one owner, so listing them would offer their reports for everyone else's expenses.
     const eligibleReports =
@@ -253,6 +286,9 @@ function IOURequestEditReportCommon({
                       }
                       if (isCreatingExpense) {
                           return canAddTransaction(report, rules);
+                      }
+                      if (ineligibleReportIDs?.[report.reportID]) {
+                          return false;
                       }
                       if (canAddTransaction(report, rules, undefined, true)) {
                           return true;
