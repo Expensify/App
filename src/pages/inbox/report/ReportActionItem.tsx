@@ -453,7 +453,10 @@ function ReportActionItem({
         });
     };
 
-    const disabledActions = !canWriteInReport(report) ? RestrictedReadOnlyContextMenuActions : [];
+    // In the expense view a single-expense report also lists the comments of its expense thread. Those comments are
+    // changed in the thread, so the thread's permissions decide, the same as when the thread is opened on its own.
+    const reportOfAction = !!originalReportID && originalReportID === transactionThreadReport?.reportID ? transactionThreadReport : report;
+    const disabledActions = !canWriteInReport(reportOfAction) ? RestrictedReadOnlyContextMenuActions : [];
 
     // An invisible error must not disable the action, or the preview loses its context menu for no reason.
     const visibleActionErrors = getVisibleReportActionErrors(action);

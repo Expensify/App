@@ -83,7 +83,7 @@ jest.mock('@hooks/useVerifyAccountAndResume', () => () => ({isUserValidated: tru
 jest.mock('@hooks/useActiveAdminPolicies', () => () => []);
 jest.mock('@hooks/useDelegateAccountID', () => () => undefined);
 jest.mock('@hooks/usePermissions', () => () => ({isBetaEnabled: () => false}));
-jest.mock('@hooks/useSingleExpenseReportView', () => () => ({singleExpenseReportView: undefined, isSingleExpenseTableViewEnabled: false, shouldUseSingleExpenseTableView: false}));
+jest.mock('@hooks/useSingleExpenseReportView', () => () => ({singleExpenseReportView: undefined, shouldUseSingleExpenseTableView: false, isLoading: false}));
 jest.mock('@hooks/useResponsiveLayout', () => () => ({isMediumScreenWidth: false, shouldUseNarrowLayout: false}));
 jest.mock('@hooks/useShouldDisplayButtonsInSeparateLine', () => () => false);
 jest.mock('@hooks/useSearchShouldCalculateTotals', () => () => false);

@@ -162,6 +162,9 @@ type ShouldDisplayReportInLHNParams = {
     hasGuidesEmails: boolean;
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
+
+    /** Whether the user shows single-expense reports as a table, where the expense's thread is a page of its own with its own row */
+    shouldUseSingleExpenseTableView?: boolean;
 };
 
 function shouldDisplayReportInLHN({
@@ -183,6 +186,7 @@ function shouldDisplayReportInLHN({
     conciergeReportID,
     hasGuidesEmails,
     session,
+    shouldUseSingleExpenseTableView = false,
 }: ShouldDisplayReportInLHNParams) {
     if (!report) {
         return {shouldDisplay: false};
@@ -209,7 +213,7 @@ function shouldDisplayReportInLHN({
         reportAttributes,
     );
     const isReportInAccessible = report?.errorFields?.notFound;
-    if (isOneTransactionThread(report, parentReport, parentReportAction, isOffline)) {
+    if (isOneTransactionThread(report, parentReport, parentReportAction, isOffline, undefined, shouldUseSingleExpenseTableView)) {
         return {shouldDisplay: false};
     }
 
@@ -261,6 +265,7 @@ function shouldDisplayReportInLHN({
         conciergeReportID,
         hasGuidesEmails,
         isOffline,
+        shouldUseSingleExpenseTableView,
     });
 
     return {shouldDisplay};
@@ -349,6 +354,7 @@ function getReportsToDisplayInLHN({
     conciergeReportID,
     guideAccountIDs,
     session,
+    shouldUseSingleExpenseTableView = false,
 }: {
     currentReportId: string | undefined;
     reports: OnyxCollection<Report>;
@@ -367,6 +373,7 @@ function getReportsToDisplayInLHN({
     guideAccountIDs?: number[];
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
+    shouldUseSingleExpenseTableView?: boolean;
 }) {
     rememberLHNUnreadStateBeforeFocus(currentReportId);
 
@@ -401,6 +408,7 @@ function getReportsToDisplayInLHN({
             currentUserAccountID,
             conciergeReportID,
             session,
+            shouldUseSingleExpenseTableView,
         });
 
         if (shouldDisplay) {
@@ -441,6 +449,7 @@ type UpdateReportsToDisplayInLHNProps = {
     guideAccountIDs?: number[];
     conciergeReportID: string | undefined;
     session: OnyxEntry<Session>;
+    shouldUseSingleExpenseTableView?: boolean;
 };
 
 function updateReportsToDisplayInLHN({
@@ -463,6 +472,7 @@ function updateReportsToDisplayInLHN({
     conciergeReportID,
     guideAccountIDs,
     session,
+    shouldUseSingleExpenseTableView = false,
 }: UpdateReportsToDisplayInLHNProps) {
     rememberLHNUnreadStateBeforeFocus(currentReportId);
 
@@ -508,6 +518,7 @@ function updateReportsToDisplayInLHN({
             currentUserAccountID,
             conciergeReportID,
             session,
+            shouldUseSingleExpenseTableView,
         });
 
         if (shouldDisplay) {

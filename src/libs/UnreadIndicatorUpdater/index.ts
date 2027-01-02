@@ -15,6 +15,9 @@ type UnreadIndicatorData = {
     currentUserLogin?: string;
     currentUserAccountID?: number;
     conciergeReportID?: string;
+
+    /** Whether the user shows single-expense reports as a table, where the expense's thread is read on its own */
+    shouldUseSingleExpenseTableView?: boolean;
 };
 
 type ThreadIDEntry = {
@@ -22,26 +25,41 @@ type ThreadIDEntry = {
     transactionCount: Report['transactionCount'];
     chatReport: OnyxEntry<Report>;
     isOffline: boolean;
+    shouldUseSingleExpenseTableView: boolean;
     threadReportID: string | undefined;
 };
 
 const threadReportIDCache = new WeakMap<ReportActions, ThreadIDEntry>();
 
-function getCachedOneTransactionThreadReportID(report: Report | undefined, chatReport: OnyxEntry<Report>, actions: OnyxEntry<ReportActions>, isOffline: boolean) {
+function getCachedOneTransactionThreadReportID(
+    report: Report | undefined,
+    chatReport: OnyxEntry<Report>,
+    actions: OnyxEntry<ReportActions>,
+    isOffline: boolean,
+    shouldUseSingleExpenseTableView: boolean,
+) {
     if (!actions) {
-        return getOneTransactionThreadReportID(report, chatReport, actions, isOffline);
+        return getOneTransactionThreadReportID(report, chatReport, actions, isOffline, undefined, shouldUseSingleExpenseTableView);
     }
     const hit = threadReportIDCache.get(actions);
     // Onyx gives changed actions a new object, and besides the actions only these inputs change the result of getOneTransactionThreadReportID, so keep them in sync with it
-    if (hit && hit.type === report?.type && hit.transactionCount === report?.transactionCount && hit.chatReport === chatReport && hit.isOffline === isOffline) {
+    if (
+        hit &&
+        hit.type === report?.type &&
+        hit.transactionCount === report?.transactionCount &&
+        hit.chatReport === chatReport &&
+        hit.isOffline === isOffline &&
+        hit.shouldUseSingleExpenseTableView === shouldUseSingleExpenseTableView
+    ) {
         return hit.threadReportID;
     }
-    const threadReportID = getOneTransactionThreadReportID(report, chatReport, actions, isOffline);
+    const threadReportID = getOneTransactionThreadReportID(report, chatReport, actions, isOffline, undefined, shouldUseSingleExpenseTableView);
     threadReportIDCache.set(actions, {
         type: report?.type,
         transactionCount: report?.transactionCount,
         chatReport,
         isOffline,
+        shouldUseSingleExpenseTableView,
         threadReportID,
     });
     return threadReportID;
@@ -51,7 +69,15 @@ function getUnreadReportIDsForUnreadIndicator(
     reports: OnyxCollection<Report>,
     currentReportID: string | undefined,
     hasDraftComment: boolean | undefined,
-    {reportNameValuePairs, reportActions, reportAttributes, currentUserLogin = '', currentUserAccountID = CONST.DEFAULT_NUMBER_ID, conciergeReportID}: UnreadIndicatorData = {},
+    {
+        reportNameValuePairs,
+        reportActions,
+        reportAttributes,
+        currentUserLogin = '',
+        currentUserAccountID = CONST.DEFAULT_NUMBER_ID,
+        conciergeReportID,
+        shouldUseSingleExpenseTableView = false,
+    }: UnreadIndicatorData = {},
 ): string[] {
     // Read the in-memory offline state directly since this is an imperative one-shot computation (reactivity is not needed here).
     const isOffline = getIsOffline();
@@ -69,6 +95,7 @@ function getUnreadReportIDsForUnreadIndicator(
                 reports?.[`${reportKey}${report?.chatReportID}`],
                 reportActions?.[`${reportActionsKey}${report?.reportID}`],
                 isOffline,
+                shouldUseSingleExpenseTableView,
             );
             const threadReport = threadReportID ? reports?.[`${reportKey}${threadReportID}`] : undefined;
             if (lastReadTime >= (threadReport?.lastVisibleActionCreated ?? '')) {
@@ -95,7 +122,13 @@ function getUnreadReportIDsForUnreadIndicator(
         const nameValuePairs = reportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report?.reportID}`];
         const isReportArchived = isArchivedReport(nameValuePairs);
         const chatReport = reports?.[`${reportKey}${report?.chatReportID}`];
-        const oneTransactionThreadReportID = getCachedOneTransactionThreadReportID(report, chatReport, reportActions?.[`${reportActionsKey}${report?.reportID}`], isOffline);
+        const oneTransactionThreadReportID = getCachedOneTransactionThreadReportID(
+            report,
+            chatReport,
+            reportActions?.[`${reportActionsKey}${report?.reportID}`],
+            isOffline,
+            shouldUseSingleExpenseTableView,
+        );
         const oneTransactionThreadReport = reports?.[`${reportKey}${oneTransactionThreadReportID}`];
 
         const derivedIsEmptyReport = report?.reportID ? reportAttributes?.[report.reportID]?.isEmpty : undefined;
@@ -129,6 +162,7 @@ function getUnreadReportIDsForUnreadIndicator(
             pendingExpenseActionMetadata: undefined,
             derivedIsEmptyReport,
             isOffline,
+            shouldUseSingleExpenseTableView,
         });
     });
     return unreadReports.flatMap((report) => (report?.reportID ? [report.reportID] : []));
