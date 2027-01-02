@@ -61,6 +61,7 @@ import type {
     RecentWaypoint,
     Report,
     ReportAction,
+    ReportNameValuePairs,
     Rule,
     Transaction,
     TransactionViolation,
@@ -120,6 +121,9 @@ type CreateTransactionParams = {
     rules: OnyxCollection<Rule>;
     personalDetailsByLogins: PersonalDetailsByLogin;
     isVendorMatchingBetaEnabled: boolean | undefined;
+
+    /** All RNVPs, used to find the report to add the expense to and to recalculate its title when the title is a formula */
+    allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
 };
 
 type SetMoneyRequestCommuterExclusionFieldsParams = {
@@ -173,6 +177,7 @@ function createTransaction({
     rules,
     personalDetailsByLogins,
     isVendorMatchingBetaEnabled,
+    allReportNameValuePairs,
 }: CreateTransactionParams) {
     const draftTransactionIDs = Object.keys(allTransactionDrafts ?? {});
     const isExpenseReport = isMoneyRequestReport(report);
@@ -313,6 +318,7 @@ function createTransaction({
                 rules,
                 personalDetailsByLogins,
                 currentUserPersonalDetails,
+                allReportNameValuePairs,
             });
             if (requestMoneyPlan) {
                 commitRequestMoney(requestMoneyPlan);

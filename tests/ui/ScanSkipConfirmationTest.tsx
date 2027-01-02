@@ -30,7 +30,7 @@ import {mockShowConfirmModal, resetMockConfirmModal} from '../utils/mockUseConfi
 import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 
-type CreateTransactionArg = {optimisticTransactionIDs?: string[]; optimisticChatReportID?: string; gpsPoint?: {lat: number; long: number}};
+type CreateTransactionArg = {optimisticTransactionIDs?: string[]; optimisticChatReportID?: string; gpsPoint?: {lat: number; long: number}; allReportNameValuePairs?: unknown};
 
 // These mocks isolate the submit-orchestration boundary so we can assert *what ScanSkipConfirmation composes*
 // (optimistic-id threading + dismiss-first + cleanup) without exercising the real action/navigation stack.
@@ -268,6 +268,9 @@ describe('ScanSkipConfirmation submit orchestration', () => {
             await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {id: POLICY_ID, name: 'Test', type: CONST.POLICY.TYPE.TEAM});
             await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${TRANSACTION_ID}`, transaction);
             await Onyx.merge(`${ONYXKEYS.COLLECTION.SKIP_CONFIRMATION}${TRANSACTION_ID}`, true);
+            // Given an RNVP stored in Onyx, which the scan screen passes to createTransaction
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_ID}`, {private_isArchived: ''});
         });
         await waitForBatchedUpdates();
 
@@ -309,6 +312,11 @@ describe('ScanSkipConfirmation submit orchestration', () => {
         // One optimistic id per receipt file, plus the UI-resolved optimistic chat id — so the action writes and the UI navigates to the same target.
         expect(capturedCreateTransactionArg?.optimisticTransactionIDs).toHaveLength(1);
         expect(capturedCreateTransactionArg?.optimisticChatReportID).toBe('optimistic-resolved');
+        // Then createTransaction gets the RNVP collection, so it doesn't have to read it from the Onyx cache
+        expect(capturedCreateTransactionArg?.allReportNameValuePairs).toEqual(
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            expect.objectContaining({[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${REPORT_ID}`]: {private_isArchived: ''}}),
+        );
 
         expect(mockCleanupAfterSkipConfirmSubmit).toHaveBeenCalledTimes(1);
         expect(mockCleanupAfterSkipConfirmSubmit).toHaveBeenCalledWith(true, expect.objectContaining({optimisticChatReportID: 'chat-resolved'}));
