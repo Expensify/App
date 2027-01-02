@@ -74,18 +74,27 @@ function DebugTransactionViolationCreatePage({
     const [draftTransactionViolation, setDraftTransactionViolation] = useState<string>(() => getInitialTransactionViolation());
     const [error, setError] = useState<string>();
 
-    const editJSON = (updatedJSON: string) => {
+    const validateDraft = (updatedJSON: string) => {
         try {
-            DebugUtils.validateTransactionViolationJSON(updatedJSON);
+            const violation = DebugUtils.validateTransactionViolationJSON(updatedJSON);
             setError('');
+            return violation;
         } catch (e) {
             setError(DebugUtils.getValidationErrorMessage(e, translate));
+            return undefined;
         }
+    };
+
+    const editJSON = (updatedJSON: string) => {
+        validateDraft(updatedJSON);
         setDraftTransactionViolation(updatedJSON);
     };
 
     const createTransactionViolation = () => {
-        const parsedTransactionViolation = DebugUtils.stringToOnyxData(draftTransactionViolation, 'object') as TransactionViolation;
+        const parsedTransactionViolation = validateDraft(draftTransactionViolation);
+        if (!parsedTransactionViolation) {
+            return;
+        }
         Debug.setDebugData(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, [...(transactionViolations ?? []), parsedTransactionViolation]);
         Navigation.navigate(ROUTES.DEBUG_TRANSACTION_TAB_VIOLATIONS.getRoute(transactionID));
     };

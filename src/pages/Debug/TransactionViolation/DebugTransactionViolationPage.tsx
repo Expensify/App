@@ -1,3 +1,4 @@
+import FormHelpMessage from '@components/FormHelpMessage';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
@@ -21,9 +22,8 @@ import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
-import type {TransactionViolation} from '@src/types/onyx';
 
-import React from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type DebugTransactionViolationPageProps = PlatformStackScreenProps<DebugParamList, typeof SCREENS.DEBUG.TRANSACTION_VIOLATION>;
@@ -38,10 +38,19 @@ function DebugTransactionViolationPage({
     const transactionViolation = transactionViolations?.[Number(index)];
 
     const styles = useThemeStyles();
+    // Onyx can replace a violation at the same index while the editor is open. The replacement should not inherit the error.
+    const violationKey = `${transactionID}:${index}:${JSON.stringify(transactionViolation)}`;
+    const [rejectedViolationKey, setRejectedViolationKey] = useState<string>();
 
     const saveChanges = (data: Record<string, unknown>) => {
+        if (!DebugUtils.isTransactionViolation(data)) {
+            setRejectedViolationKey(violationKey);
+            return;
+        }
+
+        setRejectedViolationKey(undefined);
         const updatedTransactionViolations = [...(transactionViolations ?? [])];
-        updatedTransactionViolations.splice(Number(index), 1, data as TransactionViolation);
+        updatedTransactionViolations.splice(Number(index), 1, data);
         Debug.setDebugData(`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transactionID}`, updatedTransactionViolations);
     };
 
@@ -64,7 +73,9 @@ function DebugTransactionViolationPage({
             onSave={saveChanges}
             onDelete={deleteTransactionViolation}
             validate={DebugUtils.validateTransactionViolationDraftProperty}
-        />
+        >
+            {rejectedViolationKey === violationKey && <FormHelpMessage message={translate('debug.invalidValue', {expectedValues: translate('debug.transactionViolation')})} />}
+        </DebugDetails>
     );
 
     const jsonTab = <DebugJSON data={transactionViolation ?? {}} />;

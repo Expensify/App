@@ -11,7 +11,7 @@ import {getAllReportErrors} from '@libs/ReportUtils';
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportAction, ReportActions, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, ReportActions, Transaction, TransactionViolation} from '@src/types/onyx';
 import type {ReportCollectionDataSet} from '@src/types/onyx/Report';
 import type {ReportActionsCollectionDataSet} from '@src/types/onyx/ReportAction';
 
@@ -925,6 +925,108 @@ describe('DebugUtils', () => {
                     },
                 }),
             );
+        });
+    });
+    describe('transaction violation validation', () => {
+        const violation = {type: CONST.VIOLATION_TYPES.WARNING, name: CONST.VIOLATIONS.RTER};
+        const comparison = {operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO, left: 'merchant', right: ['Cafe']};
+        const filters = {operator: CONST.SEARCH.SYNTAX_OPERATORS.AND, left: comparison, right: {...comparison, left: 'amount', right: 10}};
+
+        it('accepts server data in both debug editors', () => {
+            // Given a violation with a nested rule and the optional fields that can come from the server
+            const draft = {
+                ...violation,
+                showInReview: false,
+                data: {
+                    type: CONST.MODIFIED_AMOUNT_VIOLATION_DATA.CARD,
+                    rterType: CONST.RTER_VIOLATION_TYPES.SEVEN_DAY_HOLD,
+                    pendingPattern: true,
+                    errorIndexes: [0],
+                    duplicates: ['1'],
+                    missingFields: ['amount'],
+                    prohibitedExpenseRule: ['travel'],
+                    filters,
+                },
+            } satisfies TransactionViolation;
+
+            // When Create parses the draft and Details validates the data field
+            const parsed = DebugUtils.validateTransactionViolationJSON(JSON.stringify(draft));
+            DebugUtils.validateTransactionViolationDraftProperty('data', JSON.stringify(draft.data));
+
+            // Then both editors can save the original values, including a single rule name or no extra data
+            expect(parsed).toEqual(draft);
+            expect(DebugUtils.isTransactionViolation(draft)).toBe(true);
+            expect(DebugUtils.isTransactionViolation({...violation, data: {prohibitedExpenseRule: 'travel'}})).toBe(true);
+            expect(DebugUtils.isTransactionViolation(violation)).toBe(true);
+        });
+
+        it.each([
+            ['unknown type', {type: 'invalid'}],
+            ['missing name', {name: undefined}],
+            ['unknown name', {name: 'invalid'}],
+            ['text instead of a boolean', {showInReview: 'true'}],
+            ['null data', {data: null}],
+            ['an array instead of data', {data: []}],
+            ['encoded data instead of an object', {data: '{}'}],
+        ])('rejects %s before saving a violation', (_, fields) => {
+            // Given a draft that can look valid when converted to text
+            const draft = {...violation, ...fields};
+
+            // When the editors check the actual value they would write
+            const canSave = DebugUtils.isTransactionViolation(draft);
+
+            // Then Details cannot save it and Create reports a validation error
+            expect(canSave).toBe(false);
+            expect(() => DebugUtils.validateTransactionViolationJSON(JSON.stringify(draft))).toThrow(SyntaxError);
+        });
+
+        it.each([
+            ['amount', '{"amount":1e400}'],
+            ['error index', '{"errorIndexes":[1e400]}'],
+            ['filter operand', `{"filters":{"operator":"${CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO}","left":"amount","right":1e400}}`],
+        ])('rejects an overflowing %s before storage converts it to null', (_, data) => {
+            // Given raw JSON so the number reaches the parser without being rounded or serialized first
+            const json = `{"type":"${violation.type}","name":"${violation.name}","data":${data}}`;
+
+            // When Details converts the draft before saving
+            const parsed = DebugUtils.stringToOnyxData(json, 'object');
+
+            // Then both editors reject the number instead of saving a null field
+            expect(DebugUtils.isTransactionViolation(parsed)).toBe(false);
+            expect(() => DebugUtils.validateTransactionViolationDraftProperty('data', data)).toThrow('debug.invalidValue');
+            expect(() => DebugUtils.validateTransactionViolationJSON(json)).toThrow('debug.invalidProperty');
+        });
+
+        it.each([
+            ['null property', {amount: null}],
+            ['wrong scalar type', {amount: '10'}],
+            ['unknown data type', {type: 'invalid'}],
+            ['unknown RTER type', {rterType: 'invalid'}],
+            ['string pendingPattern', {pendingPattern: 'true'}],
+            ['non-array duplicates', {duplicates: '1'}],
+            ['non-numeric error index', {errorIndexes: [0, '1']}],
+            ['non-string duplicate', {duplicates: [1]}],
+            ['non-string missing field', {missingFields: [false]}],
+            ['non-string rule name', {prohibitedExpenseRule: ['travel', null]}],
+            ['missing filter operands', {filters: {}}],
+            ['invalid operator', {filters: {...comparison, operator: 'invalid'}}],
+            ['logical operator with a field', {filters: {...comparison, operator: CONST.SEARCH.SYNTAX_OPERATORS.AND}}],
+            ['logical operator with a literal', {filters: {...filters, operator: CONST.SEARCH.SYNTAX_OPERATORS.OR, right: 'Cafe'}}],
+            ['comparison operator with child filters', {filters: {...filters, operator: CONST.SEARCH.SYNTAX_OPERATORS.EQUAL_TO}}],
+            ['empty comparison field', {filters: {...comparison, left: ''}}],
+            ['invalid comparison value', {filters: {...comparison, right: [1]}}],
+            ['invalid nested operand', {filters: {...filters, right: {...filters, left: null}}}],
+        ])('reports a field error for %s', (_, data) => {
+            // Given a malformed data field in an otherwise valid violation
+            const draft = {...violation, data};
+
+            // When the form checks the record after converting the fields
+            const canSave = DebugUtils.isTransactionViolation(draft);
+
+            // Then the record fails the guard and both editors report the invalid field
+            expect(canSave).toBe(false);
+            expect(() => DebugUtils.validateTransactionViolationDraftProperty('data', JSON.stringify(data))).toThrow('debug.invalidValue');
+            expect(() => DebugUtils.validateTransactionViolationJSON(JSON.stringify(draft))).toThrow('debug.invalidProperty');
         });
     });
     describe('getValidationErrorMessage', () => {

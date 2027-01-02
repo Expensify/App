@@ -13,9 +13,10 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import {isMatch, isValid} from 'date-fns';
 import {SafeString} from 'expensify-common';
 
-import {isRecord} from './ObjectUtils';
+import {getObjectKeys, hasOwnKey, isRecord} from './ObjectUtils';
 import {getLinkedTransactionID} from './ReportActionsUtils';
 import {getReasonAndReportActionThatRequiresAttention, reasonForReportToBeInOptionList} from './ReportUtils';
+import {isRuleFilterComparison, isRuleFilterNode} from './RuleUtils';
 import SidebarUtils from './SidebarUtils';
 import {getTransactionID as TransactionUtilsGetTransactionID} from './TransactionUtils';
 
@@ -1644,6 +1645,125 @@ function isTransactionViolationKey(key: string): key is keyof TransactionViolati
     return Object.hasOwn(TRANSACTION_VIOLATION_KEYS, key);
 }
 
+const TRANSACTION_VIOLATION_DATA_TYPES = {
+    rejectedBy: 'string',
+    rejectReason: 'string',
+    formattedLimit: 'string',
+    amount: 'number',
+    currency: 'string',
+    surcharge: 'number',
+    invoiceMarkup: 'number',
+    maxAge: 'number',
+    tagName: 'string',
+    category: 'string',
+    brokenBankConnection: 'boolean',
+    isAdmin: 'boolean',
+    email: 'string',
+    isTransactionOlderThan7Days: 'boolean',
+    member: 'string',
+    taxName: 'string',
+    tagListIndex: 'number',
+    tagListName: 'string',
+    errorIndexes: 'number[]',
+    pendingPattern: 'boolean',
+    type: CONST.MODIFIED_AMOUNT_VIOLATION_DATA,
+    displayPercentVariance: 'number',
+    duplicates: 'string[]',
+    rterType: CONST.RTER_VIOLATION_TYPES,
+    tooltip: 'string',
+    message: 'string',
+    field: 'string',
+    prohibitedExpenseRule: 'string | string[]',
+    comment: 'string',
+    cardID: 'number',
+    missingFields: 'string[]',
+    startDate: 'string',
+    endDate: 'string',
+    nights: 'number',
+    ruleID: 'number',
+    filters: 'RuleFilterNode',
+} as const satisfies Record<keyof NonNullable<TransactionViolation['data']>, string | ConstantEnum>;
+
+function isViolationArray(value: unknown, entryType: 'string' | 'number'): boolean {
+    if (!Array.isArray(value)) {
+        return false;
+    }
+    const entries: unknown[] = value;
+    for (const entry of entries) {
+        if (entryType === 'number' ? !Number.isFinite(entry) : typeof entry !== 'string') {
+            return false;
+        }
+    }
+    return true;
+}
+
+function isValidViolationFilter(value: unknown): boolean {
+    // The rule helper checks for the three keys. Debug JSON can also contain invalid operators or operands at any depth.
+    const operators = Object.values(CONST.SEARCH.SYNTAX_OPERATORS);
+    const nodes: unknown[] = [value];
+    while (nodes.length > 0) {
+        const node = nodes.pop();
+        if (!isRecord(node) || !isRuleFilterNode(node) || !operators.includes(node.operator)) {
+            return false;
+        }
+
+        if (node.operator === CONST.SEARCH.SYNTAX_OPERATORS.AND || node.operator === CONST.SEARCH.SYNTAX_OPERATORS.OR) {
+            nodes.push(node.left, node.right);
+            continue;
+        }
+
+        if (!isRuleFilterComparison(node) || !node.left) {
+            return false;
+        }
+
+        const hasValidOperand = typeof node.right === 'string' || Number.isFinite(node.right) || isViolationArray(node.right, 'string');
+        if (!hasValidOperand) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function isTransactionViolationData(data: unknown): boolean {
+    if (!isRecord(data) || Object.keys(data).some((key) => !hasOwnKey(TRANSACTION_VIOLATION_DATA_TYPES, key))) {
+        return false;
+    }
+
+    return getObjectKeys(TRANSACTION_VIOLATION_DATA_TYPES).every((key) => {
+        const value = data[key];
+        if (value === undefined) {
+            return true;
+        }
+
+        const expected = TRANSACTION_VIOLATION_DATA_TYPES[key];
+        switch (expected) {
+            case 'number':
+                // JSON.parse can return Infinity for large exponents. Saving that value would turn it into null.
+                return Number.isFinite(value);
+            case 'number[]':
+                return isViolationArray(value, 'number');
+            case 'string[]':
+                return isViolationArray(value, 'string');
+            case 'string | string[]':
+                return typeof value === 'string' || isViolationArray(value, 'string');
+            case 'RuleFilterNode':
+                return isValidViolationFilter(value);
+            default:
+                return typeof expected === 'object' ? typeof value === 'string' && getConstantEnumValues(expected).includes(value) : typeof value === expected;
+        }
+    });
+}
+
+function isTransactionViolation(value: unknown): value is TransactionViolation {
+    return (
+        isRecord(value) &&
+        Object.values(CONST.VIOLATION_TYPES).some((type) => type === value.type) &&
+        Object.values(CONST.VIOLATIONS).some((name) => name === value.name) &&
+        (value.showInReview === undefined || typeof value.showInReview === 'boolean') &&
+        (value.data === undefined || isTransactionViolationData(value.data))
+    );
+}
+
 function validateTransactionViolationDraftProperty(key: keyof TransactionViolation, value: string) {
     if (TRANSACTION_VIOLATION_REQUIRED_PROPERTIES.includes(key) && isEmptyValue(value)) {
         throw SyntaxError('debug.missingValue');
@@ -1656,44 +1776,11 @@ function validateTransactionViolationDraftProperty(key: keyof TransactionViolati
             return validateConstantEnum(value, CONST.VIOLATIONS);
 
         case 'data':
-            return validateObject<ObjectElement<TransactionViolation, 'data'>>(value, {
-                rejectedBy: 'string',
-                rejectReason: 'string',
-                formattedLimit: 'string',
-                amount: 'number',
-                currency: 'string',
-                surcharge: 'number',
-                invoiceMarkup: 'number',
-                maxAge: 'number',
-                tagName: 'string',
-                category: 'string',
-                brokenBankConnection: 'boolean',
-                isAdmin: 'boolean',
-                email: 'string',
-                isTransactionOlderThan7Days: 'boolean',
-                member: 'string',
-                taxName: 'string',
-                tagListIndex: 'number',
-                tagListName: 'string',
-                errorIndexes: 'array',
-                pendingPattern: 'string',
-                type: CONST.MODIFIED_AMOUNT_VIOLATION_DATA,
-                displayPercentVariance: 'number',
-                duplicates: 'array',
-                rterType: CONST.RTER_VIOLATION_TYPES,
-                tooltip: 'string',
-                message: 'string',
-                field: 'string',
-                prohibitedExpenseRule: 'string',
-                comment: 'string',
-                cardID: 'number',
-                missingFields: 'array',
-                startDate: 'string',
-                endDate: 'string',
-                nights: 'number',
-                ruleID: 'number',
-                filters: 'object',
-            });
+            if (!isTransactionViolationData(parseJSON(value))) {
+                throw new SyntaxError('debug.invalidValue', {cause: {expectedValues: stringifyJSON(TRANSACTION_VIOLATION_DATA_TYPES)}});
+            }
+            return;
+
         case 'showInReview':
             return validateBoolean(value);
     }
@@ -1753,7 +1840,11 @@ function validateReportActionJSON(json: string) {
 
 function validateTransactionViolationJSON(json: string) {
     const parsedJSON = parseJSON(json);
-    // Anything other than an object has none of the required properties, so it fails the check below
+    if (isTransactionViolation(parsedJSON)) {
+        return parsedJSON;
+    }
+
+    // Reuse the form's field errors. A value like the string "true" can pass those text checks but still fail the guard.
     const parsedTransactionViolation: Record<string, unknown> = isRecord(parsedJSON) ? parsedJSON : {};
     for (const key of TRANSACTION_VIOLATION_REQUIRED_PROPERTIES) {
         if (parsedTransactionViolation[key] !== undefined) {
@@ -1775,6 +1866,7 @@ function validateTransactionViolationJSON(json: string) {
             throw getInvalidPropertyError(key, e);
         }
     }
+    throw new SyntaxError('debug.invalidValue', {cause: {expectedValues: 'TransactionViolation'}});
 }
 
 /**
@@ -1984,6 +2076,7 @@ const DebugUtils = {
     validateReportDraftProperty,
     validateReportActionDraftProperty,
     validateTransactionDraftProperty,
+    isTransactionViolation,
     validateTransactionViolationDraftProperty,
     validateReportActionJSON,
     validateTransactionViolationJSON,
