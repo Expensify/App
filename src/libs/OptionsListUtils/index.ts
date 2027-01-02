@@ -45,7 +45,7 @@ import {
     getPolicyName,
     getReportNotificationPreference,
     getReportOrDraftReport,
-    getViolatingReportIDForRBRInLHN,
+    hasViolatingReportForRBRInLHN,
     hasExpensifyGuidesEmails,
     isChatThread,
     isDefaultRoom,
@@ -2055,7 +2055,7 @@ function isValidReport(
         isOffline,
     } = config;
     const topmostReportId = Navigation.getTopmostReportId();
-    const doesReportHaveViolations = !!getViolatingReportIDForRBRInLHN(option.item, transactionViolations, policy);
+    const doesReportHaveViolations = hasViolatingReportForRBRInLHN(option.item, transactionViolations, policy);
 
     const shouldBeInOptionList = shouldReportBeInOptionList({
         report: option.item,

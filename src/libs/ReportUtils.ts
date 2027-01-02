@@ -11476,6 +11476,84 @@ function shouldHideReport(
     return parentReport?.reportID !== report?.reportID && !isChildReportHasComment;
 }
 
+/** The reports that can put an RBR on this expense chat. Empty unless the chat is a workspace chat where the current user submits. */
+function getPotentialViolatingReportsForRBRInLHN(report: OnyxEntry<Report>): Array<OnyxEntry<Report>> {
+    // We only show the RBR in the highest level, which is the expense chat
+    if (!report || !isPolicyExpenseChat(report)) {
+        return [];
+    }
+
+    // We only show the RBR to the submitter
+    if (!isCurrentUserSubmitter(report)) {
+        return [];
+    }
+    if (!report.policyID || !deprecatedReportsByPolicyID) {
+        return [];
+    }
+
+    return Object.values(deprecatedReportsByPolicyID[report.policyID] ?? {});
+}
+
+/** Whether this expense report has violations that the submitter should see in the LHN */
+function isViolatingReportForRBRInLHN(
+    potentialReport: OnyxEntry<Report>,
+    transactionViolations: OnyxCollection<TransactionViolation[]>,
+    policy: OnyxEntry<Policy>,
+    currentUserEmail: string | undefined,
+): boolean {
+    const currentUserLogin = currentUserEmail ?? deprecatedCurrentUserEmail ?? '';
+
+    if (!potentialReport) {
+        return false;
+    }
+
+    // Keeps the RBR in step with Home's "Review X expenses" row.
+    if (!isReportEligibleForViolationFix(potentialReport, policy)) {
+        return false;
+    }
+    // Ignore transactions that are already pending deletion (e.g. a reverted split child) so the LHN RBR stays
+    // consistent with what the opened report renders, which also filters out DELETE-pending transactions.
+    const transactions = getReportTransactions(potentialReport.reportID).filter((transaction) => !isTransactionPendingDelete(transaction));
+
+    const {excludedViolations: excludedViolationNamesForLHN, excludedNotices: excludedNoticeNamesForLHN} = getSubmitterUnfixableViolationNames(potentialReport);
+
+    return (
+        !isInvoiceReport(potentialReport) &&
+        hasVisibleViolationsForUser(
+            potentialReport,
+            transactionViolations,
+            currentUserLogin,
+            deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
+            policy,
+            transactions,
+            excludedViolationNamesForLHN,
+        ) &&
+        hasViolationOfAnyTypeForRBRInLHN(
+            transactionViolations,
+            deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
+            currentUserLogin,
+            transactions,
+            potentialReport,
+            policy,
+            excludedViolationNamesForLHN,
+            excludedNoticeNamesForLHN,
+        )
+    );
+}
+
+/**
+ * Whether the expense chat has a child expense report with violations. Use this when you don't need to know which report it is,
+ * since it stops at the first match without sorting.
+ */
+function hasViolatingReportForRBRInLHN(
+    report: OnyxEntry<Report>,
+    transactionViolations: OnyxCollection<TransactionViolation[]>,
+    policy: OnyxEntry<Policy>,
+    currentUserEmail?: string,
+): boolean {
+    return getPotentialViolatingReportsForRBRInLHN(report).some((potentialReport) => isViolatingReportForRBRInLHN(potentialReport, transactionViolations, policy, currentUserEmail));
+}
+
 /**
  * Returns the reportID of the first child expense report that has violations under the same policy,
  * or undefined if none found. Used to find the REPORT_PREVIEW action to deep-link to.
@@ -11487,65 +11565,11 @@ function getViolatingReportIDForRBRInLHN(
     policy: OnyxEntry<Policy>,
     currentUserEmail?: string,
 ): string | null {
-    // We only show the RBR in the highest level, which is the expense chat
-    if (!report || !isPolicyExpenseChat(report)) {
-        return null;
-    }
-
-    const currentUserLogin = currentUserEmail ?? deprecatedCurrentUserEmail ?? '';
-
-    // We only show the RBR to the submitter
-    if (!isCurrentUserSubmitter(report)) {
-        return null;
-    }
-    if (!report.policyID || !deprecatedReportsByPolicyID) {
-        return null;
-    }
-
-    // If any report has a violation, then it should have a RBR
-    const potentialReports = Object.values(deprecatedReportsByPolicyID[report.policyID] ?? {}) ?? [];
-    const violatingReport = potentialReports
+    const violatingReport = getPotentialViolatingReportsForRBRInLHN(report)
         // eslint-disable-next-line rulesdir/prefer-locale-compare-from-context
         .sort((a, b) => (a?.created ?? '').localeCompare(b?.created ?? ''))
-        .find((potentialReport) => {
-            if (!potentialReport) {
-                return false;
-            }
-
-            // Keeps the RBR in step with Home's "Review X expenses" row.
-            if (!isReportEligibleForViolationFix(potentialReport, policy)) {
-                return false;
-            }
-            // Ignore transactions that are already pending deletion (e.g. a reverted split child) so the LHN RBR stays
-            // consistent with what the opened report renders, which also filters out DELETE-pending transactions.
-            const transactions = getReportTransactions(potentialReport.reportID).filter((transaction) => !isTransactionPendingDelete(transaction));
-
-            const {excludedViolations: excludedViolationNamesForLHN, excludedNotices: excludedNoticeNamesForLHN} = getSubmitterUnfixableViolationNames(potentialReport);
-
-            return (
-                !isInvoiceReport(potentialReport) &&
-                hasVisibleViolationsForUser(
-                    potentialReport,
-                    transactionViolations,
-                    currentUserLogin,
-                    deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
-                    policy,
-                    transactions,
-                    excludedViolationNamesForLHN,
-                ) &&
-                hasViolationOfAnyTypeForRBRInLHN(
-                    transactionViolations,
-                    deprecatedCurrentUserAccountID ?? CONST.DEFAULT_NUMBER_ID,
-                    currentUserLogin,
-                    transactions,
-                    potentialReport,
-                    policy,
-                    excludedViolationNamesForLHN,
-                    excludedNoticeNamesForLHN,
-                )
-            );
-        });
-    return violatingReport ? violatingReport.reportID : null;
+        .find((potentialReport) => isViolatingReportForRBRInLHN(potentialReport, transactionViolations, policy, currentUserEmail));
+    return violatingReport?.reportID ?? null;
 }
 
 /**
@@ -11930,7 +11954,7 @@ function hasReportErrorsOtherThanFailedReceipt(
         const transactionReport = getReport(oneTransactionThreadReportID, deprecatedAllReports);
         // `transactionReport` is a transaction thread, never a policy expense chat, so the lookup below bails out
         // before it reads the policy. There is nothing meaningful to pass here.
-        doesTransactionThreadReportHasViolations = !!transactionReport && !!getViolatingReportIDForRBRInLHN(transactionReport, transactionViolations, undefined);
+        doesTransactionThreadReportHasViolations = !!transactionReport && hasViolatingReportForRBRInLHN(transactionReport, transactionViolations, undefined);
     }
     return (
         doesTransactionThreadReportHasViolations ||
@@ -15769,7 +15793,7 @@ function generateReportAttributes({
 }) {
     const reportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.reportID}`];
     const parentReportActionsList = reportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report?.parentReportID}`];
-    const hasViolationsToDisplayInLHN = !!getViolatingReportIDForRBRInLHN(report, transactionViolations, policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`]);
+    const hasViolationsToDisplayInLHN = hasViolatingReportForRBRInLHN(report, transactionViolations, policies?.[`${ONYXKEYS.COLLECTION.POLICY}${report?.policyID}`]);
     const hasAnyTypeOfViolations = hasViolationsToDisplayInLHN;
     const reportErrors = getAllReportErrors(
         report,
@@ -16932,6 +16956,7 @@ export {
     getTransactionsWithReceipts,
     getUserDetailTooltipText,
     getViolatingReportIDForRBRInLHN,
+    hasViolatingReportForRBRInLHN,
     getWhisperDisplayNames,
     getWorkspaceChats,
     getWorkspaceIcon,
