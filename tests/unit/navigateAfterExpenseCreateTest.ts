@@ -1,3 +1,4 @@
+import {isFlowDiscardPromptSuppressed, releaseFlowDiscardPromptSuppression} from '@libs/Navigation/helpers/discardPromptState';
 import type isReportOpenInRHP from '@libs/Navigation/helpers/isReportOpenInRHP';
 import type isReportOpenInSuperWideRHP from '@libs/Navigation/helpers/isReportOpenInSuperWideRHP';
 import navigateAfterExpenseCreate from '@libs/Navigation/helpers/navigateAfterExpenseCreate';
@@ -318,5 +319,57 @@ describe('navigateAfterExpenseCreate', () => {
         expect(Navigation.clearFullscreenPreInsertedFlag).toHaveBeenCalled();
         expect(Navigation.dismissModal).toHaveBeenCalled();
         expect(Navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    describe('discard prompt mute', () => {
+        const globalCreateParams = {
+            activeReportID: 'report-123',
+            transactionID: 'txn-1',
+            isFromGlobalCreate: true,
+            hasMultipleTransactions: false,
+            shouldFlagNewTransactionForChatPreview: false,
+        };
+        let muteStatesWhenNavigating: boolean[];
+
+        const recordMuteStateWhenNavigating = () => {
+            muteStatesWhenNavigating.push(isFlowDiscardPromptSuppressed());
+        };
+
+        beforeEach(() => {
+            releaseFlowDiscardPromptSuppression();
+            muteStatesWhenNavigating = [];
+            jest.mocked(Navigation.dismissModal).mockImplementation(recordMuteStateWhenNavigating);
+            jest.mocked(Navigation.revealRouteBeforeDismissingModal).mockImplementation(recordMuteStateWhenNavigating);
+            jest.mocked(Navigation.navigate).mockImplementation(recordMuteStateWhenNavigating);
+        });
+
+        afterEach(() => {
+            releaseFlowDiscardPromptSuppression();
+        });
+
+        it('mutes the prompt before showing Search and closing the flow on a wide layout', () => {
+            // Given a wide layout where the flow is still open on top
+            mockGetRootState.mockReturnValue({routes: [{name: NAVIGATORS.RIGHT_MODAL_NAVIGATOR}]});
+
+            // When the expense is created
+            navigateAfterExpenseCreate(globalCreateParams);
+
+            // Then the prompt is already muted when the flow closes, so the first screen of the flow doesn't ask to discard a created expense
+            expect(Navigation.revealRouteBeforeDismissingModal).toHaveBeenCalled();
+            expect(muteStatesWhenNavigating).toEqual([true]);
+        });
+
+        it('keeps the prompt on when it only switches to Search under the flow on a narrow layout', () => {
+            // Given a narrow layout where Search wasn't placed under the flow yet
+            mockGetIsNarrowLayout.mockReturnValue(true);
+
+            // When the expense is created
+            navigateAfterExpenseCreate(globalCreateParams);
+
+            // Then the prompt stays on, because this only switches the tab under the flow and doesn't close it, so a mute would never be used
+            expect(Navigation.navigate).toHaveBeenCalled();
+            expect(muteStatesWhenNavigating).toEqual([false]);
+            expect(isFlowDiscardPromptSuppressed()).toBe(false);
+        });
     });
 });

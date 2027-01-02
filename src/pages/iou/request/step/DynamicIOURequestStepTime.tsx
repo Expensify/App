@@ -13,7 +13,7 @@ import {addErrorMessage} from '@libs/ErrorUtils';
 import {isValidMoneyRequestType} from '@libs/IOUUtils';
 import Navigation from '@libs/Navigation/Navigation';
 
-import {getIOURequestPolicyID, setMoneyRequestDateAttribute} from '@userActions/IOU/MoneyRequest';
+import {getIOURequestPolicyID, setDraftHasUserEdits, setMoneyRequestDateAttribute} from '@userActions/IOU/MoneyRequest';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -90,6 +90,10 @@ function DynamicIOURequestStepTime({
         const newStart = DateUtils.combineDateAndTime(value.startTime, value.startDate);
         const newEnd = DateUtils.combineDateAndTime(value.endTime, value.endDate);
 
+        // The draft starts with today's dates, so the dates alone can't tell that the user changed them
+        if (action === CONST.IOU.ACTION.CREATE && (newStart !== currentDateAttributes?.start || newEnd !== currentDateAttributes?.end)) {
+            setDraftHasUserEdits(transactionID);
+        }
         setMoneyRequestDateAttribute(transactionID, newStart, newEnd);
         navigateBack();
     };

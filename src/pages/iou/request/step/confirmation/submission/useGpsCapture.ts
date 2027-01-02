@@ -2,6 +2,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import type {WriteReadyBarrier} from '@libs/API';
 import getCurrentPositionWithinCap from '@libs/getCurrentPosition/getCurrentPositionWithinCap';
+import {suppressFlowDiscardPrompt} from '@libs/Navigation/helpers/discardPromptState';
 import {endSpan, getSpan, startSpan} from '@libs/telemetry/activeSpans';
 import markSubmitExpenseEnd from '@libs/telemetry/markSubmitExpenseEnd';
 
@@ -52,6 +53,9 @@ function useGpsCapture() {
             markSubmitExpenseEnd();
             return false;
         }
+
+        // The expense is created once the position arrives, so closing the flow during the wait mustn't ask to discard it
+        suppressFlowDiscardPrompt();
 
         // No markSubmitExpenseEnd() here - getCurrentPositionWithGeolocationSpan ends the span itself before
         // opening the geolocation one, and the write runs in its callback.

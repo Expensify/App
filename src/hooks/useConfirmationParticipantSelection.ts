@@ -10,7 +10,6 @@ import {
     resetMoneyRequestCategoryAndTagForWorkspace,
     setCustomUnitRateID,
     setMoneyRequestCategory,
-    setDraftHasUserEdits,
     setMoneyRequestDistanceRateForWorkspace,
     setMoneyRequestCurrency,
     setMoneyRequestParticipants,
@@ -95,7 +94,6 @@ function useConfirmationParticipantSelection({
         if (blockDistanceRequestIfNeeded(selectedPolicyID)) {
             return false;
         }
-        setDraftHasUserEdits(transactionID);
         // P2P chats don't support negative amounts, so a negative expense picked for a P2P recipient stays on the
         // self DM instead of failing at submit. An expense already on a workspace chat keeps its workspace.
         const isTransactionOnPolicyExpenseChat = transaction?.participants?.some((participant) => participant?.isPolicyExpenseChat);
