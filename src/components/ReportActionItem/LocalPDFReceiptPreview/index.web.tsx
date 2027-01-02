@@ -1,6 +1,7 @@
 import LoadingIndicator from '@components/LoadingIndicator';
 import {Document, Thumbnail} from '@components/PDFThumbnail';
 import type {PDFDocumentProxy} from '@components/PDFThumbnail';
+import PDF_DOCUMENT_OPTIONS from '@components/PDFThumbnail/pdfDocumentOptions';
 import PDFThumbnailError from '@components/PDFThumbnail/PDFThumbnailError';
 
 import usePDFCanvasLimits from '@hooks/usePDFCanvasLimits';
@@ -14,10 +15,6 @@ import {useEffect, useRef} from 'react';
 import {View} from 'react-native';
 
 import type LocalPDFReceiptPreviewProps from './types';
-
-// Must be a stable reference: react-pdf's <Document> reloads the PDF whenever this object changes identity,
-// so a new literal on every render would tear down and restart the load in a loop.
-const DOCUMENT_OPTIONS = {cMapUrl: '/cmaps/', cMapPacked: true};
 
 function PreparePDFViewer() {
     usePDFCanvasLimits();
@@ -112,7 +109,7 @@ function LocalPDFReceiptPreview({children, sourceURL, shouldUseFullHeight, onLoa
                 <Document
                     loading={null}
                     file={sourceURL}
-                    options={DOCUMENT_OPTIONS}
+                    options={PDF_DOCUMENT_OPTIONS}
                     externalLinkTarget="_blank"
                     onPassword={onPassword}
                     onLoadSuccess={(pdf: PDFDocumentProxy) => {
