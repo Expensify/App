@@ -13,7 +13,7 @@ import type {Report, TaxRates} from '@src/types/onyx';
 import type {OnyxCollection} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
-import {addYears, endOfMonth, format, isAfter, isBefore, isSameDay, isValid, isWithinInterval, parse, parseISO, startOfDay, subYears} from 'date-fns';
+import {addYears, format, isAfter, isBefore, isSameDay, isValid, isWithinInterval, parse, parseISO, startOfDay, subYears} from 'date-fns';
 import {CONST as COMMON_CONST, PUBLIC_DOMAINS_SET, Str, TLD_REGEX, Url} from 'expensify-common';
 import isEmpty from 'lodash/isEmpty';
 import isObject from 'lodash/isObject';
@@ -22,7 +22,7 @@ import {getMonthFromExpirationDateString, getYearFromExpirationDateString} from 
 import containsHtmlTag from './containsHtmlTag';
 import DateUtils from './DateUtils';
 import {addErrorMessage} from './ErrorUtils';
-import {getPhoneNumberWithoutSpecialChars} from './LoginUtils';
+import {getPhoneNumberWithoutSpecialChars, parsePhoneNumberForAddress} from './LoginUtils';
 import {parsePhoneNumber} from './PhoneNumber';
 import StringUtils from './StringUtils';
 
@@ -217,9 +217,7 @@ function isValidExpirationDate(string: string): boolean {
         return false;
     }
 
-    // Use the last of the month to check if the expiration date is in the future or not
-    const expirationDate = `${getYearFromExpirationDateString(string)}-${getMonthFromExpirationDateString(string)}-01`;
-    return isAfter(new Date(expirationDate), endOfMonth(new Date()));
+    return !DateUtils.isCardExpired(Number(getMonthFromExpirationDateString(string)), Number(getYearFromExpirationDateString(string)));
 }
 
 /**
@@ -430,12 +428,27 @@ function isValidUSPhone(phoneNumber = '', isCountryCodeOptional?: boolean): bool
     return parsedPhoneNumber.possible && validUSRegionCodes.includes(parsedPhoneNumber.regionCode ?? '');
 }
 
+function hasValidPhoneCharacters(phoneNumber: string): boolean {
+    return CONST.ACCEPTED_PHONE_CHARACTER_REGEX.test(phoneNumber) && !CONST.REPEATED_SPECIAL_CHAR_PATTERN.test(phoneNumber);
+}
+
 function isValidPhoneNumber(phoneNumber: string): boolean {
-    if (!CONST.ACCEPTED_PHONE_CHARACTER_REGEX.test(phoneNumber) || CONST.REPEATED_SPECIAL_CHAR_PATTERN.test(phoneNumber)) {
+    if (!hasValidPhoneCharacters(phoneNumber)) {
         return false;
     }
     const parsedPhoneNumber = parsePhoneNumber(phoneNumber);
     return parsedPhoneNumber.possible;
+}
+
+/**
+ * Validates a number the way it will be submitted: without a calling code, it's read as a number from the address country,
+ * falling back to the location's calling code when the address has no recognized country
+ */
+function isValidPhoneNumberForAddress(phoneNumber: string, addressCountry: string | undefined, countryCode: number): boolean {
+    if (!hasValidPhoneCharacters(phoneNumber)) {
+        return false;
+    }
+    return parsePhoneNumberForAddress(phoneNumber, addressCountry, countryCode).possible;
 }
 
 function isValidValidateCode(validateCode: string): boolean {
@@ -1006,6 +1019,7 @@ export {
     getFieldRequiredErrors,
     isValidUSPhone,
     isValidPhoneNumber,
+    isValidPhoneNumberForAddress,
     isValidWebsite,
     isValidTwoFactorCode,
     isNumericWithSpecialChars,

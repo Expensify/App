@@ -17,10 +17,24 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 
 import type {SearchKey} from './SearchKeyUtils';
 
+import {hasPayableLinkedInvoice, isBillReport} from './BillUtils';
 import {getLoginByAccountID} from './PersonalDetailsUtils';
 import {canSubmitOwnReportOnPolicy, isGroupPolicy} from './PolicyUtils';
 import {isApproveAction, isExportAction, isPrimaryPayAction, isSubmitAction} from './ReportPrimaryActionUtils';
-import {didCurrentUserPlaceHoldOnReportExpense, hasOnlyHeldExpenses, isArchivedReport, isOpenReport, isPayOptional} from './ReportUtils';
+import {
+    canApproveBill,
+    canPayBill,
+    canPayStandaloneReceivedInvoice,
+    didCurrentUserPlaceHoldOnReportExpense,
+    getInvoiceReceiverPolicyID,
+    hasOnlyHeldExpenses,
+    isApproverAllowedToApprove,
+    isArchivedReport,
+    isDesignatedBillPayer,
+    isInvoiceReport,
+    isOpenReport,
+    isPayOptional,
+} from './ReportUtils';
 
 type CreateTodosReportsAndTransactionsParams = {
     /** Every report, keyed by report Onyx key - iterated to find the expense reports that belong in a to-do bucket */
@@ -119,15 +133,67 @@ type TodoBucketContext = {
 
     /** The approval workflow rules of the report's workspace, keyed by rule Onyx key - the submit predicate uses them to resolve rule-based approvers */
     approvalRules: OnyxCollection<Rule>;
+
+    /** The parent invoice room for invoice reports - identifies the individual or business receiver */
+    chatReport: OnyxEntry<Report>;
+
+    /** The receiver policy for business invoices - checks admin eligibility when Auth has not set isBillPayReport */
+    invoiceReceiverPolicy: OnyxEntry<Policy>;
+
+    /** The linked invoice report for a bill, used to match Auth's payable linked-invoice eligibility */
+    linkedInvoice: OnyxEntry<Report>;
+
+    /** The linked invoice report's name-value pairs, holding its reciprocal billID and archive state */
+    linkedInvoiceNameValuePairs: OnyxEntry<ReportNameValuePairs>;
+
+    /** The linked invoice report's policy, used to detect an archived invoice on an archived policy */
+    linkedInvoicePolicy: OnyxEntry<Policy>;
 };
 
+type PayableBillTodoReportParams = {
+    report: Report;
+    policy: OnyxEntry<Policy>;
+    login: string;
+    billReportNameValuePairs?: OnyxEntry<ReportNameValuePairs>;
+    linkedInvoice?: OnyxEntry<Report>;
+    linkedInvoiceNameValuePairs?: OnyxEntry<ReportNameValuePairs>;
+    linkedInvoicePolicy?: OnyxEntry<Policy>;
+    shouldRequireDesignatedPayer?: boolean;
+};
+
+/** Returns whether a bill report belongs in the Ready to pay to-do bucket, matching Auth's action:pay bill eligibility. */
+function isPayableBillTodoReport({
+    report,
+    policy,
+    login,
+    billReportNameValuePairs,
+    linkedInvoice,
+    linkedInvoiceNameValuePairs,
+    linkedInvoicePolicy,
+    shouldRequireDesignatedPayer = true,
+}: PayableBillTodoReportParams): boolean {
+    return (
+        !isArchivedReport(billReportNameValuePairs) &&
+        hasPayableLinkedInvoice({
+            billReportID: report.reportID,
+            billReportNameValuePairs,
+            linkedInvoice,
+            linkedInvoiceNameValuePairs,
+            linkedInvoicePolicy,
+        }) &&
+        (!shouldRequireDesignatedPayer || isDesignatedBillPayer(policy, login)) &&
+        canPayBill(report, policy, login)
+    );
+}
+
 /**
- * Gathers everything the to-do predicates need to know about one expense report.
+ * Gathers everything the to-do predicates need to know about one report.
  */
 function buildTodoBucketContext(
     report: Report,
     transactionsByReportID: Record<string, Transaction[]>,
     {
+        allReports,
         allPolicies,
         allReportNameValuePairs,
         allReportActions,
@@ -142,10 +208,19 @@ function buildTodoBucketContext(
 ): TodoBucketContext {
     const reportTransactions = transactionsByReportID[report.reportID] ?? [];
     const allExpensesHeld = hasOnlyHeldExpenses(reportTransactions);
+    const expenseReportNameValuePair = allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`];
+    const invoiceRoomID = isInvoiceReport(report) ? (report.chatReportID ?? report.parentReportID) : undefined;
+    const chatReport = invoiceRoomID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${invoiceRoomID}`] : undefined;
+    const invoiceReceiverPolicyID = getInvoiceReceiverPolicyID(chatReport);
+    const chatReportNameValuePairID = invoiceRoomID ?? report.chatReportID;
+    const linkedInvoiceID = isBillReport(report) && expenseReportNameValuePair?.invoiceID ? String(expenseReportNameValuePair.invoiceID) : undefined;
+    const linkedInvoice = linkedInvoiceID ? allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${linkedInvoiceID}`] : undefined;
+    const linkedInvoiceNameValuePairs = linkedInvoiceID ? allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${linkedInvoiceID}`] : undefined;
+    const linkedInvoicePolicy = linkedInvoice?.policyID ? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${linkedInvoice.policyID}`] : undefined;
     return {
         policy: allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`],
-        reportNameValuePair: allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.chatReportID}`],
-        expenseReportNameValuePair: allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${report.reportID}`],
+        reportNameValuePair: allReportNameValuePairs?.[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${chatReportNameValuePairID}`],
+        expenseReportNameValuePair,
         reportTransactions,
         reportMetadata: allReportMetadata?.[`${ONYXKEYS.COLLECTION.REPORT_METADATA}${report.reportID}`],
         allReportActions,
@@ -159,6 +234,11 @@ function buildTodoBucketContext(
         login,
         areTransactionsLoaded,
         approvalRules: report.policyID ? approvalRulesByPolicyID?.[report.policyID] : undefined,
+        chatReport,
+        invoiceReceiverPolicy: invoiceReceiverPolicyID ? allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${invoiceReceiverPolicyID}`] : undefined,
+        linkedInvoice,
+        linkedInvoiceNameValuePairs,
+        linkedInvoicePolicy,
     };
 }
 
@@ -185,6 +265,11 @@ function reportMatchesTodoBucket(
         login,
         areTransactionsLoaded,
         approvalRules,
+        chatReport,
+        invoiceReceiverPolicy,
+        linkedInvoice,
+        linkedInvoiceNameValuePairs,
+        linkedInvoicePolicy,
     }: TodoBucketContext,
 ): boolean {
     // The submit, approve, and pay buckets check the held expenses before their action check, because the context already holds those values, while the action checks loop over the expenses
@@ -225,14 +310,52 @@ function reportMatchesTodoBucket(
             const reportActions = Object.values(allReportActions?.[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${report.reportID}`] ?? []);
             return isExportAction(report, login, policy, reportActions, {shouldAllowAdmin: false, reportNameValuePairs: expenseReportNameValuePair, reportTransactions});
         }
+        case CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE:
+            return (
+                isBillReport(report) &&
+                !isArchivedReport(expenseReportNameValuePair) &&
+                isApproverAllowedToApprove(policy, report.ownerAccountID === currentUserAccountID) &&
+                canApproveBill(report, policy, reportMetadata, currentUserAccountID, reportTransactions)
+            );
+        case CONST.SEARCH.SEARCH_KEYS.BILLS_PAY:
+            if (isInvoiceReport(report)) {
+                return canPayStandaloneReceivedInvoice({
+                    report,
+                    currentUserAccountID,
+                    chatReport,
+                    invoiceReceiverPolicy,
+                    chatReportNameValuePairs: reportNameValuePair,
+                    invoiceReportNameValuePairs: expenseReportNameValuePair,
+                });
+            }
+            return isPayableBillTodoReport({
+                report,
+                policy,
+                login,
+                billReportNameValuePairs: expenseReportNameValuePair,
+                linkedInvoice,
+                linkedInvoiceNameValuePairs,
+                linkedInvoicePolicy,
+            });
         default:
             return false;
     }
 }
 
+function isEligibleReportForTodoSearchKey(searchKey: SearchKey, report: Report): boolean {
+    if (searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE) {
+        return isBillReport(report);
+    }
+    if (searchKey === CONST.SEARCH.SEARCH_KEYS.BILLS_PAY) {
+        return isBillReport(report) || isInvoiceReport(report);
+    }
+    return report.type === CONST.REPORT.TYPE.EXPENSE;
+}
+
 /**
- * Classifies every expense report into the four to-do buckets (submit/approve/pay/export) and indexes
- * transactions by report ID. Used by the TODOS derived value and the on-demand to-do count hook.
+ * Classifies expense reports, bill reports, and standalone received invoices into the to-do buckets
+ * (submit/approve/pay/export and billsApprove/billsPay) and indexes transactions by report ID.
+ * Used by the on-demand to-do count hooks.
  */
 function createTodosReportsAndTransactions(params: CreateTodosReportsAndTransactionsParams) {
     const {allReports, allTransactions} = params;
@@ -240,17 +363,39 @@ function createTodosReportsAndTransactions(params: CreateTodosReportsAndTransact
     const reportsToApprove: Report[] = [];
     const reportsToPay: Report[] = [];
     const reportsToExport: Report[] = [];
+    const billsToApprove: Report[] = [];
+    const billsToPay: Report[] = [];
     const transactionsByReportID: Record<string, Transaction[]> = {};
 
     const reports = Object.values(allReports ?? {});
     if (reports.length === 0) {
-        return {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, transactionsByReportID};
+        return {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, billsToApprove, billsToPay, transactionsByReportID};
     }
 
     Object.assign(transactionsByReportID, buildTransactionsByReportID(allTransactions));
 
     for (const report of reports) {
-        if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
+        if (!report?.reportID) {
+            continue;
+        }
+        if (isBillReport(report)) {
+            const context = buildTodoBucketContext(report, transactionsByReportID, params);
+            if (reportMatchesTodoBucket(CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, report, context)) {
+                billsToApprove.push(report);
+            }
+            if (reportMatchesTodoBucket(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, report, context)) {
+                billsToPay.push(report);
+            }
+            continue;
+        }
+        if (isInvoiceReport(report)) {
+            const context = buildTodoBucketContext(report, transactionsByReportID, params);
+            if (reportMatchesTodoBucket(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, report, context)) {
+                billsToPay.push(report);
+            }
+            continue;
+        }
+        if (report.type !== CONST.REPORT.TYPE.EXPENSE) {
             continue;
         }
         const context = buildTodoBucketContext(report, transactionsByReportID, params);
@@ -268,7 +413,7 @@ function createTodosReportsAndTransactions(params: CreateTodosReportsAndTransact
         }
     }
 
-    return {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, transactionsByReportID};
+    return {reportsToSubmit, reportsToApprove, reportsToPay, reportsToExport, billsToApprove, billsToPay, transactionsByReportID};
 }
 
 type TodosReportsAndTransactions = ReturnType<typeof createTodosReportsAndTransactions>;
@@ -316,7 +461,7 @@ function getTodoReportsForSearchKey(searchKey: SearchKey, params: CreateTodosRep
     const transactionsByReportID = buildTransactionsByReportID(params.allTransactions);
 
     for (const report of Object.values(params.allReports ?? {})) {
-        if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
+        if (!report?.reportID || !isEligibleReportForTodoSearchKey(searchKey, report)) {
             continue;
         }
         const context = buildTodoBucketContext(report, transactionsByReportID, params);
@@ -342,7 +487,7 @@ function filterReportIDsNeedingTodoAction(searchKey: SearchKey, reportIDs: strin
     const transactionsByReportID = buildTransactionsByReportID(params.allTransactions);
     return reportIDs.filter((reportID) => {
         const report = params.allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${reportID}`];
-        if (!report?.reportID || report.type !== CONST.REPORT.TYPE.EXPENSE) {
+        if (!report?.reportID || !isEligibleReportForTodoSearchKey(searchKey, report)) {
             return false;
         }
         if (isEmptySubmitReport(searchKey, reportID, transactionsByReportID)) {
@@ -372,6 +517,7 @@ export {
     getTodoReportsForSearchKey,
     getTodosReportsAndTransactions,
     isEmptySubmitReport,
+    isPayableBillTodoReport,
     peekTodosReportsAndTransactions,
     areTodosParamsEqual,
     sortTodoReportsBySearchOrder,

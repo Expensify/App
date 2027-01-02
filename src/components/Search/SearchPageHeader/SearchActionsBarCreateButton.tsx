@@ -37,7 +37,7 @@ import Onyx from 'react-native-onyx';
 function SearchActionsBarCreateButton() {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plus', 'Location', 'Document', 'Receipt', 'Coins', 'Cash', 'Transfer', 'MoneyCircle', 'InvoiceGeneric']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['Plus', 'Location', 'Document', 'Receipt', 'Coins', 'Cash', 'Transfer', 'MoneyCircle', 'Paycheck']);
     const billReceiverEmail = useBillReceiverEmail();
 
     const createButtonRef = useRef<ComponentRef<typeof View>>(null);
@@ -144,7 +144,7 @@ function SearchActionsBarCreateButton() {
         ...(billReceiverEmail
             ? [
                   {
-                      icon: expensifyIcons.InvoiceGeneric,
+                      icon: expensifyIcons.Paycheck,
                       text: translate('billPay.createBill'),
                       sentryLabel: CONST.SENTRY_LABEL.SEARCH.CREATE_MENU.CREATE_BILL,
                       onSelected: startBill,

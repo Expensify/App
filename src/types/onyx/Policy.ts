@@ -1176,6 +1176,9 @@ type NetSuiteConnectionConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Whether to automatically create employees and vendors upon export in NetSuite if they don't exist */
         autoCreateEntities: boolean;
 
+        /** Whether workspace admins can create new NetSuite vendors from Expensify */
+        canCreateVendors?: boolean;
+
         /** The account to run auto export */
         exporter?: string;
 
@@ -5014,6 +5017,9 @@ type PolicyConnectionSyncProgress = {
     result?: MergeSyncResult;
 };
 
+/** Lets connection helpers accept the partial workspace rows returned by the exported-to selector. */
+type PolicyConnectionsFields = Pick<Policy, 'connections'>;
+
 /** Workspace types a user can create directly (Team/Corporate/Submit), e.g. when creating a draft workspace on the fly. */
 type CreatableWorkspaceType = typeof CONST.POLICY.TYPE.TEAM | typeof CONST.POLICY.TYPE.CORPORATE | typeof CONST.POLICY.TYPE.SUBMIT;
 
@@ -5021,6 +5027,7 @@ export default Policy;
 
 export type {
     CreatableWorkspaceType,
+    PolicyConnectionsFields,
     AutoReportingOffset,
     PolicyReportField,
     PolicyReportFieldType,
