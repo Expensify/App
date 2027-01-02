@@ -47,6 +47,7 @@ Filter reports by type, status, category, or date to find specific information.
    - **Transaction ID**: Find a specific expense by its transaction ID. Enter multiple IDs separated by commas to find several expenses.
    - **Converted amount:** Filter expenses by their amount in the workspace currency, or choose a currency to compare expenses in that currency.
    - **Paid by:** The member who paid the report. On both the **Expense** and **Expense Report** types, this sits directly below **Paid**.
+   - **Approval change:** In **Spend > Reports**, find reports where someone used **Change approver**. Choose **Bypass**, **Add**, or **Reassign**, or choose **None** for reports with no approval changes.
 6. Click **View Results** to see the filtered results.
 
 <!-- SCREENSHOT:
@@ -82,6 +83,7 @@ You can choose from a wide range of columns, including:
 - **Workspace** – The workspace the report belongs to
 - **Paid status** – The payment stage of a paid report: **Marked as paid**, **Withdrawing**, or **Confirmed**
 - **Paid by** – The member who paid the report. This stays blank until the report is paid, and it updates as soon as you pay the report from **Spend**
+- **Approval change** – In **Spend > Reports**, shows **Bypass**, **Add**, or **Reassign** changes made with **Change approver**; blank if there are none. Select this column in **Display > Edit columns** to show it.
 - **Action** – Shows available actions like approve or reject
 - **MCC** – The Merchant Category Code from the transaction
 - **Tax code** – The tax code applied to the expense
