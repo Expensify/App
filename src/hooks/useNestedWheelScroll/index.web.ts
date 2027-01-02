@@ -6,7 +6,7 @@
  */
 import CONST from '@src/CONST';
 
-import {useEffect, useState} from 'react';
+import {useEffect, useRef} from 'react';
 import {DeviceEventEmitter} from 'react-native';
 
 /**
@@ -15,36 +15,39 @@ import {DeviceEventEmitter} from 'react-native';
  * list's own scrolling, which runs backwards in the inverted list.
  */
 function useNestedWheelScroll() {
-    const [scroller, setScroller] = useState<HTMLElement | null>(null);
+    // The text input attaches its ref again on every render, and setting state there would be a nested update per letter
+    const isListScrollingRef = useRef(false);
+    const detachScrollerRef = useRef<(() => void) | null>(null);
 
     useEffect(() => {
-        if (!scroller) {
+        const scrollingListener = DeviceEventEmitter.addListener(CONST.EVENTS.SCROLLING, (isScrolling: boolean) => {
+            isListScrollingRef.current = isScrolling;
+        });
+
+        return () => {
+            scrollingListener.remove();
+            detachScrollerRef.current?.();
+        };
+    }, []);
+
+    return (element: unknown) => {
+        detachScrollerRef.current?.();
+        detachScrollerRef.current = null;
+        if (typeof HTMLElement === 'undefined' || !(element instanceof HTMLElement)) {
             return;
         }
 
-        // While the list is still moving, the wheel stays with it, so the scroller doesn't take over the moment it
-        // passes under the pointer. One thing scrolls at a time.
-        let isListScrolling = false;
-        const scrollingListener = DeviceEventEmitter.addListener(CONST.EVENTS.SCROLLING, (isScrolling: boolean) => {
-            isListScrolling = isScrolling;
-        });
-
         const keepWheelInScroller = (event: WheelEvent) => {
-            // A scroller whose content fits has nothing to scroll, so the list keeps the wheel
-            if (isListScrolling || scroller.scrollHeight <= scroller.clientHeight) {
+            // While the list is still moving, the wheel stays with it, so the scroller doesn't take over the moment it
+            // passes under the pointer. A scroller whose content fits has nothing to scroll, so the list keeps the wheel too.
+            if (isListScrollingRef.current || element.scrollHeight <= element.clientHeight) {
                 return;
             }
             event.stopPropagation();
         };
-        scroller.addEventListener('wheel', keepWheelInScroller, {passive: true});
-
-        return () => {
-            scroller.removeEventListener('wheel', keepWheelInScroller);
-            scrollingListener.remove();
-        };
-    }, [scroller]);
-
-    return (element: unknown) => setScroller(typeof HTMLElement !== 'undefined' && element instanceof HTMLElement ? element : null);
+        element.addEventListener('wheel', keepWheelInScroller, {passive: true});
+        detachScrollerRef.current = () => element.removeEventListener('wheel', keepWheelInScroller);
+    };
 }
 
 export default useNestedWheelScroll;

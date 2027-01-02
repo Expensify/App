@@ -5,7 +5,11 @@ import SearchResultsSwap, {useIsCoveredByPreviousSearchResults, useMarkSearchRes
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
-jest.mock('@hooks/useThemeStyles', () => () => ({opacity0: {opacity: 0}}));
+let mockSwapRenderCount = 0;
+jest.mock('@hooks/useThemeStyles', () => () => {
+    mockSwapRenderCount++;
+    return {opacity0: {opacity: 0}};
+});
 
 const markReadyByHash = new Map<number, () => void>();
 const mountCountByHash = new Map<number, number>();
@@ -242,5 +246,18 @@ describe('SearchResultsSwap', () => {
         // Then they are no longer covered and take input
         expect(isCoveredByHash.get(2)).toBe(false);
         expect(getPointerEvents(2)).toBe('box-none');
+    });
+
+    it('does not render again when results that are already ready report it once more', () => {
+        // Given results that have laid out
+        render(<Page hash={1} />);
+        layOut(1);
+        mockSwapRenderCount = 0;
+
+        // When they report it again, as an empty search does after each of its renders
+        layOut(1);
+
+        // Then nothing is scheduled, because during a burst of writes React counts each leftover render as a nested update and throws past 50
+        expect(mockSwapRenderCount).toBe(0);
     });
 });

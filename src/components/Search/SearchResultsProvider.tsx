@@ -9,7 +9,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {SearchResultsInfo} from '@src/types/onyx/SearchResults';
 
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 // This provider is the source of the snapshot data that `@hooks/useOnyx` later routes consumers onto,
 // so going through that wrapper here would be self-referential. The wrapper also short-circuits its own
 // logic for snapshot keys (see the snapshot collection guard in `isSnapshotCompatibleKey` in @libs/SnapshotUtils),
@@ -87,12 +87,16 @@ function SearchResultsProvider({children}: SearchResultsProviderProps) {
     const [shouldShowFiltersBarLoading, setShouldShowFiltersBarLoading] = useState(false);
     const [lastSearchType, setLastSearchType] = useState<string>();
 
+    const savedReportIDsRef = useRef(sortedReportIDs);
+
     const setSortedReportIDs: SearchResultsActionsValue['setSortedReportIDs'] = (newIDs) => {
-        setSortedReportIDsState((prev) => {
-            // ensure that we don't save the same report IDs unless they are really different
-            const hasChanged = prev.length !== newIDs.length || prev.some((id, i) => id !== newIDs.at(i));
-            return hasChanged ? newIDs : prev;
-        });
+        // Compared here, not in a state updater: React schedules a render even when an updater keeps the state
+        const savedIDs = savedReportIDsRef.current;
+        if (savedIDs.length === newIDs.length && savedIDs.every((id, i) => id === newIDs.at(i))) {
+            return;
+        }
+        savedReportIDsRef.current = newIDs;
+        setSortedReportIDsState(newIDs);
     };
 
     // Computed here, not per row: it scans every snapshot key.
