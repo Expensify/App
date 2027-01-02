@@ -8,40 +8,6 @@ import {useEffect, useRef} from 'react';
 type GenericFunction = (...args: any[]) => void;
 
 /**
- * Non-generic implementation so OXC's React Compiler can memoize the hook.
- * OXC bails on type params inside hooks ("Unsupported declaration type for hoisting").
- */
-function useDebounceNonReactiveImpl(func: GenericFunction, wait: number, options?: DebounceSettings): GenericFunction {
-    const funcRef = useRef<GenericFunction>(func);
-    const debouncedFnRef = useRef<DebouncedFunc<GenericFunction> | undefined>(undefined);
-    const {leading, maxWait, trailing = true} = options ?? {};
-
-    useEffect(() => {
-        funcRef.current = func;
-    }, [func]);
-
-    useEffect(() => {
-        const debouncedFn = lodashDebounce(
-            (...args: unknown[]) => {
-                funcRef.current(...args);
-            },
-            wait,
-            {leading, maxWait, trailing},
-        );
-
-        debouncedFnRef.current = debouncedFn;
-
-        return () => {
-            debouncedFn.cancel();
-        };
-    }, [wait, leading, maxWait, trailing]);
-
-    return (...args: unknown[]) => {
-        debouncedFnRef.current?.(...args);
-    };
-}
-
-/**
  * Create and return a debounced function.
  *
  * Every time the identity of any of the arguments changes, the debounce operation will restart (canceling any ongoing debounce).
@@ -56,6 +22,32 @@ function useDebounceNonReactiveImpl(func: GenericFunction, wait: number, options
  * @param options.trailing Specify invoking on the trailing edge of the timeout.
  * @returns Returns a function to call the debounced function.
  */
-export default function useDebounceNonReactive<T extends GenericFunction>(func: T, wait: number, options?: DebounceSettings): T {
-    return useDebounceNonReactiveImpl(func, wait, options) as T;
+export default function useDebounceNonReactive<T extends GenericFunction>(func: T, wait: number, options?: DebounceSettings): (...args: Parameters<T>) => void {
+    const funcRef = useRef<T>(func);
+    const debouncedFnRef = useRef<DebouncedFunc<(...args: Parameters<T>) => void> | undefined>(undefined);
+    const {leading, maxWait, trailing = true} = options ?? {};
+
+    useEffect(() => {
+        funcRef.current = func;
+    }, [func]);
+
+    useEffect(() => {
+        const debouncedFn = lodashDebounce(
+            (...args: Parameters<T>) => {
+                funcRef.current(...args);
+            },
+            wait,
+            {leading, maxWait, trailing},
+        );
+
+        debouncedFnRef.current = debouncedFn;
+
+        return () => {
+            debouncedFn.cancel();
+        };
+    }, [wait, leading, maxWait, trailing]);
+
+    return (...args: Parameters<T>) => {
+        debouncedFnRef.current?.(...args);
+    };
 }

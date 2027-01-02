@@ -10,17 +10,17 @@ type UseInitialSelectionOptions = {
 };
 
 /**
- * Non-generic implementation so OXC's React Compiler can memoize the hook.
- * OXC bails on type params inside hooks ("Unsupported declaration type for hoisting").
+ * Keeps an immutable snapshot of the initial selection for the current open/focus cycle.
+ * Callers can refresh the snapshot when a modal becomes visible or via screen focus.
  */
-function useInitialSelectionImpl(selection: unknown, options: UseInitialSelectionOptions = {}) {
+function useInitialSelection<T>(selection: T, options: UseInitialSelectionOptions = {}) {
     const {isVisible, resetOnFocus = false} = options;
     const [initialSelection, setInitialSelection] = useState(selection);
     const latestSelectionRef = useRef(selection);
     const previousIsVisibleRef = useRef(isVisible);
 
-    const updateInitialSelection = (nextSelection: unknown) => {
-        setInitialSelection((previousSelection: unknown) => (Object.is(previousSelection, nextSelection) ? previousSelection : nextSelection));
+    const updateInitialSelection = (nextSelection: T) => {
+        setInitialSelection((previousSelection: T) => (Object.is(previousSelection, nextSelection) ? previousSelection : nextSelection));
     };
 
     useEffect(() => {
@@ -49,14 +49,6 @@ function useInitialSelectionImpl(selection: unknown, options: UseInitialSelectio
     });
 
     return initialSelection;
-}
-
-/**
- * Keeps an immutable snapshot of the initial selection for the current open/focus cycle.
- * Callers can refresh the snapshot when a modal becomes visible or via screen focus.
- */
-function useInitialSelection<T>(selection: T, options: UseInitialSelectionOptions = {}) {
-    return useInitialSelectionImpl(selection, options) as T;
 }
 
 export default useInitialSelection;
