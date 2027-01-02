@@ -30,6 +30,9 @@ import {
     updateBusinessCentralSyncItems,
     updateBusinessCentralSyncReimbursedReports,
     updateBusinessCentralSyncTaxRates,
+    updateBusinessCentralSyncTravelBillingSettlements,
+    updateBusinessCentralTravelBillingPayableAccount,
+    updateBusinessCentralTravelBillingSettlementsBankAccount,
 } from '@src/libs/actions/connections/BusinessCentral';
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -578,6 +581,14 @@ describe('actions/connections/BusinessCentral', () => {
                 settingName: CONST.BUSINESS_CENTRAL_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
                 value: true,
             },
+            {
+                name: 'updateBusinessCentralTravelBillingPayableAccount',
+                update: () => updateBusinessCentralTravelBillingPayableAccount(MOCK_POLICY_ID, 'bank-2', 'bank-1'),
+                command: WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_TRAVEL_BILLING_PAYABLE_ACCOUNT,
+                parameters: {travelBillingPayableAccountID: 'bank-2'},
+                settingName: CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
+                value: 'bank-2',
+            },
         ];
 
         it.each(exportCases)('$name sends the request parameter the backend reads and optimistically updates the export config', ({update, command, parameters, settingName, value}) => {
@@ -817,6 +828,22 @@ describe('actions/connections/BusinessCentral', () => {
                 command: WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_SETTLEMENTS_BANK_ACCOUNT,
                 parameters: {settlementsBankAccountID: 'bank-2'},
                 settingName: CONST.BUSINESS_CENTRAL_CONFIG.SETTLEMENTS_BANK_ACCOUNT_ID,
+                value: 'bank-2',
+            },
+            {
+                name: 'updateBusinessCentralSyncTravelBillingSettlements',
+                update: () => updateBusinessCentralSyncTravelBillingSettlements(MOCK_POLICY_ID, true, false),
+                command: WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_SYNC_TRAVEL_BILLING_SETTLEMENTS,
+                parameters: {enabled: true},
+                settingName: CONST.BUSINESS_CENTRAL_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS,
+                value: true,
+            },
+            {
+                name: 'updateBusinessCentralTravelBillingSettlementsBankAccount',
+                update: () => updateBusinessCentralTravelBillingSettlementsBankAccount(MOCK_POLICY_ID, 'bank-2', 'bank-1'),
+                command: WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT,
+                parameters: {travelBillingSettlementsBankAccountID: 'bank-2'},
+                settingName: CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
                 value: 'bank-2',
             },
         ];

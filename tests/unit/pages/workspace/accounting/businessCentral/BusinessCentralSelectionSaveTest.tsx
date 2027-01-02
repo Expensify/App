@@ -24,7 +24,7 @@ jest.mock('@hooks/useCardFeeds', () => ({__esModule: true, default: () => [{rout
 jest.mock('@hooks/useCardsLists', () => ({__esModule: true, default: () => [{}]}));
 jest.mock('@hooks/useExpensifyCardFeeds', () => ({__esModule: true, default: () => ({feed: {}})}));
 jest.mock('@libs/CardFeedUtils', () => ({findMatchingCards: () => [{}]}));
-jest.mock('@libs/CardUtils', () => ({getCustomOrFormattedFeedName: () => 'Feed', isExpensifyCardFullySetUp: () => true}));
+jest.mock('@libs/CardUtils', () => ({getCardSettings: () => undefined, getCustomOrFormattedFeedName: () => 'Feed', isExpensifyCardFullySetUp: () => true}));
 jest.mock('@libs/Navigation/Navigation', () => ({__esModule: true, default: {goBack: jest.fn()}}));
 jest.mock('@libs/actions/connections/BusinessCentral', () => ({
     clearBusinessCentralErrorField: jest.fn(),

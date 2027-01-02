@@ -11285,6 +11285,12 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                     label: 'Compte de règlement de la Carte Expensify',
                     description: 'Choisissez votre compte de règlement et nous créerons le paiement dans Dynamics 365 Business Central.',
                 },
+                syncTravelBillingSettlements: 'Synchroniser les règlements de facturation de voyage consolidés',
+                travelBillingSettlementsBankAccount: {
+                    label: 'Compte de règlement de facturation de voyage consolidée',
+                    description: 'Choisissez votre compte de règlement et nous créerons le paiement dans Dynamics 365 Business Central.',
+                },
+                travelBillingPayableAccount: {label: 'Compte fournisseur de facturation de voyage consolidée'},
             },
             accountsDescription: 'Vos comptes Dynamics 365 Business Central seront importés en tant que catégories.',
             dimensionsImportAsTags: 'Toutes les dimensions Dynamics 365 Business Central sont importées en tant que tags',

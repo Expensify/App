@@ -8432,6 +8432,14 @@ const translations = {
                     label: 'Expensify Card settlement account',
                     description: "Choose your settlement account and we'll create the payment in Dynamics 365 Business Central.",
                 },
+                syncTravelBillingSettlements: 'Sync Consolidated Travel Billing settlements',
+                travelBillingSettlementsBankAccount: {
+                    label: 'Consolidated Travel Billing settlement account',
+                    description: "Choose your settlement account and we'll create the payment in Dynamics 365 Business Central.",
+                },
+                travelBillingPayableAccount: {
+                    label: 'Consolidated Travel Billing payable account',
+                },
             },
         },
         type: {

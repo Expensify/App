@@ -26,6 +26,9 @@ import type {
     UpdateBusinessCentralSyncItemsParams,
     UpdateBusinessCentralSyncReimbursedReportsParams,
     UpdateBusinessCentralSyncTaxRatesParams,
+    UpdateBusinessCentralSyncTravelBillingSettlementsParams,
+    UpdateBusinessCentralTravelBillingPayableAccountParams,
+    UpdateBusinessCentralTravelBillingSettlementsBankAccountParams,
 } from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
@@ -718,6 +721,48 @@ function updateBusinessCentralSettlementsBankAccount(
     write(WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_SETTLEMENTS_BANK_ACCOUNT, parameters, onyxData);
 }
 
+function updateBusinessCentralSyncTravelBillingSettlements(
+    policyID: string,
+    enabled: BusinessCentralSync['syncTravelInvoicingSettlements'],
+    oldEnabled?: BusinessCentralSync['syncTravelInvoicingSettlements'],
+) {
+    const onyxData = prepareBusinessCentralConfigSectionOnyxData(policyID, 'sync', CONST.BUSINESS_CENTRAL_CONFIG.SYNC_TRAVEL_BILLING_SETTLEMENTS, enabled, oldEnabled ?? null);
+    const parameters: UpdateBusinessCentralSyncTravelBillingSettlementsParams = {policyID, enabled};
+    write(WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_SYNC_TRAVEL_BILLING_SETTLEMENTS, parameters, onyxData);
+}
+
+function updateBusinessCentralTravelBillingSettlementsBankAccount(
+    policyID: string,
+    bankAccountID: BusinessCentralSync['travelInvoicingSettlementsBankAccountID'],
+    oldBankAccountID?: BusinessCentralSync['travelInvoicingSettlementsBankAccountID'],
+) {
+    const onyxData = prepareBusinessCentralConfigSectionOnyxData(
+        policyID,
+        'sync',
+        CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT_ID,
+        bankAccountID,
+        oldBankAccountID ?? null,
+    );
+    const parameters: UpdateBusinessCentralTravelBillingSettlementsBankAccountParams = {policyID, travelBillingSettlementsBankAccountID: bankAccountID};
+    write(WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_TRAVEL_BILLING_SETTLEMENTS_BANK_ACCOUNT, parameters, onyxData);
+}
+
+function updateBusinessCentralTravelBillingPayableAccount(
+    policyID: string,
+    bankAccountID: BusinessCentralExport['travelInvoicingPayableAccountID'],
+    oldBankAccountID?: BusinessCentralExport['travelInvoicingPayableAccountID'],
+) {
+    const onyxData = prepareBusinessCentralConfigSectionOnyxData(
+        policyID,
+        'export',
+        CONST.BUSINESS_CENTRAL_CONFIG.TRAVEL_BILLING_PAYABLE_ACCOUNT_ID,
+        bankAccountID,
+        oldBankAccountID ?? null,
+    );
+    const parameters: UpdateBusinessCentralTravelBillingPayableAccountParams = {policyID, travelBillingPayableAccountID: bankAccountID};
+    write(WRITE_COMMANDS.UPDATE_BUSINESS_CENTRAL_TRAVEL_BILLING_PAYABLE_ACCOUNT, parameters, onyxData);
+}
+
 export {
     connectToBusinessCentral,
     clearBusinessCentralErrorField,
@@ -744,6 +789,9 @@ export {
     updateBusinessCentralReimbursementBankAccount,
     updateBusinessCentralSyncExpensifyCardSettlements,
     updateBusinessCentralSettlementsBankAccount,
+    updateBusinessCentralSyncTravelBillingSettlements,
+    updateBusinessCentralTravelBillingSettlementsBankAccount,
+    updateBusinessCentralTravelBillingPayableAccount,
     updateBusinessCentralExportToMultipleAccounts,
     updateBusinessCentralCardProgramAccount,
 };
