@@ -21,6 +21,10 @@ const COPYABLE_ROW_SELECTOR = `[data-${CONST.COPYABLE_ROW_ELEMENT}=true]`;
 const COPYABLE_ROW_DATA_SET = {[CONST.COPYABLE_ROW_ELEMENT]: true} as const;
 const copyableRowContinuationAttribute = `data-${CONST.COPYABLE_ROW_CONTINUATION_ELEMENT}`;
 const listItemAttribute = `data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}`;
+const listItemMarkerAttribute = `data-${CONST.SELECTION_SCRAPER_LIST_ITEM_MARKER_ELEMENT}`;
+// A cloned range loses its ancestors. These are the ones replaceNodes needs back: data-testid names the Markdown
+// tag, and the list item row keeps a marker and its text on one line.
+const restoredAncestorSelector = `[${tagAttribute}], [${listItemAttribute}]`;
 
 function normalizeSelectedContent(content: globalThis.DocumentFragment) {
     const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
@@ -200,7 +204,10 @@ function selectionContainsTextOutsideCopyableRows(selection: Selection): boolean
     return false;
 }
 
-function getHTMLOfSelectedCopyableRows(selection: Selection): string {
+type CopyableRowLine = {row: globalThis.Element; content: globalThis.DocumentFragment};
+
+/** Returns one line of copied content per selected row. Empty when the selection covers a single cell or no row at all. */
+function getSelectedCopyableRowLines(selection: Selection): CopyableRowLine[] {
     const selectedRows: globalThis.Element[] = [];
     const selectedCopyableElementsByRow = new Map<globalThis.Element, Set<globalThis.Element>>();
 
@@ -228,10 +235,10 @@ function getHTMLOfSelectedCopyableRows(selection: Selection): string {
     const selectedCopyableElementCount = Array.from(selectedCopyableElementsByRow.values()).reduce((count, copyableElements) => count + copyableElements.size, 0);
     if (selectedCopyableElementCount <= 1) {
         // Single-cell selections should preserve the browser's exact selected text instead of forcing full-cell output.
-        return '';
+        return [];
     }
 
-    const lines = selectedRows
+    return selectedRows
         .map((row) => {
             const content = document.createDocumentFragment();
             for (const copyableElement of [row, ...Array.from(row.querySelectorAll(COPYABLE_TEXT_SELECTOR))]) {
@@ -252,14 +259,115 @@ function getHTMLOfSelectedCopyableRows(selection: Selection): string {
             return {row, content};
         })
         .filter(({content}) => !!content.textContent);
+}
 
-    if (lines.length === 0) {
-        return '';
+/** Clones the content of a range into the container, inside copies of the ancestors that replaceNodes needs. */
+function appendClonedRange(range: Range, container: globalThis.Element) {
+    // A range with nothing in it has no end to trim, and trimming one that sits at the start of the document would throw.
+    if (range.collapsed) {
+        return;
     }
 
-    const div = document.createElement('div');
-    replaceElementContentWithLines(div, lines);
-    return div.innerHTML;
+    while (range.endOffset === 0) {
+        range.setEndBefore(range.endContainer);
+    }
+
+    const clonedSelection = range.cloneContents();
+
+    // If clonedSelection has no text content this data has no meaning to us.
+    if (!clonedSelection.textContent) {
+        return;
+    }
+
+    let parent: globalThis.Element | null = null;
+    let child: globalThis.Node = clonedSelection;
+
+    // If selection starts and ends within same text node we use its parentNode. This is because we can't
+    // use closest function on a [Text](https://developer.mozilla.org/en-US/docs/Web/API/Text) node.
+    // We are selecting closest node because nodes with data-testid can be one of the parents of the actual node.
+    // Assuming we selected only "block" part of following html:
+    // <div className="..." style="..." data-testid="pre">
+    //     <div dir="auto" class="..." style="...">
+    //         this is block code
+    //     </div>
+    // </div>
+    // commonAncestorContainer: #text "this is block code"
+    // commonAncestorContainer.parentNode:
+    //     <div dir="auto" class="..." style="...">
+    //         this is block code
+    //     </div>
+    // and finally commonAncestorContainer.parentNode.closest('data-testid') is targeted dom.
+    if (range.commonAncestorContainer instanceof HTMLElement) {
+        parent = range.commonAncestorContainer.closest(restoredAncestorSelector);
+    } else {
+        parent = range.commonAncestorContainer.parentElement?.closest(restoredAncestorSelector) ?? null;
+    }
+
+    // Keep traversing up to clone all parents with 'data-testid' attribute, and every list item row. A selection
+    // inside one list item has that row as its common ancestor, so the clone would otherwise leave the row out.
+    while (parent) {
+        const cloned = parent.cloneNode();
+        cloned.appendChild(child);
+        child = cloned;
+
+        parent = parent.parentElement?.closest(restoredAncestorSelector) ?? null;
+    }
+
+    container.appendChild(child);
+}
+
+/**
+ * Copies a range that covers table rows and text outside them, such as a page title above a table.
+ * The text between rows is cloned like any other selection. Each row is written as the same single line it gets
+ * when only rows are selected. Cloning the rows too would put every cell on its own line.
+ */
+function appendRangeWithCopyableRows(range: Range, copyableRowLines: CopyableRowLine[], container: globalThis.Element) {
+    // A row inside another selected row is written together with the outer row, so only outer rows split the range.
+    const selectedRows = new Set(copyableRowLines.map(({row}) => row));
+    const linesByOuterRow = new Map<globalThis.Element, CopyableRowLine[]>();
+    for (const line of copyableRowLines) {
+        if (!range.intersectsNode(line.row)) {
+            continue;
+        }
+
+        let outerRow = line.row;
+        let ancestorRow = outerRow.parentElement?.closest(COPYABLE_ROW_SELECTOR);
+        while (ancestorRow) {
+            if (selectedRows.has(ancestorRow)) {
+                outerRow = ancestorRow;
+            }
+            ancestorRow = ancestorRow.parentElement?.closest(COPYABLE_ROW_SELECTOR);
+        }
+
+        const outerRowLines = linesByOuterRow.get(outerRow);
+        if (outerRowLines) {
+            outerRowLines.push(line);
+        } else {
+            linesByOuterRow.set(outerRow, [line]);
+        }
+    }
+
+    const textBetweenRows = range.cloneRange();
+    for (const [outerRow, lines] of linesByOuterRow) {
+        // Setting an end before the start collapses the range. That is what happens when the selection starts inside
+        // this row, and a collapsed range adds nothing.
+        textBetweenRows.setEndBefore(outerRow);
+        appendClonedRange(textBetweenRows, container);
+
+        // A line holds the cells from every range of the selection and is moved out when it is written. A later
+        // range that touches the same row must still skip over the row, but has nothing left to write.
+        const unwrittenLines = lines.filter(({content}) => content.hasChildNodes());
+        if (unwrittenLines.length > 0) {
+            const rowBlock = document.createElement('div');
+            replaceElementContentWithLines(rowBlock, unwrittenLines);
+            container.appendChild(rowBlock);
+        }
+
+        textBetweenRows.setStartAfter(outerRow);
+        textBetweenRows.setEnd(range.endContainer, range.endOffset);
+    }
+
+    appendClonedRange(textBetweenRows, container);
 }
 
 /**
@@ -280,10 +388,13 @@ const getHTMLOfSelection = (): string => {
         return window.getSelection()?.toString() ?? '';
     }
 
-    const selectedCopyableRowsHTML = getHTMLOfSelectedCopyableRows(selection);
-    if (selectedCopyableRowsHTML && !selectionContainsTextOutsideCopyableRows(selection)) {
+    const copyableRowLines = getSelectedCopyableRowLines(selection);
+    const hasTextOutsideCopyableRows = copyableRowLines.length > 0 && selectionContainsTextOutsideCopyableRows(selection);
+    if (copyableRowLines.length > 0 && !hasTextOutsideCopyableRows) {
         // Explicitly marked rows need normalized row text before generic selection cleanup.
-        return selectedCopyableRowsHTML;
+        const rowsContainer = document.createElement('div');
+        replaceElementContentWithLines(rowsContainer, copyableRowLines);
+        return rowsContainer.innerHTML;
     }
 
     const div = document.createElement('div');
@@ -299,49 +410,10 @@ const getHTMLOfSelection = (): string => {
     // range.
     for (let i = 0; i < selection.rangeCount; i++) {
         const range = selection.getRangeAt(i).cloneRange();
-
-        while (range.endOffset === 0) {
-            range.setEndBefore(range.endContainer);
-        }
-
-        const clonedSelection = range.cloneContents();
-
-        // If clonedSelection has no text content this data has no meaning to us.
-        if (clonedSelection.textContent) {
-            let parent: globalThis.Element | null = null;
-            let child: globalThis.Node = clonedSelection;
-
-            // If selection starts and ends within same text node we use its parentNode. This is because we can't
-            // use closest function on a [Text](https://developer.mozilla.org/en-US/docs/Web/API/Text) node.
-            // We are selecting closest node because nodes with data-testid can be one of the parents of the actual node.
-            // Assuming we selected only "block" part of following html:
-            // <div className="..." style="..." data-testid="pre">
-            //     <div dir="auto" class="..." style="...">
-            //         this is block code
-            //     </div>
-            // </div>
-            // commonAncestorContainer: #text "this is block code"
-            // commonAncestorContainer.parentNode:
-            //     <div dir="auto" class="..." style="...">
-            //         this is block code
-            //     </div>
-            // and finally commonAncestorContainer.parentNode.closest('data-testid') is targeted dom.
-            if (range.commonAncestorContainer instanceof HTMLElement) {
-                parent = range.commonAncestorContainer.closest(`[${tagAttribute}]`);
-            } else {
-                parent = range.commonAncestorContainer.parentElement?.closest(`[${tagAttribute}]`) ?? null;
-            }
-
-            // Keep traversing up to clone all parents with 'data-testid' attribute.
-            while (parent) {
-                const cloned = parent.cloneNode();
-                cloned.appendChild(child);
-                child = cloned;
-
-                parent = parent.parentElement?.closest(`[${tagAttribute}]`) ?? null;
-            }
-
-            div.appendChild(child);
+        if (hasTextOutsideCopyableRows) {
+            appendRangeWithCopyableRows(range, copyableRowLines, div);
+        } else {
+            appendClonedRange(range, div);
         }
     }
 
@@ -407,10 +479,15 @@ const replaceNodes = (dom: ChildNode, isChildOfEditorElement: boolean, isInsideM
         const isEditorChild = isChildOfEditorElement || !!dom.attribs?.[tagAttribute];
         const isMarkdownElement = markdownElements.has(clonedDom.name);
         const isInsideListItemChild = isInsideListItem || isListItem;
-        const transformedChildren = dom.children.map((c) => replaceNodes(c, isEditorChild, isMarkdownElement, isInsideListItemChild));
-        if (isListItem && transformedChildren.length > 1) {
+        const lastChildIndex = dom.children.length - 1;
+        const transformedChildren: ChildNode[] = [];
+        for (const [index, childNode] of dom.children.entries()) {
+            transformedChildren.push(replaceNodes(childNode, isEditorChild, isMarkdownElement, isInsideListItemChild));
             // The marker and its content are visually separated by layout padding, not whitespace in the DOM.
-            transformedChildren.splice(1, 0, new Text(' '));
+            // A marker selected on its own gets no space, so the copy does not end with one.
+            if (index < lastChildIndex && childNode instanceof Element && childNode.attribs?.[listItemMarkerAttribute] === 'true') {
+                transformedChildren.push(new Text(' '));
+            }
         }
         installTransformedChildren(clonedDom, transformedChildren);
         return clonedDom;

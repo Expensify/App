@@ -8299,6 +8299,7 @@ const CONST = {
     COPYABLE_ROW_ELEMENT: 'copyable-row',
     COPYABLE_ROW_CONTINUATION_ELEMENT: 'copyable-row-continuation',
     SELECTION_SCRAPER_LIST_ITEM_ELEMENT: 'selection-scraper-list-item',
+    SELECTION_SCRAPER_LIST_ITEM_MARKER_ELEMENT: 'selection-scraper-list-item-marker',
     MODERATION: {
         MODERATOR_DECISION_PENDING: 'pending',
         MODERATOR_DECISION_PENDING_HIDE: 'pendingHide',

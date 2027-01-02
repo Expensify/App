@@ -197,24 +197,104 @@ describe('SelectionScraper', () => {
         expect(getClipboardText(selectionHTML)).toBe('26 Paid Expense Report\nAug 27 Draft Expense');
     });
 
-    it('falls back to regular scraping when selected text extends outside copyable rows', () => {
+    it('keeps each row on one line when the selection also covers text outside the rows', () => {
+        // Given a heading above two table rows and a comment below them, where the cells are block elements like the real table cells
         createFixture(`
             <div>
+                <h1 id="title">Expenses</h1>
+                <div ${hiddenElementAttribute}="true">Type</div>
                 <div ${copyableRowAttribute}="true">
-                    <span id="amount" ${copyableTextAttribute}="true">$40.00</span>
-                    <span id="merchant" ${copyableTextAttribute}="true">APPLE TEST</span>
+                    <div id="amount" ${copyableTextAttribute}="true">$40.00</div>
+                    <div id="merchant" ${copyableTextAttribute}="true">APPLE TEST</div>
+                </div>
+                <div ${copyableRowAttribute}="true">
+                    <div ${copyableTextAttribute}="true">$12.00</div>
+                    <div ${copyableTextAttribute}="true">PLAIN SHOP</div>
                 </div>
                 <p id="comment">submitted a comment</p>
             </div>
         `);
 
-        selectText(getTextNode('amount'), 0, getTextNode('comment'), 'submitted a comment'.length);
-
+        // When the selection runs from the heading to the comment
+        selectText(getTextNode('title'), 0, getTextNode('comment'), 'submitted a comment'.length);
         const selectionHTML = SelectionScraper.getCurrentSelection();
-        expect(selectionHTML).toContain('$40.00');
-        expect(selectionHTML).toContain('APPLE TEST');
-        expect(selectionHTML).toContain('submitted a comment');
-        expect(selectionHTML).not.toBe('$40.00 APPLE TEST');
+
+        // Then the outside text is kept, the hidden header label is left out, and each row is still a single line, because
+        // cloning the rows like ordinary content would put every cell on its own line
+        expect(getClipboardText(selectionHTML)).toBe('Expenses\n$40.00 APPLE TEST\n$12.00 PLAIN SHOP\nsubmitted a comment');
+    });
+
+    it('copies only the selected part of the first and last row when the selection starts outside the rows', () => {
+        // Given a heading above two table rows
+        createFixture(`
+            <div>
+                <h1 id="heading">Expenses</h1>
+                <div ${copyableRowAttribute}="true">
+                    <div ${copyableTextAttribute}="true">$40.00</div>
+                    <div ${copyableTextAttribute}="true">APPLE TEST</div>
+                </div>
+                <div ${copyableRowAttribute}="true">
+                    <div id="lastAmount" ${copyableTextAttribute}="true">$12.00</div>
+                    <div ${copyableTextAttribute}="true">PLAIN SHOP</div>
+                </div>
+            </div>
+        `);
+
+        // When the selection ends in the middle of the first cell of the last row
+        selectText(getTextNode('heading'), 0, getTextNode('lastAmount'), '$12'.length);
+        const selectionHTML = SelectionScraper.getCurrentSelection();
+
+        // Then the last row holds only what was selected, because a row line must not add cells the user left out
+        expect(getClipboardText(selectionHTML)).toBe('Expenses\n$40.00 APPLE TEST\n$12');
+    });
+
+    it('copies the row line and the text after it when the selection starts inside a row', () => {
+        // Given a table row followed by a comment
+        createFixture(`
+            <div>
+                <div ${copyableRowAttribute}="true">
+                    <div id="startAmount" ${copyableTextAttribute}="true">$40.00</div>
+                    <div ${copyableTextAttribute}="true">APPLE TEST</div>
+                </div>
+                <p id="after">submitted a comment</p>
+            </div>
+        `);
+
+        // When the selection starts in the first cell, so there is no text in front of the row to copy
+        selectText(getTextNode('startAmount'), 0, getTextNode('after'), 'submitted a comment'.length);
+        const selectionHTML = SelectionScraper.getCurrentSelection();
+
+        // Then the row is written once, followed by the comment, because the empty part before the row must add nothing
+        expect(getClipboardText(selectionHTML)).toBe('$40.00 APPLE TEST\nsubmitted a comment');
+    });
+
+    it('writes nested rows under their outer row when the selection also covers text outside the rows', () => {
+        // Given a group row that holds its own cells and two expense rows, like a grouped expense list, below a heading
+        createFixture(`
+            <div>
+                <h1 id="groupTitle">Reports</h1>
+                <div ${copyableRowAttribute}="true">
+                    <div ${copyableTextAttribute}="true">Trip to Paris</div>
+                    <div ${copyableTextAttribute}="true">$52.00</div>
+                    <div ${copyableRowAttribute}="true">
+                        <div ${copyableTextAttribute}="true">Aug 26</div>
+                        <div ${copyableTextAttribute}="true">$40.00</div>
+                    </div>
+                    <div ${copyableRowAttribute}="true">
+                        <div ${copyableTextAttribute}="true">Aug 27</div>
+                        <div id="lastNested" ${copyableTextAttribute}="true">$12.00</div>
+                    </div>
+                </div>
+            </div>
+        `);
+
+        // When the selection runs from the heading to the last nested cell
+        selectText(getTextNode('groupTitle'), 0, getTextNode('lastNested'), '$12.00'.length);
+        const selectionHTML = SelectionScraper.getCurrentSelection();
+
+        // Then the group and each expense are one line each and no cell is copied twice, because the nested rows
+        // belong to the outer row and must not be cloned again as text between rows
+        expect(getClipboardText(selectionHTML)).toBe('Reports\nTrip to Paris $52.00\nAug 26 $40.00\nAug 27 $12.00');
     });
 
     it('serializes HTML children in SVG foreignObject with paired tags', () => {
@@ -269,20 +349,66 @@ describe('SelectionScraper', () => {
         expect(getClipboardText(selectionHTML)).toBe('Sep 10, 2026 at 4:42 PM\nadded nischay.extension@gmail.com as a member');
     });
 
-    it('keeps list markers beside their item text', () => {
-        // Given rendered list items whose marker and content are separate flex children
-        selectFixture(
-            `<div data-testid="report-actions-list">` +
-                `<div data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}="true"><div id="number">1.</div><div><div id="first">First item</div></div></div>` +
-                `<div data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}="true"><div id="bullet">•</div><div><div id="second">Second item</div></div></div>` +
-                `</div>`,
-        );
+    describe('list items', () => {
+        const listItemAttribute = `data-${CONST.SELECTION_SCRAPER_LIST_ITEM_ELEMENT}="true"`;
+        const markerAttribute = `data-${CONST.SELECTION_SCRAPER_LIST_ITEM_MARKER_ELEMENT}="true"`;
 
-        // When the list is copied
-        const selectionHTML = SelectionScraper.getCurrentSelection();
+        // The list renderers draw the marker and the item content as separate flex children of one row
+        const createList = () =>
+            createFixture(
+                `<div data-testid="report-actions-list">` +
+                    `<div ${listItemAttribute}><div id="number" ${markerAttribute}>1.</div><div><div><span id="firstStart">Click </span><span data-testid="strong">Create</span><span id="firstEnd"> to start</span></div></div></div>` +
+                    `<div ${listItemAttribute}><div id="bullet" ${markerAttribute}>•</div><div><div id="second">Second item</div></div></div>` +
+                    `</div>`,
+            );
 
-        // Then each marker stays on the same line as its item text
-        expect(getClipboardText(selectionHTML)).toBe('1. First item\n• Second item');
+        it('keeps list markers beside their item text', () => {
+            // Given a selection that covers two whole list items
+            createList();
+            selectText(getTextNode('number'), 0, getTextNode('second'), 'Second item'.length);
+
+            // When the list is copied
+            const selectionHTML = SelectionScraper.getCurrentSelection();
+
+            // Then each marker stays on the same line as its item text
+            expect(getClipboardText(selectionHTML)).toBe('1. Click Create to start\n• Second item');
+        });
+
+        it('keeps the marker beside the text when only one list item is selected', () => {
+            // Given a selection from the marker to the end of the same item, so the item row itself is the common ancestor of the range
+            createList();
+            selectText(getTextNode('bullet'), 0, getTextNode('second'), 'Second item'.length);
+
+            // When that single item is copied
+            const selectionHTML = SelectionScraper.getCurrentSelection();
+
+            // Then the marker is not split onto its own line, which is what happened when the row was left out of the copy
+            expect(getClipboardText(selectionHTML)).toBe('• Second item');
+        });
+
+        it('does not add a space inside the item text when the selection starts after the marker', () => {
+            // Given a selection of formatted item text that leaves the marker out
+            createList();
+            selectText(getTextNode('firstStart'), 0, getTextNode('firstEnd'), ' to start'.length);
+
+            // When the text is copied
+            const selectionHTML = SelectionScraper.getCurrentSelection();
+
+            // Then only the spaces of the original text remain, because the separator belongs after a marker and there is none here
+            expect(getClipboardText(selectionHTML)).toBe('Click Create to start');
+        });
+
+        it('copies a marker without a trailing space when the selection ends in it', () => {
+            // Given a selection that runs from the first item text into the marker of the second item and stops there
+            createList();
+            selectText(getTextNode('firstStart'), 0, getTextNode('bullet'), CONST.DOT_SEPARATOR.length);
+
+            // When it is copied, so the second row holds its marker and nothing after it
+            const selectionHTML = SelectionScraper.getCurrentSelection();
+
+            // Then nothing is appended to that marker, because there is no item text to separate it from
+            expect(getClipboardText(selectionHTML)).toBe('Click Create to start\n•');
+        });
     });
 
     it('strips copied content when the row wrapper carries the selection-scraper hidden marker', () => {

@@ -94,7 +94,12 @@ export default function SortableHeaderText({
 }: SearchTableHeaderColumnProps) {
     if (!isSortable) {
         return (
-            <View style={containerStyle}>
+            // A sortable heading is a pressable, which is already left out of copied selections. This one is plain text,
+            // so it needs the marker itself, or a selection that crosses the table header would copy its label.
+            <View
+                style={containerStyle}
+                dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
+            >
                 <SortableHeaderLabel
                     text={text}
                     icon={icon}
