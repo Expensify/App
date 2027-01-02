@@ -1,4 +1,4 @@
-function arraysEqual<T>(a: T[], b: T[]): boolean {
+function arraysEqual<T>(a: readonly T[], b: readonly T[]): boolean {
     if (a === b) {
         return true;
     }

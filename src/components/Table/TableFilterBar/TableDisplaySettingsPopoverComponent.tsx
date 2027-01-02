@@ -1,4 +1,6 @@
 import Button from '@components/Button';
+import CompactMenuContext from '@components/CompactMenuContext';
+import MenuItem from '@components/MenuItem';
 import MenuItemField from '@components/MenuItem/presets/MenuItemField';
 import ScrollView from '@components/ScrollView';
 import ListFilterWrapper from '@components/Search/FilterComponents/ListFilterViewWrapper';
@@ -10,6 +12,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import type {ActiveSorting} from '@components/Table/middlewares/sorting';
 import {useTableContext} from '@components/Table/TableContext';
 
+import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -91,12 +94,17 @@ function TableDisplaySettingsSortByPopup({columns, pendingSorting, setPendingSor
 export default function TableDisplaySettingsPopoverComponent({closeOverlay}: TableDisplaySettingsPopoverComponentProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
+    const icons = useMemoizedLazyExpensifyIcons(['Columns']);
     const {
         columns,
+        shouldUseNarrowTableLayout,
         activeSorting,
         initialSortColumn,
         initialSortOrder,
         isSortingChanged,
+        hasActiveCustomizedColumns,
+        onEditColumns,
+        onResetColumns,
         tableMethods: {updateSorting},
     } = useTableContext();
     const [selectedSetting, setSelectedSetting] = useState<'sortBy' | 'sortOrder' | null>(null);
@@ -137,6 +145,13 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
             order: activeSorting.order,
         });
         setSelectedSetting('sortBy');
+    };
+
+    const resetDisplaySettings = () => {
+        if (hasActiveCustomizedColumns) {
+            onResetColumns?.();
+        }
+        resetSorting(closeOverlay);
     };
 
     const closeSettingsOverlay = () => {
@@ -196,11 +211,32 @@ export default function TableDisplaySettingsPopoverComponent({closeOverlay}: Tab
                 sentryLabel={CONST.SENTRY_LABEL.SEARCH.FILTER_SORT_BY}
                 value={sortByTitle}
             />
-            {isSortingChanged && (
+            {!!onEditColumns && !shouldUseNarrowTableLayout && (
+                <CompactMenuContext.Provider value>
+                    <MenuItem.Root
+                        onPress={() => {
+                            closeOverlay();
+                            onEditColumns();
+                        }}
+                        accessibilityLabel={translate('search.editColumns')}
+                        sentryLabel={CONST.SENTRY_LABEL.TABLE.EDIT_COLUMNS}
+                    >
+                        <MenuItem.Row>
+                            <MenuItem.Leading>
+                                <MenuItem.IconNarrow src={icons.Columns} />
+                            </MenuItem.Leading>
+                            <MenuItem.Content>
+                                <MenuItem.Title>{translate('search.editColumns')}</MenuItem.Title>
+                            </MenuItem.Content>
+                        </MenuItem.Row>
+                    </MenuItem.Root>
+                </CompactMenuContext.Provider>
+            )}
+            {(isSortingChanged || hasActiveCustomizedColumns) && (
                 <View style={[styles.ph5, styles.mt2]}>
                     <Button
                         size={CONST.BUTTON_SIZE.MEDIUM}
-                        onPress={() => resetSorting(closeOverlay)}
+                        onPress={resetDisplaySettings}
                         sentryLabel={CONST.SENTRY_LABEL.TABLE.RESET_DISPLAY_BUTTON}
                     >
                         <Button.Text>{translate('common.reset')}</Button.Text>

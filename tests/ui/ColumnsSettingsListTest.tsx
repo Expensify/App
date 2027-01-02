@@ -3,6 +3,8 @@ import {fireEvent, render, screen} from '@testing-library/react-native';
 import ColumnsSettingsList from '@components/ColumnsSettingsList';
 import type {SearchCustomColumnIds} from '@components/Search/types';
 
+import {getSearchColumnTranslationKey} from '@libs/SearchUIUtils';
+
 import CONST from '@src/CONST';
 import IntlStore from '@src/languages/IntlStore';
 
@@ -10,6 +12,9 @@ import {NavigationContainer} from '@react-navigation/native';
 import React from 'react';
 
 import type * as TestHelper from '../utils/TestHelper';
+
+// Aliased because the jest.mock factory below declares its own translateLocal
+import {translateLocal as translateLabel} from '../utils/TestHelper';
 
 // The default locale context translates every label to an empty string, and the search matches labels.
 jest.mock('@hooks/useLocalize', () => {
@@ -36,7 +41,7 @@ function renderColumnsList({onSave = jest.fn(), isGrouped = false, currentColumn
                 currentColumns={currentColumns}
                 requiredColumns={new Set([CONST.SEARCH.TABLE_COLUMNS.TOTAL_AMOUNT])}
                 onSave={onSave}
-                type={CONST.SEARCH.DATA_TYPES.EXPENSE}
+                getColumnLabel={(column) => translateLabel(getSearchColumnTranslationKey(column, CONST.SEARCH.DATA_TYPES.EXPENSE))}
                 groupBy={isGrouped ? CONST.SEARCH.GROUP_BY.CATEGORY : undefined}
                 groupColumns={isGrouped ? GROUP_COLUMNS : undefined}
                 defaultGroupColumns={isGrouped ? GROUP_COLUMNS : undefined}
@@ -79,7 +84,7 @@ describe('ColumnsSettingsList search', () => {
         fireEvent.press(screen.getByText('Save'));
 
         // Then the save keeps both the earlier selection and the one made under the search
-        expect(onSave).toHaveBeenCalledWith([...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.MERCHANT]);
+        expect(onSave).toHaveBeenCalledWith([...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.MERCHANT], DEFAULT_COLUMNS);
     });
 
     it('shows a no results message when no column matches', () => {
@@ -132,7 +137,10 @@ describe('ColumnsSettingsList search', () => {
         fireEvent.press(screen.getByText('Save'));
 
         // Then the default expense columns the groups showed are saved with Merchant, instead of being dropped as if they were unchecked
-        expect(onSave).toHaveBeenCalledWith([CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL, ...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.MERCHANT]);
+        expect(onSave).toHaveBeenCalledWith(
+            [CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL, ...DEFAULT_COLUMNS, CONST.SEARCH.TABLE_COLUMNS.MERCHANT],
+            [CONST.SEARCH.TABLE_COLUMNS.GROUP_TOTAL, ...DEFAULT_COLUMNS],
+        );
     });
 });
 
@@ -158,6 +166,6 @@ describe('ColumnsSettingsList reset link', () => {
 
         // Then the reset brings back the defaults in their order and hides the link, so saving keeps the table as it was
         expect(screen.queryByText('Reset columns')).not.toBeOnTheScreen();
-        expect(onSave).toHaveBeenCalledWith(tableColumns);
+        expect(onSave).toHaveBeenCalledWith(tableColumns, tableColumns);
     });
 });

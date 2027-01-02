@@ -38,6 +38,7 @@ import useShouldDisplayButtonsInSeparateLine from '@hooks/useShouldDisplayButton
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 import useWorkspaceMembers from '@hooks/useWorkspaceMembers';
+import useWorkspaceTableColumns from '@hooks/useWorkspaceTableColumns';
 
 import {isConnectionInProgress, syncConnection} from '@libs/actions/connections';
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
@@ -70,7 +71,6 @@ import {isPersonalDetailsReady} from '@libs/OptionsListUtils';
 import {temporaryGetDisplayNameOrDefault} from '@libs/PersonalDetailsUtils';
 import {isPolicyReimburser} from '@libs/PolicyMemberRoleUtils';
 import {
-    areApprovalsEnabled,
     arePaymentsEnabled,
     canEditWorkspaceSettings as canEditWorkspaceSettingsUtil,
     canMemberAssignRole,
@@ -94,15 +94,14 @@ import {
     isPolicyOwner,
     canLeaveWorkspace,
     isSubmitPolicy,
-    isWorkspaceProvisionedForTravel,
     PAYER_ROLES,
-    shouldHideDynamicExternalWorkflowPeople,
 } from '@libs/PolicyUtils';
 import type {MemberEmailsToAccountIDs} from '@libs/PolicyUtils';
 import {getApproverAccountIDsOfOutstandingPolicyReports, getDisplayNameForParticipant} from '@libs/ReportUtils';
 import getShouldPopoverUseScrollView from '@libs/shouldPopoverUseScrollView';
 import {generateAccountID} from '@libs/UserUtils';
 import {getFirstApproverByMemberEmail, hasMultiLevelApprovalWorkflow} from '@libs/WorkflowUtils';
+import {getWorkspaceMembersColumns} from '@libs/WorkspaceMembersColumnsUtils';
 
 import {close} from '@userActions/Modal';
 import {dismissAddedWithPrimaryLoginMessages} from '@userActions/Policy/Policy';
@@ -188,6 +187,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const [invitedEmailsToAccountIDsDraft] = useOnyx(`${ONYXKEYS.COLLECTION.WORKSPACE_INVITE_MEMBERS_DRAFT}${policyID}`);
     const [memberBankAccounts] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_MEMBER_BANK_ACCOUNTS}${policyID}`);
     const {approvalWorkflows, enforcedApprovalWorkflows, approverPendingActionByMemberEmail, shouldUseApprovalWorkflowRules, rulesCollection} = useApprovalWorkflows(policy);
+    const {savedColumns, resetColumns} = useWorkspaceTableColumns(CONST.TABLES.WORKSPACE_CUSTOM_COLUMNS_TABLE_IDS.MEMBERS);
 
     const shouldShowMemberBankAccounts = isPolicyAdmin(policy) && arePaymentsEnabled(policy);
     const getWorkspaceMembersEvent = useEffectEvent(() => getWorkspaceMembers());
@@ -262,7 +262,6 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     const canManageMembers = isGroupPolicy(policy);
     const isLoading = !isOfflineAndNoMemberDataAvailable && (!arePersonalDetailsReady || isEmptyObject(policy?.employeeList));
 
-    const isProvisionedForTravel = isWorkspaceProvisionedForTravel(policy?.travelSettings);
     const canSelectMultiple = canWriteMembers && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : true);
 
     let confirmModalPrompt;
@@ -448,26 +447,25 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     };
 
     const invitedPrimaryToSecondaryLogins = invertObject(policy?.primaryLoginsInvited ?? {});
-    const isControlPolicyWithWideLayout = !shouldUseNarrowLayout && isControlPolicy(policy);
-    const isWideTableLayout = !shouldUseNarrowLayout && !isMediumScreenWidth;
-    const hasAnyCustomField1 = filteredMembers.some(({policyEmployee}) => !!policyEmployee.employeeUserID);
-    const hasAnyCustomField2 = filteredMembers.some(({policyEmployee}) => !!policyEmployee.employeePayrollID);
-    const shouldShowCustomField1Column = isControlPolicyWithWideLayout && hasAnyCustomField1;
-    const shouldShowCustomField2Column = isControlPolicyWithWideLayout && hasAnyCustomField2;
-    const shouldShowOfficeLocations = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS) && hasOfficeLocations(policy);
-    const shouldShowOfficeLocationColumn = !shouldUseNarrowLayout && shouldShowOfficeLocations;
+    const isOfficeLocationsBetaEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
+    const shouldShowOfficeLocations = isOfficeLocationsBetaEnabled && hasOfficeLocations(policy);
     const officeLocations = getAssignableOfficeLocations(policy, translate, localeCompare);
-    const shouldShowBankAccountColumn = !shouldUseNarrowLayout && !isMediumScreenWidth && shouldShowMemberBankAccounts;
     const isTravelMemberAccessBetaEnabled = isBetaEnabled(CONST.BETAS.TRAVEL_MEMBER_ACCESS);
-    const shouldShowTravelColumn = !shouldUseNarrowLayout && isProvisionedForTravel && isTravelMemberAccessBetaEnabled;
-
-    // Unlike the custom fields, this column applies to every workspace type, so it isn't gated on Control.
-    const isApprovalsEnabled = areApprovalsEnabled(policy);
     const firstApproverByMemberEmail = getFirstApproverByMemberEmail(enforcedApprovalWorkflows);
-    // A Dynamic External Workflow set to hide people takes the approval configuration off screen everywhere it is
-    // surfaced, so the column goes with it rather than showing approvers the workspace is hiding.
-    const shouldShowApproverColumn = isWideTableLayout && isApprovalsEnabled && !shouldHideDynamicExternalWorkflowPeople(policy) && !isEmptyObject(firstApproverByMemberEmail);
     const shouldUseOrdinalApproverLabel = hasMultiLevelApprovalWorkflow(enforcedApprovalWorkflows);
+    const {visibleColumns} = getWorkspaceMembersColumns({
+        policy,
+        members: filteredMembers,
+        firstApproverByMemberEmail,
+        isOfficeLocationsBetaEnabled,
+        isTravelMemberAccessBetaEnabled,
+        savedColumns,
+        shouldUseNarrowLayout,
+        isMediumScreenWidth,
+    });
+    const isApproverColumnVisible = visibleColumns.includes(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.APPROVER);
+    const isOfficeLocationColumnVisible = visibleColumns.includes(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.OFFICE_LOCATION);
+    const isTravelColumnVisible = visibleColumns.includes(CONST.TABLES.WORKSPACE_MEMBERS_COLUMNS.TRAVEL);
 
     // Submit workspaces have a flat role model where every member, including the owner, is an Editor.
     const isSubmitWorkspace = isSubmitPolicy(policy);
@@ -501,7 +499,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             !isCurrentUser &&
             canMemberAssignRole(policy, currentUserLogin ?? '', policyEmployee.role) &&
             (!isReimburser || selectablePayerRoles.some((payerRole) => payerRole !== policyEmployee.role));
-        const approver = shouldShowApproverColumn ? firstApproverByMemberEmail[login] : undefined;
+        const approver = isApproverColumnVisible ? firstApproverByMemberEmail[login] : undefined;
         const approverAccountID = approver ? resolveMemberAccountID(approver.email, policyMemberEmailsToAccountIDs) : undefined;
         const approverDisplayName = approver && Str.isSMSLogin(approver.displayName) ? formatPhoneNumber(approver.displayName) : (approver?.displayName ?? '');
         return {
@@ -518,7 +516,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             email: memberEmail,
             employeeUserID: policyEmployee.employeeUserID,
             employeePayrollID: policyEmployee.employeePayrollID,
-            officeLocationName: shouldShowOfficeLocationColumn ? getMemberOfficeLocation(officeLocations, policyEmployee.officeID)?.name : undefined,
+            officeLocationName: isOfficeLocationColumnVisible ? getMemberOfficeLocation(officeLocations, policyEmployee.officeID)?.name : undefined,
             hasBankAccount: !!memberBankAccounts?.[accountID],
             bankAccountLastFour: memberBankAccounts?.[accountID]?.bankAccountLastFour,
             isInteractive: !details.isOptimisticPersonalDetail,
@@ -527,14 +525,12 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                 accountID === policy?.ownerAccountID ||
                 accountID === session?.accountID ||
                 !canMemberManageMemberWithRole(policy, currentUserLogin ?? '', policyEmployee.role),
-            shouldShowEmployeeUserID: shouldShowCustomField1Column,
-            shouldShowEmployeePayrollID: shouldShowCustomField2Column,
             errors: getLatestErrorMessageField({errors: {...policyEmployee.errorFields?.categoryVisibility, ...policyEmployee.errors}}),
             pendingAction: policyEmployee.pendingAction ?? policyEmployee.pendingFields?.categoryVisibility ?? policyEmployee.pendingFields?.canUseTravel,
             disabled: isPendingDeleteOrError,
             canEditRole,
             onChangeRole: (newRole) => changeMemberRole(login, accountID, policyEmployee.role, newRole),
-            canUseTravel: shouldShowTravelColumn ? canMemberUseTravel(policy, login) : undefined,
+            canUseTravel: isTravelColumnVisible ? canMemberUseTravel(policy, login) : undefined,
             // A member without a loaded accountID would be sent to the server under an accountID it doesn't know
             canEditTravelAccess:
                 canChangeMemberTravelAccess(policy, policyEmployee, isTravelMemberAccessBetaEnabled) && !isSelectionModeActive && !isPendingDeleteOrError && hasKnownAccountID,
@@ -882,13 +878,11 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
                         rulesCollection={rulesCollection}
                         canSelectMembers={canWriteMembers}
                         selectedKeys={selectedEmployees}
-                        shouldShowCustomField1Column={shouldShowCustomField1Column}
-                        shouldShowCustomField2Column={shouldShowCustomField2Column}
-                        shouldShowApproverColumn={shouldShowApproverColumn}
+                        visibleColumns={visibleColumns}
+                        hasCustomizedColumns={!!savedColumns?.length}
+                        onEditColumns={() => Navigation.navigate(ROUTES.WORKSPACE_MEMBERS_COLUMNS_SETTINGS.getRoute(policyID))}
+                        onResetColumns={resetColumns}
                         shouldUseOrdinalApproverLabel={shouldUseOrdinalApproverLabel}
-                        shouldShowOfficeLocationColumn={shouldShowOfficeLocationColumn}
-                        shouldShowBankAccountColumn={shouldShowBankAccountColumn}
-                        shouldShowTravelColumn={shouldShowTravelColumn}
                         onRowSelectionChange={setSelectedEmployees}
                         headerComponent={tableHeaderComponent}
                         bulkActionOptions={canWriteMembers ? getBulkActionsButtonOptions() : undefined}

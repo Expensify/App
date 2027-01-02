@@ -35,7 +35,7 @@ jest.mock(
         ({onSave, onReset, shouldShowResetColumns}: Pick<ComponentProps<typeof ColumnsSettingsList>, 'onSave' | 'onReset' | 'shouldShowResetColumns'>) => (
             <>
                 <MockText
-                    onPress={() => onSave(['merchant', 'amount'])}
+                    onPress={() => onSave(['merchant', 'amount'], [])}
                     sentryLabel={mockSentryLabel}
                 >
                     Save columns

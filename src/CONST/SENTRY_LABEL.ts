@@ -1104,6 +1104,7 @@ const SENTRY_LABEL = {
         SORT_ORDER_FIELD: 'Table-SortOrderField',
         RESET_DISPLAY_BUTTON: 'Table-ResetDisplayButton',
         COLUMN_RESIZE_HANDLE: 'Table-ColumnResizeHandle',
+        EDIT_COLUMNS: 'Table-EditColumns',
     },
     RESIZE_HANDLE: {
         PANE: 'ResizeHandle-Pane',
