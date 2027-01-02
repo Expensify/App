@@ -31,20 +31,25 @@ import React, {useState} from 'react';
 function generatePerDiemUnits(perDiemDestination: string[], perDiemSubRate: string[], perDiemCurrency: string[], perDiemAmount: string[]) {
     const perDiemUnits: Record<string, Rate> = {};
     for (let i = 0; i < perDiemDestination.length; i++) {
-        perDiemUnits[perDiemDestination[i]] = perDiemUnits[perDiemDestination[i]] ?? {
-            customUnitRateID: perDiemDestination.at(i),
-            name: perDiemDestination.at(i),
+        const destination = (perDiemDestination.at(i) ?? '').trim();
+        const subRateName = (perDiemSubRate.at(i) ?? '').trim();
+        const parsedAmount = Number(perDiemAmount.at(i)?.toString().trim());
+        const safeAmount = Number.isFinite(parsedAmount) ? parsedAmount : 0;
+
+        perDiemUnits[destination] = perDiemUnits[destination] ?? {
+            customUnitRateID: destination,
+            name: destination,
             rate: 0,
             currency: perDiemCurrency.at(i),
             enabled: true,
             attributes: [],
             subRates: [],
         };
-        perDiemUnits[perDiemDestination[i]].subRates?.push({
+        perDiemUnits[destination].subRates?.push({
             id: generateCustomUnitID(),
-            name: perDiemSubRate.at(i) ?? '',
+            name: subRateName,
             // Use Math.round to avoid floating point errors when converting decimal amounts to cents (e.g., 16.4 * 100 = 1639.9999...)
-            rate: Math.round((Number(perDiemAmount.at(i)) ?? 0) * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET),
+            rate: Math.round(safeAmount * CONST.POLICY.CUSTOM_UNIT_RATE_BASE_OFFSET),
         });
     }
     return Object.values(perDiemUnits);
@@ -83,8 +88,9 @@ function ImportedPerDiemPage({route}: ImportedPerDiemPageProps) {
     const requiredColumns = columnRoles.filter((role) => role.isRequired).map((role) => role);
 
     const sanitizeCurrencyCode = (currencyCode: string) => {
-        if (currencyList[currencyCode]) {
-            return currencyCode;
+        const normalizedCurrencyCode = currencyCode?.toString().trim().toUpperCase();
+        if (normalizedCurrencyCode && currencyList[normalizedCurrencyCode]) {
+            return normalizedCurrencyCode;
         }
         // If the currency code is not found in the currency list, default to USD
         return CONST.CURRENCY.USD;
@@ -99,8 +105,30 @@ function ImportedPerDiemPage({route}: ImportedPerDiemPageProps) {
             errors.required = translate('spreadsheet.fieldNotMapped', missingRequiredColumns.text);
         } else {
             const duplicate = findDuplicateColumnLabel(columns, columnRoles);
+            const columnWithEmptyValues = requiredColumns.find((requiredColumn) => {
+                const columnIndex = columns.findIndex((column) => column === requiredColumn.value);
+                if (columnIndex === -1) {
+                    return false;
+                }
+                const columnData = spreadsheet?.data?.at(columnIndex) ?? [];
+                return columnData.some((value, index) => (!containsHeader || index > 0) && !value?.toString().trim());
+            });
+            const amountColumnIndex = columns.findIndex((column) => column === CONST.CSV_IMPORT_COLUMNS.AMOUNT);
+            const amountValues = amountColumnIndex !== -1 ? (spreadsheet?.data?.at(amountColumnIndex) ?? []) : [];
+            const hasInvalidAmount = amountValues.some((value, index) => {
+                if (containsHeader && index === 0) {
+                    return false;
+                }
+                const trimmedValue = value?.toString().trim() ?? '';
+                return !trimmedValue || !Number.isFinite(Number(trimmedValue));
+            });
+
             if (duplicate) {
                 errors.duplicates = translate('spreadsheet.singleFieldMultipleColumns', duplicate);
+            } else if (columnWithEmptyValues) {
+                errors.emptyValues = translate('spreadsheet.emptyMappedField', columnWithEmptyValues.text);
+            } else if (hasInvalidAmount) {
+                errors.invalidAmount = translate('common.error.invalidAmount');
             } else {
                 errors = {};
             }

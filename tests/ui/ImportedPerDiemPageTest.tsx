@@ -1,5 +1,7 @@
 import {act, render} from '@testing-library/react-native';
 
+import {CurrencyListContextProvider} from '@components/CurrencyListContextProvider';
+
 import {importPerDiemRates} from '@libs/actions/Policy/PerDiem';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
@@ -82,16 +84,18 @@ function getLastColumnsProps(): MockImportSpreadsheetColumnsProps | undefined {
     return mockImportSpreadsheetColumns.mock.lastCall?.at(0);
 }
 
-async function renderAndImport(policy: Policy) {
-    await Onyx.set(ONYXKEYS.IMPORTED_SPREADSHEET, SPREADSHEET);
+async function renderAndImport(policy: Policy, spreadsheet: ImportedSpreadsheet = SPREADSHEET) {
+    await Onyx.set(ONYXKEYS.IMPORTED_SPREADSHEET, spreadsheet);
     await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, policy);
     await waitForBatchedUpdatesWithAct();
 
     render(
-        <ImportedPerDiemPage
-            route={route}
-            navigation={navigation}
-        />,
+        <CurrencyListContextProvider>
+            <ImportedPerDiemPage
+                route={route}
+                navigation={navigation}
+            />
+        </CurrencyListContextProvider>,
     );
     await waitForBatchedUpdatesWithAct();
 
@@ -145,5 +149,107 @@ describe('ImportedPerDiemPage', () => {
         // Then the rates are sent to that unit and the missing unit error stays hidden
         expect(mockImportPerDiemRates).toHaveBeenCalledWith(POLICY_ID, PER_DIEM_CUSTOM_UNIT_ID, expect.any(Array), 1);
         expect(getLastColumnsProps()?.errors).not.toHaveProperty('missingPerDiemUnit');
+    });
+
+    it('blocks import with an invalidAmount error instead of sending NaN/null rates when an amount is non-numeric', async () => {
+        const policy: Policy = {
+            ...createRandomPolicy(Number(POLICY_ID), CONST.POLICY.TYPE.CORPORATE),
+            arePerDiemRatesEnabled: true,
+            customUnits: {
+                [PER_DIEM_CUSTOM_UNIT_ID]: {
+                    customUnitID: PER_DIEM_CUSTOM_UNIT_ID,
+                    name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                    enabled: true,
+                    rates: {},
+                },
+            },
+        };
+        const invalidAmountSpreadsheet: ImportedSpreadsheet = {
+            ...SPREADSHEET,
+            data: [
+                ['Destination', 'Germany'],
+                ['Subrate', 'Full day'],
+                ['Currency', 'EUR'],
+                ['Amount', '$28.00'],
+            ],
+        };
+
+        await renderAndImport(policy, invalidAmountSpreadsheet);
+
+        expect(getLastColumnsProps()?.errors).toHaveProperty('invalidAmount');
+        expect(mockImportPerDiemRates).not.toHaveBeenCalled();
+    });
+
+    it('blocks import with an emptyValues error when a required column has a blank cell', async () => {
+        const policy: Policy = {
+            ...createRandomPolicy(Number(POLICY_ID), CONST.POLICY.TYPE.CORPORATE),
+            arePerDiemRatesEnabled: true,
+            customUnits: {
+                [PER_DIEM_CUSTOM_UNIT_ID]: {
+                    customUnitID: PER_DIEM_CUSTOM_UNIT_ID,
+                    name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                    enabled: true,
+                    rates: {},
+                },
+            },
+        };
+        const blankCellSpreadsheet: ImportedSpreadsheet = {
+            ...SPREADSHEET,
+            data: [
+                ['Destination', 'Germany', '   '],
+                ['Subrate', 'Full day', 'Half day'],
+                ['Currency', 'EUR', 'EUR'],
+                ['Amount', '28', '14'],
+            ],
+        };
+
+        await renderAndImport(policy, blankCellSpreadsheet);
+
+        expect(getLastColumnsProps()?.errors).toHaveProperty('emptyValues');
+        expect(mockImportPerDiemRates).not.toHaveBeenCalled();
+    });
+
+    it('preserves lowercase and whitespace-padded currency codes instead of silently overwriting them to USD', async () => {
+        await Onyx.set(ONYXKEYS.CURRENCY_LIST, {
+            EUR: {symbol: '€', name: 'Euro', ISO4217: 'EUR'},
+            USD: {symbol: '$', name: 'US Dollar', ISO4217: 'USD'},
+        });
+        const policy: Policy = {
+            ...createRandomPolicy(Number(POLICY_ID), CONST.POLICY.TYPE.CORPORATE),
+            arePerDiemRatesEnabled: true,
+            customUnits: {
+                [PER_DIEM_CUSTOM_UNIT_ID]: {
+                    customUnitID: PER_DIEM_CUSTOM_UNIT_ID,
+                    name: CONST.CUSTOM_UNITS.NAME_PER_DIEM_INTERNATIONAL,
+                    enabled: true,
+                    rates: {},
+                },
+            },
+        };
+        const lowercaseCurrencySpreadsheet: ImportedSpreadsheet = {
+            ...SPREADSHEET,
+            data: [
+                ['Destination', ' Germany '],
+                ['Subrate', ' Full day '],
+                ['Currency', ' eur '],
+                ['Amount', ' 16.4 '],
+            ],
+        };
+
+        await renderAndImport(policy, lowercaseCurrencySpreadsheet);
+
+        expect(mockImportPerDiemRates).toHaveBeenCalledWith(
+            POLICY_ID,
+            PER_DIEM_CUSTOM_UNIT_ID,
+            [
+                expect.objectContaining({
+                    customUnitRateID: 'Germany',
+                    name: 'Germany',
+                    currency: 'EUR',
+                    subRates: [expect.objectContaining({name: 'Full day', rate: 1640})],
+                }),
+            ],
+            1,
+        );
     });
 });
