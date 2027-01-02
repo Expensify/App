@@ -143,8 +143,8 @@
 
   `LinearLayoutManager.updateLayoutParams` sends the measured size through `settleScrollbarOscillation` (web only, since native scrollbars overlay the content). We only call it a flicker when all of these are true, so a real resize is never mistaken for one:
 
-  1. **Two distinct values** in the last 8 rounded sizes. A drag passes through many widths, and rounding absorbs subpixel drift.
-  2. **At least 3 flips** between them. One toggle only flips twice. We keep 8 samples rather than 4 because the toggle can lag a frame, so the bounce is often `A,A,B,B`.
+  1. **Two distinct values** in the last 8 rounded size changes. A repeat of the last width does not advance the history, so a nested list that measures each width several times per commit still shows its flips. A width that holds for 8 renders in a row forgets the history, so toggles minutes apart never add up to a lock. A drag passes through many widths, and rounding absorbs subpixel drift.
+  2. **At least 3 flips** between them, which is 4 entries since neighbours always differ. One toggle only flips twice. Repeated measurements such as `A,A,A,B,B,B,A,A,A,B` count as `A,B,A,B`.
   3. **A scrollbar-sized gap**, at most 25px. Classic scrollbars are ~15-17px.
   4. **The current frame is on the smaller value**, so we lock to the width that's actually on screen.
 
@@ -158,7 +158,7 @@
 
   With the lock held, `boundedSize` stops changing, `recomputeLayouts` stops running and the re-renders stop. The trade-off: the flicker usually uses up the one allowed release, so the width stays put until the next real resize. A list that later stops needing a scrollbar keeps about 15px of empty space on the right. Patch 017 releases this stale lock when the footer changes height independently of width, while preserving the guard across parent renders, including recreated JSX.
 - Files changed: `dist/recyclerview/layout-managers/LinearLayoutManager.js` only.
-- Upstream PR/issue: https://github.com/Shopify/flash-list/issues/2334
+- Upstream PR/issue: [Scrollbar-induced layout loop](https://github.com/Shopify/flash-list/issues/2334), [upstream scrollbar oscillation guard](https://github.com/Shopify/flash-list/pull/2361)
 - E/App issue: https://github.com/Expensify/App/issues/91584, https://github.com/Expensify/App/issues/92263, https://github.com/Expensify/App/issues/95719
 - PR introducing patch: https://github.com/Expensify/App/pull/92520 (hardened for #95719)
 
@@ -248,3 +248,11 @@
 - Upstream PR/issue: N/A, fixes the focus restore added by patch `011`
 - E/App issue: https://github.com/Expensify/App/issues/107007
 - PR introducing patch: https://github.com/Expensify/App/pull/109241
+
+### [@shopify+flash-list+2.3.2+021+stop-layout-update-loops.patch](@shopify+flash-list+2.3.2+021+stop-layout-update-loops.patch)
+
+- Reason: Ports the upstream `LayoutPassGuard` to stop synchronous layout loops that patch 012 cannot settle, including wider jumps and more than two sizes. After 10 consecutive passes that add no rows, it stops remeasurement and allows one final layout commit. Progressive drawing that adds rows and new data reset the budget; a promise microtask resets it after the synchronous chain yields, even with fake timers. Both recycler re-renders and context layout requests are guarded; a layout request that arrives while the guard is tripped is dropped rather than queued, so a header resize or a nested child finishing in that window waits for the next layout trigger, as upstream does. The existing pending-child handling from patch 005 is preserved.
+- Files changed: `dist/recyclerview/RecyclerView.js`, `dist/recyclerview/helpers/LayoutPassGuard.js`, `dist/recyclerview/helpers/LayoutPassGuard.d.ts`, `src/recyclerview/RecyclerView.tsx`, `src/recyclerview/helpers/LayoutPassGuard.ts`.
+- Upstream PR/issue: [Layout loop with the same stack](https://github.com/Shopify/flash-list/issues/2573), [LayoutPassGuard implementation](https://github.com/Shopify/flash-list/pull/2574) (ported from `b553f5b28e5e580fdc4259a66ca4f909103d59bd` while the PR was still open, so check what merged before the next bump). Related: [scrollbar-induced layout loop](https://github.com/Shopify/flash-list/issues/2334), [scrollbar oscillation guard](https://github.com/Shopify/flash-list/pull/2361).
+- E/App issue: https://github.com/Expensify/App/issues/110060
+- PR introducing patch: https://github.com/Expensify/App/pull/111706

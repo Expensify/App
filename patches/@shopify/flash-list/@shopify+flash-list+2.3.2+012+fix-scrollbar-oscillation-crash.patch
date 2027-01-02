@@ -2,7 +2,7 @@ diff --git a/node_modules/@shopify/flash-list/dist/recyclerview/layout-managers/
 index 12375d9..bfc3ee2 100644
 --- a/node_modules/@shopify/flash-list/dist/recyclerview/layout-managers/LinearLayoutManager.js
 +++ b/node_modules/@shopify/flash-list/dist/recyclerview/layout-managers/LinearLayoutManager.js
-@@ -1,4 +1,13 @@
+@@ -1,4 +1,15 @@
 +import { Platform } from "react-native";
  import { RVLayoutManager, } from "./LayoutManager";
 +// How many recent widths we keep while watching for a scrollbar flicker.
@@ -13,19 +13,23 @@ index 12375d9..bfc3ee2 100644
 +const SCROLLBAR_OSCILLATION_TOLERANCE = 25;
 +// How many times we trust the wider width before we keep the lock instead.
 +const MAX_LOCK_RELEASE_CYCLES = 1;
++// A width that holds this many renders in a row isn't flickering, so older flips are forgotten.
++const STABLE_MEASUREMENTS_TO_FORGET_FLIPS = BOUNDED_SIZE_HISTORY_LENGTH;
  /**
   * LinearLayoutManager implementation that arranges items in a single row or column.
   * Supports both horizontal and vertical layouts with dynamic item sizing.
-@@ -10,6 +19,8 @@ export class RVLinearLayoutManagerImpl extends RVLayoutManager {
+@@ -10,6 +21,10 @@
          this.hasSize = false;
          /** Height of the tallest item */
          this.tallestItemHeight = 0;
 +        /** How many times the scrollbar lock has been released for the current pair of widths */
 +        this.scrollbarLockReleases = 0;
++        /** How many renders in a row measured the same width */
++        this.stableMeasurements = 0;
          this.boundedSize = this.horizontal
              ? params.windowSize.height
              : params.windowSize.width;
-@@ -23,9 +34,15 @@ export class RVLinearLayoutManagerImpl extends RVLayoutManager {
+@@ -23,9 +38,15 @@
          const prevHorizontal = this.horizontal;
          super.updateLayoutParams(params);
          const oldBoundedSize = this.boundedSize;
@@ -42,11 +46,10 @@ index 12375d9..bfc3ee2 100644
          if (oldBoundedSize !== this.boundedSize ||
              prevHorizontal !== this.horizontal) {
              if (this.layouts.length > 0) {
-@@ -35,6 +52,81 @@ export class RVLinearLayoutManagerImpl extends RVLayoutManager {
-             }
+@@ -36,6 +57,88 @@
          }
      }
-+    /**
+     /**
 +     * Web only. Stops the re-layout loop caused by a scrollbar that keeps showing and hiding.
 +     *
 +     * The list measures its width without the scrollbar, so each toggle changes the width, which
@@ -91,6 +94,18 @@ index 12375d9..bfc3ee2 100644
 +            this.recentBoundedSizes = undefined;
 +        }
 +        const history = ((_a = this.recentBoundedSizes) !== null && _a !== void 0 ? _a : (this.recentBoundedSizes = []));
++        if (history[history.length - 1] === size) {
++            // A repeat doesn't advance the history, so a list that measures each width several times
++            // per commit (a nested list does) still shows its flips. A width that holds for a while
++            // means the earlier flips are over, and keeping them would lock on the next real toggle.
++            this.stableMeasurements++;
++            if (this.stableMeasurements >= STABLE_MEASUREMENTS_TO_FORGET_FLIPS) {
++                this.recentBoundedSizes = undefined;
++                this.stableMeasurements = 0;
++            }
++            return measuredBoundedSize;
++        }
++        this.stableMeasurements = 0;
 +        history.push(size);
 +        if (history.length > BOUNDED_SIZE_HISTORY_LENGTH) {
 +            history.shift();
@@ -100,13 +115,8 @@ index 12375d9..bfc3ee2 100644
 +            Math.abs(distinctSizes[0] - distinctSizes[1]) > SCROLLBAR_OSCILLATION_TOLERANCE) {
 +            return measuredBoundedSize;
 +        }
-+        let flips = 0;
-+        for (let i = 1; i < history.length; i++) {
-+            if (history[i] !== history[i - 1]) {
-+                flips++;
-+            }
-+        }
-+        if (flips < MIN_OSCILLATION_FLIPS) {
++        // Neighbours always differ, so every entry past the first is a flip.
++        if (history.length - 1 < MIN_OSCILLATION_FLIPS) {
 +            return measuredBoundedSize;
 +        }
 +        const smaller = Math.min(distinctSizes[0], distinctSizes[1]);
@@ -121,6 +131,7 @@ index 12375d9..bfc3ee2 100644
 +        ];
 +        return smaller;
 +    }
-     /**
++    /**
       * Processes layout information for items, updating their dimensions.
       * For horizontal layouts, also normalizes heights of items.
+      * @param layoutInfo Array of layout information for items
