@@ -117,11 +117,25 @@ function PersonalDetailsByLoginWrapper({children}: {children: ReactNode}) {
     return React.createElement(PersonalDetailsByLoginContext.Provider, {value: {subscribe: () => () => {}, getSnapshot: () => PERSONAL_DETAILS_BY_LOGIN}}, children);
 }
 
-/** Renders a submission hook and presses confirm once, the way the orchestrator would. */
-async function renderAndSubmit(useSubmission: () => SubmissionHandle, shouldHandleNavigation: boolean, betas?: Beta[], locationPermissionGranted = false) {
+/**
+ * Renders a submission hook and presses confirm once, the way the orchestrator would.
+ * `beforeSubmit` runs after the hook has mounted, to change Onyx while the confirmation page is open.
+ */
+async function renderAndSubmit(
+    useSubmission: () => SubmissionHandle,
+    shouldHandleNavigation: boolean,
+    betas?: Beta[],
+    locationPermissionGranted = false,
+    beforeSubmit?: () => Promise<void>,
+) {
     const wrapper = ({children}: {children: ReactNode}) => React.createElement(BetasContext.Provider, {value: betas}, React.createElement(PersonalDetailsByLoginWrapper, null, children));
     const {result} = renderHook(useSubmission, {wrapper});
     await waitForBatchedUpdatesWithAct();
+
+    if (beforeSubmit) {
+        await act(beforeSubmit);
+        await waitForBatchedUpdatesWithAct();
+    }
 
     await act(async () => {
         result.current.createTransaction({locationPermissionGranted, shouldHandleNavigation});
