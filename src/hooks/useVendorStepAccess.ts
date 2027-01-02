@@ -37,14 +37,14 @@ function useVendorStepAccess({action, iouType, reportActionID, report, parentRep
 
     const isVendorMatchingBetaEnabled = isBetaEnabled(CONST.BETAS.VENDOR_MATCHING);
     const isFeatureAvailable = hasVendorFeature(policy, isVendorMatchingBetaEnabled);
-    const canCreateVendor = canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
+    // In-picker vendor creation requires a saved transactionID so the backend can bind the created vendor's real externalID.
+    const canCreateVendor = action === CONST.IOU.ACTION.EDIT && canCreatePolicyVendor(policy, currentUserPersonalDetails.email);
     const integrationName = getVendorCreationIntegrationName(policy, translate);
 
-    // Vendor is scoped to non-reimbursable workspace expenses. Block reimbursable, invoice, or self-DM tracked expenses.
-    const isReimbursable = !!transaction?.reimbursable;
+    // Block invoice and self-DM track access because those flows do not use expense-level vendors.
     const isInvoice = iouType === CONST.IOU.TYPE.INVOICE;
-    const isTrackExpense = iouType === CONST.IOU.TYPE.TRACK || isExpenseUnreported(transaction) || isSelfDM(parentReport) || isSelfDM(report);
-    const shouldShowNotFoundPage = isNotFoundInIOUStep || !isFeatureAvailable || (requireCanCreate && !canCreateVendor) || isReimbursable || isInvoice || isTrackExpense;
+    const isTrackExpense = iouType === CONST.IOU.TYPE.TRACK || isExpenseUnreported(transaction) || (action !== CONST.IOU.ACTION.CREATE && (isSelfDM(parentReport) || isSelfDM(report)));
+    const shouldShowNotFoundPage = isNotFoundInIOUStep || !isFeatureAvailable || (requireCanCreate && !canCreateVendor) || isInvoice || isTrackExpense;
 
     return {
         isFeatureAvailable,
