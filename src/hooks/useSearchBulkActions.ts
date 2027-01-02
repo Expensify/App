@@ -20,10 +20,11 @@ import type {BulkPaySelectionData, PaymentData, SearchColumnType, SearchQueryJSO
 
 import {getAccountingIntegrationDisplayName, getExportLabelForConnection, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {payBill} from '@libs/actions/BillPay';
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {exportReceiptsToZip, exportReportsToPDF} from '@libs/actions/Export';
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
-import {getBankAccountToSetUpBeforePaying, payInvoice, payMoneyRequest} from '@libs/actions/IOU/PayMoneyRequest';
+import {getBankAccountToSetUpBeforePaying, payInvoice, payMoneyRequest, savePreferredPaymentMethod} from '@libs/actions/IOU/PayMoneyRequest';
 import type {PayMoneyRequestFunctionParams} from '@libs/actions/IOU/PayMoneyRequest';
 import {approveMoneyRequest} from '@libs/actions/IOU/ReportWorkflow';
 import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
@@ -53,6 +54,7 @@ import {
     queueBulkDeleteReports,
     queueBulkMarkAsExported,
     queueBulkPayReports,
+    queueBulkPaySelectedReports,
     queueBulkExpenseAction,
     queueBulkSubmitReports,
     queueExportSearchItemsToCSV,
@@ -93,7 +95,9 @@ import {
     getAllPolicyExpenseChatReportActions,
     getIntegrationIcon,
     INTEGRATION_ICON_NAMES,
+    getReimbursableTotal,
     getReportOrDraftReport,
+    hasHeldExpenses,
     hasViolations as hasViolationsReportUtils,
     isAllowedToApproveExpenseReport,
     isArchivedReport,
@@ -177,6 +181,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable react-hooks/refs -- Refs in this hook are used inside callbacks that capture stable references; the lint rule flags false positives for these patterns */
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
@@ -185,6 +190,7 @@ import Onyx from 'react-native-onyx';
 
 import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
+import useActionLoadingReportIDs from './useActionLoadingReportIDs';
 import useAllReportsTransactionsAndViolations from './useAllReportsTransactionsAndViolations';
 import useAllTransactions from './useAllTransactions';
 import useBulkPayOptions from './useBulkPayOptions';
@@ -342,6 +348,34 @@ type ShouldShowBulkDuplicateParams = {
     searchData: SearchResults['data'] | undefined;
 };
 
+/**
+ * Returns the amount shown for each report when one request can pay them all, keyed by reportID. The backend's bulk pay takes only expense reports with
+ * nothing on hold, paid the same way, through the bank account the user picked or each report's workspace bank account.
+ */
+function getAmountsForBulkPay(payments: PayMoneyRequestFunctionParams[], pickedBankAccountID: number | undefined): Record<string, number> | undefined {
+    const paymentType = payments.at(0)?.paymentType;
+    const amountsByReportID: Record<string, number> = {};
+    for (const payment of payments) {
+        const {iouReport, policy, methodID} = payment;
+        const isSupportedPayment =
+            payment.paymentType === CONST.IOU.PAYMENT_TYPE.ELSEWHERE ||
+            (payment.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA && (pickedBankAccountID !== undefined || methodID === policy?.achAccount?.bankAccountID));
+        if (
+            !iouReport?.reportID ||
+            !isExpenseReportUtil(iouReport) ||
+            !isSupportedPayment ||
+            payment.paymentType !== paymentType ||
+            !!payment.paymentPolicyID ||
+            hasHeldExpenses(payment.iouReportTransactions)
+        ) {
+            return undefined;
+        }
+        amountsByReportID[iouReport.reportID] = Math.abs(getReimbursableTotal(iouReport));
+    }
+
+    return amountsByReportID;
+}
+
 function areIncludedSubmitPolicyTransactions(selectedTransactions: SelectedTransactions, selectedReports: SelectedReports[], allPolicies: OnyxCollection<Policy>): boolean {
     return selectedReports.length > 0
         ? selectedReports.some((report) => isSubmitPolicy(allPolicies?.[`${ONYXKEYS.COLLECTION.POLICY}${report.policyID}`]))
@@ -482,6 +516,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {accountID, email, login: currentUserLogin, localCurrencyCode} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const {activePolicyID, activePolicy, defaultWorkspaceName} = usePaymentContext();
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
@@ -606,6 +641,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const selectedReportIDs = Object.values(selectedReports)
         .map((report) => report.reportID)
         .filter((reportID) => reportID !== undefined);
+
+    const actionLoadingReportIDs = useActionLoadingReportIDs();
+    const isActionRunningOnSelection =
+        !isOffline &&
+        [...selectedReportIDs, ...selectedTransactionReportIDs].some((reportID) => actionLoadingReportIDs.has(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`));
 
     // Reports with no expenses have nothing to export, so every export flow blocks them instead of producing an empty file.
     const emptyReports = useMemo(
@@ -1965,7 +2005,20 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
             // One report with an expense in another currency than the bank account is enough to show every report with its quote before paying
             const shouldConfirmWiseQuotes = expensePayments.some((params) => shouldConfirmWiseQuoteBeforePaying(params));
-            if (!shouldConfirmWiseQuotes) {
+            // The bulk action's status modal can't list the reports another modal explains
+            const canUseBulkAction = canQueueBulkAction(expensePayments.length, isActingAsDelegate) && !shouldConfirmWiseQuotes && !bankAccountFollowedForGlobalReimbursements;
+            const isPayingEveryReport = reportNamesNeedingGlobalReimbursements.size === 0 && bankPaySkippedReportsByID.size === 0;
+            const amountsByReportID = canUseBulkAction && isPayingEveryReport ? getAmountsForBulkPay(expensePayments, expenseReportBankAccountID) : undefined;
+            if (amountsByReportID) {
+                const isBankPayment = expensePayments.at(0)?.paymentType === CONST.IOU.PAYMENT_TYPE.VBBA;
+                queueBulkPaySelectedReports(amountsByReportID, isBankPayment ? {paymentType: CONST.IOU.PAYMENT_TYPE.VBBA, bankAccountID: expenseReportBankAccountID} : undefined);
+
+                // The backend saves the last used payment method but doesn't send it back
+                for (const {iouReport, paymentType} of expensePayments) {
+                    savePreferredPaymentMethod(iouReport?.policyID, paymentType, CONST.LAST_PAYMENT_METHOD.EXPENSE);
+                }
+                paidReportCount += expensePayments.length;
+            } else if (!shouldConfirmWiseQuotes) {
                 payExpenseReports();
                 paidReportCount += expensePayments.length;
             }
@@ -2065,6 +2118,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             currentSearchKey,
             searchResults?.data,
             delegateAccountID,
+            isActingAsDelegate,
             isTrackIntentUser,
             getCurrencyDecimals,
             getCurrencySymbol,
@@ -3316,6 +3370,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             return buildResult(deletedTransactionOptions);
         }
 
+        // Another action on these reports has to wait for the one that is still running.
+        if (isActionRunningOnSelection) {
+            return buildResult([exportButtonOption]);
+        }
+
         // Edit multiple, Merge and Download receipts act only on loaded expenses, so they would leave out a group entry's unloaded ones, though not a cash back row's, since it holds none.
         const hasGroupEntrySelected = selectedTransactionsKeys.some((key) => {
             if (!isGroupEntry(key)) {
@@ -3822,6 +3881,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         showReportPDFDownloadModal,
         getPersonalDetailsByLogin,
         canMoveSelectedTransactions,
+        isActionRunningOnSelection,
     ]);
 
     // When the dropdown surfaces the export options directly there is no "Export" row above them, so on its own the

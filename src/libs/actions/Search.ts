@@ -2814,6 +2814,16 @@ function queueBulkPayReports(jsonQuery: string, bankPayment?: {paymentType: Paym
     write(WRITE_COMMANDS.QUEUE_BULK_PAY_REPORTS, {jsonQuery, bulkActionID, ...bankPayment}, onyxData);
 }
 
+/**
+ * Queues a payment for each of the given reports in one request, keyed by reportID with the amount shown for it. The ones that can't be paid are listed as failed.
+ * With a bank payment it pays through the bank account, otherwise it marks the reports as paid.
+ */
+function queueBulkPaySelectedReports(amountsByReportID: Record<string, number>, bankPayment?: {paymentType: PaymentMethodType; bankAccountID?: number}) {
+    const reportIDs = Object.keys(amountsByReportID);
+    const {bulkActionID, onyxData} = buildBulkActionOnyxData(CONST.SEARCH.BULK_ACTION_TYPES.PAY, bankPayment?.paymentType, reportIDs);
+    write(WRITE_COMMANDS.QUEUE_BULK_PAY_REPORTS, {reportIDList: reportIDs.join(','), amountsByReportID: JSON.stringify(amountsByReportID), bulkActionID, ...bankPayment}, onyxData);
+}
+
 type BulkExpenseActionType = typeof CONST.SEARCH.BULK_ACTION_TYPES.HOLD | typeof CONST.SEARCH.BULK_ACTION_TYPES.UNHOLD | typeof CONST.SEARCH.BULK_ACTION_TYPES.REJECT;
 
 /**
@@ -3360,6 +3370,7 @@ export {
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,
     queueBulkPayReports,
+    queueBulkPaySelectedReports,
     queueBulkApproveReports,
     queueBulkUnapproveReports,
     queueBulkSubmitReports,

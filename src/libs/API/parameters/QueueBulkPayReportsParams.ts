@@ -4,7 +4,13 @@ import type {PaymentMethodType} from '@src/types/onyx/OriginalMessage';
 
 type QueueBulkPayReportsParams = {
     /** Serialized search query describing every report to pay, so the backend can page through all matches instead of relying on a client-side list */
-    jsonQuery: SearchQueryString;
+    jsonQuery?: SearchQueryString;
+
+    /** Comma-separated IDs of the selected reports to pay, sent instead of jsonQuery */
+    reportIDList?: string;
+
+    /** JSON object with the amount shown for each selected report, so the backend doesn't pay a report whose total changed */
+    amountsByReportID?: string;
 
     /** ID of the bulk action record the backend updates as the payments finish */
     bulkActionID: string;
