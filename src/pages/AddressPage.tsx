@@ -4,11 +4,10 @@ import DelegateNoAccessWrapper from '@components/DelegateNoAccessWrapper';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
 
+import useEditedAddress from '@hooks/useEditedAddress';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
-import getAddressPartChange from '@libs/AddressUtils';
-import {getCountryCode} from '@libs/CountryUtils';
 import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import Navigation from '@libs/Navigation/Navigation';
 import type {BackToParams} from '@libs/Navigation/types';
@@ -17,13 +16,12 @@ import type {FormOnyxValues} from '@src/components/Form/types';
 import type {Country} from '@src/CONST';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import INPUT_IDS from '@src/types/form/HomeAddressForm';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
 import type {ReactNode} from 'react';
 import type {OnyxEntry} from 'react-native-onyx';
 
-import React, {useEffect, useState} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 type AddressPageProps = ForwardedFSClassProps & {
@@ -54,49 +52,12 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
     const [street1, legacyStreet2] = street ? street.split('\n') : [undefined, undefined];
     // nullish coalescing cannot be used if explicit line 2 can be an empty string
     const street2 = address?.street2 || legacyStreet2;
-    const [currentCountry, setCurrentCountry] = useState(address?.country ?? defaultCountry);
-    const [state, setState] = useState(address?.state);
-    const [city, setCity] = useState(address?.city);
-    const [zipcode, setZipcode] = useState(address?.zip);
-
-    useEffect(() => {
-        if (!address) {
-            return;
-        }
-        setState(address.state);
-        setCurrentCountry(address.country);
-        setCity(address.city);
-        setZipcode(address.zip);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [address?.state, address?.country, address?.city, address?.zip]);
-
-    const handleAddressChange = (value: unknown, key: unknown) => {
-        const addressPartChange = getAddressPartChange(value, key);
-        if (!addressPartChange) {
-            return;
-        }
-        const {key: addressPartKey, value: addressPart} = addressPartChange;
-
-        if (addressPartKey === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
-            setCurrentCountry(getCountryCode(addressPart) ?? '');
-            setState('');
-            setCity('');
-            setZipcode('');
-            return;
-        }
-        if (addressPartKey === INPUT_IDS.STATE) {
-            setState(addressPart);
-            setCity('');
-            setZipcode('');
-            return;
-        }
-        if (addressPartKey === INPUT_IDS.CITY) {
-            setCity(addressPart);
-            setZipcode('');
-            return;
-        }
-        setZipcode(addressPart);
-    };
+    const {country, state, city, zip, onAddressChanged, followedInputIDs} = useEditedAddress({
+        country: address?.country ?? defaultCountry,
+        state: address?.state,
+        city: address?.city,
+        zip: address?.zip,
+    });
 
     return (
         <ScreenWrapper
@@ -118,12 +79,13 @@ function AddressPage({title, address, updateAddress, isLoadingApp = true, backTo
                         onSubmit={updateAddress}
                         submitButtonText={translate('common.save')}
                         city={city}
-                        country={currentCountry}
-                        onAddressChanged={handleAddressChange}
+                        country={country}
+                        onAddressChanged={onAddressChanged}
                         state={state}
                         street1={street1}
                         street2={street2}
-                        zip={zipcode}
+                        followedInputIDs={followedInputIDs}
+                        zip={zip}
                         shouldRequireZip={shouldRequireZip}
                         forwardedFSClass={forwardedFSClass}
                     >

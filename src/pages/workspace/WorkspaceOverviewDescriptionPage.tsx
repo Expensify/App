@@ -22,7 +22,7 @@ import updateMultilineInputRange from '@libs/updateMultilineInputRange';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
-import React, {useRef, useState} from 'react';
+import React, {useRef} from 'react';
 import {Keyboard, View} from 'react-native';
 
 import type {WithPolicyProps} from './withPolicy';
@@ -38,7 +38,7 @@ function WorkspaceOverviewDescriptionPage({policy}: Props) {
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const isInputInitializedRef = useRef(false);
     const reportIDToName = useReportIDToNameMap();
-    const [description, setDescription] = useState(() => Parser.htmlToMarkdown(policy?.description ?? translate('workspace.common.defaultDescription'), {reportIDToName}));
+    const storedDescription = Parser.htmlToMarkdown(policy?.description ?? translate('workspace.common.defaultDescription'), {reportIDToName});
 
     /**
      * @param values - form input values passed by the Form component
@@ -58,7 +58,10 @@ function WorkspaceOverviewDescriptionPage({policy}: Props) {
             return;
         }
 
-        updateWorkspaceDescription(policy.id, values.description.trim(), policy.description, getReviewWorkspaceSettingsTaskCompletion());
+        const description = values.description.trim();
+        if (description !== storedDescription.trim()) {
+            updateWorkspaceDescription(policy.id, description, policy.description, getReviewWorkspaceSettingsTaskCompletion());
+        }
         Keyboard.dismiss();
         Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack());
     };
@@ -102,10 +105,10 @@ function WorkspaceOverviewDescriptionPage({policy}: Props) {
                                 label={translate('workspace.editor.descriptionInputLabel')}
                                 accessibilityLabel={translate('workspace.editor.descriptionInputLabel')}
                                 maxAutoGrowHeight={maxAutoGrowHeight}
-                                value={description}
+                                defaultValue={storedDescription}
+                                shouldFollowStoredValue
                                 spellCheck={false}
                                 autoFocus
-                                onChangeText={setDescription}
                                 autoGrowHeight
                                 shouldSubmitForm
                                 type="markdown"

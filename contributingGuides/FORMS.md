@@ -127,6 +127,34 @@ Form inputs will NOT store draft values by default. This is to avoid accidentall
 />
 ```
 
+### Stored Settings
+
+A form keeps the first `defaultValue` it gets. When a form edits a stored setting, that value can arrive or change after the form has opened, for example on a new device or when another admin changes it. Pressing Save would then replace the real setting with the old value.
+
+Pass `shouldFollowStoredValue` to the input when its `defaultValue` is a stored setting. The input then shows a new stored value until the user edits it. In `onSubmit`, send nothing when the value is still the stored one:
+
+```jsx
+<FormProvider
+    onSubmit={({name}) => {
+        if (name !== policy?.name) {
+            updateName(name);
+        }
+        Navigation.goBack();
+    }}
+>
+    <InputWrapper
+        InputComponent={TextInput}
+        inputID={INPUT_IDS.NAME}
+        defaultValue={policy?.name}
+        shouldFollowStoredValue
+    />
+</FormProvider>
+```
+
+- Inputs with a `value` or `shouldSaveDraft` ignore the prop.
+- `onValueChange` is only called for the user's own edits on these inputs, not for a new stored value.
+- When a page keeps a setting in its own state, store only what the user changed (`const isEnabled = editedIsEnabled ?? storedIsEnabled`) instead of copying the stored value into the state.
+
 ## Form Validation and Error handling
 
 ### Validate on Blur, on Change and Submit
@@ -326,6 +354,7 @@ The following prop is available to form inputs:
 - inputID: An unique identifier for the input.
 - shouldSaveDraft: Saves a draft of the input value.
 - defaultValue: The initial value of the input.
+- shouldFollowStoredValue: Shows a `defaultValue` that arrives or changes after the form has opened, until the user edits the input. See [Stored Settings](#stored-settings).
 - value: The value to show for the input.
 - onValueChange: A callback that is called when the input's value changes.
 
@@ -336,7 +365,7 @@ InputWrapper component will automatically provide the following props to any inp
 - errorText: The translated error text that is returned by validate for that specific input.
 - onBlur: An onBlur handler that calls validate.
 - onTouched: An onTouched handler that marks the input as touched.
-- onInputChange: An onChange handler that saves draft values and calls validate for that input (inputA). Passing an inputID as a second param allows inputA to manipulate the input value of the provided inputID (inputB).
+- onInputChange: An onChange handler that saves draft values and calls validate for that input (inputA). Passing an inputID as a second param allows inputA to manipulate the input value of the provided inputID (inputB). Passing `false` as a third param reports a change that the input made by itself, which doesn't count as an edit by the user.
 - onFocus: An onFocus handler that marks the input as focused.
 
 ### Dropdown rows

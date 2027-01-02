@@ -54,9 +54,9 @@ function useAmountSelection({displayText}: UseAmountSelectionParams) {
         pendingDisplayLengthRef.current = nextText.length;
     };
 
-    // Moves the caret to the start after an external clear.
-    const reset = () => {
-        setSelection(getSelectionAtOffset(0));
+    // Moves the caret after an external change, to the start by default.
+    const reset = (offset = 0) => {
+        setSelection(getSelectionAtOffset(offset));
     };
 
     const syncToEnd = (nextText: string) => {

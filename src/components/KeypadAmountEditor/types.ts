@@ -12,6 +12,9 @@ type KeypadAmountEditorProps = {
     /** Called with the canonical signed value when a composed primitive changes it. */
     onInputChange?: (value: string) => void;
 
+    /** Called instead of `onInputChange` when the field itself drops the decimals because their number changed, which is not an edit */
+    onDecimalsDropped?: (value: string) => void;
+
     /** Whether negative values are allowed. The canonical value always stores its sign. */
     allowNegative?: boolean;
 
@@ -20,6 +23,9 @@ type KeypadAmountEditorProps = {
 
     /** Maximum number of integer digits accepted by the composer. */
     maxLength?: number;
+
+    /** Whether to show a new `value` that didn't come from the user, for example a stored amount that arrives late */
+    shouldFollowExternalValue?: boolean;
 
     /** Error message placed by the layout under the amount. */
     errorText?: string;

@@ -79,6 +79,7 @@ function RulesAutoApproveReportsUnderPage({route}: RulesAutoApproveReportsUnderP
                             inputID={INPUT_IDS.MAX_EXPENSE_AUTO_APPROVAL_AMOUNT}
                             currency={policy?.outputCurrency ?? CONST.CURRENCY.USD}
                             defaultValue={defaultValue}
+                            shouldFollowStoredValue
                             ref={inputCallbackRef}
                         />
                         <Text style={[styles.mutedNormalTextLabel, styles.mt2]}>{translate('workspace.rules.expenseReportRules.autoApproveReportsUnderDescription')}</Text>

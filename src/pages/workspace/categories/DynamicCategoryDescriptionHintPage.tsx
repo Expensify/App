@@ -73,7 +73,9 @@ function DynamicCategoryDescriptionHintPage({
                     style={[styles.flexGrow1, styles.mh5]}
                     formID={ONYXKEYS.FORMS.WORKSPACE_CATEGORY_DESCRIPTION_HINT_FORM}
                     onSubmit={({commentHint}) => {
-                        setWorkspaceCategoryDescriptionHint(policyID, categoryName, getParsedComment(commentHint), policyCategories, getReviewWorkspaceSettingsTaskCompletion());
+                        if (commentHint !== commentHintDefaultValue.trim()) {
+                            setWorkspaceCategoryDescriptionHint(policyID, categoryName, getParsedComment(commentHint), policyCategories, getReviewWorkspaceSettingsTaskCompletion());
+                        }
                         Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack(categorySettingsBackPath));
                     }}
                     submitButtonText={translate('common.save')}
@@ -92,6 +94,7 @@ function DynamicCategoryDescriptionHintPage({
                                     InputComponent={TextInput}
                                     inputID={INPUT_IDS.COMMENT_HINT}
                                     defaultValue={commentHintDefaultValue}
+                                    shouldFollowStoredValue
                                     label={translate('workspace.rules.categoryRules.descriptionHintLabel')}
                                     aria-label={translate('workspace.rules.categoryRules.descriptionHintLabel')}
                                     ref={inputCallbackRef}

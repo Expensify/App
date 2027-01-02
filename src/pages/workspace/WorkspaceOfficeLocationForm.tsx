@@ -4,18 +4,18 @@ import InputWrapper from '@components/Form/InputWrapper';
 import type {FormOnyxValues} from '@components/Form/types';
 import TextInput from '@components/TextInput';
 
+import useEditedAddress from '@hooks/useEditedAddress';
 import useLocalize from '@hooks/useLocalize';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {getWorkspaceAddressStreetLines} from '@libs/WorkspaceDisplayUtils';
 
-import type {Country} from '@src/CONST';
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import INPUT_IDS from '@src/types/form/WorkspaceOfficeLocationForm';
 import type {CompanyAddress, OfficeLocation} from '@src/types/onyx/Policy';
 
-import React, {useState} from 'react';
+import React from 'react';
 import {View} from 'react-native';
 
 type WorkspaceOfficeLocationFormValues = FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_OFFICE_LOCATION_FORM>;
@@ -46,35 +46,7 @@ function WorkspaceOfficeLocationForm({officeLocation, isPrimary, isPrimaryLocked
     const styles = useThemeStyles();
     const address = officeLocation?.address;
     const {streetLineOne, streetLineTwo} = getWorkspaceAddressStreetLines(address?.addressStreet, address?.addressStreet2);
-    const [currentCountry, setCurrentCountry] = useState<Country | ''>(address?.country ?? '');
-    const [state, setState] = useState(address?.state ?? '');
-    const [city, setCity] = useState(address?.city ?? '');
-    const [zipCode, setZipCode] = useState(address?.zipCode ?? '');
-
-    const handleAddressChange = (value: unknown, key: unknown) => {
-        const addressPart = typeof value === 'string' ? value : '';
-        if (key === INPUT_IDS.COUNTRY && addressPart !== currentCountry) {
-            setCurrentCountry(Object.keys(CONST.ALL_COUNTRIES).find((countryCode): countryCode is Country => countryCode === addressPart) ?? '');
-            setState('');
-            setCity('');
-            setZipCode('');
-            return;
-        }
-        if (key === INPUT_IDS.STATE) {
-            setState(addressPart);
-            setCity('');
-            setZipCode('');
-            return;
-        }
-        if (key === INPUT_IDS.CITY) {
-            setCity(addressPart);
-            setZipCode('');
-            return;
-        }
-        if (key === INPUT_IDS.ZIP_POST_CODE) {
-            setZipCode(addressPart);
-        }
-    };
+    const {country, state, city, zip, onAddressChanged, followedInputIDs} = useEditedAddress({country: address?.country, state: address?.state, city: address?.city, zip: address?.zipCode});
 
     const validate = (values: WorkspaceOfficeLocationFormValues): Record<string, string> => {
         const errors: Record<string, string> = {};
@@ -114,12 +86,13 @@ function WorkspaceOfficeLocationForm({officeLocation, isPrimary, isPrimaryLocked
             validate={validate}
             submitButtonText={translate('common.save')}
             city={city}
-            country={currentCountry}
-            onAddressChanged={handleAddressChange}
+            country={country}
+            onAddressChanged={onAddressChanged}
             state={state}
             street1={streetLineOne}
             street2={streetLineTwo}
-            zip={zipCode}
+            zip={zip}
+            followedInputIDs={followedInputIDs}
             shouldRequireZip
         >
             <InputWrapper
@@ -129,6 +102,7 @@ function WorkspaceOfficeLocationForm({officeLocation, isPrimary, isPrimaryLocked
                 aria-label={translate('workspace.officeLocations.locationName')}
                 role={CONST.ROLE.PRESENTATION}
                 defaultValue={officeLocation?.name}
+                shouldFollowStoredValue
                 hint={translate('workspace.officeLocations.locationNameHint')}
                 spellCheck={false}
             />
@@ -141,6 +115,7 @@ function WorkspaceOfficeLocationForm({officeLocation, isPrimary, isPrimaryLocked
                 label={translate('workspace.officeLocations.setAsPrimary')}
                 accessibilityLabel={translate('workspace.officeLocations.setAsPrimary')}
                 defaultValue={isPrimary}
+                shouldFollowStoredValue
                 disabled={isPrimaryLocked}
             />
         </AddressForm>

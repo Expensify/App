@@ -25,7 +25,7 @@ import type {ProhibitedExpenses} from '@src/types/onyx/Policy';
 
 import type {ValueOf} from 'type-fest';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useState} from 'react';
 import {View} from 'react-native';
 
 type ProhibitedExpensesProps = PlatformStackScreenProps<
@@ -57,7 +57,7 @@ function buildProhibitedExpensesToSave(draftProhibitedExpenses: Record<Prohibite
     return prohibitedExpensesToSave;
 }
 
-function RulesProhibitedDefaultPage({
+function RulesProhibitedDefaultPageContent({
     route: {
         params: {policyID},
     },
@@ -68,21 +68,9 @@ function RulesProhibitedDefaultPage({
     const styles = useThemeStyles();
 
     const initialProhibitedExpenses = getProhibitedExpensesState(policy?.prohibitedExpenses);
-    const [draftProhibitedExpenses, setDraftProhibitedExpenses] = useState(initialProhibitedExpenses);
-    const syncedPolicyIDRef = useRef<string | undefined>(undefined);
-
-    useEffect(() => {
-        syncedPolicyIDRef.current = undefined;
-    }, [policyID]);
-
-    useEffect(() => {
-        if (!policy?.id || policy.isLoading || syncedPolicyIDRef.current === policy.id) {
-            return;
-        }
-
-        syncedPolicyIDRef.current = policy.id;
-        setDraftProhibitedExpenses(getProhibitedExpensesState(policy.prohibitedExpenses));
-    }, [policy?.id, policy?.isLoading, policy?.prohibitedExpenses]);
+    // Only the switches that the user changed. All of them are saved together, so the others have to follow what is stored.
+    const [editedProhibitedExpenses, setEditedProhibitedExpenses] = useState<Partial<Record<ProhibitedExpenseKey, boolean>>>({});
+    const draftProhibitedExpenses = {...initialProhibitedExpenses, ...editedProhibitedExpenses};
 
     const hasChanges = PROHIBITED_EXPENSE_KEYS.some((key) => draftProhibitedExpenses[key] !== initialProhibitedExpenses[key]);
 
@@ -99,9 +87,9 @@ function RulesProhibitedDefaultPage({
     };
 
     const handleToggle = (prohibitedExpense: ProhibitedExpenseKey) => {
-        setDraftProhibitedExpenses((previousProhibitedExpenses) => ({
+        setEditedProhibitedExpenses((previousProhibitedExpenses) => ({
             ...previousProhibitedExpenses,
-            [prohibitedExpense]: !previousProhibitedExpenses[prohibitedExpense],
+            [prohibitedExpense]: !(previousProhibitedExpenses[prohibitedExpense] ?? initialProhibitedExpenses[prohibitedExpense]),
         }));
     };
 
@@ -170,6 +158,16 @@ function RulesProhibitedDefaultPage({
                 </FixedFooter>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
+    );
+}
+
+function RulesProhibitedDefaultPage(props: ProhibitedExpensesProps) {
+    // Unsaved edits belong to one workspace
+    return (
+        <RulesProhibitedDefaultPageContent
+            key={props.route.params.policyID}
+            {...props}
+        />
     );
 }
 

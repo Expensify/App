@@ -48,9 +48,9 @@ function RulesMaxExpenseAmountPage({
     const {getCurrencyDecimals} = useCurrencyListActions();
 
     const defaultValue =
-        policy?.maxExpenseAmount === CONST.DISABLED_MAX_EXPENSE_VALUE || !policy?.maxExpenseAmount
+        policy?.maxExpenseAmount === CONST.DISABLED_MAX_EXPENSE_VALUE || typeof policy?.maxExpenseAmount !== 'number'
             ? ''
-            : convertToFrontendAmountAsString(policy?.maxExpenseAmount, getCurrencyDecimals(policy?.outputCurrency));
+            : convertToFrontendAmountAsString(policy.maxExpenseAmount, getCurrencyDecimals(policy?.outputCurrency));
 
     return (
         <AccessOrNotFoundWrapper
@@ -68,7 +68,9 @@ function RulesMaxExpenseAmountPage({
                     style={[styles.flexGrow1, styles.ph5]}
                     formID={ONYXKEYS.FORMS.RULES_MAX_EXPENSE_AMOUNT_FORM}
                     onSubmit={({maxExpenseAmount}) => {
-                        setPolicyMaxExpenseAmount(policyID, maxExpenseAmount, policy?.maxExpenseAmount, getReviewWorkspaceSettingsTaskCompletion());
+                        if (maxExpenseAmount !== defaultValue) {
+                            setPolicyMaxExpenseAmount(policyID, maxExpenseAmount, policy?.maxExpenseAmount, getReviewWorkspaceSettingsTaskCompletion());
+                        }
                         Navigation.setNavigationActionToMicrotaskQueue(Navigation.goBack);
                     }}
                     submitButtonText={translate('workspace.editor.save')}
@@ -83,6 +85,7 @@ function RulesMaxExpenseAmountPage({
                             inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT}
                             currency={policy?.outputCurrency ?? CONST.CURRENCY.USD}
                             defaultValue={defaultValue}
+                            shouldFollowStoredValue
                             ref={inputCallbackRef}
                         />
                         <Text style={[styles.mutedTextLabel, styles.mt2]}>{translate('workspace.rules.individualExpenseRules.maxExpenseAmountDescription')}</Text>

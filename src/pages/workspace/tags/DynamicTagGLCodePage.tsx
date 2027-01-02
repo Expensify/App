@@ -48,7 +48,7 @@ function DynamicTagGLCodePage({route}: DynamicEditTagGLCodePageProps) {
     const orderWeight = Number(route.params.orderWeight);
     const {tags} = getTagListByOrderWeight(policyTags, orderWeight);
     const currentPolicyTagEntry = findPolicyTagEntryByParentFilter(tags, tagName, parentTagsFilter);
-    const glCode = currentPolicyTagEntry?.tag?.['GL Code'];
+    const glCode = currentPolicyTagEntry?.tag?.['GL Code'] ?? '';
     const isQuickSettingsFlow = route.name === SCREENS.SETTINGS_TAGS.DYNAMIC_SETTINGS_TAG_GL_CODE;
     const backPath = useDynamicBackPath(isQuickSettingsFlow ? DYNAMIC_ROUTES.SETTINGS_TAG_GL_CODE.path : DYNAMIC_ROUTES.WORKSPACE_TAG_GL_CODE.path);
 
@@ -118,6 +118,7 @@ function DynamicTagGLCodePage({route}: DynamicEditTagGLCodePageProps) {
                             ref={inputCallbackRef}
                             InputComponent={TextInput}
                             defaultValue={glCode}
+                            shouldFollowStoredValue
                             label={translate('workspace.tags.glCode')}
                             accessibilityLabel={translate('workspace.tags.glCode')}
                             inputID={INPUT_IDS.TAG_GL_CODE}

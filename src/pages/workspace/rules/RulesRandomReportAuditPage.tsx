@@ -73,6 +73,7 @@ function RulesRandomReportAuditPage({route}: RulesRandomReportAuditPageProps) {
                             label={translate('common.percentage')}
                             InputComponent={PercentageForm}
                             defaultValue={defaultValue.toString()}
+                            shouldFollowStoredValue
                             inputID={INPUT_IDS.AUDIT_RATE_PERCENTAGE}
                             ref={inputCallbackRef}
                         />

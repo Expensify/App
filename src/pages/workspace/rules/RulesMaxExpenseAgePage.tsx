@@ -46,13 +46,13 @@ function RulesMaxExpenseAgePage({
 
     const maxExpenseAgeDefaultValue = policy?.maxExpenseAge === CONST.DISABLED_MAX_EXPENSE_VALUE || !policy?.maxExpenseAge ? '' : `${policy?.maxExpenseAge}`;
 
-    const [maxExpenseAgeValue, setMaxExpenseAgeValue] = useState(maxExpenseAgeDefaultValue);
+    const [editedMaxExpenseAge, setEditedMaxExpenseAge] = useState<string>();
 
     const onChangeMaxExpenseAge = (newValue: string) => {
         // replace all characters that are not spaces or digits
         let validMaxExpenseAge = newValue.replaceAll(/[^0-9]/g, '');
         validMaxExpenseAge = validMaxExpenseAge.match(/(?:\d *){1,5}/)?.[0] ?? '';
-        setMaxExpenseAgeValue(validMaxExpenseAge);
+        setEditedMaxExpenseAge(validMaxExpenseAge);
     };
 
     return (
@@ -71,7 +71,9 @@ function RulesMaxExpenseAgePage({
                     style={[styles.flexGrow1, styles.ph5]}
                     formID={ONYXKEYS.FORMS.RULES_MAX_EXPENSE_AGE_FORM}
                     onSubmit={({maxExpenseAge}) => {
-                        setPolicyMaxExpenseAge(policyID, maxExpenseAge, policy?.maxExpenseAge, getReviewWorkspaceSettingsTaskCompletion());
+                        if (maxExpenseAge !== maxExpenseAgeDefaultValue) {
+                            setPolicyMaxExpenseAge(policyID, maxExpenseAge, policy?.maxExpenseAge, getReviewWorkspaceSettingsTaskCompletion());
+                        }
                         Navigation.setNavigationActionToMicrotaskQueue(Navigation.goBack);
                     }}
                     submitButtonText={translate('workspace.editor.save')}
@@ -88,7 +90,7 @@ function RulesMaxExpenseAgePage({
                             suffixStyle={styles.colorMuted}
                             role={CONST.ROLE.PRESENTATION}
                             inputMode={CONST.INPUT_MODE.NUMERIC}
-                            value={maxExpenseAgeValue}
+                            value={editedMaxExpenseAge ?? maxExpenseAgeDefaultValue}
                             onChangeText={onChangeMaxExpenseAge}
                             ref={inputCallbackRef}
                         />

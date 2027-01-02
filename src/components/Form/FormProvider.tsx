@@ -34,7 +34,7 @@ import type {ValueOf} from 'type-fest';
 import {deepEqual} from 'fast-equals';
 import React, {createRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState} from 'react';
 
-import type {RegisterInput} from './FormContext';
+import type {FollowStoredValue, RegisterInput} from './FormContext';
 import type {FormInputErrors, FormOnyxValues, FormProps, FormRef, FormWrapperRef, InputComponentBaseProps, InputRefs, ValueTypeKey} from './types';
 
 import FormContext from './FormContext';
@@ -181,6 +181,9 @@ function FormProvider({
     const inputRefs = useRef<InputRefs>({});
     const formWrapperRef = useRef<FormWrapperRef>(null);
     const touchedInputs = useRef<Record<string, boolean>>({});
+    // Inputs that the user changed or the page reset, so a stored value that arrives later doesn't replace their value
+    const editedInputs = useRef<Record<string, boolean>>({});
+    const followingInputs = useRef<Record<string, boolean>>({});
     const [inputValues, setInputValues] = useState<Form>(() => ({...draftValues}));
     const previousDraftValues = useRef(draftValues);
 
@@ -409,6 +412,7 @@ function FormProvider({
                     const copyPrevState = {...prevState};
 
                     touchedInputs.current[inputID] = false;
+                    editedInputs.current[inputID] = true;
                     copyPrevState[inputID] = optionalValue[inputID] || '';
 
                     return copyPrevState;
@@ -445,6 +449,26 @@ function FormProvider({
         submit,
         scrollToEnd,
     }));
+
+    const followStoredValue = useCallback<FollowStoredValue>(
+        (inputID, storedValue, valueType) => {
+            followingInputs.current[inputID] = true;
+            const newValue = storedValue ?? getInitialValueByType(valueType);
+            if (editedInputs.current[inputID] || draftValues?.[inputID] !== undefined || deepEqual(inputValues[inputID], newValue)) {
+                return;
+            }
+            setInputValues((prevState) => ({...prevState, [inputID]: newValue}));
+            setErrors((prevErrors) => {
+                if (!(inputID in prevErrors)) {
+                    return prevErrors;
+                }
+                const newErrors = {...prevErrors};
+                delete newErrors[inputID];
+                return newErrors;
+            });
+        },
+        [draftValues, inputValues],
+    );
 
     const registerInput = useCallback<RegisterInput>(
         (inputID, shouldSubmitForm, inputProps) => {
@@ -571,8 +595,11 @@ function FormProvider({
                         });
                     }
                 },
-                onInputChange: (value, key) => {
+                onInputChange: (value, key, isUserEdit = true) => {
                     const inputKey = key ?? inputID;
+                    if (isUserEdit) {
+                        editedInputs.current[inputKey] = true;
+                    }
                     setInputValues((prevState) => {
                         const newState: Form = {
                             ...prevState,
@@ -588,7 +615,10 @@ function FormProvider({
                     if (inputProps.shouldSaveDraft && !formID.includes('Draft')) {
                         setDraftValues(formID, {[inputKey]: value});
                     }
-                    inputProps.onValueChange?.(value, inputKey);
+                    // The page of an input that follows its stored value only hears about edits
+                    if (isUserEdit || !followingInputs.current[inputKey]) {
+                        inputProps.onValueChange?.(value, inputKey);
+                    }
                 },
             };
         },
@@ -612,7 +642,10 @@ function FormProvider({
     const fallbackAnnouncementMessage = !isGeneralAlertVisible ? firstFieldErrorMessage : '';
     const getErrorAnnouncementKey = useCallback(() => errorAnnouncementKey, [errorAnnouncementKey]);
     const getFallbackAnnouncementMessage = useCallback(() => fallbackAnnouncementMessage, [fallbackAnnouncementMessage]);
-    const value = useMemo(() => ({registerInput, getErrorAnnouncementKey, getFallbackAnnouncementMessage}), [registerInput, getErrorAnnouncementKey, getFallbackAnnouncementMessage]);
+    const value = useMemo(
+        () => ({registerInput, followStoredValue, getErrorAnnouncementKey, getFallbackAnnouncementMessage}),
+        [registerInput, followStoredValue, getErrorAnnouncementKey, getFallbackAnnouncementMessage],
+    );
 
     const submitAndAnnounce = useCallback(() => {
         if (hasServerError) {

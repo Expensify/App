@@ -29,7 +29,7 @@ import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/WorkspacePerDiemForm';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
-import React from 'react';
+import React, {useState} from 'react';
 
 type EditPerDiemAmountPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.PER_DIEM_EDIT_AMOUNT>;
 
@@ -49,6 +49,9 @@ function EditPerDiemAmountPage({route}: EditPerDiemAmountPageProps) {
     // We default to 2 decimals for per diem rates since we always store amounts to include 2 decimal places.
     const defaultAmount = selectedSubrate?.rate ? convertToFrontendAmountAsString(Number(selectedSubrate.rate), CONST.DEFAULT_CURRENCY_DECIMALS) : undefined;
 
+    // The input is uncontrolled, so it keeps the amount it opened with
+    const [openedWithAmount] = useState(defaultAmount ?? '');
+
     const {inputCallbackRef} = useAutoFocusInput();
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_PER_DIEM_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.WORKSPACE_PER_DIEM_FORM> => {
@@ -65,7 +68,7 @@ function EditPerDiemAmountPage({route}: EditPerDiemAmountPageProps) {
     const editAmount = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_PER_DIEM_FORM>) => {
         const newAmount = values.amount.trim();
         const backendAmount = newAmount ? convertToBackendAmount(Number(newAmount)) : 0;
-        if (backendAmount !== Number(selectedSubrate?.rate)) {
+        if (newAmount !== openedWithAmount && backendAmount !== Number(selectedSubrate?.rate)) {
             editPerDiemRateAmount(policyID, rateID, subRateID, customUnit, backendAmount);
         }
         Navigation.goBack(ROUTES.WORKSPACE_PER_DIEM_DETAILS.getRoute(policyID, rateID, subRateID));
@@ -101,7 +104,7 @@ function EditPerDiemAmountPage({route}: EditPerDiemAmountPageProps) {
                     <InputWrapper
                         ref={inputCallbackRef}
                         InputComponent={AmountWithoutCurrencyInput}
-                        defaultValue={defaultAmount}
+                        defaultValue={openedWithAmount}
                         label={translate('workspace.perDiem.amount')}
                         accessibilityLabel={translate('workspace.perDiem.amount')}
                         inputID={INPUT_IDS.AMOUNT}

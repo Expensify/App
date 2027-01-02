@@ -83,9 +83,11 @@ function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps
         existingMethod === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.FIXED_DISTANCE || existingMethod === CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE
             ? existingMethod
             : CONST.POLICY.COMMUTER_EXCLUSION_TYPE.DISABLED;
-    const [selectedKey, setSelectedKey] = useState<ExclusionOptionKey>(initialSelectedKey);
+    const [editedKey, setEditedKey] = useState<ExclusionOptionKey>();
+    const selectedKey = editedKey ?? initialSelectedKey;
     const confirmModal = useConfirmModal();
-    const [fixedDistanceInput, setFixedDistanceInput] = useState<string>(() => (existingCommuterExclusions?.fixedDistance != null ? String(existingCommuterExclusions.fixedDistance) : ''));
+    const [editedFixedDistance, setEditedFixedDistance] = useState<string>();
+    const fixedDistanceInput = editedFixedDistance ?? existingCommuterExclusions?.fixedDistance?.toString() ?? '';
     const [inlineError, setInlineError] = useState<string>('');
 
     // Lowercased to match design copy ("miles" / "kilometers"); the existing translation keys are already lowercase.
@@ -135,7 +137,7 @@ function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps
                 props: {
                     initialIsOffice: hasOfficeWorkArrangement(existingCommuterExclusions),
                     onApply: (isOffice: boolean) => {
-                        setSelectedKey(CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE);
+                        setEditedKey(CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE);
                         setInlineError('');
                         setPolicyCommuterExclusions(policyID, CONST.POLICY.COMMUTER_EXCLUSION_METHOD.HOME_AND_OFFICE, undefined, undefined, existingCommuterExclusions, isOffice);
                     },
@@ -144,7 +146,7 @@ function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps
             return;
         }
 
-        setSelectedKey(item.keyForList);
+        setEditedKey(item.keyForList);
         setInlineError('');
     };
 
@@ -205,7 +207,7 @@ function PolicyCommuterExclusionsPage({route}: PolicyCommuterExclusionsPageProps
                 accessibilityLabel={translate('workspace.distanceRates.commuterExclusions.distanceLabel')}
                 value={fixedDistanceInput}
                 onChangeText={(value) => {
-                    setFixedDistanceInput(value.replaceAll(/\D/g, ''));
+                    setEditedFixedDistance(value.replaceAll(/\D/g, ''));
                     if (inlineError) {
                         setInlineError('');
                     }

@@ -13,9 +13,11 @@ import KeypadAmountLayout from './layout/KeypadAmountLayout';
 function KeypadAmountEditor({
     value = '',
     onInputChange,
+    onDecimalsDropped,
     allowNegative = false,
     decimals = 0,
     maxLength,
+    shouldFollowExternalValue,
     errorText,
     ref,
     children,
@@ -27,7 +29,7 @@ function KeypadAmountEditor({
 }: KeypadAmountEditorProps) {
     const inputRef = useRef<BaseTextInputRef | null>(null);
 
-    const controller = useDetachedSignEditingController({value, onInputChange, allowNegative, decimals, maxLength});
+    const controller = useDetachedSignEditingController({value, onInputChange, onDecimalsDropped, allowNegative, decimals, maxLength, shouldFollowExternalValue});
 
     useImperativeHandle(ref, () => ({
         clearSelection: controller.clearSelection,

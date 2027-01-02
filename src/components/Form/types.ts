@@ -139,6 +139,12 @@ type InputComponentValueProps<TValue extends ValueTypeKey = ValueTypeKey> = {
     onValueChange?: (value: ValueTypeMap[TValue], key: string) => void;
     shouldSaveDraft?: boolean;
     shouldUseDefaultValue?: boolean;
+
+    /**
+     * Set this when `defaultValue` is a stored setting. It can arrive after the form has opened, and then an input that the user hasn't edited shows it,
+     * so that Save can't overwrite the setting with the first value. Inputs with a `value` or `shouldSaveDraft` ignore it.
+     */
+    shouldFollowStoredValue?: boolean;
 };
 
 type MeasureLayoutOnSuccessCallback = (left: number, top: number, width: number, height: number) => void;
@@ -157,7 +163,7 @@ type InputComponentBaseProps<TValue extends ValueTypeKey = ValueTypeKey> = Input
     onBlur?: (event: FocusEvent) => void;
     onPressOut?: (event: GestureResponderEvent) => void;
     onPress?: (event: GestureResponderEvent) => void;
-    onInputChange?: (value: FormValue, key: string) => void;
+    onInputChange?: (value: FormValue, key: string, isUserEdit?: boolean) => void;
     onSubmitEditing?: (event: TextInputSubmitEditingEvent) => void;
     key?: Key;
     ref?: Ref<unknown>;

@@ -50,7 +50,8 @@ function DynamicCategoryFlagAmountsOverPage({
     const {getCurrencyDecimals} = useCurrencyListActions();
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
     const [formDraft] = useOnyx(ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FLAG_AMOUNTS_OVER_FORM_DRAFT);
-    const expenseLimitType = formDraft?.expenseLimitType ?? policyCategories?.[categoryName]?.expenseLimitType ?? CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE;
+    const storedExpenseLimitType = policyCategories?.[categoryName]?.expenseLimitType ?? CONST.POLICY.EXPENSE_LIMIT_TYPES.EXPENSE;
+    const expenseLimitType = formDraft?.expenseLimitType ?? storedExpenseLimitType;
     const decodedCategoryName = getDecodedCategoryName(categoryName);
 
     useEffect(() => {
@@ -64,7 +65,7 @@ function DynamicCategoryFlagAmountsOverPage({
     const policyCategoryMaxExpenseAmount = policyCategories?.[categoryName]?.maxExpenseAmount;
 
     const defaultValue =
-        policyCategoryMaxExpenseAmount === CONST.DISABLED_MAX_EXPENSE_VALUE || !policyCategoryMaxExpenseAmount
+        policyCategoryMaxExpenseAmount === CONST.DISABLED_MAX_EXPENSE_VALUE || typeof policyCategoryMaxExpenseAmount !== 'number'
             ? ''
             : convertToFrontendAmountAsString(policyCategoryMaxExpenseAmount, getCurrencyDecimals(policy?.outputCurrency));
 
@@ -88,7 +89,10 @@ function DynamicCategoryFlagAmountsOverPage({
                     style={[styles.flexGrow1]}
                     formID={ONYXKEYS.FORMS.WORKSPACE_CATEGORY_FLAG_AMOUNTS_OVER_FORM}
                     onSubmit={({maxExpenseAmount}) => {
-                        setPolicyCategoryMaxAmount(policyID, categoryName, maxExpenseAmount, expenseLimitType, policyCategories);
+                        // An empty amount removes the limit, so a type that was changed on its own is only saved together with an amount
+                        if (maxExpenseAmount !== defaultValue || (expenseLimitType !== storedExpenseLimitType && maxExpenseAmount !== '')) {
+                            setPolicyCategoryMaxAmount(policyID, categoryName, maxExpenseAmount, expenseLimitType, policyCategories);
+                        }
                         Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack(categorySettingsBackPath));
                     }}
                     submitButtonText={translate('workspace.editor.save')}
@@ -105,6 +109,7 @@ function DynamicCategoryFlagAmountsOverPage({
                             inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT}
                             currency={policy?.outputCurrency ?? CONST.CURRENCY.USD}
                             defaultValue={defaultValue}
+                            shouldFollowStoredValue
                             ref={inputCallbackRef}
                         />
                         <Text style={[styles.mutedTextLabel, styles.mt2]}>{translate('workspace.rules.categoryRules.flagAmountsOverSubtitle')}</Text>

@@ -31,8 +31,10 @@ function AmountFormKeypad({
             ref={numberFormRef}
             value={value ?? ''}
             onInputChange={onInputChange}
+            onDecimalsDropped={(newValue) => onInputChange?.(newValue, undefined, false)}
             decimals={decimals}
             maxLength={amountMaxLength}
+            shouldFollowExternalValue
             errorText={errorText}
             // A parent (FormWrapper, or ScreenWrapper on screens without edge-to-edge) already applies the bottom safe area around this editor
             addBottomSafeAreaPadding={false}

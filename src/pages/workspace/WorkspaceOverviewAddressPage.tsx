@@ -18,6 +18,7 @@ import {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {Address} from '@src/types/onyx/PrivatePersonalDetails';
 
+import {deepEqual} from 'fast-equals';
 import React from 'react';
 
 import type {WithPolicyProps} from './withPolicy';
@@ -48,14 +49,18 @@ function WorkspaceOverviewAddressPage({policy}: WorkspaceOverviewAddressPageProp
         if (!policy) {
             return;
         }
-        updateAddress(policy?.id, {
+        const newAddress = {
             addressStreet: values.addressLine1?.trim() ?? '',
             addressStreet2: values.addressLine2?.trim() ?? '',
             city: values.city.trim(),
             state: values.state.trim(),
             zipCode: values?.zipPostCode?.trim().toUpperCase() ?? '',
             country: values.country,
-        });
+        };
+        const storedAddress = {addressStreet: result.street, addressStreet2: result.street2, city: result.city, state: result.state, zipCode: result.zip, country: result.country};
+        if (!deepEqual(newAddress, storedAddress)) {
+            updateAddress(policy?.id, newAddress);
+        }
         Navigation.goBack(backPath);
     };
 

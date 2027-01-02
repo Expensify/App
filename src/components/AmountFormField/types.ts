@@ -13,6 +13,9 @@ type AmountFormFieldProps = {
     /** Called with the canonical value whenever the user commits an edit. */
     onInputChange?: (value: string) => void;
 
+    /** Called instead of `onInputChange` when the field itself drops the decimals because their number changed, which is not an edit */
+    onDecimalsDropped?: (value: string) => void;
+
     /** Whether negative values are allowed; the canonical value always stores its sign. */
     allowNegative?: boolean;
 
@@ -21,6 +24,9 @@ type AmountFormFieldProps = {
 
     /** Maximum number of integer digits accepted by the form. */
     maxLength?: number;
+
+    /** Whether to show a new `value` that didn't come from the user, for example a stored amount that arrives late */
+    shouldFollowExternalValue?: boolean;
 
     /** Error message rendered by the text input. */
     errorText?: string;

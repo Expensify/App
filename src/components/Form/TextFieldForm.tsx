@@ -111,6 +111,7 @@ function TextFieldFormImpl({formID, inputID, label, defaultValue = '', character
                         InputComponent={TextInput}
                         inputID={inputID}
                         defaultValue={defaultValue}
+                        shouldFollowStoredValue
                         label={label}
                         accessibilityLabel={label}
                         role={CONST.ROLE.PRESENTATION}

@@ -125,10 +125,10 @@ type PageProps = {policy: Policy; isLoadingReportData: boolean; route: {params: 
 // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- re-typing the identity-mocked HOC export to its inner component props
 const Page = WorkspaceWorkflowsPayerPage as unknown as React.ComponentType<PageProps>;
 
-function pageElement() {
+function pageElement(policy = POLICY) {
     return (
         <Page
-            policy={POLICY}
+            policy={policy}
             isLoadingReportData={false}
             route={{params: {policyID: 'policy1'}}}
         />
@@ -206,5 +206,17 @@ describe('WorkspaceWorkflowsPayerPage', () => {
         // The unsaved pick keeps only the checkmark, still in the admins section.
         const admin = props?.sections.at(1)?.data.find((member) => member.keyForList === '3');
         expect(admin?.isSelected).toBe(true);
+    });
+
+    it('selects the saved payer when it arrives after the page has opened', () => {
+        // Given a page that opened with the owner as the payer, because the payer of the workspace had not arrived yet
+        const {rerender} = render(pageElement({...POLICY, owner: 'admin@test.com', achAccount: undefined}));
+
+        // When the saved payer arrives
+        rerender(pageElement({...POLICY, owner: 'admin@test.com'}));
+
+        // Then that payer is selected, because saving the owner would replace a payer that nobody changed
+        const members = getListProps()?.sections.flatMap((section) => section.data);
+        expect(members?.filter((member) => member.isSelected).map((member) => member.keyForList)).toEqual(['2']);
     });
 });

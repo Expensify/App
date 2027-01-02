@@ -50,7 +50,9 @@ function DynamicExpensifyCardNamePage({route}: DynamicExpensifyCardNamePageProps
     };
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_EXPENSIFY_CARD_NAME_FORM>) => {
-        updateExpensifyCardTitle(defaultFundID, Number(cardID), StringUtils.sanitizeName(values[INPUT_IDS.NAME]), card?.nameValuePairs?.cardTitle);
+        if (values[INPUT_IDS.NAME] !== card?.nameValuePairs?.cardTitle) {
+            updateExpensifyCardTitle(defaultFundID, Number(cardID), StringUtils.sanitizeName(values[INPUT_IDS.NAME]), card?.nameValuePairs?.cardTitle);
+        }
         goBack();
     };
 
@@ -103,6 +105,7 @@ function DynamicExpensifyCardNamePage({route}: DynamicExpensifyCardNamePageProps
                                 aria-label={translate('workspace.card.issueNewCard.cardName')}
                                 role={CONST.ROLE.PRESENTATION}
                                 defaultValue={card?.nameValuePairs?.cardTitle}
+                                shouldFollowStoredValue
                                 ref={inputCallbackRef}
                                 maxAutoGrowHeight={maxAutoGrowHeight}
                                 autoGrowSingleLine

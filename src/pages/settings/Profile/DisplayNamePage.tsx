@@ -37,7 +37,11 @@ const updateDisplayName = (
     formatPhoneNumber: LocaleContextProps['formatPhoneNumber'],
     currentUserPersonalDetails: CurrentUserPersonalDetails,
 ) => {
-    updateDisplayNamePersonalDetails(values.firstName.trim(), values.lastName.trim(), formatPhoneNumber, currentUserPersonalDetails);
+    const firstName = values.firstName.trim();
+    const lastName = values.lastName.trim();
+    if (firstName !== (currentUserPersonalDetails.firstName ?? '') || lastName !== (currentUserPersonalDetails.lastName ?? '')) {
+        updateDisplayNamePersonalDetails(firstName, lastName, formatPhoneNumber, currentUserPersonalDetails);
+    }
     Navigation.goBack();
 };
 
@@ -81,6 +85,7 @@ function DisplayNamePage({currentUserPersonalDetails}: DisplayNamePageProps) {
                             aria-label={translate('common.firstName')}
                             role={CONST.ROLE.PRESENTATION}
                             defaultValue={currentUserDetails.firstName ?? ''}
+                            shouldFollowStoredValue
                             spellCheck={false}
                             autoCapitalize="words"
                             autoComplete="given-name"
@@ -95,6 +100,7 @@ function DisplayNamePage({currentUserPersonalDetails}: DisplayNamePageProps) {
                             aria-label={translate('common.lastName')}
                             role={CONST.ROLE.PRESENTATION}
                             defaultValue={currentUserDetails.lastName ?? ''}
+                            shouldFollowStoredValue
                             spellCheck={false}
                             autoCapitalize="words"
                             autoComplete="family-name"

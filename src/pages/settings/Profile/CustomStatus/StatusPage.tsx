@@ -182,6 +182,7 @@ function StatusPage() {
                             accessibilityLabel={INPUT_IDS.EMOJI_CODE}
                             role={CONST.ROLE.PRESENTATION}
                             defaultValue={defaultEmoji}
+                            shouldFollowStoredValue
                             style={styles.mb3}
                             onModalHide={() => {
                                 // On mobile Chrome, the input will blur immediately upon focus if the focus function is called right after the modal closes, even though the modal has fully closed.
@@ -202,6 +203,7 @@ function StatusPage() {
                             role={CONST.ROLE.PRESENTATION}
                             label={translate('statusPage.message')}
                             defaultValue={defaultText}
+                            shouldFollowStoredValue
                         />
                     </View>
                     <MenuItemField

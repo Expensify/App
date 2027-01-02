@@ -108,6 +108,7 @@ function DomainGroupEditNamePage({route}: DomainGroupEditNamePageProps) {
                                 role={CONST.ROLE.PRESENTATION}
                                 inputID={INPUT_IDS.NAME}
                                 defaultValue={group?.name ?? ''}
+                                shouldFollowStoredValue
                                 autoCapitalize="none"
                                 spellCheck={false}
                                 enterKeyHint="done"

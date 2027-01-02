@@ -121,6 +121,7 @@ function PolicyDistanceRateDateEditPage({route}: PolicyDistanceRateDateEditPageP
                             inputID={inputID}
                             label={translate(titleKey)}
                             defaultValue={rate[fieldName] ?? ''}
+                            shouldFollowStoredValue
                         />
                     </View>
                 </FormProvider>

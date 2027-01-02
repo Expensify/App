@@ -48,7 +48,10 @@ function WorkspaceNamePage({policy}: Props) {
             return;
         }
 
-        updateGeneralSettings(policy, values.name.trim(), policy.outputCurrency, getReviewWorkspaceSettingsTaskCompletion());
+        const name = values.name.trim();
+        if (name !== policy.name?.trim()) {
+            updateGeneralSettings(policy, name, policy.outputCurrency, getReviewWorkspaceSettingsTaskCompletion());
+        }
         Keyboard.dismiss();
         Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack());
     };
@@ -105,6 +108,7 @@ function WorkspaceNamePage({policy}: Props) {
                                 label={translate('workspace.common.workspaceName')}
                                 accessibilityLabel={translate('workspace.common.workspaceName')}
                                 defaultValue={policy?.name}
+                                shouldFollowStoredValue
                                 spellCheck={false}
                                 ref={inputCallbackRef}
                                 maxAutoGrowHeight={maxAutoGrowHeight}

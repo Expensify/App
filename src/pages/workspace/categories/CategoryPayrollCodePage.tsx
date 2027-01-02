@@ -41,7 +41,7 @@ function CategoryPayrollCodePage({route}: EditCategoryPageProps) {
     const [policyCategories] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${policyID}`);
 
     const categoryName = route.params.categoryName;
-    const payrollCode = policyCategories?.[categoryName]?.['Payroll Code'];
+    const payrollCode = policyCategories?.[categoryName]?.['Payroll Code'] ?? '';
     const {inputCallbackRef} = useAutoFocusInput();
     const isQuickSettingsFlow = route.name === SCREENS.SETTINGS_CATEGORIES.SETTINGS_CATEGORY_PAYROLL_CODE;
     const workspaceBackPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_CATEGORY_PAYROLL_CODE.path);
@@ -108,6 +108,7 @@ function CategoryPayrollCodePage({route}: EditCategoryPageProps) {
                         ref={inputCallbackRef}
                         InputComponent={TextInput}
                         defaultValue={payrollCode}
+                        shouldFollowStoredValue
                         label={translate('workspace.categories.payrollCode')}
                         accessibilityLabel={translate('workspace.categories.payrollCode')}
                         inputID={INPUT_IDS.PAYROLL_CODE}

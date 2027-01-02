@@ -49,7 +49,9 @@ function WorkspaceTravelBillingMonthlyLimitPage({route}: WorkspaceTravelBillingM
     const {showConfirmModal} = useConfirmModal();
 
     const submitLimit = (newLimitInCents: number) => {
-        updateTravelBillingMonthlyLimit(travelBillingFundID, newLimitInCents, currentLimit);
+        if (newLimitInCents !== currentLimit) {
+            updateTravelBillingMonthlyLimit(travelBillingFundID, newLimitInCents, currentLimit);
+        }
         Navigation.setNavigationActionToMicrotaskQueue(Navigation.goBack);
     };
 
@@ -114,6 +116,7 @@ function WorkspaceTravelBillingMonthlyLimitPage({route}: WorkspaceTravelBillingM
                         inputID={INPUT_IDS.LIMIT}
                         currency={CONST.CURRENCY.USD}
                         defaultValue={defaultValue}
+                        shouldFollowStoredValue
                         ref={inputCallbackRef}
                     />
                     <Text style={[styles.mutedNormalTextLabel, styles.mt2]}>

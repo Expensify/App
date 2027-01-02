@@ -55,7 +55,8 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
     const isInvoiceField = reportField?.target === CONST.REPORT_FIELD_TARGETS.INVOICE;
     const hasAvailableListValues = !!reportField && hasEnabledListValue(reportField);
     const currentInitialValue = getReportFieldInitialValue(reportField, translate);
-    const [initialValue, setInitialValue] = useState(currentInitialValue);
+    const [editedInitialValue, setEditedInitialValue] = useState<string>();
+    const initialValue = editedInitialValue ?? currentInitialValue;
 
     const submitForm = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.WORKSPACE_REPORT_FIELDS_FORM>) => {
         if (currentInitialValue !== values.initialValue) {
@@ -124,7 +125,7 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
             value={initialValue}
             role={CONST.ROLE.PRESENTATION}
             ref={inputCallbackRef}
-            onChangeText={setInitialValue}
+            onChangeText={setEditedInitialValue}
             maxAutoGrowHeight={maxAutoGrowHeight}
         />
     );

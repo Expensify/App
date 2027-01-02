@@ -78,6 +78,9 @@ type AddressFormProps<TFormID extends AddressFormID> = ForwardedFSClassProps & {
     /** Whether to hide the country selector (e.g. when country cannot be changed) */
     shouldHideCountrySelector?: boolean;
 
+    /** IDs of the address inputs that show a stored value which arrives while the form is open. The country and state always show their current value. */
+    followedInputIDs?: string[];
+
     /** Whether the form submit button should be enabled when offline */
     enabledWhenOffline?: boolean;
 
@@ -110,6 +113,7 @@ type AddressFieldsSettings = {
     onAddressChanged: (value: unknown, key: unknown) => void;
     shouldSaveDraft: boolean;
     shouldHideCountrySelector: boolean;
+    followedInputIDs: string[];
 };
 
 const AddressFieldsContext = createContext<AddressFieldsSettings>({
@@ -122,6 +126,7 @@ const AddressFieldsContext = createContext<AddressFieldsSettings>({
     onAddressChanged: () => {},
     shouldSaveDraft: false,
     shouldHideCountrySelector: false,
+    followedInputIDs: [],
 });
 
 type AddressFormFieldsProps = {
@@ -133,7 +138,7 @@ type AddressFormFieldsProps = {
 function AddressFormFields({ref}: AddressFormFieldsProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const {city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector} = useContext(AddressFieldsContext);
+    const {city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector, followedInputIDs} = useContext(AddressFieldsContext);
 
     const zipSampleFormat = (country && countryZipRegexData[country]?.samples) ?? '';
 
@@ -153,6 +158,7 @@ function AddressFormFields({ref}: AddressFormFieldsProps) {
                         onAddressChanged(data, key);
                     }}
                     defaultValue={street1}
+                    shouldFollowStoredValue={followedInputIDs.includes(INPUT_IDS.ADDRESS_LINE_1)}
                     renamedInputKeys={{
                         street: INPUT_IDS.ADDRESS_LINE_1,
                         street2: INPUT_IDS.ADDRESS_LINE_2,
@@ -173,6 +179,7 @@ function AddressFormFields({ref}: AddressFormFieldsProps) {
                 aria-label={translate('common.addressLine', 2)}
                 role={CONST.ROLE.PRESENTATION}
                 defaultValue={street2}
+                shouldFollowStoredValue={followedInputIDs.includes(INPUT_IDS.ADDRESS_LINE_2)}
                 spellCheck={false}
                 shouldSaveDraft={shouldSaveDraft}
                 autoComplete="address-line2"
@@ -223,6 +230,7 @@ function AddressFormFields({ref}: AddressFormFieldsProps) {
                 aria-label={translate('common.city')}
                 role={CONST.ROLE.PRESENTATION}
                 defaultValue={city}
+                shouldFollowStoredValue={followedInputIDs.includes(INPUT_IDS.CITY)}
                 spellCheck={false}
                 onValueChange={onAddressChanged}
                 shouldSaveDraft={shouldSaveDraft}
@@ -236,6 +244,7 @@ function AddressFormFields({ref}: AddressFormFieldsProps) {
                 role={CONST.ROLE.PRESENTATION}
                 autoCapitalize="characters"
                 defaultValue={zip}
+                shouldFollowStoredValue={followedInputIDs.includes(INPUT_IDS.ZIP_POST_CODE)}
                 hint={zipFormat}
                 onValueChange={onAddressChanged}
                 shouldSaveDraft={shouldSaveDraft}
@@ -258,6 +267,7 @@ function AddressForm<TFormID extends AddressFormID>({
     submitButtonText = '',
     zip = '',
     shouldHideCountrySelector = false,
+    followedInputIDs = [],
     enabledWhenOffline: enabledWhenOfflineProp = true,
     shouldRequireZip = false,
     shouldValidatePhysicalAddress = false,
@@ -357,7 +367,7 @@ function AddressForm<TFormID extends AddressFormID>({
             enabledWhenOffline={enabledWhenOfflineProp}
             addBottomSafeAreaPadding={addBottomSafeAreaPadding}
         >
-            <AddressFieldsContext.Provider value={{city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector}}>
+            <AddressFieldsContext.Provider value={{city, country, state, street1, street2, zip, onAddressChanged, shouldSaveDraft, shouldHideCountrySelector, followedInputIDs}}>
                 {/* The class goes on the fields, not the form, so a masked address keeps the submit button readable in session recordings */}
                 <FSClassView forwardedFSClass={forwardedFSClass}>{children ?? <AddressFormFields />}</FSClassView>
             </AddressFieldsContext.Provider>

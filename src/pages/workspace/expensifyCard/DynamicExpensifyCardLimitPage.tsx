@@ -92,6 +92,10 @@ function DynamicExpensifyCardLimitPage({route}: DynamicExpensifyCardLimitPagePro
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_EXPENSIFY_CARD_LIMIT_FORM>) => {
         const newLimit = Number(values[INPUT_IDS.LIMIT]) * 100;
+        if (newLimit === card?.nameValuePairs?.unapprovedExpenseLimit) {
+            goBack();
+            return;
+        }
         const newAvailableSpend = getNewAvailableSpend(newLimit);
 
         if (newAvailableSpend <= 0) {
@@ -161,6 +165,7 @@ function DynamicExpensifyCardLimitPage({route}: DynamicExpensifyCardLimitPagePro
                     <InputWrapper
                         InputComponent={AmountFormKeypad}
                         defaultValue={convertToFrontendAmountAsString(card?.nameValuePairs?.unapprovedExpenseLimit, 0)}
+                        shouldFollowStoredValue
                         currency={currency}
                         inputID={INPUT_IDS.LIMIT}
                         ref={inputCallbackRef}

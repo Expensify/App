@@ -69,7 +69,7 @@ function WorkspaceCompanyCardsSettingsFeedNamePage({
     };
 
     const submit = ({name}: WorkspaceCompanyCardFeedName) => {
-        if (feed) {
+        if (feed && name !== feedName) {
             setWorkspaceCompanyCardFeedName(policyID, domainOrWorkspaceAccountID, feed, name);
         }
         Navigation.goBack(ROUTES.WORKSPACE_COMPANY_CARDS_SETTINGS.getRoute(policyID));
@@ -120,6 +120,7 @@ function WorkspaceCompanyCardsSettingsFeedNamePage({
                                 label={translate('workspace.editor.nameInputLabel')}
                                 accessibilityLabel={translate('workspace.editor.nameInputLabel')}
                                 defaultValue={feedName}
+                                shouldFollowStoredValue
                                 ref={inputCallbackRef}
                                 maxAutoGrowHeight={maxAutoGrowHeight}
                                 autoGrowSingleLine

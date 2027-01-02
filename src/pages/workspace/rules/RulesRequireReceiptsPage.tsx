@@ -29,7 +29,7 @@ import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import INPUT_IDS from '@src/types/form/RulesRequireReceiptsForm';
 
-import React, {useEffect, useRef, useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {View} from 'react-native';
 
 type RulesRequireReceiptsPageProps = PlatformStackScreenProps<
@@ -37,7 +37,7 @@ type RulesRequireReceiptsPageProps = PlatformStackScreenProps<
     typeof SCREENS.WORKSPACE.RULES_REQUIRE_RECEIPTS | typeof SCREENS.WORKSPACE.DYNAMIC_INSIGHTS_RULES_REQUIRE_RECEIPTS
 >;
 
-function RulesRequireReceiptsPage({
+function RulesRequireReceiptsPageContent({
     route: {
         params: {policyID},
     },
@@ -57,28 +57,20 @@ function RulesRequireReceiptsPage({
     const initialReceiptAmount = initialReceiptEnabled ? convertToFrontendAmountAsString(policy?.maxExpenseAmountNoReceipt ?? 0, decimals) : '';
     const initialItemizedAmount = initialItemizedEnabled ? convertToFrontendAmountAsString(policy?.maxExpenseAmountNoItemizedReceipt ?? 0, decimals) : '';
 
-    const [receiptEnabled, setReceiptEnabled] = useState(initialReceiptEnabled);
-    const [itemizedEnabled, setItemizedEnabled] = useState(initialItemizedEnabled);
-    const syncedPolicyIDRef = useRef<string | undefined>(undefined);
+    const [editedReceiptEnabled, setEditedReceiptEnabled] = useState<boolean>();
+    const [editedItemizedEnabled, setEditedItemizedEnabled] = useState<boolean>();
+    const receiptEnabled = editedReceiptEnabled ?? initialReceiptEnabled;
+    const itemizedEnabled = editedItemizedEnabled ?? initialItemizedEnabled;
 
     // The two amounts share one constraint, so neither field is individually wrong when it breaks. Following the
     // two-fields-one-constraint pattern in IOURequestStepDistanceOdometer, the violation is shown as a single message
-    // below the pair rather than as an error on either input, raised on a save attempt and cleared on the next edit.
-    const [amountConflictError, setAmountConflictError] = useState('');
-
-    useEffect(() => {
-        syncedPolicyIDRef.current = undefined;
-    }, [policyID]);
-
-    useEffect(() => {
-        if (!policy?.id || policy.isLoading || syncedPolicyIDRef.current === policy.id) {
-            return;
-        }
-
-        syncedPolicyIDRef.current = policy.id;
-        setReceiptEnabled(isMaxExpenseAmountSet(policy.maxExpenseAmountNoReceipt));
-        setItemizedEnabled(isMaxExpenseAmountSet(policy.maxExpenseAmountNoItemizedReceipt));
-    }, [policy?.id, policy?.isLoading, policy?.maxExpenseAmountNoReceipt, policy?.maxExpenseAmountNoItemizedReceipt]);
+    // below the pair rather than as an error on either input, raised on a save attempt and cleared on the next edit
+    // or when a stored amount that arrives resolves it.
+    const [hasTriedToSaveConflict, setHasTriedToSaveConflict] = useState(false);
+    const getHasAmountConflict = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM>) =>
+        receiptEnabled &&
+        itemizedEnabled &&
+        convertToBackendAmount(Number(values.maxExpenseAmountNoReceipt) || 0) > convertToBackendAmount(Number(values.maxExpenseAmountNoItemizedReceipt) || 0);
 
     const validate = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM>): FormInputErrors<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM> => {
         const errors: FormInputErrors<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM> = {};
@@ -100,17 +92,13 @@ function RulesRequireReceiptsPage({
         return errors;
     };
 
-    const clearAmountConflictError = () => setAmountConflictError('');
+    const clearAmountConflictError = () => setHasTriedToSaveConflict(false);
 
     const handleSubmit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.RULES_REQUIRE_RECEIPTS_FORM>) => {
         // Checked here rather than in `validate` because this runs only on a real save. The message is shown once
         // below the pair instead of on either field, and the inputs clear it again on the next edit.
-        if (
-            receiptEnabled &&
-            itemizedEnabled &&
-            convertToBackendAmount(Number(values.maxExpenseAmountNoReceipt) || 0) > convertToBackendAmount(Number(values.maxExpenseAmountNoItemizedReceipt) || 0)
-        ) {
-            setAmountConflictError(translate('workspace.rules.requireReceipts.receiptAmountGreaterThanItemizedError'));
+        if (getHasAmountConflict(values)) {
+            setHasTriedToSaveConflict(true);
             return;
         }
 
@@ -190,81 +178,104 @@ function RulesRequireReceiptsPage({
                     addBottomSafeAreaPadding
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_RECEIPTS_SAVE}
                 >
-                    <Text style={[styles.textNormal, styles.textSupporting, styles.lh20, styles.pv2]}>{translate('workspace.rules.requireReceipts.description')}</Text>
+                    {({inputValues}) => (
+                        <>
+                            <Text style={[styles.textNormal, styles.textSupporting, styles.lh20, styles.pv2]}>{translate('workspace.rules.requireReceipts.description')}</Text>
 
-                    <ToggleSettingOptionRow
-                        title={translate('workspace.rules.requireReceipts.requireReceipt')}
-                        switchAccessibilityLabel={translate('workspace.rules.requireReceipts.requireReceipt')}
-                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_RECEIPT_SWITCH}
-                        shouldPlaceSubtitleBelowSwitch
-                        wrapperStyle={styles.pv3}
-                        isActive={receiptEnabled}
-                        pendingAction={policy?.pendingFields?.maxExpenseAmountNoReceipt}
-                        errors={policy?.errorFields?.maxExpenseAmountNoReceipt ?? undefined}
-                        onCloseError={() => clearPolicyErrorField(policyID, 'maxExpenseAmountNoReceipt')}
-                        onToggle={(newValue) => {
-                            setReceiptEnabled(newValue);
-                            clearAmountConflictError();
-                            if (!newValue) {
-                                formRef.current?.resetFormFieldError(INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_RECEIPT);
-                            }
-                        }}
-                    />
-                    {receiptEnabled && (
-                        <View style={styles.pv2}>
-                            <InputWrapper
-                                InputComponent={AmountFormInline}
-                                inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_RECEIPT}
-                                currency={policyCurrency}
-                                defaultValue={initialReceiptAmount}
-                                label={translate('workspace.rules.requireReceipts.requireAboveAmount')}
-                                onValueChange={clearAmountConflictError}
+                            <ToggleSettingOptionRow
+                                title={translate('workspace.rules.requireReceipts.requireReceipt')}
+                                switchAccessibilityLabel={translate('workspace.rules.requireReceipts.requireReceipt')}
+                                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_RECEIPT_SWITCH}
+                                shouldPlaceSubtitleBelowSwitch
+                                wrapperStyle={styles.pv3}
+                                isActive={receiptEnabled}
+                                pendingAction={policy?.pendingFields?.maxExpenseAmountNoReceipt}
+                                errors={policy?.errorFields?.maxExpenseAmountNoReceipt ?? undefined}
+                                onCloseError={() => clearPolicyErrorField(policyID, 'maxExpenseAmountNoReceipt')}
+                                onToggle={(newValue) => {
+                                    setEditedReceiptEnabled(newValue);
+                                    clearAmountConflictError();
+                                    if (!newValue) {
+                                        formRef.current?.resetFormFieldError(INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_RECEIPT);
+                                    }
+                                }}
                             />
-                        </View>
-                    )}
+                            {receiptEnabled && (
+                                <View style={styles.pv2}>
+                                    <InputWrapper
+                                        InputComponent={AmountFormInline}
+                                        inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_RECEIPT}
+                                        currency={policyCurrency}
+                                        defaultValue={initialReceiptAmount}
+                                        shouldFollowStoredValue
+                                        label={translate('workspace.rules.requireReceipts.requireAboveAmount')}
+                                        onValueChange={() => {
+                                            // Otherwise a stored change that turns the switch off would discard the amount
+                                            setEditedReceiptEnabled(true);
+                                            clearAmountConflictError();
+                                        }}
+                                    />
+                                </View>
+                            )}
 
-                    <View style={[styles.sectionDividerLine, styles.mv3]} />
+                            <View style={[styles.sectionDividerLine, styles.mv3]} />
 
-                    <ToggleSettingOptionRow
-                        title={translate('workspace.rules.requireReceipts.requireItemizedReceipt')}
-                        switchAccessibilityLabel={translate('workspace.rules.requireReceipts.requireItemizedReceipt')}
-                        switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_ITEMIZED_RECEIPT_SWITCH}
-                        shouldPlaceSubtitleBelowSwitch
-                        wrapperStyle={styles.pv3}
-                        isActive={itemizedEnabled}
-                        pendingAction={policy?.pendingFields?.maxExpenseAmountNoItemizedReceipt}
-                        errors={policy?.errorFields?.maxExpenseAmountNoItemizedReceipt ?? undefined}
-                        onCloseError={() => clearPolicyErrorField(policyID, 'maxExpenseAmountNoItemizedReceipt')}
-                        onToggle={(newValue) => {
-                            setItemizedEnabled(newValue);
-                            clearAmountConflictError();
-                            if (!newValue) {
-                                formRef.current?.resetFormFieldError(INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_ITEMIZED_RECEIPT);
-                            }
-                        }}
-                    />
-                    {itemizedEnabled && (
-                        <View style={styles.pv2}>
-                            <InputWrapper
-                                InputComponent={AmountFormInline}
-                                inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_ITEMIZED_RECEIPT}
-                                currency={policyCurrency}
-                                defaultValue={initialItemizedAmount}
-                                label={translate('workspace.rules.requireReceipts.requireAboveAmount')}
-                                onValueChange={clearAmountConflictError}
+                            <ToggleSettingOptionRow
+                                title={translate('workspace.rules.requireReceipts.requireItemizedReceipt')}
+                                switchAccessibilityLabel={translate('workspace.rules.requireReceipts.requireItemizedReceipt')}
+                                switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_ITEMIZED_RECEIPT_SWITCH}
+                                shouldPlaceSubtitleBelowSwitch
+                                wrapperStyle={styles.pv3}
+                                isActive={itemizedEnabled}
+                                pendingAction={policy?.pendingFields?.maxExpenseAmountNoItemizedReceipt}
+                                errors={policy?.errorFields?.maxExpenseAmountNoItemizedReceipt ?? undefined}
+                                onCloseError={() => clearPolicyErrorField(policyID, 'maxExpenseAmountNoItemizedReceipt')}
+                                onToggle={(newValue) => {
+                                    setEditedItemizedEnabled(newValue);
+                                    clearAmountConflictError();
+                                    if (!newValue) {
+                                        formRef.current?.resetFormFieldError(INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_ITEMIZED_RECEIPT);
+                                    }
+                                }}
                             />
-                        </View>
-                    )}
+                            {itemizedEnabled && (
+                                <View style={styles.pv2}>
+                                    <InputWrapper
+                                        InputComponent={AmountFormInline}
+                                        inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_ITEMIZED_RECEIPT}
+                                        currency={policyCurrency}
+                                        defaultValue={initialItemizedAmount}
+                                        shouldFollowStoredValue
+                                        label={translate('workspace.rules.requireReceipts.requireAboveAmount')}
+                                        onValueChange={() => {
+                                            setEditedItemizedEnabled(true);
+                                            clearAmountConflictError();
+                                        }}
+                                    />
+                                </View>
+                            )}
 
-                    {!!amountConflictError && (
-                        <FormHelpMessage
-                            style={styles.mt2}
-                            message={amountConflictError}
-                        />
+                            {hasTriedToSaveConflict && getHasAmountConflict(inputValues) && (
+                                <FormHelpMessage
+                                    style={styles.mt2}
+                                    message={translate('workspace.rules.requireReceipts.receiptAmountGreaterThanItemizedError')}
+                                />
+                            )}
+                        </>
                     )}
                 </FormProvider>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>
+    );
+}
+
+function RulesRequireReceiptsPage(props: RulesRequireReceiptsPageProps) {
+    // Unsaved edits belong to one workspace
+    return (
+        <RulesRequireReceiptsPageContent
+            key={props.route.params.policyID}
+            {...props}
+        />
     );
 }
 

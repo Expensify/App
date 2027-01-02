@@ -87,12 +87,14 @@ function RulesItemizedReceiptRequiredAmountPage({
                     style={[styles.flexGrow1, styles.ph5]}
                     formID={ONYXKEYS.FORMS.RULES_REQUIRED_ITEMIZED_RECEIPT_AMOUNT_FORM}
                     onSubmit={({maxExpenseAmountNoItemizedReceipt}) => {
-                        setPolicyMaxExpenseAmountNoItemizedReceipt(
-                            policyID,
-                            maxExpenseAmountNoItemizedReceipt,
-                            policy?.maxExpenseAmountNoItemizedReceipt,
-                            getReviewWorkspaceSettingsTaskCompletion(),
-                        );
+                        if (maxExpenseAmountNoItemizedReceipt !== defaultValue) {
+                            setPolicyMaxExpenseAmountNoItemizedReceipt(
+                                policyID,
+                                maxExpenseAmountNoItemizedReceipt,
+                                policy?.maxExpenseAmountNoItemizedReceipt,
+                                getReviewWorkspaceSettingsTaskCompletion(),
+                            );
+                        }
                         Navigation.setNavigationActionToMicrotaskQueue(Navigation.goBack);
                     }}
                     validate={validate}
@@ -108,6 +110,7 @@ function RulesItemizedReceiptRequiredAmountPage({
                             inputID={INPUT_IDS.MAX_EXPENSE_AMOUNT_NO_ITEMIZED_RECEIPT}
                             currency={policy?.outputCurrency ?? CONST.CURRENCY.USD}
                             defaultValue={defaultValue}
+                            shouldFollowStoredValue
                             ref={inputCallbackRef}
                         />
                         <Text style={[styles.mutedTextLabel, styles.mt2]}>{translate('workspace.rules.individualExpenseRules.itemizedReceiptRequiredAmountDescription')}</Text>

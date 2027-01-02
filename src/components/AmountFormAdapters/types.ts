@@ -18,7 +18,7 @@ type AmountFormBaseProps = {
     errorText?: string;
 
     /** Callback to update the amount in the FormProvider */
-    onInputChange?: (value: string) => void;
+    onInputChange?: (value: string, key?: string, isUserEdit?: boolean) => void;
 
     /** Custom max amount length. It defaults to CONST.IOU.AMOUNT_MAX_LENGTH */
     amountMaxLength?: number;

@@ -56,6 +56,11 @@ function WorkspaceCompanyCardsBulkEditTransactionStartDatePage({route}: Workspac
     const goBackToCompanyCards = () => Navigation.goBack(ROUTES.WORKSPACE_COMPANY_CARDS.getRoute(policyID));
 
     const submit = (newStartDate: string) => {
+        const doAllCardsHaveThisDate = uniqueDates.size === 1 && newStartDate === initialStartDate;
+        if (doAllCardsHaveThisDate) {
+            goBackToCompanyCards();
+            return;
+        }
         bulkUpdateCardTransactionStartDate(
             domainOrWorkspaceAccountID,
             bank,

@@ -14,6 +14,9 @@ type UseAmountEditingControllerParams = {
 
     onInputChange?: (value: string) => void;
 
+    /** Called instead of `onInputChange` when the field itself drops the decimals because their number changed, which is not an edit */
+    onDecimalsDropped?: (value: string) => void;
+
     allowNegative?: boolean;
 
     /** Number of decimal places accepted by the controller. */
@@ -21,6 +24,9 @@ type UseAmountEditingControllerParams = {
 
     /** Maximum number of integer digits accepted by the controller. */
     maxLength?: number;
+
+    /** Whether to show a new external value. By default only an empty one is, so a recalculated amount can't replace what the user types. */
+    shouldFollowExternalValue?: boolean;
 
     /** Maps canonical values to displayed text. Defaults to identity. */
     toDisplayText?: (canonicalValue: string) => string;
@@ -48,9 +54,11 @@ function useDecimalsChangeEffect(decimals: number, sanitizeForDecimals: (decimal
 function useAmountEditingController({
     value: externalValueProp,
     onInputChange,
+    onDecimalsDropped = onInputChange,
     allowNegative = false,
     decimals = 0,
     maxLength,
+    shouldFollowExternalValue = false,
     toDisplayText = toDisplayTextDefault,
     toCanonicalValue = toCanonicalValueDefault,
 }: UseAmountEditingControllerParams) {
@@ -70,24 +78,27 @@ function useAmountEditingController({
         displayText: formattedNumber,
     });
 
-    // Reset when the external value is cleared. Ignore other external changes while editing.
+    // Reset when the external value is cleared. Other external changes are ignored while editing, unless the caller asked to follow them.
     if (previousExternalValue !== externalValue) {
         setPreviousExternalValue(externalValue);
         if (externalValue === '') {
             setCurrentValue('');
             reset();
+        } else if (shouldFollowExternalValue && externalValue !== currentValue) {
+            setCurrentValue(externalValue);
+            reset(toDisplayText(externalValue).length);
         }
     }
 
     // Commits a canonical value and returns the previously committed value.
-    const applyValue = (nextValue: string, {notify = true}: {notify?: boolean} = {}) => {
+    const applyValue = (nextValue: string, {notify = true, onChange = onInputChange}: {notify?: boolean; onChange?: (value: string) => void} = {}) => {
         const previousValue = committedValueRef.current;
 
         committedValueRef.current = nextValue;
         setCurrentValue(nextValue);
 
         if (notify && nextValue !== previousValue) {
-            onInputChange?.(nextValue);
+            onChange?.(nextValue);
         }
 
         return previousValue;
@@ -151,7 +162,7 @@ function useAmountEditingController({
 
         // Preserve the canonical sign because text conversion treats a full selection as a replacement.
         const nextValue = stripDecimalsFromAmount(currentValue);
-        const previousValue = applyValue(nextValue);
+        const previousValue = applyValue(nextValue, {onChange: onDecimalsDropped});
 
         syncAfterEdit({previousText: toDisplayText(previousValue), nextText: toDisplayText(nextValue)});
     });

@@ -84,8 +84,11 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
     const defaultLimitType = getDefaultExpensifyCardLimitType(policy);
     const initialLimitType = card?.nameValuePairs?.limitType ?? defaultLimitType;
 
-    const [typeSelected, setTypeSelected] = useState(initialLimitType);
-    const [expirationToggle, setExpirationToggle] = useState(!!card?.nameValuePairs?.validFrom);
+    const [editedLimitType, setEditedLimitType] = useState<typeof initialLimitType>();
+    const [editedExpirationToggle, setEditedExpirationToggle] = useState<boolean>();
+    const typeSelected = editedLimitType ?? initialLimitType;
+    const initialExpirationToggle = !!card?.nameValuePairs?.validFrom;
+    const expirationToggle = editedExpirationToggle ?? initialExpirationToggle;
     const currency = useCurrencyForExpensifyCard({policyID, fundID: defaultFundID});
     const personalDetails = usePersonalDetails();
     const assigneePersonalDetails = personalDetails?.[card?.accountID ?? CONST.DEFAULT_NUMBER_ID];
@@ -123,6 +126,12 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
     };
 
     const submit = (values: FormOnyxValues<typeof ONYXKEYS.FORMS.EDIT_EXPENSIFY_CARD_LIMIT_TYPE_FORM>) => {
+        const haveDatesChanged = expirationToggle && (values[INPUT_IDS.VALID_FROM] !== validFromDefaultValue || values[INPUT_IDS.VALID_THRU] !== validThruDefaultValue);
+        if (typeSelected === initialLimitType && expirationToggle === initialExpirationToggle && !haveDatesChanged) {
+            goBack();
+            return;
+        }
+
         if (shouldConfirmExpensifyCardLimitTypeChange(card, typeSelected, defaultLimitType)) {
             showConfirmModal({
                 title: translate('workspace.expensifyCard.changeCardLimitType'),
@@ -262,7 +271,7 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                                 if (!isExpensifyCardLimitType(value)) {
                                     return;
                                 }
-                                setTypeSelected(value);
+                                setEditedLimitType(value);
                             }}
                             shouldShowModal={false}
                             addBottomSafeAreaPadding={false}
@@ -277,7 +286,7 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                                         title={translate('workspace.card.issueNewCard.addExpirationDate')}
                                         subtitle={!expirationToggle ? translate('workspace.card.issueNewCard.addExpirationDateDescription') : ''}
                                         isActive={expirationToggle}
-                                        onToggle={setExpirationToggle}
+                                        onToggle={setEditedExpirationToggle}
                                         switchAccessibilityLabel={translate('workspace.card.issueNewCard.addExpirationDate')}
                                         switchSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.EXPENSIFY_CARD.LIMIT_TYPE_ADD_EXPIRATION_DATE_SWITCH}
                                         shouldPlaceSubtitleBelowSwitch
@@ -293,6 +302,9 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                                                 maxDate={CONST.CALENDAR_PICKER.MAX_DATE}
                                                 minDate={minDate}
                                                 defaultValue={validFromDefaultValue}
+                                                shouldFollowStoredValue
+                                                // Otherwise a stored change that turns the switch off would discard the date
+                                                onValueChange={() => setEditedExpirationToggle(true)}
                                             />
                                             <InputWrapper
                                                 InputComponent={DatePicker}
@@ -301,6 +313,8 @@ function DynamicExpensifyCardLimitTypePage({route}: WorkspaceEditCardLimitTypePa
                                                 maxDate={CONST.CALENDAR_PICKER.MAX_DATE}
                                                 minDate={minDate}
                                                 defaultValue={validThruDefaultValue}
+                                                shouldFollowStoredValue
+                                                onValueChange={() => setEditedExpirationToggle(true)}
                                             />
                                         </>
                                     )}

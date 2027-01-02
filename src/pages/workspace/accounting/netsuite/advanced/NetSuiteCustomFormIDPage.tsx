@@ -59,7 +59,9 @@ function NetSuiteCustomFormIDPage({policy, route}: NetSuiteCustomFormIDPageProps
     };
 
     const updateCustomFormID = (formValues: FormOnyxValues<typeof ONYXKEYS.FORMS.NETSUITE_CUSTOM_FORM_ID_FORM>) => {
-        if (config?.customFormIDOptions?.[customFormIDKey]?.[CONST.NETSUITE_MAP_EXPORT_DESTINATION[exportDestination]] !== formValues[params.expenseType]) {
+        const storedFormID = config?.customFormIDOptions?.[customFormIDKey]?.[CONST.NETSUITE_MAP_EXPORT_DESTINATION[exportDestination]];
+        const hasFormID = !!storedFormID || !!formValues[params.expenseType];
+        if (hasFormID && storedFormID !== formValues[params.expenseType]) {
             updateNetSuiteCustomFormIDOptions(policyID, formValues[params.expenseType], isReimbursable, exportDestination, config?.customFormIDOptions);
         }
         Navigation.goBack(ROUTES.POLICY_ACCOUNTING_NETSUITE_ADVANCED.getRoute(policyID));
@@ -107,6 +109,7 @@ function NetSuiteCustomFormIDPage({policy, route}: NetSuiteCustomFormIDPageProps
                             spellCheck={false}
                             inputMode={CONST.INPUT_MODE.NUMERIC}
                             defaultValue={config?.customFormIDOptions?.[customFormIDKey]?.[CONST.NETSUITE_MAP_EXPORT_DESTINATION[exportDestination]]}
+                            shouldFollowStoredValue
                         />
                     </OfflineWithFeedback>
                 </FormProvider>

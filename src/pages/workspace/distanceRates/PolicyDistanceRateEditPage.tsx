@@ -96,6 +96,7 @@ function PolicyDistanceRateEditPage({route}: PolicyDistanceRateEditPageProps) {
                         inputID={INPUT_IDS.RATE}
                         decimals={CONST.MAX_TAX_RATE_DECIMAL_PLACES}
                         defaultValue={currentRateValue}
+                        shouldFollowStoredValue
                         currency={currency}
                         ref={inputCallbackRef}
                     />

@@ -13,7 +13,7 @@ import CONST from '@src/CONST';
 import type {ComponentPropsWithoutRef, ComponentType, ForwardedRef} from 'react';
 import type {SubmitBehavior} from 'react-native';
 
-import React, {useContext} from 'react';
+import React, {useContext, useEffect, useEffectEvent} from 'react';
 
 import type {InputComponentBaseProps, InputComponentValueProps, ValidInputs, ValueTypeKey} from './types';
 
@@ -98,8 +98,20 @@ type InputWrapperProps<TInput extends ValidInputs, TValue extends ValueTypeKey =
 function InputWrapper<TInput extends ValidInputs, TValue extends ValueTypeKey>({ref, ...props}: InputWrapperProps<TInput, TValue>) {
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- the props depend on which of the valid inputs TInput is, and TypeScript cannot resolve ComponentPropsWithoutRef<TInput> for a generic TInput
     const inputProps = props as InputComponentBaseProps;
-    const {InputComponent, inputID, valueType = 'string', shouldSubmitForm: propShouldSubmitForm, ...rest} = inputProps;
-    const {registerInput} = useContext(FormContext);
+    const {InputComponent, inputID, valueType = 'string', shouldSubmitForm: propShouldSubmitForm, shouldFollowStoredValue = false, ...rest} = inputProps;
+    const {registerInput, followStoredValue} = useContext(FormContext);
+    const {value, defaultValue, shouldSaveDraft} = inputProps;
+
+    const canFollowStoredValue = shouldFollowStoredValue && value === undefined && !shouldSaveDraft;
+    const followDefaultValue = useEffectEvent(() => followStoredValue(inputID, defaultValue, valueType));
+
+    // The form keeps the first value of its inputs, so it has to be told when the stored one changes
+    useEffect(() => {
+        if (!canFollowStoredValue) {
+            return;
+        }
+        followDefaultValue();
+    }, [canFollowStoredValue, defaultValue]);
 
     const {shouldSetTouchedOnBlurOnly, submitBehavior, shouldSubmitForm} = computeComponentSpecificRegistrationParams(inputProps);
     const {key, ...registerInputProps} = registerInput(inputID, shouldSubmitForm, {ref, valueType, ...rest, shouldSetTouchedOnBlurOnly, submitBehavior});

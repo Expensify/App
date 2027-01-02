@@ -57,6 +57,7 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
     const landscapePromptHeight = shouldShrinkPromptInput ? PROMPT_MAX_HEIGHT_ON_KEYBOARD_OPEN_LANDSCAPE_MODE : styles.h42.height;
     const {accountID, isSettling} = useAgentAccountID(route.params.accountID, navigation);
     const [agentPrompt] = useOnyx(`${ONYXKEYS.COLLECTION.AGENT}${accountID}`);
+    const storedPrompt = Str.htmlDecode(agentPrompt?.prompt ?? '');
     const scrollViewRef = useAnimatedRef<KeyboardScrollable>();
     const scrollWithKeyboard = useKeyboardDrivenScroll(scrollViewRef);
     const promptTopOffsetRef = useRef(0);
@@ -89,7 +90,10 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
         if (isSettling) {
             return;
         }
-        updateAgentPrompt(accountID, values[INPUT_IDS.PROMPT].trim(), agentPrompt?.prompt ?? '');
+        const prompt = values[INPUT_IDS.PROMPT].trim();
+        if (prompt !== storedPrompt.trim()) {
+            updateAgentPrompt(accountID, prompt, agentPrompt?.prompt ?? '');
+        }
         Navigation.goBack(backPath);
     };
 
@@ -177,7 +181,8 @@ function DynamicEditPromptPage({route, navigation}: DynamicEditPromptPageProps) 
                             role={CONST.ROLE.PRESENTATION}
                             type="markdown"
                             excludedMarkdownStyles={['mentionReport']}
-                            defaultValue={Str.htmlDecode(agentPrompt?.prompt ?? '')}
+                            defaultValue={storedPrompt}
+                            shouldFollowStoredValue
                             maxLength={CONST.AGENT_PROMPT_MAX_LENGTH}
                             sentryLabel={CONST.SENTRY_LABEL.EDIT_AGENT_PROMPT_PAGE.INSTRUCTIONS}
                             multiline

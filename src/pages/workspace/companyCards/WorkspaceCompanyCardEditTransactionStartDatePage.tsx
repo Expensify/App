@@ -47,7 +47,11 @@ function WorkspaceCompanyCardEditTransactionStartDatePage({route, navigation}: W
     const savedDateOption = currentStartDate ? CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.CUSTOM : CONST.COMPANY_CARD.TRANSACTION_START_DATE_OPTIONS.FROM_BEGINNING;
     const initialStartDate = currentStartDate ? format(parseISO(currentStartDate), CONST.DATE.FNS_FORMAT_STRING) : format(new Date(), CONST.DATE.FNS_FORMAT_STRING);
     const submit = (newStartDate: string) => {
-        updateCardTransactionStartDate(domainOrWorkspaceAccountID, cardID, newStartDate, bank, currentStartDate);
+        // An empty date means from the beginning
+        const savedStartDate = currentStartDate ? initialStartDate : '';
+        if (newStartDate !== savedStartDate) {
+            updateCardTransactionStartDate(domainOrWorkspaceAccountID, cardID, newStartDate, bank, currentStartDate);
+        }
         goBackToCardDetails();
     };
 
