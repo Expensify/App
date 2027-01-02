@@ -8600,6 +8600,7 @@ Het Control-abonnement begint bij $9 per actieve deelnemer per maand.`,
                 title: 'Nieuwe rollen beschikbaar',
                 subtitle: '<label-text>Geef leden precies de toegang die ze nodig hebben met de nieuwe rollen <strong>Alleen goedkeuren</strong> en <strong>Gast</strong>.</label-text>',
             },
+            collectOnlyBankAccount: (bankAccountLabel: string) => `${bankAccountLabel} (alleen gegevens verzameld)`,
         },
         card: {
             getStartedIssuing: 'Begin met het uitgeven van je eerste virtuele of fysieke kaart.',

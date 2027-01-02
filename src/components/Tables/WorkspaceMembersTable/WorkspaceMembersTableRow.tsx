@@ -58,10 +58,11 @@ type WorkspaceMembersTableRowProps = {
 };
 
 function getBankAccountLabel(item: WorkspaceMemberRowData, translate: LocalizedTranslate) {
-    if (item.bankAccountLastFour) {
-        return `${translate('paymentMethodList.accountLastFour')} ${item.bankAccountLastFour}`;
+    if (!item.hasBankAccount) {
+        return translate('common.no');
     }
-    return translate(item.hasBankAccount ? 'common.yes' : 'common.no');
+    const bankAccountLabel = item.bankAccountLastFour ? `${translate('paymentMethodList.accountLastFour')} ${item.bankAccountLastFour}` : translate('common.yes');
+    return item.isCollectOnly ? translate('workspace.people.collectOnlyBankAccount', bankAccountLabel) : bankAccountLabel;
 }
 
 export default function WorkspaceMembersTableRow({

@@ -46,6 +46,7 @@ type WorkspaceMemberRowData = TableData & {
     approverPendingAction?: OnyxCommon.PendingAction;
     officeLocationName?: string;
     hasBankAccount?: boolean;
+    isCollectOnly?: boolean;
     bankAccountLastFour?: string;
     name: string;
     email: string;

@@ -4,8 +4,11 @@ import type {BankName} from './Bank';
 type PolicyMemberBankAccounts = Record<
     string,
     {
-        /** Whether the member has a default deposit account */
+        /** Whether the member has a default deposit account, or a collect-only one */
         hasBankAccount?: boolean;
+
+        /** Whether the bank account is collect only, which Expensify can't pay into */
+        isCollectOnly?: boolean;
 
         /** Name of the bank, used to pick its icon. Not always sent, even when the member has a bank account */
         bankName?: BankName;

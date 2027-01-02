@@ -8594,6 +8594,7 @@ El plan Controlar empieza en 9 $ por miembro activo al mes.`,
                 title: 'Nuevos roles disponibles',
                 subtitle: '<label-text>Da a los miembros solo el acceso que necesitan con los nuevos roles de <strong>Solo aprobación</strong> e <strong>Invitado</strong>.</label-text>',
             },
+            collectOnlyBankAccount: (bankAccountLabel: string) => `${bankAccountLabel} (solo datos recopilados)`,
         },
         accounting: {
             settings: 'configuración',
