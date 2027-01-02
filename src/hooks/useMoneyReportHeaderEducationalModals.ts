@@ -98,7 +98,7 @@ function useMoneyReportHeaderEducationalModals(reportID: string | undefined) {
         } else {
             dismissRejectUseExplanation();
             if (requestParentReportAction) {
-                rejectMoneyRequestReason(requestParentReportAction);
+                rejectMoneyRequestReason(requestParentReportAction, moneyRequestReport);
             }
         }
     };

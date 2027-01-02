@@ -9,8 +9,8 @@ import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {navigateToConciergeChat} from '@libs/actions/Report';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import Navigation from '@libs/Navigation/Navigation';
-import {getChatUsedForOnboarding} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -34,11 +34,12 @@ function PreTrialBillingBanner() {
     const hasCompletedGuidedSetupFlow = hasCompletedGuidedSetupFlowSelector(onboarding);
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
+    // The onboarding chat is the one saved in the onboarding NVP, or the Concierge chat when there is none
+    const onboardingChatReportID = onboarding?.chatReportID ?? conciergeReportID;
+    const [onboardingChatReportIDInOnyx] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(onboardingChatReportID)}`, {selector: (report) => report?.reportID});
 
     const navigateToChat = () => {
-        const reportUsedForOnboarding = getChatUsedForOnboarding(onboarding, conciergeReportID);
-
-        if (!reportUsedForOnboarding) {
+        if (!onboardingChatReportIDInOnyx) {
             navigateToConciergeChat({
                 conciergeReportID,
                 introSelected,
@@ -52,7 +53,7 @@ function PreTrialBillingBanner() {
             return;
         }
 
-        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(reportUsedForOnboarding.reportID));
+        Navigation.navigate(ROUTES.REPORT_WITH_ID.getRoute(onboardingChatReportIDInOnyx));
     };
 
     return (

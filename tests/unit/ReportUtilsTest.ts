@@ -265,6 +265,7 @@ import {
     parseReportRouteParams,
     prepareOnboardingOnyxData,
     reasonForReportToBeInOptionList,
+    rejectMoneyRequestReason,
     replaceLocalAttachmentReferences,
     restoreAttachmentAnchorAttributes,
     restoreAttachmentAnchorLabels,
@@ -7197,6 +7198,48 @@ describe('ReportUtils', () => {
                 // Then the thread should be disabled
                 expect(isThreadDisabled).toBeTruthy();
             });
+        });
+    });
+
+    describe('rejectMoneyRequestReason', () => {
+        const moneyRequestReportID = '9201';
+        const transactionID = '9202';
+        const expenseAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.IOU> = {
+            ...createRandomReportAction(1),
+            reportID: moneyRequestReportID,
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            message: [{type: CONST.REPORT.MESSAGE.TYPE.TEXT, text: ''}],
+            previousMessage: undefined,
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: transactionID, IOUReportID: moneyRequestReportID, amount: 100, currency: CONST.CURRENCY.USD},
+        };
+
+        beforeEach(() => {
+            jest.mocked(Navigation.navigate).mockClear();
+        });
+
+        it('opens the reject reason page for an expense on an expense report', () => {
+            // Given an expense on an expense report
+            const expenseReport: Report = {...createRandomReport(1), reportID: moneyRequestReportID, type: CONST.REPORT.TYPE.EXPENSE};
+
+            // When the expense is rejected
+            rejectMoneyRequestReason(expenseAction, expenseReport);
+
+            // Then the reject reason page opens for that expense
+            expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.REJECT_MONEY_REQUEST_REASON.getRoute(transactionID, moneyRequestReportID, encodeURIComponent('mock-route')));
+        });
+
+        it.each([
+            ['an IOU report', CONST.REPORT.TYPE.IOU],
+            ['an invoice', CONST.REPORT.TYPE.INVOICE],
+        ])('does not open the reject reason page for an expense on %s', (_, type) => {
+            // Given an expense on a report that can't be rejected
+            const report: Report = {...createRandomReport(1), reportID: moneyRequestReportID, type};
+
+            // When the expense is rejected
+            rejectMoneyRequestReason(expenseAction, report);
+
+            // Then no page opens
+            expect(Navigation.navigate).not.toHaveBeenCalled();
         });
     });
 
@@ -29256,7 +29299,7 @@ describe('ReportUtils', () => {
          * Builds an unsettled IOU report the current user is waiting to be paid on, so that each test can break exactly
          * one guard.
          */
-        async function setUpReportWaitingOnPayment(overrides: Partial<Report> = {}) {
+        async function setUpReportWaitingOnPayment(overrides: Partial<Report> = {}): Promise<Report> {
             const report: Report = {
                 ...LHNTestUtils.getFakeReport([currentUserAccountID, friendAccountID]),
                 reportID,
@@ -29271,8 +29314,8 @@ describe('ReportUtils', () => {
 
             await Onyx.clear();
             await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserEmail});
-            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${reportID}`, report);
             await waitForBatchedUpdates();
+            return report;
         }
 
         afterEach(async () => {
@@ -29282,9 +29325,9 @@ describe('ReportUtils', () => {
 
         // Anchors the guard tests below: they only prove a guard rejects if this same fixture is otherwise accepted
         it('should indicate the missing wallet when the payee is waiting on an unsettled queued payment', async () => {
-            await setUpReportWaitingOnPayment();
+            const report = await setUpReportWaitingOnPayment();
 
-            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, reportID, queuedAction, {})).toBe(CONST.MISSING_PAYMENT_METHODS.WALLET);
+            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, report, queuedAction, {})).toBe(CONST.MISSING_PAYMENT_METHODS.WALLET);
         });
 
         it('should not indicate a missing payment method when there is no report to check', () => {
@@ -29292,24 +29335,24 @@ describe('ReportUtils', () => {
         });
 
         it('should not indicate a missing payment method when the current user is not the payee', async () => {
-            await setUpReportWaitingOnPayment({ownerAccountID: friendAccountID});
+            const report = await setUpReportWaitingOnPayment({ownerAccountID: friendAccountID});
 
-            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, reportID, queuedAction, {})).toBeUndefined();
+            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, report, queuedAction, {})).toBeUndefined();
         });
 
         it('should not indicate a missing payment method once the report is settled', async () => {
-            await setUpReportWaitingOnPayment({statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
+            const report = await setUpReportWaitingOnPayment({statusNum: CONST.REPORT.STATUS_NUM.REIMBURSED});
 
-            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, reportID, queuedAction, {})).toBeUndefined();
+            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, report, queuedAction, {})).toBeUndefined();
         });
 
         it('should not indicate a missing payment method to the owner of a bill', async () => {
             // Given a bill that the current user owns, whose payment waits on the vendor
-            await setUpReportWaitingOnPayment({type: CONST.REPORT.TYPE.BILL});
+            const report = await setUpReportWaitingOnPayment({type: CONST.REPORT.TYPE.BILL});
 
             // When the queued payment checks what the current user must add
             // Then it asks for nothing, because the bill's owner pays the vendor and receives no payment
-            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, reportID, queuedAction, {})).toBeUndefined();
+            expect(getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, report, queuedAction, {})).toBeUndefined();
         });
     });
 
@@ -29386,7 +29429,7 @@ describe('ReportUtils', () => {
             expect(reason).toBe(CONST.REPORT_IN_LHN_REASONS.HAS_GBR);
 
             // Both signals have to reach the user together for this scenario
-            const missingPaymentMethod = getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, iouReportID, reimbursementQueuedAction, {});
+            const missingPaymentMethod = getIndicatedMissingPaymentMethod(CONST.WALLET.TIER_NAME.SILVER, iouReport, reimbursementQueuedAction, {});
             expect(missingPaymentMethod).toBe(CONST.MISSING_PAYMENT_METHODS.WALLET);
 
             await Onyx.clear();
@@ -33173,18 +33216,17 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                conciergeReport,
             );
             expect(result).toBe(CONST.CONCIERGE_DISPLAY_NAME);
         });
 
-        it('should not return CONCIERGE_DISPLAY_NAME when conciergeReportID does not match report ID', async () => {
+        it('should not return CONCIERGE_DISPLAY_NAME when conciergeReportID does not match report ID', () => {
             const regularReport: Report = {
                 reportID: 'regular-report-456',
                 type: CONST.REPORT.TYPE.CHAT,
                 reportName: 'Regular Chat',
             };
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${regularReport.reportID}`, regularReport);
-            await waitForBatchedUpdates();
 
             const action = {...createRandomReportAction(2)};
             const result = getChatListItemReportName(
@@ -33197,6 +33239,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                regularReport,
             );
             expect(result).not.toBe(CONST.CONCIERGE_DISPLAY_NAME);
         });
@@ -33217,6 +33260,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                conciergeReport,
             );
             expect(result).toBe('Custom Action Name');
         });
@@ -33237,6 +33281,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                conciergeReport,
             );
             expect(result).toBe(CONST.CONCIERGE_DISPLAY_NAME);
         });
@@ -33268,6 +33313,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                invoiceReport,
             );
 
             expect(result).toBe('PayerOwesMarker');
@@ -33298,6 +33344,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                invoiceReport,
             );
 
             expect(result).toBe('Invoice #42');
@@ -33329,6 +33376,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                invoiceReport,
             );
 
             // When Search names the invoice
@@ -33336,13 +33384,11 @@ describe('ReportUtils', () => {
             expect(name).toBe('Office chairs for March');
         });
 
-        it('should pass derivedReportName to getReportName when falling through to default path', async () => {
+        it('should pass derivedReportName to getReportName when falling through to default path', () => {
             const chatReport: Report = {
                 reportID: 'chat-report-999',
                 type: CONST.REPORT.TYPE.CHAT,
             };
-            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
-            await waitForBatchedUpdates();
 
             const action = {...createRandomReportAction(7)};
             const derivedName = 'Derived Report Name';
@@ -33357,6 +33403,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 derivedName,
+                chatReport,
             );
             const resultWithoutDerived = getChatListItemReportName(
                 action,
@@ -33368,10 +33415,64 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 undefined,
+                chatReport,
             );
 
             expect(resultWithDerived).toBe(derivedName);
             expect(resultWithDerived).not.toBe(resultWithoutDerived);
+        });
+
+        it('should return the stored name of the live report when there is no derived name', () => {
+            // Given a Search snapshot report whose live report has since been renamed
+            const snapshotReport: Report = {
+                reportID: 'chat-report-1001',
+                type: CONST.REPORT.TYPE.CHAT,
+                reportName: 'Old name',
+            };
+            const liveReport: Report = {...snapshotReport, reportName: 'New name'};
+
+            // When Search names the report before its report attributes are computed
+            const result = getChatListItemReportName(
+                {...createRandomReportAction(11)},
+                snapshotReport,
+                undefined,
+                undefined,
+                [],
+                {translate: translateLocal, formatPhoneNumber},
+                convertToDisplayString,
+                undefined,
+                undefined,
+                liveReport,
+            );
+
+            // Then it shows the live name
+            expect(result).toBe('New name');
+        });
+
+        it('should return empty string when the live report is not loaded and there is no derived name', () => {
+            // Given a Search snapshot report that isn't loaded outside the snapshot
+            const snapshotReport: Report = {
+                reportID: 'chat-report-1002',
+                type: CONST.REPORT.TYPE.CHAT,
+                reportName: 'Snapshot name',
+            };
+
+            // When Search names the report before its report attributes are computed
+            const result = getChatListItemReportName(
+                {...createRandomReportAction(12)},
+                snapshotReport,
+                undefined,
+                undefined,
+                [],
+                {translate: translateLocal, formatPhoneNumber},
+                convertToDisplayString,
+                undefined,
+                undefined,
+                undefined,
+            );
+
+            // Then it has no name to show
+            expect(result).toBe('');
         });
 
         it('should return empty string when report is undefined even with derivedReportName', () => {
@@ -33387,6 +33488,7 @@ describe('ReportUtils', () => {
                 convertToDisplayString,
                 undefined,
                 'Derived Name',
+                undefined,
             );
             expect(result).toBe('');
         });
@@ -33429,6 +33531,7 @@ describe('ReportUtils', () => {
                     convertToDisplayString,
                     participantsPersonalDetails,
                     undefined,
+                    invoiceReport,
                 );
 
                 // Then it shows the stored name instead of the payer and amount, so it matches the name in the LHN and the report header
@@ -33461,6 +33564,7 @@ describe('ReportUtils', () => {
                     convertToDisplayString,
                     participantsPersonalDetails,
                     undefined,
+                    invoiceReport,
                 );
 
                 // Then the computed name has the payer from the invoice room, because a parentReportID must not override a valid chatReportID
@@ -33488,6 +33592,7 @@ describe('ReportUtils', () => {
                     convertToDisplayString,
                     participantsPersonalDetails,
                     undefined,
+                    invoiceReport,
                 );
 
                 // Then the computed name still has the payer, because the invoice room is found through parentReportID
@@ -33503,7 +33608,18 @@ describe('ReportUtils', () => {
                 };
 
                 const action = {...createRandomReportAction(9)};
-                getChatListItemReportName(action, invoiceReport, invoiceRoom, undefined, [], {translate: translateLocal, formatPhoneNumber}, convertToDisplayString, undefined, undefined);
+                getChatListItemReportName(
+                    action,
+                    invoiceReport,
+                    invoiceRoom,
+                    undefined,
+                    [],
+                    {translate: translateLocal, formatPhoneNumber},
+                    convertToDisplayString,
+                    undefined,
+                    undefined,
+                    invoiceReport,
+                );
 
                 expect(invoiceReport.chatReportID).toBeUndefined();
             });
@@ -33541,6 +33657,7 @@ describe('ReportUtils', () => {
                     convertToDisplayString,
                     undefined,
                     undefined,
+                    invoiceThread,
                 );
 
                 // Then it shows the stored name of the parent invoice, like the invoice itself

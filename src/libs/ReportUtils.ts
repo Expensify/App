@@ -6871,7 +6871,7 @@ function canHoldUnholdReportAction(
     return {canHoldRequest, canUnholdRequest};
 }
 
-const rejectMoneyRequestReason = (reportAction: OnyxEntry<ReportAction>): void => {
+const rejectMoneyRequestReason = (reportAction: OnyxEntry<ReportAction>, moneyRequestReport: OnyxEntry<Report>): void => {
     if (!isMoneyRequestAction(reportAction)) {
         return;
     }
@@ -6885,8 +6885,7 @@ const rejectMoneyRequestReason = (reportAction: OnyxEntry<ReportAction>): void =
         return;
     }
 
-    const report = getReport(moneyRequestReportID, deprecatedAllReports);
-    if (isInvoiceReport(report) || isIOUReport(report)) {
+    if (isInvoiceReport(moneyRequestReport) || isIOUReport(moneyRequestReport)) {
         return; // Disable invoice
     }
 
@@ -13846,18 +13845,16 @@ function getMissingPaymentMethodForQueuedPayment(
  */
 function getIndicatedMissingPaymentMethod(
     userWalletTierName: string | undefined,
-    reportId: string | undefined,
+    report: OnyxEntry<Report>,
     reportAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REIMBURSEMENT_QUEUED>,
     bankAccountList: OnyxEntry<BankAccountList>,
 ): MissingPaymentMethod | undefined {
-    const report = reportId ? getReport(reportId, deprecatedAllReports) : undefined;
-
     // The bill's owner pays the vendor, so the owner has no bank account to add.
     if (isBillReport(report)) {
         return undefined;
     }
 
-    const isSubmitterOfUnsettledReport = !!reportId && isCurrentUserSubmitter(report) && !isSettled(reportId);
+    const isSubmitterOfUnsettledReport = !!report && isCurrentUserSubmitter(report) && !isSettled(report);
     if (!isSubmitterOfUnsettledReport) {
         return undefined;
     }
@@ -15207,14 +15204,6 @@ function isPostingTasksInAdminsRoom(engagementChoice?: OnboardingPurpose, curren
 }
 
 /**
- * Get the report used for the user's onboarding process. For most users it is the Concierge chat, however in the past
- * we also used the system DM for A/B tests.
- */
-function getChatUsedForOnboarding(onboardingValue: OnyxEntry<Onboarding>, conciergeReportID: string | undefined): OnyxEntry<Report> {
-    return Object.values(deprecatedAllReports ?? {}).find((report) => isChatUsedForOnboarding(report, onboardingValue, conciergeReportID));
-}
-
-/**
  * Checks if given field has any violations and returns name of the first encountered one
  */
 function getFieldViolation(reportField: PolicyReportField, report: OnyxEntry<Report>): ReportViolationName | undefined {
@@ -15700,6 +15689,8 @@ function getChatListItemReportName(
     convertToDisplayString: CurrencyListActionsContextType['convertToDisplayString'],
     personalDetailsList: OnyxEntry<PersonalDetailsList>,
     derivedReportName: string | undefined,
+    /** The live Onyx copy of `report` (not the Search snapshot), whose stored name is used when there is no derived name */
+    liveReport: OnyxEntry<Report>,
 ): string {
     const {translate, formatPhoneNumber} = Localize;
     const reportForHeader = getReportForHeader(report, parentReport);
@@ -15719,7 +15710,7 @@ function getChatListItemReportName(
     }
 
     if (report?.reportID) {
-        return getReportName(getReport(report.reportID, deprecatedAllReports), derivedReportName);
+        return getReportName(liveReport, derivedReportName);
     }
 
     return getReportName(report, derivedReportName);
@@ -17083,7 +17074,6 @@ export {
     canEditReportTitle,
     isChatUsedForOnboarding,
     buildOptimisticExportIntegrationAction,
-    getChatUsedForOnboarding,
     getFieldViolationTranslation,
     getFieldViolation,
     findPolicyExpenseChatByPolicyID,
