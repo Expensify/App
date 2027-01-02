@@ -117,7 +117,7 @@ function AmountField({
 
     const transactionSlice = useTransactionSelector(transactionID, amountSliceSelector);
 
-    const transactionForHandlers = transactionSlice as OnyxEntry<OnyxTypes.Transaction>;
+    const transactionForHandlers = transactionSlice;
     const amountIsMissing = transactionSlice?.isAmountMissing ?? false;
 
     const [isCurrencyPickerVisible, setIsCurrencyPickerVisible] = useState(false);

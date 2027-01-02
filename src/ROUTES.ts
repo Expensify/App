@@ -62,6 +62,7 @@ function getOptionalIsCategoryLockedQuery(isCategoryLocked?: boolean): string {
  */
 function getUrlWithBackToParam<TUrl extends string>(url: TUrl, backTo?: string, shouldEncodeURIComponent = true): `${TUrl}` {
     const backToParam = backTo ? (`${url.includes('?') ? '&' : '?'}backTo=${shouldEncodeURIComponent ? encodeURIComponent(backTo) : backTo}` as const) : '';
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- deprecated helper appends backTo while preserving the TUrl return type across its 56 legacy call sites
     return `${url}${backToParam}` as `${TUrl}`;
 }
 
@@ -442,6 +443,7 @@ const DYNAMIC_ROUTES = {
     },
     MISSING_PERSONAL_DETAILS: {
         path: 'missing-personal-details/:cardID/:subPage?/:action?',
+        queryParams: ['walletEnrollmentID'],
         entryScreens: [
             SCREENS.REPORT,
             SCREENS.RIGHT_MODAL.SEARCH_REPORT,
@@ -452,15 +454,17 @@ const DYNAMIC_ROUTES = {
             SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD,
             SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL,
         ],
-        getRoute: (cardID: string, subPage?: string, action?: 'edit') => {
+        getRoute: (cardID: string, subPage?: string, action?: 'edit', walletEnrollmentID?: string) => {
+            const query = walletEnrollmentID ? `?walletEnrollmentID=${encodeURIComponent(walletEnrollmentID)}` : '';
             if (!subPage) {
-                return `missing-personal-details/${cardID}` as const;
+                return `missing-personal-details/${cardID}${query}` as const;
             }
-            return `missing-personal-details/${cardID}/${subPage}${action ? `/${action}` : ''}` as const;
+            return `missing-personal-details/${cardID}/${subPage}${action ? `/${action}` : ''}${query}` as const;
         },
     },
     MISSING_PERSONAL_DETAILS_CONFIRM_VALIDATE_CODE: {
         path: 'missing-personal-details/:cardID/confirm-validate-code',
+        queryParams: ['walletEnrollmentID'],
         entryScreens: [
             SCREENS.REPORT,
             SCREENS.RIGHT_MODAL.SEARCH_REPORT,
@@ -471,7 +475,8 @@ const DYNAMIC_ROUTES = {
             SCREENS.SETTINGS.WALLET.DYNAMIC_DOMAIN_CARD,
             SCREENS.DOMAIN_CARD.DOMAIN_CARD_DETAIL,
         ],
-        getRoute: (cardID: string) => `missing-personal-details/${cardID}/confirm-validate-code` as const,
+        getRoute: (cardID: string, walletEnrollmentID?: string) =>
+            `missing-personal-details/${cardID}/confirm-validate-code${walletEnrollmentID ? `?walletEnrollmentID=${encodeURIComponent(walletEnrollmentID)}` : ''}` as const,
     },
     MONEY_REQUEST_STEP_DISTANCE: {
         path: 'expense-distance',
@@ -1683,7 +1688,7 @@ const DYNAMIC_ROUTES = {
     WORKSPACE_COMPANY_CARD_DETAILS: {
         path: 'company-card-details/:feed/:cardID',
         entryScreens: [SCREENS.WORKSPACE.COMPANY_CARDS, SCREENS.WORKSPACE.MEMBER_DETAILS],
-        getRoute: (feed: CompanyCardFeedWithDomainID, cardID: string) => `company-card-details/${encodeURIComponent(feed)}/${encodeURIComponent(cardID)}` as const,
+        getRoute: (feed: CardFeedWithDomainID, cardID: string) => `company-card-details/${encodeURIComponent(feed)}/${encodeURIComponent(cardID)}` as const,
     },
     WORKSPACE_COMPANY_CARD_EXPORT: {
         path: 'edit/export/:feed/:cardID',
@@ -2526,6 +2531,32 @@ const DYNAMIC_ROUTES = {
         getRoute: (params: {action: IOUAction; iouType: IOUType; transactionID: string; reportID: string | undefined}) => getUrlWithParams('add-category', params),
         queryParams: ['action', 'iouType', 'transactionID', 'reportID'],
     },
+    MONEY_REQUEST_STEP_VENDOR: {
+        path: 'vendor',
+        entryScreens: [
+            SCREENS.MONEY_REQUEST.STEP_CONFIRMATION,
+            SCREENS.MONEY_REQUEST.CREATE,
+            SCREENS.MONEY_REQUEST.DYNAMIC_STEP_PARTICIPANTS,
+            SCREENS.MONEY_REQUEST.DYNAMIC_SPLIT_EXPENSE_EDIT,
+            SCREENS.REPORT,
+            SCREENS.REPORT_DETAILS.DYNAMIC_ROOT,
+            SCREENS.RIGHT_MODAL.SEARCH_REPORT,
+            SCREENS.RIGHT_MODAL.EXPENSE_REPORT,
+            SCREENS.RIGHT_MODAL.SEARCH_MONEY_REQUEST_REPORT,
+            SCREENS.SHARE.SUBMIT_DETAILS,
+        ],
+        getRoute: (params: {action: IOUAction; iouType: IOUType; transactionID: string; reportID: string | undefined; reportActionID?: string}) => {
+            const {action, iouType, transactionID, reportID, reportActionID} = params;
+            return getUrlWithParams('vendor', {action, iouType, transactionID, reportID, reportActionID});
+        },
+        queryParams: ['action', 'iouType', 'transactionID', 'reportID', 'reportActionID'],
+    },
+    MONEY_REQUEST_STEP_VENDOR_CREATE: {
+        path: 'add-vendor',
+        entryScreens: [SCREENS.MONEY_REQUEST.DYNAMIC_STEP_VENDOR],
+        getRoute: (params: {action: IOUAction; iouType: IOUType; transactionID: string; reportID: string | undefined; reportActionID?: string}) => getUrlWithParams('add-vendor', params),
+        queryParams: ['action', 'iouType', 'transactionID', 'reportID', 'reportActionID'],
+    },
     MONEY_REQUEST_ATTENDEE: {
         path: 'attendees',
         entryScreens: [
@@ -3303,16 +3334,6 @@ const ROUTES = {
             }
 
             return getUrlWithBackToParam(`${action as string}/${iouType as string}/amount/${transactionID}/${reportID}/${reportActionID ? `${reportActionID}/` : ''}${pageIndex}`, backTo);
-        },
-    },
-    MONEY_REQUEST_STEP_VENDOR: {
-        route: ':action/:iouType/vendor/:transactionID/:reportID/:reportActionID?',
-        getRoute: (action: IOUAction, iouType: IOUType, transactionID: string | undefined, reportID: string | undefined, backTo = '', reportActionID?: string) => {
-            if (!transactionID || !reportID) {
-                Log.warn('Invalid transactionID or reportID is used to build the MONEY_REQUEST_STEP_VENDOR route');
-            }
-
-            return getUrlWithBackToParam(`${action as string}/${iouType as string}/vendor/${transactionID}/${reportID}${reportActionID ? `/${reportActionID}` : ''}`, backTo);
         },
     },
     MONEY_REQUEST_STEP_REUSE_ROUTE: {
@@ -4542,6 +4563,10 @@ const ROUTES = {
     WORKSPACE_EXPENSIFY_CARD_SETTINGS_FREQUENCY: {
         route: 'workspaces/:policyID/expensify-card/settings/frequency',
         getRoute: (policyID: string) => `workspaces/${policyID}/expensify-card/settings/frequency` as const,
+    },
+    WORKSPACE_EXPENSIFY_CARD_SETTLE_BALANCE: {
+        route: 'workspaces/:policyID/expensify-card/settle-balance',
+        getRoute: (policyID: string) => `workspaces/${policyID}/expensify-card/settle-balance` as const,
     },
     WORKSPACE_COMPANY_CARDS_SETTINGS: {
         route: 'workspaces/:policyID/company-cards/settings',
@@ -6703,4 +6728,4 @@ type Route = {
 
 type DynamicRouteSuffix = (typeof DYNAMIC_ROUTES)[keyof typeof DYNAMIC_ROUTES]['path'];
 
-export type {Route, DynamicRouteSuffix};
+export type {Route, DynamicRouteConfig, DynamicRouteSuffix};

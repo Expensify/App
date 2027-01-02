@@ -28,7 +28,7 @@ import getStringFormValue from './getStringFormValue';
 type RegistrationNumberStepProps<TFormID extends keyof OnyxFormValuesMapping> = SubPageProps & {
     formID: TFormID;
     onSubmit: (values: FormOnyxValues<TFormID>) => void;
-    inputID: FormOnyxKeys<TFormID>;
+    inputID: Extract<FormOnyxKeys<TFormID>, string>;
 
     /** The default values for the input */
     defaultValue: string;
@@ -40,13 +40,15 @@ type RegistrationNumberStepProps<TFormID extends keyof OnyxFormValuesMapping> = 
     shouldDelayAutoFocus?: boolean;
 };
 
-type RegistrationNumberStepPropsWidened = Omit<RegistrationNumberStepProps<keyof OnyxFormValuesMapping>, never>;
-
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function RegistrationNumberStepImpl({formID, onSubmit, inputID, defaultValue, isEditing, country, shouldDelayAutoFocus = false}: RegistrationNumberStepPropsWidened) {
+function RegistrationNumberStep<TFormID extends keyof OnyxFormValuesMapping>({
+    formID,
+    onSubmit,
+    inputID,
+    defaultValue,
+    isEditing,
+    country,
+    shouldDelayAutoFocus = false,
+}: RegistrationNumberStepProps<TFormID>) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const theme = useTheme();
@@ -55,12 +57,12 @@ function RegistrationNumberStepImpl({formID, onSubmit, inputID, defaultValue, is
 
     const helpLink = hasOwnKey(CONST.REGISTRATION_NUMBER_HELP_URL, country) ? CONST.REGISTRATION_NUMBER_HELP_URL[country] : CONST.REGISTRATION_NUMBER_HELP_URL.EU;
 
-    const validate = (values: FormOnyxValues<keyof OnyxFormValuesMapping>): FormInputErrors<keyof OnyxFormValuesMapping> => {
+    const validate = (values: FormOnyxValues<TFormID>): FormInputErrors<TFormID> => {
         const errors = getFieldRequiredErrors(values, [inputID], translate);
 
         const registrationNumber = getStringFormValue(values, inputID);
         if (registrationNumber && !isValidRegistrationNumber(registrationNumber, country)) {
-            (errors as Record<string, string>)[inputID as string] = translate('businessInfoStep.error.registrationNumber');
+            errors[inputID] = translate('businessInfoStep.error.registrationNumber');
         }
 
         return errors;
@@ -80,7 +82,7 @@ function RegistrationNumberStepImpl({formID, onSubmit, inputID, defaultValue, is
                 label={translate('businessInfoStep.registrationNumber')}
                 aria-label={translate('businessInfoStep.registrationNumber')}
                 role={CONST.ROLE.PRESENTATION}
-                inputID={inputID as string}
+                inputID={inputID}
                 containerStyles={[styles.mt6]}
                 defaultValue={defaultValue}
                 shouldSaveDraft={!isEditing}
@@ -107,10 +109,6 @@ function RegistrationNumberStepImpl({formID, onSubmit, inputID, defaultValue, is
             </View>
         </FormProvider>
     );
-}
-
-function RegistrationNumberStep<TFormID extends keyof OnyxFormValuesMapping>(props: RegistrationNumberStepProps<TFormID>) {
-    return <RegistrationNumberStepImpl {...(props as unknown as RegistrationNumberStepPropsWidened)} />;
 }
 
 export default RegistrationNumberStep;

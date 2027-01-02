@@ -112,6 +112,7 @@ const typeFiltersKeys = {
             CONST.SEARCH.SYNTAX_FILTER_KEYS.SUBMITTED,
             CONST.SEARCH.SYNTAX_FILTER_KEYS.DECLINED,
             CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVED,
+            CONST.SEARCH.SYNTAX_FILTER_KEYS.APPROVAL_CHANGE,
             CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID,
             CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_BY,
             CONST.SEARCH.SYNTAX_FILTER_KEYS.PAID_STATUS,
@@ -312,6 +313,7 @@ function advancedSearchPoliciesSelector(policies: OnyxCollection<Policy>): OnyxC
         if (!policy) {
             continue;
         }
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- returns a Policy subset consumed by useWorkspaceList, WorkspaceSelector, and getHasOptionAvailability, which expect OnyxCollection<Policy>
         result[key] = {
             id: policy.id,
             name: policy.name,

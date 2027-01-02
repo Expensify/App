@@ -9,6 +9,7 @@ import useDelegateAccountID from '@hooks/useDelegateAccountID';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
+import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import usePolicy from '@hooks/usePolicy';
 import useReportIsArchived from '@hooks/useReportIsArchived';
 
@@ -53,6 +54,7 @@ function RejectReasonPage({route}: RejectReasonPageProps) {
     const delegateAccountID = useDelegateAccountID();
     const {isDelegateAccessRestricted} = useDelegateNoAccessState();
     const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
+    const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const submitRejection = async (values: FormOnyxValues<typeof ONYXKEYS.FORMS.MONEY_REQUEST_REJECT_FORM>) => {
         if (isDelegateAccessRestricted) {
             showDelegateNoAccessModal();
@@ -79,6 +81,7 @@ function RejectReasonPage({route}: RejectReasonPageProps) {
             delegateAccountID,
             getCurrencyDecimals,
             rules,
+            personalDetailsByLogins: getPersonalDetailsByLogin(),
             reportTransactionsCollection,
             isChatReportArchived,
             allReports,

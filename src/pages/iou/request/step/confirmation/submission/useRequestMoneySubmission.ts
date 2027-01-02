@@ -9,6 +9,7 @@ import usePermissions from '@hooks/usePermissions';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
 import useTransactionsByID from '@hooks/useTransactionsByID';
 
+import {isOptimisticVendorID} from '@libs/actions/Policy/Vendor';
 import {completeTestDriveTask} from '@libs/actions/Task';
 import type {WriteReadyBarrier} from '@libs/API';
 import {WRITE_COMMANDS} from '@libs/API/types';
@@ -24,6 +25,7 @@ import {
     isManualDistanceRequest as isManualDistanceRequestTransactionUtils,
 } from '@libs/TransactionUtils';
 
+import type {NewTransactionFlagScope} from '@userActions/IOU/PendingNewTransactions';
 import {commitRequestMoney, planRequestMoney} from '@userActions/IOU/TrackExpense';
 import type {GPSPoint as GpsPoint} from '@userActions/IOU/types/TrackExpenseTransactionParams';
 
@@ -179,6 +181,7 @@ function useRequestMoneySubmission({
         let existingReportPreviewAction: ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.REPORT_PREVIEW> | undefined;
         let allTransactionsCreated = true;
         let lastOptimisticTransactionID: string | undefined;
+        const newTransactionFlagScope: NewTransactionFlagScope = new Map();
 
         for (const [index, item] of transactions.entries()) {
             const shouldDeferAutoSubmit = shouldDeferAutoSubmitForBatchItem({
@@ -280,6 +283,7 @@ function useRequestMoneySubmission({
                             ? roundToTwoDecimalPlaces(item.comment.customUnit.quantity)
                             : undefined,
                     attendees: item.comment?.attendees,
+                    vendor: item.comment?.vendor && !isOptimisticVendorID(item.comment.vendor.externalID) ? item.comment.vendor : undefined,
                     currency: itemCurrency,
                     created: item.created,
                     merchant: merchantToUse,
@@ -308,6 +312,7 @@ function useRequestMoneySubmission({
                 optimisticTransactionID: lastOptimisticTransactionID,
                 shouldGenerateTransactionThreadReport,
                 shouldDeferAutoSubmit,
+                newTransactionFlagScope,
                 isASAPSubmitBetaEnabled,
                 currentUserAccountIDParam: currentUserPersonalDetails.accountID,
                 currentUserEmailParam: currentUserPersonalDetails.email ?? '',

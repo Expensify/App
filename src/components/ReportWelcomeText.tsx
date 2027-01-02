@@ -1,11 +1,12 @@
+import {useMentionedAccountIDToNameMap} from '@hooks/useAccountIDToNameMap';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useEnvironment from '@hooks/useEnvironment';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import usePreferredPolicy from '@hooks/usePreferredPolicy';
-import {useReportName} from '@hooks/useReportAttributes';
 import useReportIsArchived from '@hooks/useReportIsArchived';
+import {useReportName} from '@hooks/useReportNames';
 import useScreenBoundDynamicRoute from '@hooks/useScreenBoundDynamicRoute';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -74,6 +75,7 @@ function ReportWelcomeText({report, policy}: ReportWelcomeTextProps) {
     const moneyRequestOptions = temporary_getMoneyRequestOptions(report, policy, participantAccountIDs, rules, isReportArchived, isRestrictedToPreferredPolicy);
     const policyName = getPolicyName({report, unavailableTranslation: translate('workspace.common.unavailable')});
     const {accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
+    const accountIDToName = useMentionedAccountIDToNameMap(isPolicyExpenseChat ? policy?.description : undefined);
 
     const filteredOptions = moneyRequestOptions.filter(
         (
@@ -140,6 +142,7 @@ function ReportWelcomeText({report, policy}: ReportWelcomeTextProps) {
         formatPhoneNumber,
         // Rooms and workspace chats render the description as HTML, and only self DMs and system chats show messageText, so the room names in it are never shown
         reportIDToName: buildRoomPlaceholderMap(getMentionedReportIDsInDescriptions(report, policy)),
+        accountIDToName,
     });
 
     return (

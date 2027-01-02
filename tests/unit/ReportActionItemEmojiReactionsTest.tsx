@@ -6,6 +6,8 @@
  */
 import {act, fireEvent, render, screen} from '@testing-library/react-native';
 
+import type {Emoji} from '@assets/emojis/types';
+
 import ComposeProviders from '@components/ComposeProviders';
 import {CurrentUserPersonalDetailsProvider} from '@components/CurrentUserPersonalDetailsProvider';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
@@ -15,12 +17,14 @@ import ReportActionItemEmojiReactions from '@components/Reactions/ReportActionIt
 
 import {getEmojiReactionDetails, mergeReactionsByEmoji} from '@libs/EmojiUtils';
 
+import type {showEmojiPicker} from '@userActions/EmojiPickerAction';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {ReportAction} from '@src/types/onyx';
 import type {ReportActionReaction} from '@src/types/onyx/ReportActionReactions';
 
-import React from 'react';
+import React, {Profiler} from 'react';
 import Onyx from 'react-native-onyx';
 
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
@@ -177,6 +181,14 @@ describe('ReportActionItemEmojiReactions bubble press', () => {
         actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
         created: '2024-01-01 00:00:00',
     };
+    const NEW_REPORT_ACTION_ID = '11';
+    const newReportAction: ReportAction = {
+        reportActionID: NEW_REPORT_ACTION_ID,
+        actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+        created: '2024-01-01 00:01:00',
+    };
+    const PICKED_SKIN_TONE = 4;
+    const joyEmoji: Emoji = {code: '😂', name: 'joy', hexcode: '1F602'};
 
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -195,6 +207,7 @@ describe('ReportActionItemEmojiReactions bubble press', () => {
     });
 
     afterEach(async () => {
+        jest.restoreAllMocks();
         jest.clearAllMocks();
         await act(async () => {
             await Onyx.clear();
@@ -202,14 +215,19 @@ describe('ReportActionItemEmojiReactions bubble press', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
-    async function renderReactions() {
+    async function renderReactions(onRender: () => void = jest.fn()) {
         render(
             <ComposeProviders components={[OnyxListItemProvider, CurrentUserPersonalDetailsProvider, LocaleContextProvider]}>
-                <ReportActionItemEmojiReactions
-                    reportAction={reportAction}
-                    reportID={REPORT_ID}
-                    isEditingInline={false}
-                />
+                <Profiler
+                    id="ReportActionItemEmojiReactions"
+                    onRender={onRender}
+                >
+                    <ReportActionItemEmojiReactions
+                        reportAction={reportAction}
+                        reportID={REPORT_ID}
+                        isEditingInline={false}
+                    />
+                </Profiler>
             </ComposeProviders>,
         );
         await waitForBatchedUpdatesWithAct();
@@ -219,6 +237,59 @@ describe('ReportActionItemEmojiReactions bubble press', () => {
         fireEvent.press(screen.getByLabelText('👍'));
         await waitForBatchedUpdatesWithAct();
     }
+
+    async function addMessageToReport() {
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${REPORT_ID}`, {[NEW_REPORT_ACTION_ID]: newReportAction});
+        });
+        await waitForBatchedUpdatesWithAct();
+    }
+
+    it('does not render again when a message is added to the report', async () => {
+        // Given the reactions are shown on a message
+        const onRender = jest.fn();
+        await renderReactions(onRender);
+        onRender.mockClear();
+
+        // When someone sends another message in the same report, which writes to the report's actions
+        await addMessageToReport();
+
+        // Then the reactions do not render again, because they only need the report's actions when a reaction is toggled
+        expect(onRender).not.toHaveBeenCalled();
+    });
+
+    it('toggles the reaction with the report actions stored at the press', async () => {
+        // Given the reactions are shown on a message
+        await renderReactions();
+
+        // When someone sends another message in the same report, then the user presses the thumbs up bubble
+        await addMessageToReport();
+        await pressThumbsUpBubble();
+
+        // Then the toggle gets the report's actions stored at the press (the seventh argument), including the new message,
+        // because it uses them to find the report the reaction belongs to
+        expect(mockToggleEmojiReaction).toHaveBeenCalledTimes(1);
+        expect(mockToggleEmojiReaction.mock.lastCall?.[6]).toEqual({[NEW_REPORT_ACTION_ID]: newReportAction});
+    });
+
+    it('toggles an emoji picked from the picker with the report actions stored at the pick', async () => {
+        // Given the reactions are shown on a message, and the emoji picker picks the joy emoji as soon as it opens
+        jest.spyOn(jest.requireActual<{showEmojiPicker: typeof showEmojiPicker}>('@userActions/EmojiPickerAction'), 'showEmojiPicker').mockImplementation(({onEmojiSelected}) => {
+            onEmojiSelected(joyEmoji.code, joyEmoji, PICKED_SKIN_TONE);
+        });
+        await renderReactions();
+
+        // When someone sends another message in the same report, then the user adds a reaction with the picker
+        await addMessageToReport();
+        fireEvent.press(screen.getByLabelText('Add reaction'));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the toggle gets the picked emoji and skin tone, and the report's actions stored at the pick, including the new message
+        expect(mockToggleEmojiReaction).toHaveBeenCalledTimes(1);
+        expect(mockToggleEmojiReaction.mock.lastCall?.[2]).toBe(joyEmoji);
+        expect(mockToggleEmojiReaction.mock.lastCall?.[4]).toBe(PICKED_SKIN_TONE);
+        expect(mockToggleEmojiReaction.mock.lastCall?.[6]).toEqual({[NEW_REPORT_ACTION_ID]: newReportAction});
+    });
 
     it('toggles the reaction with the skin tone stored at the press', async () => {
         // Given the reactions are shown while the user has a skin tone stored

@@ -10,7 +10,7 @@ import type {ResponseInputItem} from 'openai/resources/responses/responses';
  * The subset of a GitHub issue comment's fields this module needs. Deliberately narrower than
  * Octokit's full comment schema so callers (and tests) don't need to fabricate every field GitHub returns.
  */
-/* eslint-disable @typescript-eslint/naming-convention -- these match GitHub's REST API field names */
+/* eslint-disable hosted/naming-convention -- these match GitHub's REST API field names */
 type ProposalComment = {
     id: number;
     body?: string;
@@ -21,7 +21,7 @@ type ProposalComment = {
     /** The GraphQL ID, which is what `minimizeComment` takes. */
     node_id: string;
 };
-/* eslint-enable @typescript-eslint/naming-convention */
+/* eslint-enable hosted/naming-convention */
 
 /**
  * Matches the hidden marker ProposalPolice stashes in its tracking comment on an issue, capturing the OpenAI Conversation ID.

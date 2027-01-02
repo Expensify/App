@@ -58,6 +58,7 @@ import {
 } from '@libs/TransactionUtils';
 
 import CategoryDefaultsSetter from '@pages/iou/request/step/confirmation/CategoryDefaultsSetter';
+import ConfirmationCommitMarker from '@pages/iou/request/step/confirmation/ConfirmationCommitMarker';
 import DraftWorkspaceOpener from '@pages/iou/request/step/confirmation/DraftWorkspaceOpener';
 import ExpenseDefaultsSetter from '@pages/iou/request/step/confirmation/ExpenseDefaultsSetter';
 import MoneyRequestInitializer from '@pages/iou/request/step/confirmation/MoneyRequestInitializer';
@@ -93,7 +94,7 @@ import KeyboardUtils from '@src/utils/keyboard';
 import type {OnyxCollection} from 'react-native-onyx';
 
 import {validTransactionDraftIDsSelector} from '@selectors/TransactionDraft';
-import React, {startTransition, useEffect, useState} from 'react';
+import React, {startTransition, useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import type {IOURequestStepConfirmationProps} from './types';
@@ -164,6 +165,9 @@ function getBulkEditReportType(iouType: IOUType, isPolicyExpenseChat: boolean) {
 }
 
 function IOURequestStepConfirmationContent({report: reportReal, reportDraft, route, transaction: initialTransaction, shouldHideHeader = false, navigation}: IOURequestStepConfirmationProps) {
+    // Read before any other hook, so the hooks' own cost counts as render time rather than time before the render.
+    const [renderStartedAt] = useState(() => performance.now());
+    const committedAtRef = useRef<number | undefined>(undefined);
     const {convertToDisplayString} = useCurrencyListActions();
     const params = route.params;
     const {iouType, reportID, transactionID: initialTransactionID, action, backToReport, backTo} = params;
@@ -711,6 +715,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                 iouType={iouType}
                 requestType={requestType}
                 hasReceipt={!!transaction?.receipt}
+                renderStartedAt={renderStartedAt}
+                committedAtRef={committedAtRef}
             />
             <DraftWorkspaceOpener
                 isCreatingTrackExpense={isCreatingTrackExpense}
@@ -853,6 +859,8 @@ function IOURequestStepConfirmationContent({report: reportReal, reportDraft, rou
                     </View>
                 </View>
             </DragAndDropProvider>
+            {/* Keep last: its layout effect must run after the layout effects of the body's other children (see the component) */}
+            <ConfirmationCommitMarker committedAtRef={committedAtRef} />
         </>
     );
 }

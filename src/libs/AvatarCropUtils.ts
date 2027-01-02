@@ -7,25 +7,34 @@ import type {CustomRNImageManipulatorResult} from './cropOrRotateImage/types';
 import {base64ToFile, convertFileObjectOrUriToBase64DataURL} from './fileDownload/FileUtils';
 import getPlatform from './getPlatform';
 import Log from './Log';
+import revokeBlobURL from './revokeBlobURL';
 
 /**
  * Serializes an image for Onyx storage. On web the image is converted to a base64 data URL so it
  * survives a page refresh (blob URLs do not). On native the file URI is persisted as-is.
  */
-function serializeAvatarCropImage(image: FileObject | File | CustomRNImageManipulatorResult): Promise<string | undefined> {
+async function serializeAvatarCropImage(image: FileObject | File | CustomRNImageManipulatorResult): Promise<string | undefined> {
     const uri = image.uri;
     if (!uri) {
-        return Promise.resolve(undefined);
+        return undefined;
     }
 
     if (getPlatform() !== CONST.PLATFORM.WEB) {
-        return Promise.resolve(uri);
+        return uri;
     }
 
-    return convertFileObjectOrUriToBase64DataURL(image).catch((error) => {
+    let dataURL: string;
+    try {
+        dataURL = await convertFileObjectOrUriToBase64DataURL(image);
+    } catch (error) {
         Log.warn('Failed to serialize avatar crop image to base64', {error});
         return uri;
-    });
+    }
+
+    // The crop flow only reads the data URL from here on, so the picked image's blob URL can be released. When the
+    // conversion fails, the blob URL is kept above because it is what gets stored instead.
+    revokeBlobURL(uri);
+    return dataURL;
 }
 
 /**

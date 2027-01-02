@@ -35,6 +35,7 @@ import type {IOUType} from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 import {createIOURequestStartPoliciesSelector} from '@src/selectors/Policy';
+import {getReportPolicyID} from '@src/selectors/Report';
 import {iouRequestStartDraftSelector} from '@src/selectors/TransactionDraft';
 import type {SelectedTabRequest} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
@@ -103,6 +104,10 @@ function IOURequestStartPage({
     const [transaction] = useOnyx(`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${getNonEmptyStringOnyxID(route?.params.transactionID)}`, {
         selector: iouRequestStartDraftSelector,
     });
+    // The Report or To row can move the expense to another workspace than the one it was started in, and the per diem
+    // tab depends on the workspace the expense is going to.
+    const [destinationPolicyID] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${getNonEmptyStringOnyxID(transaction?.reportID)}`, {selector: getReportPolicyID});
+    const destinationPolicy = usePolicy(destinationPolicyID) ?? policy;
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const [iouRequestStartPolicies] = useOnyx(ONYXKEYS.COLLECTION.POLICY, {
         selector: createIOURequestStartPoliciesSelector(currentUserPersonalDetails.login, iouType === CONST.IOU.TYPE.INVOICE),
@@ -122,9 +127,11 @@ function IOURequestStartPage({
     const isFromGlobalCreate = isEmptyObject(report?.reportID);
     const doesPerDiemPolicyExist = !!iouRequestStartPolicies?.hasPerDiemPolicy;
     const moreThanOnePerDiemExist = !!iouRequestStartPolicies?.hasMultiplePerDiemPolicies;
-    const hasCurrentPolicyPerDiemEnabled = isPerDiemEligiblePolicy(policy);
+    const hasDestinationPolicyPerDiemEnabled = isPerDiemEligiblePolicy(destinationPolicy);
+    // The time tab stays on the workspace the flow started in: opening it rebuilds the draft on the starting report, and
+    // its form reads the rate from that report's workspace.
     const hasCurrentPolicyTimeTrackingEnabled = policy ? isTimeTrackingEnabled(policy) : false;
-    const shouldShowPerDiemOptionFor = (type: IOUType) => shouldShowPerDiemTabOption(type, isFromGlobalCreate, hasCurrentPolicyPerDiemEnabled, doesPerDiemPolicyExist);
+    const shouldShowPerDiemOptionFor = (type: IOUType) => shouldShowPerDiemTabOption(type, isFromGlobalCreate, hasDestinationPolicyPerDiemEnabled, doesPerDiemPolicyExist);
     const shouldShowTimeOptionFor = (type: IOUType) =>
         (type === CONST.IOU.TYPE.SUBMIT || type === CONST.IOU.TYPE.CREATE) &&
         ((!isFromGlobalCreate && hasCurrentPolicyTimeTrackingEnabled) || (isFromGlobalCreate && !!iouRequestStartPolicies?.hasTimePolicy));
@@ -230,7 +237,9 @@ function IOURequestStartPage({
 
     useAndroidBackButtonHandler(onBackButtonPress);
 
-    const shouldShowWorkspaceSelectForPerDiem = moreThanOnePerDiemExist && !hasCurrentPolicyPerDiemEnabled;
+    // The picker goes by the workspace the flow started in: picking a workspace in it moves the draft there, and going by
+    // the draft would swap the picker for the form it opens.
+    const shouldShowWorkspaceSelectForPerDiem = moreThanOnePerDiemExist && !isPerDiemEligiblePolicy(policy);
 
     // Every flow that reaches this page embeds the confirmation as its landing step except INVOICE, which stays on the
     // amount-first flow. (`shouldUseTab` also excludes the deprecated SEND type, but nothing builds a create route with

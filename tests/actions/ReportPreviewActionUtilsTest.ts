@@ -7,6 +7,7 @@ import {getValidConnectedIntegration, isGroupPolicy} from '@libs/PolicyUtils';
 import getReportPreviewAction from '@libs/ReportPreviewActionUtils';
 import type * as ReportUtils from '@libs/ReportUtils';
 import {hasOnlyNonReimbursableTransactions, isPayer} from '@libs/ReportUtils';
+import type {hasSubmissionBlockingViolations} from '@libs/TransactionUtils/violations';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -253,7 +254,7 @@ describe('getReportPreviewAction', () => {
         {description: 'the current user is the submitter', isSubmitter: true, preventSelfApproval: true, expectedAction: CONST.REPORT.REPORT_PREVIEW_ACTIONS.SUBMIT},
         {description: 'self-approval prevention is disabled', isSubmitter: false, preventSelfApproval: false, expectedAction: CONST.REPORT.REPORT_PREVIEW_ACTIONS.VIEW},
     ])('should not scan approval rules when $description', async ({isSubmitter, preventSelfApproval, expectedAction}) => {
-        // Given an open report with an expense, rules cannot affect submission when either cheap condition rules out the self-approval guard.
+        // Given an open report with an expense. The preview's Submit check never reads the approval rules, whoever owns the report and whether or not the workspace prevents self approval.
         const ownerAccountID = isSubmitter ? CURRENT_USER_ACCOUNT_ID : CURRENT_USER_ACCOUNT_ID + 1;
         const ownerLogin = isSubmitter ? CURRENT_USER_EMAIL : 'owner@mail.com';
         const policy = createMock<Policy>({
@@ -306,6 +307,103 @@ describe('getReportPreviewAction', () => {
 
         // Then the submitter keeps SUBMIT and a non-submitter keeps VIEW without scanning the rules.
         expect(action).toBe(expectedAction);
+    });
+
+    describe('checking the expenses of a report for violations before offering Submit', () => {
+        const OTHER_MEMBER_ACCOUNT_ID = CURRENT_USER_ACCOUNT_ID + 1;
+        const OTHER_MEMBER_EMAIL = 'member@mail.com';
+
+        let hasSubmissionBlockingViolationsSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            hasSubmissionBlockingViolationsSpy = jest.spyOn(
+                jest.requireActual<{hasSubmissionBlockingViolations: typeof hasSubmissionBlockingViolations}>('@libs/TransactionUtils/violations'),
+                'hasSubmissionBlockingViolations',
+            );
+        });
+
+        afterEach(() => {
+            hasSubmissionBlockingViolationsSpy.mockRestore();
+        });
+
+        function getActionForReport(ownerAccountID: number, stateNum: Report['stateNum'], statusNum: Report['statusNum']) {
+            const ownerLogin = ownerAccountID === CURRENT_USER_ACCOUNT_ID ? CURRENT_USER_EMAIL : OTHER_MEMBER_EMAIL;
+            const policy = createMock<Policy>({
+                id: 'preview-policy',
+                type: CONST.POLICY.TYPE.CORPORATE,
+                role: CONST.POLICY.ROLE.USER,
+                approvalMode: CONST.POLICY.APPROVAL_MODE.BASIC,
+                approver: OTHER_MEMBER_EMAIL,
+                employeeList: {
+                    [CURRENT_USER_EMAIL]: {email: CURRENT_USER_EMAIL, submitsTo: OTHER_MEMBER_EMAIL},
+                    [OTHER_MEMBER_EMAIL]: {email: OTHER_MEMBER_EMAIL, submitsTo: OTHER_MEMBER_EMAIL},
+                },
+                harvesting: {enabled: false},
+            });
+            const report = createMock<Report>({
+                reportID: `${REPORT_ID}`,
+                policyID: policy.id,
+                type: CONST.REPORT.TYPE.EXPENSE,
+                ownerAccountID,
+                stateNum,
+                statusNum,
+            });
+            const transaction = createMock<Transaction>({
+                reportID: report.reportID,
+                amount: 100,
+                merchant: 'Test Merchant',
+                created: '2025-01-01',
+            });
+
+            return getReportPreviewAction({
+                isReportArchived: false,
+                currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                currentUserLogin: CURRENT_USER_EMAIL,
+                report,
+                policy,
+                transactions: [transaction],
+                bankAccountList: {},
+                reportMetadata: undefined,
+                ownerLogin,
+                rules: undefined,
+            });
+        }
+
+        it.each([
+            {description: 'an open report of another member', ownerAccountID: OTHER_MEMBER_ACCOUNT_ID, stateNum: CONST.REPORT.STATE_NUM.OPEN, statusNum: CONST.REPORT.STATUS_NUM.OPEN},
+            {
+                description: 'a submitted report of the current user',
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+            },
+            {
+                description: 'an approved report of the current user',
+                ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+                stateNum: CONST.REPORT.STATE_NUM.APPROVED,
+                statusNum: CONST.REPORT.STATUS_NUM.APPROVED,
+            },
+        ])('does not check the expenses for violations on $description', ({ownerAccountID, stateNum, statusNum}) => {
+            // Given a report the current user can't submit, because only the owner can submit their own open report
+
+            // When the preview decides which action to show
+            const action = getActionForReport(ownerAccountID, stateNum, statusNum);
+
+            // Then Submit is not offered, and the expenses are never checked for violations, because that check runs per expense on every preview
+            expect(action).not.toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.SUBMIT);
+            expect(hasSubmissionBlockingViolationsSpy).not.toHaveBeenCalled();
+        });
+
+        it("still checks the expenses for violations on the current user's open report", () => {
+            // Given an open report of the current user, which they can submit
+
+            // When the preview decides which action to show
+            const action = getActionForReport(CURRENT_USER_ACCOUNT_ID, CONST.REPORT.STATE_NUM.OPEN, CONST.REPORT.STATUS_NUM.OPEN);
+
+            // Then Submit is offered only after the expenses are checked for violations that block submitting
+            expect(action).toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.SUBMIT);
+            expect(hasSubmissionBlockingViolationsSpy).toHaveBeenCalled();
+        });
     });
 
     it('canSubmit should return false for a non-submitter when the workspace prevents self-approval', async () => {

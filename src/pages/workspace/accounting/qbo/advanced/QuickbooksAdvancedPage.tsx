@@ -169,9 +169,9 @@ function QuickbooksAdvancedPage({policy}: WithPolicyConnectionsProps) {
         ...(isQBOVendorMatchingActive(policy)
             ? [
                   {
-                      title: translate('workspace.qbo.advancedConfig.createVendors', integrationName),
-                      subtitle: translate('workspace.qbo.advancedConfig.createVendorsDescription', integrationName),
-                      switchAccessibilityLabel: translate('workspace.qbo.advancedConfig.createVendorsDescription', integrationName),
+                      title: translate('workspace.accounting.createVendors', integrationName),
+                      subtitle: translate('workspace.accounting.createVendorsDescription', integrationName),
+                      switchAccessibilityLabel: translate('workspace.accounting.createVendorsDescription', integrationName),
                       switchSentryLabel: CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.QBO.CAN_CREATE_VENDORS_SWITCH,
                       isActive: !!qboConfig?.canCreateVendors,
                       onToggle: (isOn: boolean) => {

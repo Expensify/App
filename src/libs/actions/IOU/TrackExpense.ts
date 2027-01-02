@@ -117,6 +117,7 @@ import {fastMerge} from 'expensify-common';
 import Onyx from 'react-native-onyx';
 
 import type {BuildOnyxDataForMoneyRequestKeys, RequestMoneyInformation} from './MoneyRequestBuilder';
+import type {NewTransactionFlagScope} from './PendingNewTransactions';
 import type {ReplaceReceiptRetryParams} from './Receipt';
 import type {StartSplitBilActionParams} from './Split';
 import type BasePolicyParams from './types/BasePolicyParams';
@@ -131,7 +132,7 @@ import type {
 } from './types/TrackedExpenseParams';
 
 import {deleteMoneyRequest, getCleanUpTransactionThreadReportOnyxData, getNavigationUrlOnMoneyRequestDelete} from './DeleteMoneyRequest';
-import {getAllReports, getAllTransactionDrafts, getAllTransactions, getAllTransactionViolations} from './index';
+import {getAllReports, getAllTransactions, getAllTransactionViolations} from './index';
 import {
     buildMinimalTransactionForFormula,
     getMoneyRequestInformation,
@@ -202,8 +203,8 @@ type GetTrackExpenseInformationParams = {
     shouldDeferAutoSubmit?: boolean;
     existingTransaction?: OnyxEntry<OnyxTypes.Transaction>;
     existingTransactionID?: string;
-    /** The draft at existingTransactionID, or at CONST.IOU.OPTIMISTIC_TRANSACTION_ID without one, used to build the expense when no existing transaction is given. Remove optional when all callers pass it. Tracked in https://github.com/Expensify/App/issues/108339 */
-    existingTransactionDraft?: OnyxEntry<OnyxTypes.Transaction>;
+    /** The draft at existingTransactionID, or at CONST.IOU.OPTIMISTIC_TRANSACTION_ID without one, used to build the expense when no existing transaction is given */
+    existingTransactionDraft: OnyxEntry<OnyxTypes.Transaction>;
     optimisticTransactionID?: string;
     currentReportActionID?: string;
     existingTransactionThreadReportID?: string;
@@ -245,7 +246,6 @@ type DeleteTrackExpenseParams = {
     chatIOUReport: OnyxEntry<OnyxTypes.Report>;
     transactions: OnyxCollection<OnyxTypes.Transaction>;
     violations: OnyxCollection<OnyxTypes.TransactionViolations>;
-    isSingleTransactionView: boolean | undefined;
     isChatReportArchived: boolean | undefined;
     isChatIOUReportArchived: boolean;
     isArchivedIOUReport: boolean;
@@ -921,8 +921,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
         shouldDeferAutoSubmit,
         existingTransaction,
         existingTransactionID,
-        // Callers that don't pass the draft yet still read it from the deprecated Onyx.connect subscription, tracked in https://github.com/Expensify/App/issues/108339
-        existingTransactionDraft = getAllTransactionDrafts()[`${ONYXKEYS.COLLECTION.TRANSACTION_DRAFT}${existingTransactionID ?? CONST.IOU.OPTIMISTIC_TRANSACTION_ID}`],
+        existingTransactionDraft,
         optimisticTransactionID: providedOptimisticTransactionID,
         currentReportActionID,
         existingTransactionThreadReportID,
@@ -1149,7 +1148,7 @@ function getTrackExpenseInformation(params: GetTrackExpenseInformationParams): T
                 reportTransactions,
                 getCurrencyDecimals,
                 rules,
-                personalDetailsByLogins,
+                personalDetailsByLogins: personalDetailsByLogins ?? {},
                 shouldDeferAutoSubmit,
             });
         } else {
@@ -1831,6 +1830,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         conciergeChat,
         personalDetails,
         shouldDeferAutoSubmit,
+        newTransactionFlagScope,
         delegateAccountID,
         isTrackIntentUser,
         formatPhoneNumber,
@@ -1930,6 +1930,7 @@ function planRequestMoney(requestMoneyInformation: RequestMoneyInformation): Req
         onyxData,
     } = getMoneyRequestInformation({
         shouldFlagNewTransactionForReportTable: true,
+        newTransactionFlagScope,
         isVendorMatchingBetaEnabled,
         parentChatReport: isMovingTransactionFromTrackExpense ? undefined : currentChatReport,
         existingIOUReport,
@@ -2254,6 +2255,7 @@ function convertBulkTrackedExpensesToIOU({
         return;
     }
 
+    const newTransactionFlagScope: NewTransactionFlagScope = new Map();
     for (const transaction of transactions) {
         const transactionID = transaction.transactionID;
         if (!transaction) {
@@ -2328,6 +2330,7 @@ function convertBulkTrackedExpensesToIOU({
             onyxData,
         } = getMoneyRequestInformation({
             shouldFlagNewTransactionForReportTable: true,
+            newTransactionFlagScope,
             isVendorMatchingBetaEnabled,
             parentChatReport: chatReport,
             participantParams,
@@ -3243,7 +3246,6 @@ function deleteTrackExpense({
     chatIOUReport,
     transactions,
     violations,
-    isSingleTransactionView = false,
     isChatReportArchived,
     isChatIOUReportArchived,
     isArchivedIOUReport,
@@ -3257,21 +3259,6 @@ function deleteTrackExpense({
     if (!chatReportID || !transactionID) {
         return;
     }
-
-    const urlToNavigateBack = getNavigationUrlAfterTrackExpenseDelete({
-        chatReportID,
-        chatReport,
-        transactionID,
-        reportAction,
-        transactionThreadReport,
-        iouReport,
-        iouReportTransactions,
-        chatIOUReport,
-        isChatReportArchived: isChatIOUReportArchived,
-        getCurrencyDecimals,
-        isSingleTransactionView,
-        currentUserAccountID,
-    });
 
     // STEP 1: Get all collections we're updating
     if (!isSelfDM(chatReport)) {
@@ -3287,7 +3274,6 @@ function deleteTrackExpense({
             chatReport: chatIOUReport,
             isChatIOUReportArchived,
             isArchivedIOUReport,
-            isSingleTransactionView,
             allTransactionViolationsParam,
             currentUserAccountID,
             currentUserEmail,
@@ -3295,7 +3281,7 @@ function deleteTrackExpense({
             getCurrencyDecimals,
             writeBarrier,
         });
-        return urlToNavigateBack;
+        return;
     }
 
     const whisperAction = getTrackExpenseActionableWhisper(transactionID, chatReportID, chatReportActions);
@@ -3316,9 +3302,6 @@ function deleteTrackExpense({
     // STEP 6: Make the API request
     API.writeWhenReady(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData}, writeBarrier ?? IMMEDIATE);
     clearPdfByOnyxKey(transactionID);
-
-    // STEP 7: Navigate the user depending on which page they are on and which resources were deleted
-    return urlToNavigateBack;
 }
 
 export {

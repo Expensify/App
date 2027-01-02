@@ -121,7 +121,7 @@ const getMockBankAccountData = (name: string, status: IndicatorStatus | undefine
 const getMockForTestCase = ({name, status}: IndicatorTestCase) =>
     ({
         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             12345: {
                 methodID: 12345,
                 errors:
@@ -165,7 +165,7 @@ const getMockForTestCase = ({name, status}: IndicatorTestCase) =>
                           }
                         : undefined,
             },
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             '1_otheruser@expensify.com': {
                 partnerID: 1,
                 partnerUserID: status === CONST.INDICATOR_STATUS.HAS_LOGIN_LIST_INFO ? 'different@expensify.com' : 'otheruser@expensify.com',
@@ -328,7 +328,7 @@ describe('useAccountTabIndicatorStatus', () => {
                 await Onyx.multiSet(
                     createMock<OnyxMultiSetInput>({
                         [ONYXKEYS.BANK_ACCOUNT_LIST]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             12345: {
                                 methodID: 12345,
                                 errors: {
@@ -386,7 +386,7 @@ describe('useAccountTabIndicatorStatus', () => {
                         },
                         [ONYXKEYS.WALLET_TERMS]: {},
                         [ONYXKEYS.LOGINS]: {
-                            // eslint-disable-next-line @typescript-eslint/naming-convention
+                            // eslint-disable-next-line hosted/naming-convention
                             '1_johndoe12@expensify.com': {
                                 partnerID: 1,
                                 partnerUserID: 'johndoe12@expensify.com',

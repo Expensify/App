@@ -19,6 +19,7 @@ import Onyx from 'react-native-onyx';
 
 import createMock from '../utils/createMock';
 import * as LHNTestUtils from '../utils/LHNTestUtils';
+import {translateLocal} from '../utils/TestHelper';
 import waitForBatchedUpdatesWithAct from '../utils/waitForBatchedUpdatesWithAct';
 import wrapOnyxWithWaitForBatchedUpdates from '../utils/wrapOnyxWithWaitForBatchedUpdates';
 
@@ -141,6 +142,74 @@ describe('ReportActionItemSingle', () => {
             await waitFor(() => {
                 expect(screen.getByText(expectedPerson.text ?? '')).toBeOnTheScreen();
             });
+        });
+    });
+
+    describe('when a support agent took the action through Supportal', () => {
+        const fakeReport = {...LHNTestUtils.getFakeReportWithPolicy([1, 2]), chatType: undefined};
+        const actorAccountID = 1;
+        const supportAgentAccountID = 999;
+
+        async function renderAction(reportAction: ReportAction) {
+            await act(async () => {
+                await Onyx.multiSet({
+                    [ONYXKEYS.IS_LOADING_REPORT_DATA]: false,
+                    // The customer never gets the support agent's personal details, so only the actor is here
+                    [ONYXKEYS.PERSONAL_DETAILS_LIST]: {
+                        [actorAccountID]: {accountID: actorAccountID, login: 'email1@test.com', displayName: 'Email One'},
+                    },
+                    [ONYXKEYS.COLLECTION.REPORT]: {
+                        [`${ONYXKEYS.COLLECTION.REPORT}${fakeReport.reportID}`]: fakeReport,
+                    },
+                });
+                await waitForBatchedUpdatesWithAct();
+            });
+            LHNTestUtils.getDefaultRenderedReportActionItemSingle(fakeReport, reportAction);
+            await waitForBatchedUpdatesWithAct();
+        }
+
+        it('labels an action loaded with the report history even though the agent has no personal details', async () => {
+            // Given a workspace change a support agent made as the customer, loaded from history with the agent only in originalMessage
+            const action = {
+                ...LHNTestUtils.getFakeAdvancedReportAction(CONST.REPORT.ACTIONS.TYPE.POLICY_CHANGE_LOG.ADD_CATEGORY),
+                originalMessage: {categoryName: 'Travel', supportAccountID: supportAgentAccountID},
+            } as ReportAction;
+
+            // When the action renders
+            await renderAction(action);
+
+            // Then it says the change came through Expensify Support, without needing to look the agent up
+            await waitFor(() => {
+                expect(screen.getByText(translateLocal('reportAction.viaExpensifySupport'))).toBeOnTheScreen();
+            });
+        });
+
+        it('labels an action pushed in a real-time update', async () => {
+            // Given an action pushed with the agent at the top level
+            const action: ReportAction = {...LHNTestUtils.getFakeAdvancedReportAction(), supportAccountID: supportAgentAccountID};
+
+            // When the action renders
+            await renderAction(action);
+
+            // Then the label shows
+            await waitFor(() => {
+                expect(screen.getByText(translateLocal('reportAction.viaExpensifySupport'))).toBeOnTheScreen();
+            });
+        });
+
+        it('shows no label when the customer took the action themselves', async () => {
+            // Given an action with no support agent
+            const action = LHNTestUtils.getFakeAdvancedReportAction();
+
+            // When the action renders
+            await renderAction(action);
+
+            // Then the header shows the customer and no support label
+            const [expectedPerson] = action.person ?? [];
+            await waitFor(() => {
+                expect(screen.getByText(expectedPerson.text ?? '')).toBeOnTheScreen();
+            });
+            expect(screen.queryByText(translateLocal('reportAction.viaExpensifySupport'))).not.toBeOnTheScreen();
         });
     });
 
