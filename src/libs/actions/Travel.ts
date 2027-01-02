@@ -4,6 +4,7 @@ import {SIDE_EFFECT_REQUEST_COMMANDS, WRITE_COMMANDS} from '@libs/API/types';
 import DateUtils from '@libs/DateUtils';
 import {getMicroSecondOnyxErrorWithTranslationKey} from '@libs/ErrorUtils';
 import {buildOptimisticRejectReportActionComment, buildOptimisticTravelBookingDecisionReportAction} from '@libs/ReportUtils';
+import {getSuggestedSearches} from '@libs/SearchSuggestionUtils';
 import type {TripRoomData} from '@libs/TravelApprovalUtils';
 import {canApproveAnyBooking, getTripStatusFromBookings} from '@libs/TravelApprovalUtils';
 
@@ -149,7 +150,8 @@ type TravelBookingDecisionOnyxKeys =
     | typeof ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS
     | typeof ONYXKEYS.COLLECTION.REPORT
     | typeof ONYXKEYS.COLLECTION.REPORT_ACTIONS
-    | typeof ONYXKEYS.COLLECTION.SNAPSHOT;
+    | typeof ONYXKEYS.COLLECTION.SNAPSHOT
+    | typeof ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE;
 
 type BookingDecisionOnyxData = {
     optimisticData: Array<OnyxUpdate<TravelBookingDecisionOnyxKeys>>;
@@ -264,6 +266,28 @@ function buildTripStatusSnapshotOnyxData(
     return onyxData;
 }
 
+/** Spins the trip's Review in Spend while the decision is in flight, and takes the trip off Needs approval once nothing on it waits on the user */
+function buildNeedsApprovalOnyxData(reportID: string, decidedTripData: TripRoomData, currentUserAccountID: number): BookingDecisionOnyxData {
+    const loadingStateKey = `${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}` as const;
+    const onyxData: BookingDecisionOnyxData = {
+        optimisticData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingStateKey, value: {isActionLoading: true}}],
+        successData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingStateKey, value: {isActionLoading: false}}],
+        failureData: [{onyxMethod: Onyx.METHOD.MERGE, key: loadingStateKey, value: {isActionLoading: false}}],
+    };
+    if (canApproveAnyBooking(decidedTripData, currentUserAccountID)) {
+        return onyxData;
+    }
+
+    const needsApprovalHash = getSuggestedSearches(currentUserAccountID)[CONST.SEARCH.SEARCH_KEYS.APPROVE_TRIPS].hash;
+    const tripRoomSearchKey = `${ONYXKEYS.COLLECTION.REPORT}${reportID}` as const;
+    if (getAllSnapshots()?.[`${ONYXKEYS.COLLECTION.SNAPSHOT}${needsApprovalHash}`]?.data?.[tripRoomSearchKey]) {
+        const removedTripData: NullishDeep<SearchResultDataType> = {};
+        removedTripData[tripRoomSearchKey] = null;
+        onyxData.successData.push({onyxMethod: Onyx.METHOD.MERGE, key: `${ONYXKEYS.COLLECTION.SNAPSHOT}${needsApprovalHash}`, value: {data: removedTripData}});
+    }
+    return onyxData;
+}
+
 /** Builds the Onyx updates for approving or rejecting bookings. A failure puts the previous state back with an error */
 function buildBookingDecisionOnyxData(
     {tripRoomReport, tripData, currentUserAccountID}: TravelBookingDecisionParams,
@@ -280,6 +304,7 @@ function buildBookingDecisionOnyxData(
         buildBookingApprovalStateOnyxData(reportID, tripData, pnrIDs, status),
         buildOutstandingChildRequestOnyxData(tripRoomReport, decidedTripData, currentUserAccountID),
         buildTripStatusSnapshotOnyxData(reportID, decidedTripData, pnrIDs, status, currentUserAccountID),
+        buildNeedsApprovalOnyxData(reportID, decidedTripData, currentUserAccountID),
     ];
     return {
         optimisticData: parts.flatMap((part) => part.optimisticData),

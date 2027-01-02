@@ -12284,6 +12284,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
                 subtitle: 'Zéro dépense. Détente maximale. Bien joué !',
             },
             staleResults: {title: 'Actualisation requise', subtitle: 'Cette page n’est plus à jour, actualisez-la pour voir les dernières informations', buttonText: 'Actualiser'},
+            emptyApproveTripsResults: {title: 'Aucun voyage à approuver', subtitle: 'Zéro voyage. Détente maximale. Bien joué !'},
             emptyMissingReceiptResults: {title: 'Aucun reçu manquant', subtitle: 'Chaque brouillon et chaque dépense de carte en cours a un reçu.'},
             emptyOutOfPolicyResults: {
                 title: 'Aucune dépense hors politique',
@@ -12654,6 +12655,7 @@ Ajoutez davantage de règles de dépenses pour protéger la trésorerie de l’e
             violationsBySubmitter: 'Infractions par déclarant',
             travel: 'Voyage',
             trips: 'Voyages',
+            approveTrips: 'Nécessite une approbation',
             invoices: 'Factures',
             monthEndClose: 'Clôture de fin de mois',
             exceptions: 'Exceptions',

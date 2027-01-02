@@ -3,6 +3,7 @@ import type {ListItemProps} from '@components/SelectionList/ListItem/types';
 import type {ListItem} from '@components/SelectionList/types';
 
 import type {ModifiedMouseEvent} from '@libs/Navigation/helpers/openInternalRouteInNewTab';
+import type {TripRoomData} from '@libs/TravelApprovalUtils';
 import type {AvatarSource} from '@libs/UserAvatarUtils';
 
 import type CONST from '@src/CONST';
@@ -470,6 +471,9 @@ type TripListItemType = ListItem &
 
         /** Review when a booking waits on the current user, View otherwise */
         action: SearchTransactionAction;
+
+        /** The trip's bookings and their approval deadlines, for the deadline line under the row */
+        tripData?: TripRoomData;
 
         /** The trip room's name, used as the trip name */
         tripName: string;

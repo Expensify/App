@@ -12626,6 +12626,7 @@ const translations = {
             violationsBySubmitter: 'Violations by submitter',
             travel: 'Travel',
             trips: 'Trips',
+            approveTrips: 'Needs approval',
             invoices: 'Invoices',
         },
         resultsAreLimited: 'Search results are limited.',
@@ -12673,6 +12674,10 @@ const translations = {
             emptyApproveResults: {
                 title: 'No expenses to approve',
                 subtitle: 'Zero expenses. Maximum chill. Well done!',
+            },
+            emptyApproveTripsResults: {
+                title: 'No trips to approve',
+                subtitle: 'Zero trips. Maximum chill. Well done!',
             },
             emptyPayResults: {
                 title: 'No expenses to pay',

@@ -57,13 +57,14 @@ const tripItem: TripListItemType = {
     action: CONST.SEARCH.ACTION_TYPES.VIEW,
 };
 
-const renderRow = (onOpenTripPress = jest.fn(), item: TripListItemType = tripItem) =>
+const renderRow = (onOpenTripPress = jest.fn(), item: TripListItemType = tripItem, isActionLoading = false) =>
     render(
         <ComposeProviders components={[OnyxListItemProvider, LocaleContextProvider, CurrencyListContextProvider]}>
             <TripListItemRow
                 item={item}
                 columns={[...CONST.SEARCH.TYPE_DEFAULT_COLUMNS.TRIP]}
                 showTooltip={false}
+                isActionLoading={isActionLoading}
                 onOpenTripPress={onOpenTripPress}
             />
         </ComposeProviders>,
@@ -124,6 +125,53 @@ describe('TripListItemRow', () => {
         expect(screen.getByText('Outstanding')).toBeOnTheScreen();
         fireEvent.press(screen.getByText('Review'));
         expect(onOpenTripPress).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps Review with its spinner while the decision on the last booking is in flight', async () => {
+        // Given a wide layout and a trip whose last booking the user just decided, so the search's copy already says View
+        mockLayout(true);
+
+        // When the row renders while that decision is still on its way to the server
+        renderRow(jest.fn(), {...tripItem, status: CONST.SEARCH.TRIP_STATUS.OUTSTANDING, action: CONST.SEARCH.ACTION_TYPES.VIEW}, true);
+        await waitForBatchedUpdatesWithAct();
+
+        // Then it keeps showing the Review button spinning, instead of a plain View that hides the pending decision
+        expect(screen.queryByText('View')).not.toBeOnTheScreen();
+        expect(screen.getByText('Review')).toBeOnTheScreen();
+    });
+
+    it('shows the deadline under a trip waiting on approval, and drops it once the deadline passes while the list stays open', async () => {
+        // Given a wide layout, a fixed clock, and a trip whose booking is canceled on its own in 90 seconds unless approved
+        jest.useFakeTimers({now: new Date('2026-12-31T10:00:00Z')});
+        mockLayout(true);
+        const tripData: TripListItemType['tripData'] = {
+            tripID: 'trip',
+            bookingApprovalState: {
+                flight: {
+                    status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING,
+                    approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD,
+                    approvalID: 'approval-flight',
+                    approverAccountIDs: [630],
+                    deadline: {iso8601: '2026-12-31T10:01:30Z', zoneId: 'UTC'},
+                },
+            },
+        };
+
+        // When the row renders it
+        renderRow(jest.fn(), {...tripItem, status: CONST.SEARCH.TRIP_STATUS.OUTSTANDING, tripData});
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the deadline shows under the row, so the approver sees how long they have before opening the trip
+        expect(screen.getByText(/Auto-cancels in .* if not approved\./)).toBeOnTheScreen();
+
+        // When two minutes pass with no new data, as when the list stays open offline
+        await act(async () => {
+            jest.advanceTimersByTime(2 * 60 * 1000);
+        });
+
+        // Then the line goes away instead of still counting down to a deadline that already passed
+        expect(screen.queryByText(/Auto-cancels in/)).not.toBeOnTheScreen();
+        jest.useRealTimers();
     });
 
     it('shows a canceled trip with its own badge', async () => {

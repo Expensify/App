@@ -13,11 +13,11 @@ import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
+import useSearchMenuBadgeCounts from '@hooks/useSearchMenuBadgeCounts';
 import {useSearchTypeMenuSectionsForNavigation} from '@hooks/useSearchTypeMenuSections';
 import useShareSavedSearch, {MENU_CLOSE_DELAY_MS} from '@hooks/useShareSavedSearch';
 import useStableReference from '@hooks/useStableReference';
 import useThemeStyles from '@hooks/useThemeStyles';
-import useTodoCounts from '@hooks/useTodoCounts';
 
 import {setSearchContext} from '@libs/actions/Search';
 import useActiveAccountingSubtabDefinition from '@libs/Navigation/FlatNav/useActiveAccountingSubtabDefinition';
@@ -108,7 +108,7 @@ function SearchTypeMenuNarrow({queryJSON, onTabPress}: SearchTypeMenuNarrowProps
     const [restoreFocusType, setRestoreFocusType] = useState<PopoverProps['restoreFocusType']>();
 
     const [savedSearches] = useOnyx(ONYXKEYS.SAVED_SEARCHES);
-    const {counts: reportCounts} = useTodoCounts(isFocused);
+    const reportCounts = useSearchMenuBadgeCounts(typeMenuSections, isFocused);
     const {currentSearchKey} = useSearchQueryContext();
     const accountingSubtabDefinition = useActiveAccountingSubtabDefinition();
 

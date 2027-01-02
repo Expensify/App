@@ -5,10 +5,14 @@ import {useListItemHovered} from '@components/SelectionList/ListItemContext';
 import Text from '@components/Text';
 
 import {useMemoizedLazyExpensifyIcons} from '@hooks/useLazyAsset';
+import useLocalize from '@hooks/useLocalize';
 import useResponsiveLayout from '@hooks/useResponsiveLayout';
 import useStyleUtils from '@hooks/useStyleUtils';
 import useTheme from '@hooks/useTheme';
 import useThemeStyles from '@hooks/useThemeStyles';
+import useTravelApprovalNow from '@hooks/useTravelApprovalNow';
+
+import {getTripDeadlineText, hasOutstandingBooking} from '@libs/TravelApprovalUtils';
 
 import variables from '@styles/variables';
 
@@ -34,20 +38,26 @@ type TripListItemRowProps = {
 
     showTooltip: boolean;
 
+    /** Whether a decision on one of the trip's bookings is in flight */
+    isActionLoading?: boolean;
+
     onOpenTripPress: () => void;
 };
 
 /**
  * A trip row in search results showing the trip's dates, status, name, traveler, approver and total, with a Review or View action.
  */
-function TripListItemRow({item, columns, showTooltip, onOpenTripPress}: TripListItemRowProps) {
+function TripListItemRow({item, columns, showTooltip, isActionLoading = false, onOpenTripPress}: TripListItemRowProps) {
     const styles = useThemeStyles();
     const theme = useTheme();
     const StyleUtils = useStyleUtils();
     const getSearchColumnStyles = useSearchColumnStyles();
     const {isLargeScreenWidth} = useResponsiveLayout();
-    const expensifyIcons = useMemoizedLazyExpensifyIcons(['ArrowRight']);
+    const expensifyIcons = useMemoizedLazyExpensifyIcons(['ArrowRight', 'Flag']);
     const isHovered = useListItemHovered();
+    const {translate} = useLocalize();
+    const now = useTravelApprovalNow(hasOutstandingBooking(item.tripData));
+    const deadlineText = getTripDeadlineText(translate, item.tripData, now);
 
     const startDate = (
         <DateCell
@@ -78,6 +88,17 @@ function TripListItemRow({item, columns, showTooltip, onOpenTripPress}: TripList
             displayName={item.formattedApprover}
             isLargeScreenWidth={isLargeScreenWidth}
         />
+    ) : null;
+    const deadline = deadlineText ? (
+        <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap1]}>
+            <Icon
+                src={expensifyIcons.Flag}
+                width={variables.iconSizeExtraSmall}
+                height={variables.iconSizeExtraSmall}
+                fill={theme.icon}
+            />
+            <Text style={styles.textLabel}>{deadlineText}</Text>
+        </View>
     ) : null;
     const total = (
         <TotalCell
@@ -112,6 +133,7 @@ function TripListItemRow({item, columns, showTooltip, onOpenTripPress}: TripList
                     </View>
                     {total}
                 </View>
+                {deadline}
             </View>
         );
     }
@@ -138,7 +160,9 @@ function TripListItemRow({item, columns, showTooltip, onOpenTripPress}: TripList
                 dataSet={{[CONST.SELECTION_SCRAPER_HIDDEN_ELEMENT]: true}}
             >
                 <ActionCell
-                    action={item.action}
+                    // Deciding the last booking turns Review into View right away, and View has no spinner
+                    action={isActionLoading ? CONST.SEARCH.ACTION_TYPES.REVIEW : item.action}
+                    isLoading={isActionLoading}
                     onButtonPress={onOpenTripPress}
                 />
             </View>
@@ -146,19 +170,22 @@ function TripListItemRow({item, columns, showTooltip, onOpenTripPress}: TripList
     };
 
     return (
-        <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
-            <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
-                {columns.map((column) => (
-                    <Fragment key={column}>{columnComponents[column]}</Fragment>
-                ))}
+        <View style={[styles.flex1, styles.gap2]}>
+            <View style={[styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
+                <View style={[styles.flex1, styles.flexRow, styles.alignItemsCenter, styles.gap3]}>
+                    {columns.map((column) => (
+                        <Fragment key={column}>{columnComponents[column]}</Fragment>
+                    ))}
+                </View>
+                <Icon
+                    src={expensifyIcons.ArrowRight}
+                    width={variables.iconSizeNormal}
+                    height={variables.iconSizeNormal}
+                    fill={theme.icon}
+                    additionalStyles={!isHovered && styles.opacitySemiTransparent}
+                />
             </View>
-            <Icon
-                src={expensifyIcons.ArrowRight}
-                width={variables.iconSizeNormal}
-                height={variables.iconSizeNormal}
-                fill={theme.icon}
-                additionalStyles={!isHovered && styles.opacitySemiTransparent}
-            />
+            {deadline}
         </View>
     );
 }
