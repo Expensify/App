@@ -116,7 +116,7 @@ function getLimitTypeTranslationKeys(limitType: ValueOf<typeof CONST.EXPENSIFY_C
 }
 
 function ExpensifyCardPage({route}: ExpensifyCardPageProps) {
-    const {cardID} = route.params;
+    const cardID = route.params?.cardID;
     const {convertToDisplayString} = useCurrencyListActions();
     const [isSignedInAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const [isOfflinePINCountry] = useOnyx(ONYXKEYS.COUNTRY, {selector: isOfflinePINMarket});

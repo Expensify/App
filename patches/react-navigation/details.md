@@ -42,6 +42,14 @@
 - PR Introducing Patch: https://github.com/Expensify/App/pull/107026
 - Note: This is the upstream commit applied to 7.22.1. Drop this patch when core is upgraded to 7.25.1 or later.
 
+### [@react-navigation+core+7.22.1+005+always-mark-navigator-unmounted.patch](@react-navigation+core+7.22.1+005+always-mark-navigator-unmounted.patch)
+
+- Reason: Always mark a navigator as unmounted, even when its parent no longer holds its state. Otherwise descendant cleanup can write incomplete nested state back into the parent after a preserved right-hand modal unmounts, losing the selected card on repeated back navigation. The ownership guard still controls clearing parent state.
+- Upstream PR/issue: N/A. The v8 implementation already marks unmount unconditionally: https://github.com/react-navigation/react-navigation/blob/8a5c8f4040f13f8c6bd07a57f6ef40a7b0aa9b17/packages/core/src/useNavigationBuilder.tsx#L878-L883.
+- E/App issue: https://github.com/Expensify/App/issues/110062
+- PR Introducing Patch: N/A
+- Note: Remove this patch when upgrading to a version with unconditional navigator unmount tracking. Keep the mount-time reset for StrictMode effect replay.
+
 ### [@react-navigation+native+7.4.1+001+initial.patch](@react-navigation+native+7.4.1+001+initial.patch)
 
 - Reason: Allows us to use some more advanced navigation actions without messing up the browser history

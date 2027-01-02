@@ -1,0 +1,28 @@
+diff --git a/node_modules/@react-navigation/core/lib/module/useNavigationBuilder.js b/node_modules/@react-navigation/core/lib/module/useNavigationBuilder.js
+--- a/node_modules/@react-navigation/core/lib/module/useNavigationBuilder.js
++++ b/node_modules/@react-navigation/core/lib/module/useNavigationBuilder.js
+@@ -466,9 +466,9 @@ export function useNavigationBuilder(createRouter, options) {
+     return () => {
+       // We need to clean up state for this navigator on unmount
+       if (getCurrentState() !== undefined && getKey() === navigatorKey) {
+         setCurrentState(undefined);
+-        stateCleanupRef.current = true;
+       }
++      stateCleanupRef.current = true;
+
+       // Reset so that StrictMode's second mount re-propagates state correctly.
+       // Without this, the guard above sees the same reference and skips setState,
+diff --git a/node_modules/@react-navigation/core/src/useNavigationBuilder.tsx b/node_modules/@react-navigation/core/src/useNavigationBuilder.tsx
+--- a/node_modules/@react-navigation/core/src/useNavigationBuilder.tsx
++++ b/node_modules/@react-navigation/core/src/useNavigationBuilder.tsx
+@@ -847,9 +847,9 @@ export function useNavigationBuilder<
+     return () => {
+       // We need to clean up state for this navigator on unmount
+       if (getCurrentState() !== undefined && getKey() === navigatorKey) {
+         setCurrentState(undefined);
+-        stateCleanupRef.current = true;
+       }
++      stateCleanupRef.current = true;
+
+       // Reset so that StrictMode's second mount re-propagates state correctly.
+       // Without this, the guard above sees the same reference and skips setState,
