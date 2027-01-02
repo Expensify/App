@@ -18,6 +18,7 @@ import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import {useGetPersonalDetailsByLogin} from '@hooks/usePersonalDetailByLogin';
+import useRunAfterNavigationOnFocus from '@hooks/useRunAfterNavigationOnFocus';
 import useSearchSelector from '@hooks/useSearchSelector';
 import useSingleExecution from '@hooks/useSingleExecution';
 import useThemeStyles from '@hooks/useThemeStyles';
@@ -44,7 +45,6 @@ import KeyboardUtils from '@src/utils/keyboard';
 
 import type {Ref} from 'react';
 
-import {useFocusEffect} from '@react-navigation/native';
 import {guidedSetupAndTourStatusSelector} from '@selectors/Onboarding';
 import reject from 'lodash/reject';
 import React, {startTransition, useEffect, useImperativeHandle, useRef, useState} from 'react';
@@ -95,7 +95,6 @@ function NewChatPage({ref}: NewChatPageProps) {
     const isSupportalSession = useIsSupportalSession();
     const icons = useMemoizedLazyExpensifyIcons(['UserPlus']);
 
-    const focusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const [didScreenTransitionEnd, setDidScreenTransitionEnd] = useState(false);
 
     useImperativeHandle(ref, () => ({
@@ -153,13 +152,7 @@ function NewChatPage({ref}: NewChatPageProps) {
         latestSelectedOptionsRef.current = selectedOptions;
     }, [selectedOptions]);
 
-    useFocusEffect(() => {
-        focusTimeoutRef.current = setTimeout(() => {
-            setDidScreenTransitionEnd(true);
-        }, CONST.ANIMATED_TRANSITION);
-
-        return () => focusTimeoutRef.current && clearTimeout(focusTimeoutRef.current);
-    });
+    useRunAfterNavigationOnFocus(() => setDidScreenTransitionEnd(true));
 
     useEffect(() => {
         if (!debouncedSearchTerm.length) {
