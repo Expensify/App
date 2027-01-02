@@ -666,6 +666,67 @@ describe('SearchPageNarrow', () => {
         expect(screen.queryByText('Refresh needed')).toBeNull();
     });
 
+    it('keeps cached results on screen instead of a skeleton until a failed refresh has a response code', async () => {
+        // Given cached Expenses results the page refreshes on return
+        mockSearchQueryParam.mockReturnValue(EXPENSE_QUERY);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, getExpenseSnapshot(false));
+        });
+        renderPage(EXPENSE_QUERY);
+        await act(async () => {
+            jest.runAllTimers();
+        });
+        mockRenderExpenseFlatSearchView.mockClear();
+
+        // When failureData lands with the errors but search() has not stored the response code yet
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {errors: {error: 'Something went wrong'}});
+        });
+
+        // Then the cached results stay up, because a skeleton between them and the error view flashed on slower devices
+        expect(mockRenderExpenseFlatSearchView).toHaveBeenCalled();
+        expect(screen.queryByText('Refresh needed')).toBeNull();
+        expect(screen.queryByText('Oops... Something went wrong')).toBeNull();
+
+        // When the response code lands
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {search: {responseJsonCode: CONST.JSON_CODE.NO_RESPONSE}});
+        });
+
+        // Then the view goes straight from the results to the refresh copy
+        expect(screen.getByText('Refresh needed')).toBeTruthy();
+    });
+
+    it('keeps a cached empty result on screen instead of a skeleton until a failed refresh has a response code', async () => {
+        // Given a cached Expenses result with no expenses
+        mockSearchQueryParam.mockReturnValue(EXPENSE_QUERY);
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {...getExpenseSnapshot(false), data: {}});
+        });
+        renderPage(EXPENSE_QUERY);
+        await act(async () => {
+            jest.runAllTimers();
+        });
+        expect(screen.getByText('No expenses yet')).toBeTruthy();
+
+        // When failureData lands with the errors but search() has not stored the response code yet
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {errors: {error: 'Something went wrong'}});
+        });
+
+        // Then the empty result stays up like cached rows do, since it is just as much what the user was already looking at
+        expect(screen.getByText('No expenses yet')).toBeTruthy();
+        expect(screen.queryByText('Oops... Something went wrong')).toBeNull();
+
+        // When the response code lands
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.SNAPSHOT}${expenseQueryJSON?.hash}`, {search: {responseJsonCode: CONST.JSON_CODE.NO_RESPONSE}});
+        });
+
+        // Then the view goes straight to the refresh copy
+        expect(screen.getByText('Refresh needed')).toBeTruthy();
+    });
+
     it('shows the refresh copy when the request failed without a server response code', async () => {
         renderPage();
 
