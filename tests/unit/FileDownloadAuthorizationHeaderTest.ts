@@ -78,6 +78,35 @@ describe.each(PLATFORM_MODULES)('fileDownload on %s', (_platform, modulePath) =>
         expect(mockFetch).toHaveBeenCalledTimes(1);
         expect(mockFetch.mock.calls.at(0)?.[1]?.headers).toEqual(AUTHORIZATION_HEADER);
     });
+
+    it('passes the API error of a refused export to the failure callback', async () => {
+        // Given the API refuses an export, which it answers with JSON and an HTTP 200
+        const apiError = {jsonCode: 403, message: 'You cannot cancel or export this.', UUID: 'refused-export'};
+        mockFetch.mockResolvedValue(createMock<Response>({ok: true, headers: {get: () => 'application/json'}, json: () => Promise.resolve(apiError)}));
+        const onDownloadFailed = jest.fn();
+
+        // When the export is downloaded
+        const exportURL = getCommandURL({command: WRITE_COMMANDS.EXPORT_REPORT_TO_CSV});
+        await fileDownload(translateLocal, exportURL, 'export.csv', '', false, new FormData(), CONST.NETWORK.METHOD.POST, onDownloadFailed);
+
+        // Then the caller gets the reason to show, even when it has a word that iOS looks for in a dismissed share sheet's error
+        expect(onDownloadFailed).toHaveBeenCalledTimes(1);
+        expect(onDownloadFailed).toHaveBeenCalledWith(apiError);
+        expect(mockCreateDownloadLink).not.toHaveBeenCalled();
+    });
+
+    it('calls the failure callback without an API error when the request never gets an answer', async () => {
+        // Given the connection drops, so there is no answer from the API
+        mockFetch.mockRejectedValue(new Error('offline'));
+        const onDownloadFailed = jest.fn();
+
+        // When the export is downloaded
+        const exportURL = getCommandURL({command: WRITE_COMMANDS.EXPORT_REPORT_TO_CSV});
+        await fileDownload(translateLocal, exportURL, 'export.csv', '', false, new FormData(), CONST.NETWORK.METHOD.POST, onDownloadFailed);
+
+        // Then the caller knows that the server gave no reason
+        expect(onDownloadFailed).toHaveBeenCalledWith(undefined);
+    });
 });
 
 describe('fileDownload on web', () => {

@@ -8,10 +8,11 @@ import tryResolveUrlFromApiRoot from '@libs/tryResolveUrlFromApiRoot';
 
 import CONST from '@src/CONST';
 
-import type {FileDownload} from './types';
+import type {FileDownload, FileDownloadAPIError} from './types';
 
 import createDownloadLink from './createDownloadLink';
-import {appendTimeToFileName, getFileName, isErrorResponseForFileDownload} from './FileUtils';
+import {getDownloadAPIError, throwIfDownloadFailed} from './FileDownloadError';
+import {appendTimeToFileName, getFileName} from './FileUtils';
 
 /**
  * The function downloads an attachment on web platforms.
@@ -24,7 +25,7 @@ const fetchFileDownload: FileDownload = (
     shouldOpenExternalLink = false,
     formData = undefined,
     requestType = 'get',
-    onDownloadFailed?: () => void,
+    onDownloadFailed?: (apiError?: FileDownloadAPIError) => void,
     // `shouldUnlink` is part of the cross-platform FileDownload signature but has no meaning on web, so it is intentionally unused here.
     shouldUnlink = false,
     appendTimestamp = true,
@@ -54,11 +55,8 @@ const fetchFileDownload: FileDownload = (
     };
 
     return fetch(url, fetchOptions)
-        .then((response) => {
-            const contentType = response.headers.get('content-type');
-            if (!response.ok || isErrorResponseForFileDownload(contentType, fileName)) {
-                throw new Error();
-            }
+        .then(async (response) => {
+            await throwIfDownloadFailed(response, fileName);
             return response.blob();
         })
         .then((blob) => {
@@ -68,9 +66,9 @@ const fetchFileDownload: FileDownload = (
             const completeFileName = appendTimestamp ? appendTimeToFileName(resolvedFileName) : resolvedFileName;
             createDownloadLink(href, completeFileName);
         })
-        .catch(() => {
+        .catch((error: unknown) => {
             if (onDownloadFailed) {
-                onDownloadFailed();
+                onDownloadFailed(getDownloadAPIError(error));
             } else if (authorizationHeader) {
                 // A new tab can't send the header, so it would fail the same way
                 alert(translate('fileDownload.generalError.title'), translate('fileDownload.generalError.message'));
