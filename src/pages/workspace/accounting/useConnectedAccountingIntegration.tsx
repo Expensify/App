@@ -14,6 +14,7 @@ import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import usePolicyFeatureWriteAccess from '@hooks/usePolicyFeatureWriteAccess';
 import useReconciliationCardFeeds from '@hooks/useReconciliationCardFeeds';
+import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 import useWorkspaceAccountID from '@hooks/useWorkspaceAccountID';
 
@@ -91,6 +92,7 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
     const {isOffline} = useNetwork();
     const {isBetaEnabled} = usePermissions();
     const {showConfirmModal} = useConfirmModal();
+    const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     const {activeIntegration} = useAccountingState();
     const {startIntegrationFlow} = useAccountingActions();
     const workspaceAccountID = useWorkspaceAccountID(policyID);
@@ -236,7 +238,9 @@ function useConnectedAccountingIntegration(policy: OnyxEntry<Policy>, {onDisconn
                     if (action !== ModalActions.CONFIRM || !connectedIntegration || !policyID) {
                         return;
                     }
-                    const disconnect = () => removePolicyConnection(policy, connectedIntegration);
+                    const disconnect = () => {
+                        removePolicyConnection(policy, connectedIntegration, getReviewWorkspaceSettingsTaskCompletion());
+                    };
                     if (onDisconnectConfirmed) {
                         onDisconnectConfirmed(disconnect);
                         return;

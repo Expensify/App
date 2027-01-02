@@ -36,8 +36,9 @@ import {pushTransactionAutoSelectionsOnyxData, pushTransactionViolationsOnyxData
 
 import type {PolicyTagList} from '@pages/workspace/tags/types';
 
-import type {OnboardingTaskCompletionOnyxData} from '@userActions/Task';
-import {getFinishOnboardingTaskOnyxData, withReviewWorkspaceSettingsTaskData} from '@userActions/Task';
+import {getFinishOnboardingTaskOnyxData} from '@userActions/Task';
+import type {OnboardingTaskCompletionOnyxData} from '@userActions/withReviewWorkspaceSettingsTaskData';
+import withReviewWorkspaceSettingsTaskData from '@userActions/withReviewWorkspaceSettingsTaskData';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';

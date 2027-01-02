@@ -11,7 +11,7 @@ import INPUT_IDS from '@src/types/form/FlagForReviewRuleForm';
 import type {Policy, PolicyCategories, PolicyCategory} from '@src/types/onyx';
 import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 
-import type {OnboardingTaskCompletionOnyxData} from './actions/Task';
+import type {OnboardingTaskCompletionOnyxData} from './actions/withReviewWorkspaceSettingsTaskData';
 
 import {setPolicyCategoryMaxAmount} from './actions/Policy/Category';
 import {getDecodedCategoryName} from './CategoryUtils';

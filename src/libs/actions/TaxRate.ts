@@ -29,9 +29,9 @@ import type {NullishDeep, OnyxEntry} from 'react-native-onyx';
 
 import Onyx from 'react-native-onyx';
 
-import type {OnboardingTaskCompletionOnyxData} from './Task';
+import type {OnboardingTaskCompletionOnyxData} from './withReviewWorkspaceSettingsTaskData';
 
-import {withReviewWorkspaceSettingsTaskData} from './Task';
+import withReviewWorkspaceSettingsTaskData from './withReviewWorkspaceSettingsTaskData';
 
 /**
  * Get tax value with percentage

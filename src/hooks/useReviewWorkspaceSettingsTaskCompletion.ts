@@ -1,5 +1,5 @@
 import {getReviewWorkspaceSettingsTaskCompletionData} from '@libs/actions/Task';
-import type {OnboardingTaskCompletionOnyxData} from '@libs/actions/Task';
+import type {OnboardingTaskCompletionOnyxData} from '@libs/actions/withReviewWorkspaceSettingsTaskData';
 import {isSupportedPendingInviteOnboarding} from '@libs/OnboardingUtils';
 
 import CONST from '@src/CONST';
