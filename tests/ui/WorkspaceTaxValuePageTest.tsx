@@ -270,7 +270,7 @@ describe('Workspace tax ValuePage', () => {
         fireEvent.press(screen.getByText(translateLocal('workspace.editor.save')));
 
         // Then the tax is updated with the numeric value, and the page navigates back
-        expect(updatePolicyTaxValue).toHaveBeenCalledWith(POLICY_ID, TAX_ID, 12.5, policy.taxRates?.taxes[TAX_ID], undefined);
+        await waitFor(() => expect(updatePolicyTaxValue).toHaveBeenCalledWith(POLICY_ID, TAX_ID, 12.5, policy.taxRates?.taxes[TAX_ID], undefined));
         expect(Navigation.goBack).toHaveBeenCalledTimes(1);
     });
 

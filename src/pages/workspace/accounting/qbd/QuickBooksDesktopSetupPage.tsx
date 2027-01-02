@@ -14,6 +14,7 @@ import useEnvironment from '@hooks/useEnvironment';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useNetwork from '@hooks/useNetwork';
+import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
 import useThemeStyles from '@hooks/useThemeStyles';
 
@@ -21,11 +22,12 @@ import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 
-import {setConnectionError} from '@userActions/connections';
+import {isConnectionInProgress, setConnectionError, syncConnection} from '@userActions/connections';
 import {getQuickbooksDesktopCodatSetupLink} from '@userActions/connections/QuickbooksDesktop';
 import {enablePolicyTaxes} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 
@@ -34,7 +36,7 @@ import {View} from 'react-native';
 
 type RequireQuickBooksDesktopModalProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.ACCOUNTING.QUICKBOOKS_DESKTOP_SETUP_REQUIRED_DEVICE_MODAL>;
 
-function RequireQuickBooksDesktopModal({route}: RequireQuickBooksDesktopModalProps) {
+function RequireQuickBooksDesktopModal({route, navigation}: RequireQuickBooksDesktopModalProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const {isBetaEnabledOrUnknown} = usePermissions();
@@ -42,6 +44,8 @@ function RequireQuickBooksDesktopModal({route}: RequireQuickBooksDesktopModalPro
     const {environmentURL} = useEnvironment();
     const illustrations = useMemoizedLazyIllustrations(['BrokenMagnifyingGlass', 'LaptopWithSecondScreenSync']);
     const policyID: string = route.params.policyID;
+    const [policy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`);
+    const [connectionSyncProgress] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_CONNECTION_SYNC_PROGRESS}${policyID}`);
     const [hasError, setHasError] = useState(false);
     const [codatSetupLink, setCodatSetupLink] = useState<string>('');
     const hasResultOfFetchingSetupLink = !!codatSetupLink || hasError;
@@ -83,8 +87,16 @@ function RequireQuickBooksDesktopModal({route}: RequireQuickBooksDesktopModalPro
 
     const shouldShowError = hasError;
 
-    const navigateToFirstSync = () => {
-        Navigation.navigate(ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_DESKTOP_TRIGGER_FIRST_SYNC.getRoute(policyID));
+    const startFirstSync = () => {
+        if (navigation.isFocused()) {
+            Navigation.navigate(ROUTES.POLICY_ACCOUNTING_QUICKBOOKS_DESKTOP_TRIGGER_FIRST_SYNC.getRoute(policyID));
+            return;
+        }
+
+        // On a busy device the user can leave before this runs. The page that starts the sync would take them to the connections, so the sync starts here instead
+        if (!isConnectionInProgress(connectionSyncProgress, policy)) {
+            syncConnection(policy, CONST.POLICY.CONNECTIONS.NAME.QBD, true);
+        }
     };
 
     const children = (
@@ -127,7 +139,8 @@ function RequireQuickBooksDesktopModal({route}: RequireQuickBooksDesktopModalPro
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.QBD.SETUP_DONE}
                             variant={CONST.BUTTON_VARIANT.SUCCESS}
-                            onPress={navigateToFirstSync}
+                            onPress={startFirstSync}
+                            shouldShowLoadingImmediatelyOnPress
                             size={CONST.BUTTON_SIZE.LARGE}
                         >
                             <Button.KeyboardShortcut />

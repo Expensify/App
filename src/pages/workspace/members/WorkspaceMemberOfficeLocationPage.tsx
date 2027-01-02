@@ -8,13 +8,13 @@ import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import usePermissions from '@hooks/usePermissions';
 import {usePersonalDetailsByIDs} from '@hooks/usePersonalDetails';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateEmployeeOfficeLocation} from '@libs/actions/Policy/DistanceRate';
-import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getAssignableOfficeLocations, getMemberOfficeLocation, hasOfficeLocations} from '@libs/OfficeLocationUtils';
@@ -39,6 +39,7 @@ function WorkspaceMemberOfficeLocationPage({policy, route}: WorkspaceMemberOffic
     const [personalDetails] = usePersonalDetailsByIDs([accountID]);
     const policyID = route.params.policyID;
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const {translate, localeCompare} = useLocalize();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
@@ -56,7 +57,7 @@ function WorkspaceMemberOfficeLocationPage({policy, route}: WorkspaceMemberOffic
     const officeID = chosenOfficeID ?? currentOfficeID;
 
     const navigateBackToDetails = () => {
-        Navigation.goBack(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID));
+        goBackIfFocused(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID));
     };
 
     const changeOfficeLocation = () => {
@@ -110,6 +111,7 @@ function WorkspaceMemberOfficeLocationPage({policy, route}: WorkspaceMemberOffic
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={changeOfficeLocation}
+                        shouldShowLoadingImmediatelyOnPress={officeID !== currentOfficeID}
                         isDisabled={!officeID}
                     >
                         <Button.KeyboardShortcut />

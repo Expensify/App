@@ -8,6 +8,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -41,6 +42,7 @@ type WorkspaceMembersChangeOfficeLocationPageProps = Omit<WithPolicyAndFullscree
 function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMembersChangeOfficeLocationPageProps) {
     const policyID = route.params.policyID;
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const {translate, localeCompare} = useLocalize();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
@@ -60,14 +62,18 @@ function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMemb
         isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS) && canMemberWrite(policy, currentUserLogin, CONST.POLICY.POLICY_FEATURE.MEMBERS) && hasOfficeLocations(policy);
     const officeLocations = getAssignableOfficeLocations(policy, translate, localeCompare);
 
-    const selectedMembers = (selectedAccountIDs ?? []).map((accountID) => ({
-        accountID,
-        officeID: getMemberOfficeLocation(officeLocations, policy?.employeeList?.[personalDetails?.[accountID]?.login ?? '']?.officeID)?.officeID,
-    }));
+    const selectedMembers = (selectedAccountIDs ?? []).map((accountID) => {
+        const employee = policy?.employeeList?.[personalDetails?.[accountID]?.login ?? ''];
+        return {accountID, isInWorkspace: !!employee, officeID: getMemberOfficeLocation(officeLocations, employee?.officeID)?.officeID};
+    });
 
     // The office the selected members share starts out selected, and none does while their offices differ
     const selectedMembersOfficeIDs = new Set(selectedMembers.map((member) => member.officeID));
     const officeID = chosenOfficeID ?? (selectedMembersOfficeIDs.size === 1 ? [...selectedMembersOfficeIDs].at(0) : undefined);
+
+    // Members already in the chosen office are left out, so a member following the primary office keeps following it.
+    // Another admin can remove a selected member while this page is open, and then there is nothing to save for them.
+    const accountIDsToUpdate = selectedMembers.filter((member) => member.isInWorkspace && member.officeID !== officeID).map((member) => member.accountID);
 
     const navigateBackToMembers = () => {
         Navigation.goBack(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID));
@@ -77,13 +83,10 @@ function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMemb
         if (!officeID || !selectedAccountIDs?.length) {
             return;
         }
-
-        // Members already in the chosen office are left out, so a member following the primary office keeps following it
-        const accountIDsToUpdate = selectedMembers.filter((member) => member.officeID !== officeID).map((member) => member.accountID);
         if (accountIDsToUpdate.length) {
             updateEmployeeOfficeLocation(policy, accountIDsToUpdate, officeID, personalDetails);
         }
-        Navigation.goBack(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID), {afterTransition: clearWorkspaceMembersSelectedForBulkEdit});
+        goBackIfFocused(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID), {afterTransition: clearWorkspaceMembersSelectedForBulkEdit});
     };
 
     const options: ListItem[] = officeLocations.map((officeLocation) => ({
@@ -126,6 +129,7 @@ function WorkspaceMembersChangeOfficeLocationPage({policy, route}: WorkspaceMemb
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={changeOfficeLocation}
+                        shouldShowLoadingImmediatelyOnPress={accountIDsToUpdate.length > 0}
                         isDisabled={!officeID}
                     >
                         <Button.KeyboardShortcut />

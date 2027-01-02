@@ -3,16 +3,17 @@ import WorkspaceMemberRoleList from '@components/WorkspaceMemberRoleList';
 import type {ListItemType} from '@components/WorkspaceMemberRoleList';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import {usePersonalDetailsByLogins} from '@hooks/usePersonalDetailByLogin';
+import usePressLoading from '@hooks/usePressLoading';
 import useRedirectSubmitWorkspaceFeatureUpgrade from '@hooks/useRedirectSubmitWorkspaceFeatureUpgrade';
 import useRedirectToWorkspaceMembersWithoutSelection from '@hooks/useRedirectToWorkspaceMembersWithoutSelection';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 
 import {clearMembersSelectedForRoleChange, discardMembersSelectedForRoleChange, updateWorkspaceMembersRole} from '@libs/actions/Policy/Member';
 import {isRuleBotEnforcingRules} from '@libs/AgentRulesUtils';
-import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberManageMemberWithRole, getMemberAccountIDsForWorkspace, getReimburserEmail, PAYER_ROLES} from '@libs/PolicyUtils';
@@ -35,6 +36,9 @@ type WorkspaceMembersRolePageProps = WithPolicyAndFullscreenLoadingProps & Platf
 function WorkspaceMembersRolePage({policy, route}: WorkspaceMembersRolePageProps) {
     const policyID = route.params.policyID;
     const {translate} = useLocalize();
+    const goBackIfFocused = useGoBackIfFocused();
+    // Shared by the Save button and Ctrl+Enter, which the list handles without the button
+    const {isLoading: isSaving, startWithLoading} = usePressLoading();
     const showRuleBotGuardModal = useRuleBotGuardModal();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const [selectedLogins] = useOnyx(ONYXKEYS.RAM_ONLY_WORKSPACE_MEMBERS_SELECTED_FOR_ROLE_CHANGE);
@@ -85,6 +89,10 @@ function WorkspaceMembersRolePage({policy, route}: WorkspaceMembersRolePageProps
     );
 
     const saveAndGoBack = () => {
+        // The list still handles Ctrl+Enter while the button shows the spinner
+        if (isSaving) {
+            return;
+        }
         if (!selectedRole) {
             setRejectedSaveCount((count) => count + 1);
             return;
@@ -93,18 +101,26 @@ function WorkspaceMembersRolePage({policy, route}: WorkspaceMembersRolePageProps
         const loginsToUpdate = memberLogins.filter((login) => policy?.employeeList?.[login]?.role !== selectedRole);
         const accountIDsToUpdate = loginsToUpdate.map((login) => memberEmailsToAccountIDs[login]).filter((accountID) => accountID !== undefined);
 
-        if (loginsToUpdate.length > 0) {
-            if (selectedRole !== CONST.POLICY.ROLE.ADMIN && loginsToUpdate.some((login) => isRuleBotEnforcingRules(memberEmailsToAccountIDs[login], policy))) {
-                showRuleBotGuardModal('changeRole', policyID);
-                return;
-            }
-
-            updateWorkspaceMembersRole(policy, loginsToUpdate, accountIDsToUpdate, selectedRole);
+        if (selectedRole !== CONST.POLICY.ROLE.ADMIN && loginsToUpdate.some((login) => isRuleBotEnforcingRules(memberEmailsToAccountIDs[login], policy))) {
+            showRuleBotGuardModal('changeRole', policyID);
+            return;
         }
 
-        hasSaved.current = true;
-        clearMembersSelectedForRoleChange(policyID);
-        Navigation.goBack(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID));
+        const finishAndGoBack = () => {
+            hasSaved.current = true;
+            clearMembersSelectedForRoleChange(policyID);
+            goBackIfFocused(ROUTES.WORKSPACE_MEMBERS.getRoute(policyID));
+        };
+
+        if (!loginsToUpdate.length) {
+            finishAndGoBack();
+            return;
+        }
+
+        startWithLoading(() => {
+            updateWorkspaceMembersRole(policy, loginsToUpdate, accountIDsToUpdate, selectedRole);
+            finishAndGoBack();
+        });
     };
 
     return (
@@ -131,6 +147,7 @@ function WorkspaceMembersRolePage({policy, route}: WorkspaceMembersRolePageProps
                         showButton: true,
                         text: translate('common.save'),
                         onConfirm: saveAndGoBack,
+                        isLoading: isSaving,
                     }}
                     errorMessage={rejectedSaveCount > 0 ? translate('common.error.pleaseSelectOne') : ''}
                     errorAnnouncementKey={rejectedSaveCount}

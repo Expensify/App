@@ -6,6 +6,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 import ScrollView from '@components/ScrollView';
 
 import useConfirmModal from '@hooks/useConfirmModal';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -54,6 +55,7 @@ function RulesRequireFieldsPage({
     const {isBetaEnabledOrUnknown} = usePermissions();
     const isVendorMatchingBetaEnabled = isBetaEnabledOrUnknown(CONST.BETAS.VENDOR_MATCHING);
     const {showConfirmModal} = useConfirmModal();
+    const goBackIfFocused = useGoBackIfFocused();
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
     // The self-heal below writes to the server, so it needs the same Tags write check the Tags table uses.
     const {canWrite: canWriteTags} = usePolicyFeatureWriteAccess(policy, CONST.POLICY.POLICY_FEATURE.TAGS);
@@ -164,7 +166,7 @@ function RulesRequireFieldsPage({
             setPolicyRequiresTag(policyData, tagRequired, isVendorMatchingBetaEnabled, categoryUpdateForTagRecompute, reviewWorkspaceSettingsTaskData);
         }
 
-        Navigation.setNavigationActionToMicrotaskQueue(Navigation.goBack);
+        Navigation.setNavigationActionToMicrotaskQueue(goBackIfFocused);
     };
 
     const showAllTagsOptionalWarning = () => {
@@ -383,6 +385,7 @@ function RulesRequireFieldsPage({
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={handleSave}
+                        shouldShowLoadingImmediatelyOnPress={hasChanges}
                         sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.RULES.REQUIRE_FIELDS_SAVE}
                     >
                         <Button.Text>{translate('workspace.rules.requireFields.save')}</Button.Text>

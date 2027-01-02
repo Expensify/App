@@ -9,6 +9,7 @@ import Text from '@components/Text';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
 import usePermissions from '@hooks/usePermissions';
@@ -18,7 +19,6 @@ import useThemeStyles from '@hooks/useThemeStyles';
 
 import {setEmployeeWorkArrangement} from '@libs/actions/Policy/DistanceRate';
 import {setWorkspaceInviteWorkArrangementDraft} from '@libs/actions/Policy/Member';
-import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {canMemberWrite, isMemberInHomeAndOfficeWorkspace} from '@libs/PolicyUtils';
@@ -59,6 +59,7 @@ function WorkArrangementPage({policy, route}: WorkArrangementPageProps) {
     const inviteBackPath = useDynamicBackPath(DYNAMIC_ROUTES.WORKSPACE_INVITE_WORK_ARRANGEMENT.path, isInviteFlow);
     const policyID = route.params.policyID;
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const {translate} = useLocalize();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const {isBetaEnabled} = usePermissions();
@@ -85,10 +86,10 @@ function WorkArrangementPage({policy, route}: WorkArrangementPageProps) {
 
     const navigateBackToDetails = () => {
         if (isInviteFlow) {
-            Navigation.goBack(inviteBackPath);
+            goBackIfFocused(inviteBackPath);
             return;
         }
-        Navigation.goBack(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, memberAccountID));
+        goBackIfFocused(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, memberAccountID));
     };
 
     const changeWorkArrangement = () => {
@@ -157,6 +158,8 @@ function WorkArrangementPage({policy, route}: WorkArrangementPageProps) {
                         variant={CONST.BUTTON_VARIANT.SUCCESS}
                         size={CONST.BUTTON_SIZE.LARGE}
                         onPress={changeWorkArrangement}
+                        // The invite flow only stores a draft, which is instant
+                        shouldShowLoadingImmediatelyOnPress={!isInviteFlow && isOffice !== currentIsOffice}
                     >
                         <Button.KeyboardShortcut />
                         <Button.Text>{translate('common.confirm')}</Button.Text>

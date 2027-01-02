@@ -7,12 +7,12 @@ import isTextInputRef from '@components/TextInput/BaseTextInput/isTextInputRef';
 
 import useAccessibilityAnnouncement from '@hooks/useAccessibilityAnnouncement';
 import useAutoFocusInput from '@hooks/useAutoFocusInput';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updatePolicyTaxValue, validateTaxValue} from '@libs/actions/TaxRate';
-import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getTaxByID} from '@libs/PolicyUtils';
@@ -38,6 +38,7 @@ function ValuePage({
     policy,
 }: ValuePageProps) {
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const {translate} = useLocalize();
     const {inputCallbackRef} = useAutoFocusInput();
     const currentTaxRate = getTaxByID(policy, taxID);
@@ -66,9 +67,11 @@ function ValuePage({
         editorRef.current?.updateNumber(defaultValue);
     }, [typedValue, defaultValue]);
 
-    const goBack = () => Navigation.goBack(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID));
+    const goBack = () => goBackIfFocused(ROUTES.WORKSPACE_TAX_EDIT.getRoute(policyID, taxID));
 
     const validate = (value: string) => validateTaxValue({value: value.trim()}, translate).value ?? '';
+
+    const hasValueToSave = !validate(currentValue) && defaultValue !== currentValue;
 
     const save = () => {
         isTouchedRef.current = true;
@@ -124,6 +127,7 @@ function ValuePage({
                             size={CONST.BUTTON_SIZE.LARGE}
                             style={styles.w100}
                             onPress={save}
+                            shouldShowLoadingImmediatelyOnPress={hasValueToSave}
                         >
                             <Button.KeyboardShortcut />
                             <Button.Text>{translate('workspace.editor.save')}</Button.Text>

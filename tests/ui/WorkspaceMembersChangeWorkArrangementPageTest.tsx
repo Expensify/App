@@ -17,6 +17,7 @@ import CONST from '@src/CONST';
 import ROUTES from '@src/ROUTES';
 import type {PersonalDetailsList, Policy} from '@src/types/onyx';
 
+import type * as ReactNavigation from '@react-navigation/native';
 import type React from 'react';
 import type {PropsWithChildren} from 'react';
 
@@ -46,6 +47,7 @@ jest.mock('@libs/actions/Policy/Member', () => ({clearWorkspaceMembersSelectedFo
 jest.mock('@libs/PolicyUtils', () => ({canMemberWrite: jest.fn(() => true)}));
 jest.mock('@pages/workspace/AccessOrNotFoundWrapper', () => ({__esModule: true, default: jest.fn(({children}: PropsWithChildren) => children)}));
 jest.mock('@pages/workspace/withPolicyAndFullscreenLoading', () => (Component: React.ComponentType) => Component);
+jest.mock('@react-navigation/native', () => ({...jest.requireActual<typeof ReactNavigation>('@react-navigation/native'), useIsFocused: () => true}));
 
 type MockWorkArrangementSelectorProps = {
     isOffice: boolean | undefined;

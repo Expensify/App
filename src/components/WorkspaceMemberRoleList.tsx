@@ -233,6 +233,7 @@ function WorkspaceMemberRoleList({
                     style={styles.w100}
                     onPress={confirmButtonOptions.onConfirm}
                     isDisabled={confirmButtonOptions.isDisabled}
+                    isLoading={confirmButtonOptions.isLoading}
                     sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.MEMBERS.ROLE_SAVE_BUTTON}
                 >
                     <Button.KeyboardShortcut enterKeyEventListenerPriority={1} />

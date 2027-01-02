@@ -11,8 +11,10 @@ import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
 import useConfirmModal from '@hooks/useConfirmModal';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import usePolicy from '@hooks/usePolicy';
+import type {StartWithLoading} from '@hooks/usePressLoading';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {updateMergeApprovalMode} from '@libs/actions/connections/merge';
@@ -32,6 +34,7 @@ import ROUTES from '@src/ROUTES';
 import type SCREENS from '@src/SCREENS';
 import type {MergeApprovalMode} from '@src/types/onyx/Policy';
 import type Rule from '@src/types/onyx/Rule';
+import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {OnyxCollection} from 'react-native-onyx';
 
@@ -55,6 +58,7 @@ function MergeATSApprovalModePage({
 }: MergeATSApprovalModePageProps) {
     const {translate} = useLocalize();
     const styles = useThemeStyles();
+    const goBackIfFocused = useGoBackIfFocused();
     const {showConfirmModal} = useConfirmModal();
     const policy = usePolicy(policyID);
 
@@ -114,11 +118,12 @@ function MergeATSApprovalModePage({
             ...(selectedApprovalMode !== CONST.MERGE.APPROVAL_MODE.CUSTOM && {finalApprover}),
         });
 
-        Navigation.goBack();
+        goBackIfFocused();
     };
 
-    const confirmSaveApprovalMode = async () => {
+    const confirmSaveApprovalMode = async (event?: PressEvent, startWithLoading?: StartWithLoading) => {
         const rules = await Onyx.get(ONYXKEYS.COLLECTION.RULE);
+        const saveWithLoading = () => (startWithLoading ? startWithLoading(() => saveApprovalMode(rules)) : saveApprovalMode(rules));
         // Leaving custom replaces the approval routing the admin set up by hand. In every mode but custom the recruiting
         // provider's syncs set the approvers, so the backend also deletes the workspace's approval workflow rules. Those
         // are the only changes worth warning about.
@@ -126,7 +131,7 @@ function MergeATSApprovalModePage({
             hasApprovalWorkflowRules(rules, policyID) && selectedApprovalMode !== currentApprovalMode && selectedApprovalMode !== CONST.MERGE.APPROVAL_MODE.CUSTOM;
         const shouldConfirm = shouldDeleteApprovalWorkflowRules || (currentApprovalMode === CONST.MERGE.APPROVAL_MODE.CUSTOM && selectedApprovalMode !== CONST.MERGE.APPROVAL_MODE.CUSTOM);
         if (!shouldConfirm) {
-            saveApprovalMode(rules);
+            await saveWithLoading();
             return;
         }
 
@@ -150,7 +155,7 @@ function MergeATSApprovalModePage({
             if (result?.action !== ModalActions.CONFIRM) {
                 return;
             }
-            saveApprovalMode(rules);
+            saveWithLoading();
         });
     };
 

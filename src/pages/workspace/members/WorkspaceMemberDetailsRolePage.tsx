@@ -3,15 +3,16 @@ import WorkspaceMemberRoleList from '@components/WorkspaceMemberRoleList';
 import type {ListItemType} from '@components/WorkspaceMemberRoleList';
 
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
+import useGoBackIfFocused from '@hooks/useGoBackIfFocused';
 import useLocalize from '@hooks/useLocalize';
 import {usePersonalDetail} from '@hooks/usePersonalDetails';
+import usePressLoading from '@hooks/usePressLoading';
 import useRedirectSubmitWorkspaceFeatureUpgrade from '@hooks/useRedirectSubmitWorkspaceFeatureUpgrade';
 import useRuleBotGuardModal from '@hooks/useRuleBotGuardModal';
 import useSingleExecution from '@hooks/useSingleExecution';
 
 import {updateWorkspaceMembersRole} from '@libs/actions/Policy/Member';
 import {isRuleBotEnforcingRules} from '@libs/AgentRulesUtils';
-import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getAllowedRolesForMember, isPolicyReimburser} from '@libs/PolicyMemberRoleUtils';
@@ -40,6 +41,9 @@ function WorkspaceMemberDetailsRolePage({policy, route}: WorkspaceMemberDetailsR
     const showRuleBotGuardModal = useRuleBotGuardModal();
     const {singleExecution} = useSingleExecution();
     const {translate} = useLocalize();
+    const goBackIfFocused = useGoBackIfFocused();
+    // Shared by the Save button and Ctrl+Enter, which the list handles without the button
+    const {isLoading: isSaving, startWithLoading} = usePressLoading();
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const [memberLoginFromDetails] = usePersonalDetail(accountID, loginSelector);
     const memberLogin = memberLoginFromDetails ?? getMemberLoginByAccountID(policy, accountID);
@@ -56,6 +60,10 @@ function WorkspaceMemberDetailsRolePage({policy, route}: WorkspaceMemberDetailsR
     });
 
     const saveRole = () => {
+        // The list still handles Ctrl+Enter while the button shows the spinner
+        if (isSaving) {
+            return;
+        }
         if (!selectedRole || selectedRole === member?.role) {
             return;
         }
@@ -70,8 +78,10 @@ function WorkspaceMemberDetailsRolePage({policy, route}: WorkspaceMemberDetailsR
             showRuleBotGuardModal('changeRole', policyID);
             return;
         }
-        updateWorkspaceMembersRole(policy, [memberLogin], [accountID], selectedRole);
-        Navigation.goBack(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID));
+        return startWithLoading(() => {
+            updateWorkspaceMembersRole(policy, [memberLogin], [accountID], selectedRole);
+            goBackIfFocused(ROUTES.WORKSPACE_MEMBER_DETAILS.getRoute(policyID, accountID));
+        });
     };
 
     return (
@@ -95,6 +105,7 @@ function WorkspaceMemberDetailsRolePage({policy, route}: WorkspaceMemberDetailsR
                         showButton: true,
                         text: translate('common.save'),
                         onConfirm: singleExecution(saveRole),
+                        isLoading: isSaving,
                         isDisabled: !selectedRole || selectedRole === member?.role,
                     }}
                 />
