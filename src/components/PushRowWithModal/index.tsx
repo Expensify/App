@@ -11,6 +11,7 @@ import {callIfAuthenticated} from '@userActions/Session';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
+import type {SentryLabel} from '@src/types/utils/SentryLabel';
 import KeyboardUtils from '@src/utils/keyboard';
 
 import type {StyleProp, ViewStyle} from 'react-native';
@@ -31,7 +32,15 @@ type PushRowWithModalBaseProps = ForwardedFSClassProps & {
     description: string;
 
     modalHeaderTitle: string;
-    searchInputTitle: string;
+
+    /** Omit for short option lists that do not need a search input. */
+    searchInputTitle?: string;
+
+    /** Defaults to two lines; zero lets long questions wrap without truncation. */
+    numberOfLinesDescription?: number;
+
+    /** Defaults to the shared picker label when no flow-specific label is provided. */
+    sentryLabel?: SentryLabel;
 
     /** Whether the selected option is editable */
     shouldAllowChange?: boolean;
@@ -70,7 +79,19 @@ type PushRowWithModalMultipleProps = {
 type PushRowWithModalProps = PushRowWithModalBaseProps & (PushRowWithModalSingleProps | PushRowWithModalMultipleProps);
 
 function PushRowWithModal(props: PushRowWithModalProps) {
-    const {optionsList, wrapperStyles, description, modalHeaderTitle, searchInputTitle, shouldAllowChange = true, disabled = false, errorText, onBlur = () => {}} = props;
+    const {
+        optionsList,
+        wrapperStyles,
+        description,
+        modalHeaderTitle,
+        searchInputTitle,
+        numberOfLinesDescription,
+        sentryLabel = CONST.SENTRY_LABEL.PUSH_ROW_WITH_MODAL.OPEN,
+        shouldAllowChange = true,
+        disabled = false,
+        errorText,
+        onBlur = () => {},
+    } = props;
     // The modal opens a screen of its own, which would otherwise record the search and the highlighted selection, so without a
     // class of its own the row passes on the one of its container. The row itself only takes its own class: the container's
     // could be the `fs-unmask` a screen sets by default, which would override a masked view around the row.
@@ -130,10 +151,11 @@ function PushRowWithModal(props: PushRowWithModalProps) {
                 onPress={shouldAllowChange ? callIfAuthenticated(handleModalOpen, session) : undefined}
                 style={wrapperStyles}
                 isDisabled={disabled}
-                sentryLabel={CONST.SENTRY_LABEL.PUSH_ROW_WITH_MODAL.OPEN}
+                sentryLabel={sentryLabel}
             >
                 <MenuItemField.Row
                     name={description}
+                    numberOfLinesName={numberOfLinesDescription}
                     value={selection
                         .map((key) => optionsList[key])
                         .filter(Boolean)

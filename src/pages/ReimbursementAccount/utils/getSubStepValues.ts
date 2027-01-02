@@ -33,13 +33,13 @@ function getSubStepValues<TProps extends keyof ReimbursementAccountForm>(
     reimbursementAccountDraft: OnyxEntry<ReimbursementAccountForm>,
     reimbursementAccount: OnyxEntry<ReimbursementAccount>,
 ): SubStepValues<TProps> {
-    return buildSubStepValues(
-        inputKeys,
-        (value) =>
+    return buildSubStepValues(inputKeys, (value) => {
+        const fieldValue =
             reimbursementAccountDraft?.[value] ??
             getSavedValue(reimbursementAccount, value) ??
-            (value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.ACH_AUTHORIZATION_FORM || value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.BANK_STATEMENT ? [] : ''),
-    );
+            (value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.ACH_AUTHORIZATION_FORM || value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.BANK_STATEMENT ? [] : '');
+        return value === INPUT_IDS.ADDITIONAL_DATA.CORPAY.NUMBER_OF_MONTHLY_TRANSACTION && typeof fieldValue === 'number' ? String(fieldValue) : fieldValue;
+    });
 }
 
 export default getSubStepValues;
