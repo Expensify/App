@@ -4727,7 +4727,7 @@ function toggleSubscribeToChildReport({
     }
 }
 
-function updateReportName(reportID: string, value: string, previousValue: string) {
+function updateReportName(reportID: string, value: string, previousValue: string, shouldShowResultToast = false) {
     const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
@@ -4740,7 +4740,7 @@ function updateReportName(reportID: string, value: string, previousValue: string
             },
         },
     ];
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.RAM_ONLY_REPORT_TITLE_UPDATE_RESULTS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
@@ -4756,7 +4756,7 @@ function updateReportName(reportID: string, value: string, previousValue: string
         },
     ];
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT>> = [
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.REPORT | typeof ONYXKEYS.RAM_ONLY_REPORT_TITLE_UPDATE_RESULTS>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.REPORT}${reportID}`,
@@ -4771,12 +4771,22 @@ function updateReportName(reportID: string, value: string, previousValue: string
         },
     ];
 
+    if (shouldShowResultToast) {
+        const requestID = rand64();
+        successData.push({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.RAM_ONLY_REPORT_TITLE_UPDATE_RESULTS, value: {[requestID]: true}});
+        failureData.push({onyxMethod: Onyx.METHOD.MERGE, key: ONYXKEYS.RAM_ONLY_REPORT_TITLE_UPDATE_RESULTS, value: {[requestID]: false}});
+    }
+
     const parameters = {
         reportID,
         reportName: value,
     };
 
     API.write(WRITE_COMMANDS.SET_REPORT_NAME, parameters, {optimisticData, failureData, successData});
+}
+
+function clearReportTitleUpdateResults(requestIDs: string[]) {
+    Onyx.merge(ONYXKEYS.RAM_ONLY_REPORT_TITLE_UPDATE_RESULTS, Object.fromEntries(requestIDs.map((requestID) => [requestID, null])));
 }
 
 function clearReportFieldKeyErrors(reportID: string | undefined, fieldKey: string) {
@@ -10390,6 +10400,7 @@ export {
     updatePrivateNotes,
     updateReportField,
     updateReportName,
+    clearReportTitleUpdateResults,
     updateRoomVisibility,
     updateWriteCapability,
     deleteAppReport,

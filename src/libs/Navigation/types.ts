@@ -129,6 +129,7 @@ type NewReportWorkspaceSelectionNavigatorParamList = {
 type ReportDetailsNavigatorParamList = {
     [SCREENS.REPORT_DETAILS.DYNAMIC_ROOT]: {
         reportID: string;
+        shouldFocusTitle?: string;
     };
     [SCREENS.REPORT_DETAILS.DYNAMIC_SHARE_CODE]: {
         reportID: string;
