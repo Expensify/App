@@ -3,6 +3,7 @@ import Pencil from '@assets/images/pencil.svg';
 import Hoverable from '@components/Hoverable';
 import Icon from '@components/Icon';
 import PressableWithFeedback from '@components/Pressable/PressableWithFeedback';
+import useIsTableSelectionModeActive from '@components/Table/useIsTableSelectionModeActive';
 
 import useIsInlineEditLayout from '@hooks/useIsInlineEditLayout';
 import useLocalize from '@hooks/useLocalize';
@@ -98,6 +99,8 @@ function EditableCell({
     const cellId = useId();
     const {setIsEditingCell, setFocusedCellId, getShouldPreserveEditorFocus} = useEditingCellActions();
     const isInteractive = useDeferredValue(true, false);
+    // A press during selection is meant for the row, not for the editor.
+    const isSelectionModeActive = useIsTableSelectionModeActive();
 
     useEffect(() => {
         if (!isEditable || !isEditing) {
@@ -159,7 +162,7 @@ function EditableCell({
     // PressableWithFeedback tree is deferred.  This avoids mounting the expensive
     // Tooltip / Hoverable / BoundsObserver subtree during the initial skeleton render,
     // unblocking the main thread so the network response can be processed sooner.
-    if (!canEdit || !isInteractive) {
+    if (!canEdit || isSelectionModeActive || !isInteractive) {
         return shouldRenderDisplayChrome ? <View style={[styles.editableCell]}>{children}</View> : children;
     }
 

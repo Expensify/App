@@ -36,9 +36,7 @@ import useWorkspaceDocumentTitle from '@hooks/useWorkspaceDocumentTitle';
 
 import {isConnectionInProgress, isConnectionUnverified} from '@libs/actions/connections';
 import {turnOffMobileSelectionMode} from '@libs/actions/MobileSelectionMode';
-import {renameTagInline} from '@libs/actions/Policy/InlineEdit';
 import {
-    clearPolicyTagErrors,
     clearPolicyTagListErrors,
     deletePolicyTags,
     downloadMultiLevelTagsCSV,
@@ -53,12 +51,10 @@ import {
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {WorkspaceSplitNavigatorParamList} from '@libs/Navigation/types';
-import {isDisablingOrDeletingLastEnabledTag, isMakingLastRequiredTagListOptional} from '@libs/OptionsListUtils';
+import {isDisablingOrDeletingLastEnabledTag} from '@libs/OptionsListUtils';
 import {
     arePolicyRulesEnabled,
-    getCleanedTagName,
     getConnectedIntegration,
-    getCountOfEnabledTagsOfList,
     getTagApproverRule,
     getTagLists,
     hasAccountingConnections as hasAccountingConnectionsPolicyUtils,
@@ -68,7 +64,6 @@ import {
     isMultiLevelTags as isMultiLevelTagsPolicyUtils,
     shouldShowSyncError,
 } from '@libs/PolicyUtils';
-import showInlineEditError from '@libs/showInlineEditError';
 
 import AccessOrNotFoundWrapper from '@pages/workspace/AccessOrNotFoundWrapper';
 import {getCurrentAccountingIntegrationName} from '@pages/workspace/accounting/utils';
@@ -80,40 +75,24 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {PendingAction} from '@src/types/onyx/OnyxCommon';
 import type DeepValueOf from '@src/types/utils/DeepValueOf';
 
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
-import type {PolicyTag, PolicyTagList} from './types';
+import type {PolicyTag} from './types';
+
+import useWorkspaceTagsRows from './useWorkspaceTagsRows';
 
 type WorkspaceTagsPageProps =
     | PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.WORKSPACE.TAGS>
     | PlatformStackScreenProps<WorkspaceSplitNavigatorParamList, typeof SCREENS.SETTINGS_TAGS.SETTINGS_TAGS_ROOT>;
 
-// The pending-switch spinner exists to give feedback while a toggle's optimistic update blocks the JS thread,
-// which is only noticeable on very large single-level tag lists. Below this size the toggle is effectively
-// instant, so the spinner would just add visual noise — only show it once the list is large enough to lag.
-const PENDING_SWITCH_TAG_COUNT_THRESHOLD = 5000;
-
-function getPendingAction(policyTagList: PolicyTagList): PendingAction | undefined {
-    if (!policyTagList) {
-        return undefined;
-    }
-    return (policyTagList.pendingAction ?? Object.values(policyTagList.tags ?? {}).some((tag: PolicyTag) => tag.pendingAction)) ? CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE : undefined;
-}
-
-/** Tag list names can repeat, so add the unique orderWeight to make each multi-level row key unique. */
-function getTagListRowKey(policyTagList: PolicyTagList): string {
-    return `${policyTagList.name}-${policyTagList.orderWeight}`;
-}
-
 function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const {pageGutter} = useLayoutSpacing();
     const styles = useThemeStyles();
-    const {translate, formatPhoneNumber} = useLocalize();
+    const {translate} = useLocalize();
     const {isBetaEnabled, isBetaEnabledOrUnknown} = usePermissions();
     const {showConfirmModal} = useConfirmModal();
     const {showDownloadErrorModal} = useAlertModals();
@@ -174,14 +153,16 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
         hasIndependentTagsPolicyUtils(policy, policyTags),
     ];
 
+    // Only single-level tags can be selected (see `isSelectionEnabled`), so only their tags are needed to update the selection.
+    // Read them right after the lists: further down, React Compiler caches the lists together with the selection mode checks,
+    // and entering or leaving selection mode rebuilds every row.
+    const singleLevelTags = policyTagLists.at(0)?.tags;
+
     // Multi-level tag rows only ever offered the Required bulk actions, and those moved to Rules, so selecting them
     // would open a dropdown with nothing in it.
     const isSelectionEnabled = canWriteTags && !hasDependentTags && !isMultiLevelTags;
     const canSelectMultiple = isSelectionEnabled && (shouldUseNarrowLayout ? isMobileSelectionModeEnabled : true);
     const isQuickSettingsFlow = route.name === SCREENS.SETTINGS_TAGS.SETTINGS_TAGS_ROOT;
-
-    // Only single-level tags can be selected (see `isSelectionEnabled`), so only their tags are needed to update the selection.
-    const singleLevelTags = policyTagLists.at(0)?.tags;
 
     const updateWorkspaceRequiresTag = (value: boolean, orderWeight: number) => {
         if (!canWriteTags) {
@@ -306,85 +287,20 @@ function WorkspaceTagsPage({route}: WorkspaceTagsPageProps) {
         }
     };
 
-    const isSelectionModeActive = selectedTagKeys.length > 0 || isMobileSelectionModeEnabled;
-
-    let tagRows: WorkspaceTagTableRowData[];
-    if (isMultiLevelTags) {
-        tagRows = policyTagLists.reduce<WorkspaceTagTableRowData[]>((acc, policyTagList) => {
-            const isDisabled = policyTagList.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-            if (!isOffline && isDisabled) {
-                return acc;
-            }
-            const areTagsEnabled = !!Object.values(policyTagList?.tags ?? {}).some((tag) => tag.enabled);
-            const isSwitchDisabled = !policyTagList.required && !areTagsEnabled;
-            const isSwitchEnabled = policyTagList.required && areTagsEnabled;
-            const tagCount = Object.keys(policyTagList?.tags ?? {}).length;
-            acc.push({
-                keyForList: getTagListRowKey(policyTagList),
-                value: policyTagList.name,
-                name: getCleanedTagName(policyTagList.name),
-                orderWeight: policyTagList.orderWeight,
-                enabled: true,
-                required: isSwitchEnabled,
-                tagCount,
-                disabled: isDisabled,
-                isSelectionDisabled: isSwitchDisabled,
-                isSwitchDisabled,
-                pendingAction: getPendingAction(policyTagList),
-                isLocked: !canWriteTags || isMakingLastRequiredTagListOptional(policy, policyTags, [policyTagList]),
-                showEnabledSwitch: false,
-                // Inline renaming targets single-level tags only; tag lists are renamed from their settings page.
-                action: () => navigateToTagSettings(policyTagList.name, policyTagList.orderWeight),
-                onClose: () => {},
-            });
-            return acc;
-        }, []);
-    } else {
-        const firstTagList = policyTagLists.at(0);
-        const enabledTagsCount = getCountOfEnabledTagsOfList(firstTagList?.tags);
-        const isLastEnabledTagLocked = !!firstTagList?.required && enabledTagsCount === 1;
-        const shouldShowPendingSwitch = Object.keys(firstTagList?.tags ?? {}).length > PENDING_SWITCH_TAG_COUNT_THRESHOLD;
-        tagRows = Object.values(firstTagList?.tags ?? {}).reduce<WorkspaceTagTableRowData[]>((acc, tag) => {
-            const isDisabled = tag.pendingAction === CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE;
-            if (!isOffline && isDisabled) {
-                return acc;
-            }
-            const approverEmail = shouldShowApproverColumn ? tagApproverEmails[tag.name] : undefined;
-            const approverPersonalDetail = employeePersonalDetails[approverEmail ?? ''];
-            const {avatar: approverAvatar, displayName = approverEmail, accountID: approverAccountID} = approverPersonalDetail ?? {};
-            const approverDisplayName = displayName ? formatPhoneNumber(displayName) : '';
-            const isLastEnabledTagAndEnabled = isLastEnabledTagLocked && tag.enabled;
-            acc.push({
-                keyForList: tag.name,
-                value: tag.name,
-                name: getCleanedTagName(tag.name),
-                enabled: tag.enabled,
-                glCode: tag['GL Code'],
-                approverAvatar,
-                approverAccountID,
-                approverDisplayName,
-                disabled: isDisabled,
-                errors: tag.errors ?? undefined,
-                pendingAction: tag.pendingAction,
-                pending: shouldShowPendingSwitch && tag.pendingFields?.enabled === CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
-                isLocked: !canWriteTags || isLastEnabledTagAndEnabled,
-                showEnabledSwitch: true,
-                canEditName: canWriteTags && !isSelectionModeActive,
-                action: () => navigateToTagSettings(tag.name),
-                onToggleEnabled: (enabled: boolean) => handleTagEnabledToggle(enabled, tag),
-                onRenameName: (newName: string) =>
-                    showInlineEditError(renameTagInline(translate, policyData, tag.name, newName, isVendorMatchingBetaEnabled, getReviewWorkspaceSettingsTaskCompletion())),
-                onClose: () =>
-                    clearPolicyTagErrors({
-                        policyID,
-                        tagName: tag.name,
-                        tagListIndex: 0,
-                        policyTags,
-                    }),
-            });
-            return acc;
-        }, []);
-    }
+    const tagRows = useWorkspaceTagsRows({
+        policyData,
+        policyID,
+        policyTagLists,
+        isMultiLevelTags,
+        isOffline,
+        canWriteTags,
+        approverEmailByTagName: shouldShowApproverColumn ? tagApproverEmails : undefined,
+        employeePersonalDetails,
+        isVendorMatchingBetaEnabled,
+        getReviewWorkspaceSettingsTaskCompletion,
+        navigateToTagSettings,
+        toggleTagEnabled: handleTagEnabledToggle,
+    });
 
     const tagRowsKeyedByName = tagRows.reduce<Record<string, WorkspaceTagTableRowData>>((acc, tag) => {
         acc[tag.value] = tag;

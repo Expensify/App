@@ -1,12 +1,15 @@
-import {act, renderHook} from '@testing-library/react-native';
+import {act, renderHook, waitFor} from '@testing-library/react-native';
 
 import useInlineEditState from '@components/EditableCell/useInlineEditState';
 import usePopoverEditState from '@components/EditableCell/usePopoverEditState';
+import TableContext from '@components/Table/TableContext';
 
 import CONST from '@src/CONST';
 
 import type {ComponentRef} from 'react';
 import type {View} from 'react-native';
+
+import React, {useContext} from 'react';
 
 import createMock from '../../utils/createMock';
 
@@ -617,5 +620,46 @@ describe('usePopoverEditState', () => {
             expect(result.current.anchorAlignment.horizontal).toBe(CONST.MODAL.ANCHOR_ORIGIN_HORIZONTAL.RIGHT);
             expect(result.current.popoverPosition.horizontal).toBe(anchor.x + anchor.width);
         });
+    });
+});
+
+describe('editing inside a table', () => {
+    let mockSelectedKeys: string[] = [];
+
+    function SelectionWrapper({children}: {children: React.ReactNode}) {
+        const tableContext = useContext(TableContext);
+        return React.createElement(TableContext.Provider, {value: {...tableContext, selectedKeys: mockSelectedKeys}}, children);
+    }
+
+    beforeEach(() => {
+        mockSelectedKeys = [];
+    });
+
+    it('closes an open inline editor when a row gets selected', () => {
+        // Given an open inline editor in a table with nothing selected
+        const {result, rerender} = renderHook(() => useInlineEditState<string>(true, 'name'), {wrapper: SelectionWrapper});
+        act(() => result.current.startEditing());
+        expect(result.current.isEditing).toBe(true);
+
+        // When a row is selected, while the cell is still allowed to edit
+        mockSelectedKeys = ['row'];
+        rerender({});
+
+        // Then the editor closes, because a press is now meant to select rows
+        expect(result.current.isEditing).toBe(false);
+    });
+
+    it('closes an open popover editor when a row gets selected', async () => {
+        // Given an open popover editor in a table with nothing selected
+        const {result, rerender} = renderHook(() => usePopoverEditState<string>({canEdit: true, value: 'name'}), {wrapper: SelectionWrapper});
+        act(() => result.current.startEditing());
+        expect(result.current.isEditing).toBe(true);
+
+        // When a row is selected, while the cell is still allowed to edit
+        mockSelectedKeys = ['row'];
+        rerender({});
+
+        // Then the editor closes, because a press is now meant to select rows
+        await waitFor(() => expect(result.current.isEditing).toBe(false));
     });
 });

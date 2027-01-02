@@ -1,3 +1,5 @@
+import useIsTableSelectionModeActive from '@components/Table/useIsTableSelectionModeActive';
+
 import useWindowDimensions from '@hooks/useWindowDimensions';
 
 import CONST from '@src/CONST';
@@ -56,6 +58,9 @@ function usePopoverEditStateImpl({
 }: UsePopoverEditStateOptions) {
     const {windowHeight} = useWindowDimensions();
     const anchorRef = useRef<ComponentRef<typeof View>>(null);
+    // Selecting table rows pauses editing, so it closes an open editor just like a lost permission does.
+    const isSelectionModeActive = useIsTableSelectionModeActive();
+    const isEditingAllowed = !!canEdit && !isSelectionModeActive;
     const [isEditing, setIsEditing] = useState(false);
     const [isPopoverVisible, setIsPopoverVisible] = useState(false);
     const [popoverPosition, setPopoverPosition] = useState<PopoverPosition>({horizontal: 0, vertical: 0});
@@ -104,13 +109,13 @@ function usePopoverEditStateImpl({
     };
 
     useEffect(() => {
-        if (canEdit || !isEditing) {
+        if (isEditingAllowed || !isEditing) {
             return;
         }
         queueMicrotask(() => {
             cancelEditing();
         });
-    }, [canEdit, isEditing]);
+    }, [isEditingAllowed, isEditing]);
 
     const anchorAlignment: AnchorAlignment = {
         horizontal: anchorEdge,
@@ -153,7 +158,7 @@ type UsePopoverEditStateOptionsGeneric<T> = {
  * Callers should pass `shouldSwitchPositionIfOverflow={false}` to the popover, since flipping the chosen side would cover the anchor.
  *   - Auto-open after layout via requestAnimationFrame
  *   - isEditing + isPopoverVisible toggling
- *   - Auto-cancel when canEdit becomes false
+ *   - Auto-cancel when canEdit becomes false or table rows are being selected
  *   - Value comparison to prevent no-op saves
  */
 function usePopoverEditState<T>(options: UsePopoverEditStateOptionsGeneric<T>) {

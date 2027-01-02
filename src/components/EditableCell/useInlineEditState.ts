@@ -1,3 +1,5 @@
+import useIsTableSelectionModeActive from '@components/Table/useIsTableSelectionModeActive';
+
 import {useEffect, useRef, useState} from 'react';
 
 import type {InlineEditSaveResult} from './types';
@@ -10,7 +12,7 @@ import type {InlineEditSaveResult} from './types';
  *   - Save on blur (compares localValue vs original value)
  *   - Cancel (reset to original)
  *   - isEditing toggle
- *   - Auto-cancel when canEdit becomes false
+ *   - Auto-cancel when canEdit becomes false or table rows are being selected
  *   - Keeping the editor open while onSave waits on a confirm modal, then closing it if the user cancels
  */
 function useInlineEditState<T>(
@@ -25,6 +27,9 @@ function useInlineEditState<T>(
     const [localValue, setLocalValue] = useState(value);
     const [prevValue, setPrevValue] = useState(value);
     const hasEndedRef = useRef(false);
+    // Selecting table rows pauses editing, so it closes an open editor just like a lost permission does.
+    const isSelectionModeActive = useIsTableSelectionModeActive();
+    const isEditingAllowed = !!canEdit && !isSelectionModeActive;
 
     // Hold the buffer only when the user has changed it. An update arriving mid-edit, from Pusher or another admin,
     // would otherwise replace that draft, and the next blur would read the edit as unchanged and drop it.
@@ -103,11 +108,11 @@ function useInlineEditState<T>(
     // Cancel editing when permission is revoked (e.g., transaction status changed). A pending save has already
     // claimed the edit, so revocation is applied once the confirm modal releases it rather than under the modal.
     useEffect(() => {
-        if (canEdit || !isEditing || isAwaitingConfirm) {
+        if (isEditingAllowed || !isEditing || isAwaitingConfirm) {
             return;
         }
         cancelEditing();
-    }, [canEdit, cancelEditing, isEditing, isAwaitingConfirm]);
+    }, [isEditingAllowed, cancelEditing, isEditing, isAwaitingConfirm]);
 
     return {isEditing, isAwaitingConfirm, hasUnsavedEdits, localValue, setLocalValue, startEditing, save, cancelEditing};
 }
