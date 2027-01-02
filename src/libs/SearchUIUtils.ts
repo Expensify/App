@@ -135,7 +135,7 @@ import {getReportActionsFromSearchSnapshot, getReportFromSearchSnapshot, setOpti
 import {convertAttendeesToArray} from './AttendeeUtils';
 import {isBillReport, shouldHideBillReport} from './BillUtils';
 import {getCardFeedsForDisplay} from './CardFeedUtils';
-import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
+import {formatSearchFeedLabel, getCardDescriptionForSearchTable, getCompanyCardDescription, getFeedNameForDisplay, isPersonalCard, isTravelCardTransaction} from './CardUtils';
 import {getCategoryGLCode, getDecodedCategoryName} from './CategoryUtils';
 import getCollator from './CollatorUtils';
 import {isViolationEntry} from './CollectionUtils';
@@ -315,6 +315,8 @@ type SortSectionsOptions = {
     policyCategories?: PolicyCategoriesLookup;
     policyTags?: PolicyTagsLookup;
     fallbackPolicyID?: string;
+    /** Card list used to resolve the displayed card name when sorting by the Card column. */
+    nonPersonalAndWorkspaceCards?: OnyxEntry<OnyxTypes.CardList>;
 };
 type GroupBySection = {
     sectionIndex: number;
@@ -4014,6 +4016,13 @@ function formattedCardNameWithDotAndLastFour(formattedCardName: string, lastFour
     return `${formattedCardName} ${CONST.DOT_SEPARATOR} ${lastFour}`;
 }
 
+/**
+ * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
+ */
+function getSearchExpensifyCardTitle(searchCardName?: string): string | undefined {
+    return searchCardName && searchCardName !== CONST.EXPENSIFY_CARD.BANK ? searchCardName : undefined;
+}
+
 function getSearchFeedLabelWithLiveNickname(
     label: SearchTransaction['feedLabel'],
     bank: string | undefined,
@@ -4028,13 +4037,6 @@ function getSearchFeedLabelWithLiveNickname(
     const nickname = nicknames?.[bank.toLowerCase()] || nicknames?.[bank];
     // Even when the nickname matches the default name, it should render without the "cards" suffix.
     return typeof nickname === 'string' && nickname && (label.type === 'default' || nickname !== label.name) ? {...label, type: 'literal', name: nickname} : label;
-}
-
-/**
- * Search sends "Expensify Card" as the group's card name when an Expensify Card has no title, so that value is not a title.
- */
-function getSearchExpensifyCardTitle(searchCardName?: string): string | undefined {
-    return searchCardName && searchCardName !== CONST.EXPENSIFY_CARD.BANK ? searchCardName : undefined;
 }
 
 /**
@@ -4065,30 +4067,44 @@ function getCardSections(
             const transactionsQueryJSON = getGroupTransactionsQueryJSON(queryJSON, CONST.SEARCH.GROUP_BY.CARD, cardGroup);
 
             const card = cardList?.[cardGroup.cardID];
-            // Travel cards are skipped because Search sends a fixed label for them instead of a title.
-            let expensifyCardTitle: string | undefined;
-            if (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK && !isTravelCardTransaction(cardGroup.feedCountry, card)) {
-                expensifyCardTitle = card?.nameValuePairs?.cardTitle ?? getSearchExpensifyCardTitle(cardGroup.cardName);
-            }
-            let formattedCardName = customCardNames?.[cardGroup.cardID] ?? expensifyCardTitle;
-            if (formattedCardName === undefined) {
-                const cached = cardDescriptionByCardID.get(cardGroup.cardID);
-                if (cached !== undefined) {
-                    formattedCardName = cached;
-                } else {
-                    formattedCardName = getCardDescriptionForSearchTable(
-                        {
-                            bank: cardGroup.bank,
-                            cardName: cardGroup.cardName,
-                            lastFourPAN: cardGroup.lastFourPAN,
-                        },
-                        translate,
-                        personalDetails?.displayName,
-                    );
-                    cardDescriptionByCardID.set(cardGroup.cardID, formattedCardName);
+            // A workspace/company card from a card feed can also lack a `fundID`, so `isPersonalCard` alone would misclassify it.
+            // The non-personal card list keeps every company/workspace-feed card while filtering personal cards out, so presence
+            // there means the card is definitively NOT personal.
+            const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
+
+            let formattedCardName: string | undefined;
+            if (isTravelCardTransaction(cardGroup.feedCountry, card)) {
+                formattedCardName = translate('cardTransactions.travelBilling');
+            } else {
+                // Personal-card renames live in the per-viewer NVP. For company cards, cardTitle is the authoritative
+                // source; the per-viewer NVP is a legacy fallback for cards not yet reached by the backfill or absent
+                // from the viewer's card lists. For Expensify Cards absent from the viewer's card list, Search sends
+                // the card's title in cardName — use it as a fallback when cardTitle and the custom name are both absent.
+                formattedCardName = isPersonal
+                    ? customCardNames?.[cardGroup.cardID]
+                    : (card?.nameValuePairs?.cardTitle ??
+                      (cardGroup.bank === CONST.EXPENSIFY_CARD.BANK ? getSearchExpensifyCardTitle(cardGroup.cardName) : undefined) ??
+                      customCardNames?.[cardGroup.cardID]);
+                if (formattedCardName === undefined) {
+                    const cached = cardDescriptionByCardID.get(cardGroup.cardID);
+                    if (cached !== undefined) {
+                        formattedCardName = cached;
+                    } else {
+                        formattedCardName = getCardDescriptionForSearchTable(
+                            {
+                                bank: cardGroup.bank,
+                                cardName: cardGroup.cardName,
+                                lastFourPAN: cardGroup.lastFourPAN,
+                                nameValuePairs: {cardTitle: card?.nameValuePairs?.cardTitle},
+                            },
+                            translate,
+                            personalDetails?.displayName,
+                        );
+                        cardDescriptionByCardID.set(cardGroup.cardID, formattedCardName);
+                    }
+                } else if (cardGroup.lastFourPAN) {
+                    formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
                 }
-            } else if (cardGroup.lastFourPAN) {
-                formattedCardName = formattedCardNameWithDotAndLastFour(formattedCardName, cardGroup.lastFourPAN);
             }
 
             let formattedFeedName: string;
@@ -4098,8 +4114,6 @@ function getCardSections(
                 const companyCardNicknames: Readonly<Record<string, string | undefined>> | undefined = card?.fundID
                     ? cardFeeds?.[`${ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_DOMAIN_MEMBER}${card.fundID}`]?.settings?.companyCardNicknames
                     : undefined;
-                // Older snapshots need the non-personal card list because workspace cards can also lack a fundID.
-                const isPersonal = !!card && isPersonalCard(card) && !nonPersonalAndWorkspaceCardList?.[cardGroup.cardID];
                 formattedFeedName = isPersonal
                     ? translate('cardTransactions.personalCard')
                     : getFeedNameForDisplay(translate, cardGroup.bank, cardFeeds, companyCardNicknames?.[cardGroup.bank], true, cardGroup.feedCountry);
@@ -4999,11 +5013,9 @@ function getSortedTransactionData(
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.CARD) {
-        return data.sort((a, b) => {
-            const aValue = a.cardName === CONST.EXPENSE.TYPE.CASH_CARD_NAME ? '' : (a.cardName ?? '');
-            const bValue = b.cardName === CONST.EXPENSE.TYPE.CASH_CARD_NAME ? '' : (b.cardName ?? '');
-            return compareValues(aValue, bValue, sortOrder, sortBy, localeCompare);
-        });
+        return sortByDisplayValue((transaction) =>
+            getCompanyCardDescription(translate, transaction.cardName, transaction.cardID, options?.nonPersonalAndWorkspaceCards, transaction.feedCountry),
+        );
     }
 
     if (sortBy === CONST.SEARCH.TABLE_COLUMNS.STATUS) {

@@ -17,7 +17,7 @@ import {
 import CONST from '@src/CONST';
 import type {TranslationParameters, TranslationPaths} from '@src/languages/types';
 import type {SearchAdvancedFiltersForm} from '@src/types/form';
-import type {Policy, Report} from '@src/types/onyx';
+import type {Card, Policy, Report} from '@src/types/onyx';
 import type SearchResults from '@src/types/onyx/SearchResults';
 
 import {buildTransactionRow} from '../../utils/collections/searchListItems';
@@ -213,5 +213,25 @@ describe('SearchUIUtils', () => {
         const sortedTransactions = getSortedTransactionData(transactions, localeCompare, translate, CONST.SEARCH.TABLE_COLUMNS.DATE, CONST.SEARCH.SORT_ORDER.DESC);
 
         expect(sortedTransactions.map((transaction) => transaction.keyForList)).toEqual(['newer', 'older']);
+    });
+
+    it('sorts the Card column by the displayed card title, not the raw card name', () => {
+        // Given three transactions: one whose card has a cardTitle, one whose card is absent from the list (falls back
+        // to cardName), and one that is a cash expense (sorts as empty).
+        const titledCardID = 111;
+        const unlistedCardID = 222;
+        const titled = buildTransactionRow(1, 'titled', {cardID: titledCardID, cardName: 'Old backend name', feedCountry: undefined});
+        const unlisted = buildTransactionRow(2, 'unlisted', {cardID: unlistedCardID, cardName: 'Zeta card', feedCountry: undefined});
+        const cash = buildTransactionRow(3, 'cash', {cardID: undefined, cardName: CONST.EXPENSE.TYPE.CASH_CARD_NAME, feedCountry: undefined});
+
+        // When the titled card's cardTitle is "Alpha" and the card list only contains the titled card
+        const nonPersonalAndWorkspaceCards = {[titledCardID]: createMock<Card>({cardID: titledCardID, nameValuePairs: {cardTitle: 'Alpha'}})};
+        const rows = [titled, unlisted, cash];
+        const sort = (order: 'asc' | 'desc') => getSortedTransactionData([...rows], localeCompare, translate, CONST.SEARCH.TABLE_COLUMNS.CARD, order, {nonPersonalAndWorkspaceCards});
+
+        // Then ascending order is: cash (empty → first), "Alpha" (titled), "Zeta card" (unlisted by cardName)
+        expect(sort(CONST.SEARCH.SORT_ORDER.ASC).map((t) => t.keyForList)).toEqual(['cash', 'titled', 'unlisted']);
+        // And descending is the reverse, with cash last
+        expect(sort(CONST.SEARCH.SORT_ORDER.DESC).map((t) => t.keyForList)).toEqual(['unlisted', 'titled', 'cash']);
     });
 });

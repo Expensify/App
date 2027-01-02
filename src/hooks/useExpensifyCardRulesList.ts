@@ -81,7 +81,7 @@ export default function useExpensifyCardRules(policyID: string) {
                 action: formValues.restrictionAction,
                 pendingAction: cardRule.pendingAction,
                 isBlock: formValues.restrictionAction === CONST.SPEND_RULES.ACTION.BLOCK,
-                searchTokens: [...cardNames, ...formValues.merchantNames, ...formValues.categories, formattedAmount],
+                searchTokens: [...cardNames, ...cardOwnerDisplayNames, ...formValues.merchantNames, ...formValues.categories, formattedAmount],
             };
         })
         .filter((rule): rule is NonNullable<typeof rule> => rule !== undefined && (isOffline || rule.pendingAction !== CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE))
