@@ -53,4 +53,3 @@ function useFlatNavSidebarRowProps() {
 
 export default useFlatNavSidebarRowProps;
 export {getFlatNavSidebarRowProps};
-export type {FlatNavSidebarRowProps};
