@@ -4,7 +4,9 @@ import type {ForwardedFSClassProps} from '@libs/Fullstory/types';
 import type CONST from '@src/CONST';
 
 import type {ReactNode} from 'react';
-import type {ViewStyle} from 'react-native';
+// The sheet surface uses React Native's native-driver Animated.View, not Reanimated.
+// eslint-disable-next-line no-restricted-imports
+import type {Animated, StyleProp, ViewStyle} from 'react-native';
 import type {ValueOf} from 'type-fest';
 
 import type {ModalFocusProps, SwipeDirection} from './ReanimatedModal/types';
@@ -64,6 +66,9 @@ type BaseModalProps = ForwardedFSClassProps &
 
         /** Modal container styles  */
         innerContainerStyle?: ViewStyle;
+
+        /** Applied to the native Animated sheet surface, separately from the modal's entry and exit animation. */
+        containerAnimatedStyle?: Animated.WithAnimatedValue<StyleProp<ViewStyle>>;
 
         /** Web only. Browser Back closes the modal instead of leaving the page. */
         shouldHandleNavigationBack?: boolean;

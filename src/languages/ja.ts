@@ -1029,6 +1029,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: '共同操縦者として',
         assistedBy: (agentName: string) => `${agentName}がアシスト`,
         humanSupportAgent: 'サポート担当者',
+        viaExpensifySupport: 'Expensify サポート経由',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `選択した頻度で提出できなかった、<a href="${reportUrl}">${reportName}</a> のすべての経費を保持するためにこのレポートを作成しました`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -5781,6 +5782,15 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 '現在、出張機能が有効なワークスペースのメンバーですが、そのワークスペースはデフォルトではありません。予約するには、デフォルトのワークスペースで出張機能を有効にするか、デフォルトのワークスペースを出張機能が有効なワークスペースに変更してください。',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} を承認しました` : `予約を承認しました`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} を却下しました` : `予約を却下しました`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が承認されました` : `予約が承認されました`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が却下されました` : `予約が却下されました`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `${bookingTitle} が自動承認されました` : `予約が自動的に承認されました`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle ? `${bookingTitle} は期限内に承認されなかったため、キャンセルされました` : `承認期限までに承認されなかったため、予約がキャンセルされました`,
+            },
             status: {outstanding: '未払い', approved: '承認済み', rejected: '却下されました', canceled: 'キャンセルされました'},
             deadline: {
                 softApproval: (time: string) => `${time}後に自動承認されます。そこまでは無料でキャンセルできます。`,
@@ -5831,6 +5841,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
             categories: 'カテゴリ',
             vendors: '仕入先',
             noVendorsFound: '取引先が見つかりません',
+            noVendorsFoundDescription: '会計ソフトウェアで取引先を追加して、接続を再同期してください。',
             tags: 'タグ',
             customField1: 'カスタムフィールド1',
             customField2: 'カスタムフィールド2',
@@ -6334,9 +6345,6 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 createEntities: 'エンティティを自動作成',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `従業員のベンダーレコードが ${integrationName} にまだ存在しない場合に自動的に作成し、請求書をエクスポートする際に顧客も自動作成します。`,
-                createVendors: (integrationName = 'QuickBooks Online') => `${integrationName} ベンダーを作成`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `ワークスペース管理者が Expensify から新しい ${integrationName} の取引先を作成できるようにします。すぐに同期されます。`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Expensify ACH を使用してレポートが支払われるたびに、対応する支払伝票が下記の ${integrationName} アカウントに作成されます。`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `${integrationName} 請求書支払口座`,
@@ -6769,6 +6777,7 @@ ${integrationName === CONST.ONBOARDING_ACCOUNTING_MAPPING.other ? 'あなたの'
                 inviteEmployeesWithApproversDescription:
                     'NetSuite の従業員レコードをインポートして、このワークスペースに従業員を招待します。NetSuite が承認者を設定するため、承認ワークフローは NetSuite で管理されます。',
                 autoCreateEntities: '従業員/取引先を自動作成',
+                autoCreateEntitiesDescription: '従業員のベンダーレコードが NetSuite にまだ存在しない場合、自動的に作成します。',
                 enableCategories: '新しくインポートされたカテゴリを有効にする',
                 customFormID: 'カスタムフォームID',
                 customFormIDDescription:
@@ -7561,7 +7570,6 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             currentBalanceDescription: '現在残高は、前回の精算日以降に発生し記帳されたすべての Expensify カード取引の合計です。',
             balanceWillBeSettledOn: (settlementDate: string) => `残高は${settlementDate}に精算されます`,
             settleBalance: '残高を清算',
-            settleBalanceConfirmationTitle: '残高を清算しますか？',
             settleBalanceConfirmationPrompt: '現在の残高が翌営業日に清算されます。清算が完了すると、その金額は残りの利用限度額に戻されます。',
             cardLimit: 'カード上限',
             remaining: '残り',
@@ -7633,8 +7641,27 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
             csvColumnLimit: '限度額',
             noCardFeedsAvailable: '利用できるカードフィードがありません',
             noCardFeedsAvailableDescription: 'このワークスペースで利用できるカードフィードはありません。',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} は ${settlementDate} に精算されます`,
+            settleBalanceDescription: 'Expensify カードの残高の精算方法を選択してください。',
+            settleCurrentBalance: '現在の残高を精算',
+            settlePartialBalance: '一部残高を精算',
+            settlePartialBalanceAmount: '金額',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `${maximum}までの金額を入力してください`,
+            settleBalanceError: '決済をキューに追加できませんでした。もう一度お試しください。',
+            settleBalanceFailedSettlementError: '前回の精算が失敗しているため、一部残高のみを精算することはできません。',
+            settleBalanceAlreadyQueuedError: 'このワークスペースではすでに精算がキューに登録されています。',
+            settlementFrequencyPartialWarningTitle: '現在の残高を清算しますか？',
+            settlementFrequencyPartialWarningPrompt: '精算頻度を変更すると、現在の残高は翌営業日に全額精算されます。保留中の一部精算は無視されます。',
+            settlePartialBalanceAmountHint: '一部金額は、精算済み取引の件数が整数になるよう、最も近い金額へ切り上げられます。',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `一部金額は${zeroAmount}より大きい必要があります`,
+            settlePartialBalanceAmountAboveBalance: '一部金額は現在の残高を超えることはできません',
+            settlePartialBalanceExplanation: 'これは、現在の残高の一部を翌営業日に精算します。処理が完了すると、その金額は残りの利用可能額に戻されます。',
             addCardFeed: 'カードフィードを追加',
             shareCardFeedPrompt: 'このカードフィードと取引を、このワークスペースの管理者と共有することを確認してください。',
+            settlePartialBalanceConfirmTitle: '金額を確認',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) => `入力された金額 ${requestedAmount} は、精算済み取引の件数が整数になるように切り上げられました。`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `一部精算の金額は<strong>${roundedAmount}</strong>です。`,
+            settleBalanceNothingToSettle: '精算する記帳済み取引はまだありません。',
         },
         categories: {
             deleteCategories: 'カテゴリを削除',
@@ -8297,6 +8324,20 @@ _詳しい手順については、[ヘルプサイトをご覧ください](${CO
 これらの機能を他のワークスペースでも利用するには、アップグレードして続行してください。
 
 Control プランは、アクティブメンバー1人あたり月額 $9 からご利用いただけます。`,
+                controlOnlySettings: {
+                    customRoles: 'カスタムメンバー権限',
+                    advancedApproval: '高度な承認ワークフロー',
+                    autoApproval: '自動承認の上限額',
+                    autoPay: '自動払い戻し上限額',
+                    categoryCodes: 'カテゴリの総勘定元帳コードと給与コード',
+                    categoryLimits: 'カテゴリの上限と必須項目',
+                    tagGLCodes: 'タグの総勘定元帳コード',
+                    multiLevelTags: '多階層タグ',
+                    customTaxCodes: '名称変更された税コード',
+                    controlConnection: 'Control プラン専用の会計連携',
+                    reportFields: 'レポート項目',
+                    lockedReportTitles: 'ロックされたレポートタイトル',
+                },
             },
         },
         emptyWorkspace: {
@@ -8889,6 +8930,8 @@ Control プランは、アクティブメンバー1人あたり月額 $9 から�
             defaultAccount: 'デフォルトのアカウント',
             autoSync: '自動同期',
             autoSyncDescription: 'NetSuite と Expensify を毎日自動で同期。確定したレポートをリアルタイムでエクスポート',
+            createVendors: (integrationName: string) => `${integrationName} ベンダーを作成`,
+            createVendorsDescription: (integrationName: string) => `ワークスペース管理者が Expensify から新しい ${integrationName} の取引先を作成できるようにします。すぐに同期されます。`,
             reimbursedReports: '精算済みレポートを同期',
             cardReconciliation: 'カード照合',
             reconciliationAccount: '照合勘定',
@@ -10151,6 +10194,7 @@ ${reportName}`,
                 fallbackBanner: 'これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `これは標準ルールではないため、エージェントルールを作成しました。エージェントルールは、経費またはレポートが作成または更新されたときに実行されます。${explanation}`,
+                applyToExistingUnsubmittedExpenses: '既存の未提出経費に適用',
             },
             tabs: {
                 general: '一般',
@@ -10825,6 +10869,8 @@ ${reportName}`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: '立替経費は支払われたときにエクスポートされます',
                 },
             },
+            autoCreateVendor: 'ベンダーを自動作成',
+            autoCreateVendorDescription: '従業員のベンダーレコードが Zoho Books にまだ存在しない場合、自動的に作成します。',
             syncReimbursedReports: '精算済みレポートを同期',
             syncReimbursedReportsDescription: 'レポートがACHで支払われると、この口座で支払伝票が作成されます。',
             billPaymentAccount: {label: '請求支払口座', description: 'Expensify が請求書を支払済みにするときに、Zoho Books が貸方記入するクリアリング勘定を選択します。'},
@@ -11922,6 +11968,13 @@ ${reportName}`,
             emptyPayResults: {
                 title: '支払う経費はありません',
                 subtitle: 'おめでとうございます！ゴールに到達しました。',
+            },
+            emptyBillsApproveResults: {
+                title: '承認する支払請求書はありません',
+                subtitle: '支払請求書はゼロ。リラックス度マックス。お見事です！',
+            },
+            emptyBillsPayResults: {
+                title: '支払う支払請求書はありません',
             },
             emptyExportResults: {
                 title: 'エクスポートする経費はありません',
@@ -14050,6 +14103,7 @@ ${reportName}`,
         members: {
             title: 'メンバー',
             accountMergeRequestDenied: 'アカウントの統合は拒否されました。',
+            accountMergeRequestApproved: 'アカウントの統合が承認されました。',
             findMember: 'メンバーを検索',
             addMember: 'メンバーを追加',
             allMembers: 'すべてのメンバー',

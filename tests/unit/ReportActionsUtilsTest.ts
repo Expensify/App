@@ -52,6 +52,7 @@ import {
     getUpdatedEmployeeOfficeLocationMessage,
     getForeignCurrencyDefaultTaxUpdateMessage,
     getHumanAgentAccountIDFromReportAction,
+    getSupportAccountIDFromReportAction,
     getHumanAgentFirstName,
     getIntegrationSyncFailedMessage,
     getInvoiceCompanyNameUpdateMessage,
@@ -9124,6 +9125,28 @@ describe('ReportActionsUtils', () => {
             const actions = [getFakeReportAction(accountID), getFakeReportAction(2, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE}), getFakeReportAction(accountID)];
             expect(isConsecutiveActionMadeByPreviousActor(actions, 0, true)).toBe(false);
         });
+
+        it('returns false when only the newer action was taken by a support agent', () => {
+            // Given the customer's own comment followed, within 5 minutes, by an action a support agent took as the customer
+            const actions = [
+                getFakeReportAction(accountID, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, supportAccountID: 777}),
+                getFakeReportAction(accountID, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT}),
+            ];
+            // When deciding whether the newer action is grouped under the previous one
+            // Then it isn't, so its header and "via Expensify Support" label still show
+            expect(isConsecutiveActionMadeByPreviousActor(actions, 0, false)).toBe(false);
+        });
+
+        it('returns true when the same support agent took both actions', () => {
+            // Given two actions a support agent took as the customer within 5 minutes
+            const actions = [
+                getFakeReportAction(accountID, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, supportAccountID: 777}),
+                getFakeReportAction(accountID, {actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT, supportAccountID: 777}),
+            ];
+            // When deciding whether the newer action is grouped under the previous one
+            // Then they group, because the label on the first row covers both
+            expect(isConsecutiveActionMadeByPreviousActor(actions, 0, false)).toBe(true);
+        });
     });
 
     describe('hasNextActionMadeBySameActor', () => {
@@ -9957,6 +9980,64 @@ describe('ReportActionsUtils', () => {
             const result = getIntegrationSyncFailedMessage(translateLocal, action, testPolicyID);
             expect(result).toContain('Rate limit');
             expect(result).not.toContain('Repeated');
+        });
+    });
+
+    describe('getSupportAccountIDFromReportAction', () => {
+        const SUPPORT_ACCOUNT_ID = 777;
+
+        function makeCommentAction(originalMessageOverrides: Record<string, unknown> = {}): ReportAction {
+            return {
+                ...createRandomReportAction(0),
+                actionName: CONST.REPORT.ACTIONS.TYPE.ADD_COMMENT,
+                actorAccountID: 1,
+                supportAccountID: undefined,
+                originalMessage: {
+                    html: 'hello',
+                    lastModified: '2026-01-01 00:00:00.000',
+                    whisperedTo: [],
+                    ...originalMessageOverrides,
+                },
+            };
+        }
+
+        it('returns undefined when the action has no support agent', () => {
+            // Given an action the customer took themselves
+            // When reading the support agent
+            // Then there is none, so the action gets no "via Expensify Support" label
+            expect(getSupportAccountIDFromReportAction(makeCommentAction())).toBeUndefined();
+        });
+
+        it('reads the support agent from the top level, where real-time updates put it', () => {
+            // Given an action pushed to the client while a support agent was logged in as the customer
+            const action: ReportAction = {...makeCommentAction(), supportAccountID: SUPPORT_ACCOUNT_ID};
+            // When reading the support agent
+            // Then the top-level field is used
+            expect(getSupportAccountIDFromReportAction(action)).toBe(SUPPORT_ACCOUNT_ID);
+        });
+
+        it('reads the support agent from originalMessage, where loaded report history keeps it', () => {
+            // Given an action loaded with the report history, which only carries the agent in the stored message
+            const action = makeCommentAction({supportAccountID: SUPPORT_ACCOUNT_ID});
+            // When reading the support agent
+            // Then the agent is still found, so history and real-time updates are labeled the same way
+            expect(getSupportAccountIDFromReportAction(action)).toBe(SUPPORT_ACCOUNT_ID);
+        });
+
+        it('ignores a supportAccountID that is not a number', () => {
+            // Given a malformed value
+            const action = makeCommentAction({supportAccountID: '777'});
+            // When reading the support agent
+            // Then it's ignored instead of labeling the action
+            expect(getSupportAccountIDFromReportAction(action)).toBeUndefined();
+        });
+
+        it('ignores the support agent on an action Concierge took in the same request', () => {
+            // Given a Concierge action the server added while a support agent was logged in as the customer, so it carries the agent too
+            const action: ReportAction = {...makeCommentAction({supportAccountID: SUPPORT_ACCOUNT_ID}), actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, supportAccountID: SUPPORT_ACCOUNT_ID};
+            // When reading the support agent
+            // Then there is none, because Concierge took the action and the agent didn't
+            expect(getSupportAccountIDFromReportAction(action)).toBeUndefined();
         });
     });
 
@@ -11163,6 +11244,68 @@ describe('ReportActionsUtils', () => {
             expect(ReportActionsUtils.isCurrentActionUnread(report, secondAction, sortedActions)).toBe(true);
             expect(ReportActionsUtils.isCurrentActionUnread(report, thirdAction, sortedActions)).toBe(false);
             expect(ReportActionsUtils.isCurrentActionUnread(report, buildAction('missing', '2026-01-01 00:00:04.000'), sortedActions)).toBe(false);
+        });
+    });
+
+    describe('getTravelBookingDecisionMessage', () => {
+        const APPROVER_ACCOUNT_ID = 5;
+
+        function buildDecisionAction(
+            decision: ValueOf<typeof CONST.TRAVEL.BOOKING_APPROVAL.DECISION>,
+            actorAccountID: number,
+        ): ReportAction<typeof CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION> {
+            return {
+                reportActionID: '1',
+                actionName: CONST.REPORT.ACTIONS.TYPE.TRAVEL_BOOKING_DECISION,
+                created: '2026-12-14 10:00:00.000',
+                actorAccountID,
+                originalMessage: {pnrID: '1234567890', bookingTitle: 'Flight to Oslo', decision},
+            };
+        }
+
+        it('keeps the message in the trip room once it stops being pending', () => {
+            // Given a decision message the server confirmed, which has no message text of its own
+            const action = {...buildDecisionAction(CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, APPROVER_ACCOUNT_ID), message: []};
+            // When the trip room checks which actions to show
+            // Then it still shows, rather than reading as a deleted message
+            expect(ReportActionsUtils.shouldReportActionBeVisible(action, action.reportActionID, true)).toBe(true);
+        });
+
+        it.each([
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, expected: 'approved Flight to Oslo'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED, expected: 'rejected Flight to Oslo'},
+        ])('names the booking after the approver when they $decision it in Expensify', ({decision, expected}) => {
+            // Given a decision the approver made in Expensify, which shows under their name
+            const action = buildDecisionAction(decision, APPROVER_ACCOUNT_ID);
+            // When the trip room message is built
+            // Then it reads as the approver's action on that booking
+            expect(ReportActionsUtils.getTravelBookingDecisionMessage(translateLocal, action)).toBe(expected);
+        });
+
+        it.each([
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, expected: 'Flight to Oslo was approved'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED, expected: 'Flight to Oslo was rejected'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.AUTO_APPROVED, expected: 'Flight to Oslo was approved automatically'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.CANCELED, expected: "Flight to Oslo was canceled because it wasn't approved in time"},
+        ])('says what happened to the booking when Concierge posts a $decision decision', ({decision, expected}) => {
+            // Given a decision made in Spotnana or by the deadline, which Concierge posts
+            const action = buildDecisionAction(decision, CONST.ACCOUNT_ID.CONCIERGE);
+            // When the trip room message is built
+            // Then it names the booking without crediting Concierge with the decision
+            expect(ReportActionsUtils.getTravelBookingDecisionMessage(translateLocal, action)).toBe(expected);
+        });
+
+        it.each([
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, actorAccountID: APPROVER_ACCOUNT_ID, expected: 'approved a booking'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.REJECTED, actorAccountID: APPROVER_ACCOUNT_ID, expected: 'rejected a booking'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.APPROVED, actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, expected: 'A booking was approved'},
+            {decision: CONST.TRAVEL.BOOKING_APPROVAL.DECISION.CANCELED, actorAccountID: CONST.ACCOUNT_ID.CONCIERGE, expected: "A booking was canceled because it wasn't approved in time"},
+        ])('falls back to "a booking" for a $decision decision without a booking title', ({decision, actorAccountID, expected}) => {
+            // Given a decision the backend sent without bookingTitle, because it couldn't find one
+            const action = {...buildDecisionAction(decision, actorAccountID), originalMessage: {pnrID: '1234567890', decision}};
+            // When the trip room message is built
+            // Then it still reads as a full sentence instead of ending after the verb
+            expect(ReportActionsUtils.getTravelBookingDecisionMessage(translateLocal, action)).toBe(expected);
         });
     });
 

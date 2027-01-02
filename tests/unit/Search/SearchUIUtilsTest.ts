@@ -4989,6 +4989,75 @@ describe('SearchUIUtils', () => {
             expect(dateSection.transactionsQueryJSON?.inputQuery).toContain('date<=');
         });
 
+        it.each([
+            [CONST.SEARCH.GROUP_BY.CATEGORY, searchResultsGroupByCategory],
+            [CONST.SEARCH.GROUP_BY.DAY, searchResultsGroupByDay],
+            [CONST.SEARCH.GROUP_BY.WEEK, searchResultsGroupByWeek],
+            [CONST.SEARCH.GROUP_BY.MONTH, searchResultsGroupByMonth],
+            [CONST.SEARCH.GROUP_BY.QUARTER, searchResultsGroupByQuarter],
+            [CONST.SEARCH.GROUP_BY.YEAR, searchResultsGroupByYear],
+        ] as const)('should build the same %s rows without their queries when shouldBuildGroupQueries is false', (groupBy, groupSearchResults) => {
+            // Given a grouped query whose date filter starts and ends in the middle of the weeks at its edges, since week labels are trimmed to it
+            const queryJSON = buildSearchQueryJSON(`type:expense group-by:${groupBy} date>=2025-12-23 date<=2026-01-28`);
+            const params = {
+                dateFnsLocale: undefined,
+                type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                data: groupSearchResults.data,
+                currentAccountID: 2074551,
+                currentUserEmail: '',
+                translate: translateLocal,
+                formatPhoneNumber,
+                bankAccountList: {},
+                approvalRulesByPolicyID: undefined,
+                groupBy,
+                conciergeReportID: undefined,
+                convertToDisplayString,
+                reportAttributes: {},
+                queryJSON,
+            };
+
+            // When the rows are built for the Search list, and for a chart, which opts out of the group queries
+            const [listRows] = SearchUIUtils.getSections(params);
+            const [chartRows] = SearchUIUtils.getSections({...params, shouldBuildGroupQueries: false});
+
+            // Then only the list rows have a query to open, and every label is the same, so the chart loses nothing it shows
+            expect(listRows.length).toBeGreaterThan(0);
+            for (const row of listRows) {
+                expect(row).toHaveProperty('transactionsQueryJSON.hash');
+            }
+            expect(chartRows).toStrictEqual(listRows.map((row) => ({...row, transactionsQueryJSON: undefined})));
+        });
+
+        it('should trim the week labels to the date filter when shouldBuildGroupQueries is false', () => {
+            // Given weeks that start before and end after the query's date filter
+            const queryJSON = buildSearchQueryJSON('type:expense group-by:week date>=2025-12-23 date<=2026-01-28');
+
+            // When a chart builds its rows without the group queries
+            const [result] = getSectionsByType(
+                SearchUIUtils.getSections({
+                    dateFnsLocale: undefined,
+                    type: CONST.SEARCH.DATA_TYPES.EXPENSE,
+                    data: searchResultsGroupByWeek.data,
+                    currentAccountID: 2074551,
+                    currentUserEmail: '',
+                    translate: translateLocal,
+                    formatPhoneNumber,
+                    bankAccountList: {},
+                    approvalRulesByPolicyID: undefined,
+                    groupBy: CONST.SEARCH.GROUP_BY.WEEK,
+                    conciergeReportID: undefined,
+                    convertToDisplayString,
+                    reportAttributes: {},
+                    queryJSON,
+                    shouldBuildGroupQueries: false,
+                }),
+                SearchUIUtils.isTransactionWeekGroupListItemType,
+            );
+
+            // Then the labels still cover only the filtered dates, because the filter is applied apart from the group queries
+            expect(result.map((item) => item.formattedWeek).sort()).toEqual(['Dec 23\u{2009}–\u{2009}27, 2025', 'Jan 25\u{2009}–\u{2009}28, 2026']);
+        });
+
         it('should match a day group using created when modifiedCreated is empty', () => {
             const dayGroup: TransactionDayGroupListItemType = {
                 day: '2026-09-15',
@@ -11569,12 +11638,47 @@ describe('SearchUIUtils', () => {
         });
     });
 
+    describe('getSectionBadgeText', () => {
+        it('should sum bill to-do counts for the Bills section and cap at the maximum', () => {
+            // Given bill to-do counts for Needs approval and Ready to pay
+            const reportCounts = {
+                [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 2,
+                [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 3,
+            };
+
+            // When we compute the section badge text for Bills
+            // Then it returns the sum, returns empty string when zero, and caps above the maximum
+            expect(SearchUIUtils.getSectionBadgeText('workspace.common.bills', reportCounts)).toBe('5');
+            expect(
+                SearchUIUtils.getSectionBadgeText('workspace.common.bills', {
+                    [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 0,
+                    [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 0,
+                }),
+            ).toBe('');
+            expect(
+                SearchUIUtils.getSectionBadgeText('workspace.common.bills', {
+                    [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 30,
+                    [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 25,
+                }),
+            ).toBe('50+');
+        });
+    });
+
     describe('getItemBadgeText', () => {
-        const reportCounts = {submit: 5, approve: 0, pay: 51, export: 1};
+        const reportCounts = {
+            submit: 5,
+            approve: 0,
+            pay: 51,
+            export: 1,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE]: 2,
+            [CONST.SEARCH.SEARCH_KEYS.BILLS_PAY]: 4,
+        };
 
         it('should return formatted badge text for a matching key', () => {
             expect(SearchUIUtils.getItemBadgeText('submit', reportCounts)).toBe('5');
             expect(SearchUIUtils.getItemBadgeText('export', reportCounts)).toBe('1');
+            expect(SearchUIUtils.getItemBadgeText(CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE, reportCounts)).toBe('2');
+            expect(SearchUIUtils.getItemBadgeText(CONST.SEARCH.SEARCH_KEYS.BILLS_PAY, reportCounts)).toBe('4');
         });
 
         it('should return empty string when count is 0', () => {
@@ -11593,8 +11697,15 @@ describe('SearchUIUtils', () => {
     describe('isTodoSearchKey', () => {
         it('should accept only the searches that have a to-do count', () => {
             // Given the to-do searches and searches that have no to-do count
-            const todoSearchKeys = [CONST.SEARCH.SEARCH_KEYS.SUBMIT, CONST.SEARCH.SEARCH_KEYS.APPROVE, CONST.SEARCH.SEARCH_KEYS.PAY, CONST.SEARCH.SEARCH_KEYS.EXPORT];
-            const otherSearchKeys = [CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.STATEMENTS];
+            const todoSearchKeys = [
+                CONST.SEARCH.SEARCH_KEYS.SUBMIT,
+                CONST.SEARCH.SEARCH_KEYS.APPROVE,
+                CONST.SEARCH.SEARCH_KEYS.PAY,
+                CONST.SEARCH.SEARCH_KEYS.EXPORT,
+                CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE,
+                CONST.SEARCH.SEARCH_KEYS.BILLS_PAY,
+            ];
+            const otherSearchKeys = [CONST.SEARCH.SEARCH_KEYS.EXPENSES, CONST.SEARCH.SEARCH_KEYS.REPORTS, CONST.SEARCH.SEARCH_KEYS.BILLS, CONST.SEARCH.SEARCH_KEYS.STATEMENTS];
 
             // When we check each of them
             // Then only the to-do searches are accepted, since only they can index the live to-do counts
@@ -11604,6 +11715,20 @@ describe('SearchUIUtils', () => {
             for (const searchKey of otherSearchKeys) {
                 expect(SearchUIUtils.isTodoSearchKey(searchKey)).toBe(false);
             }
+        });
+    });
+
+    describe('isTodoSearch', () => {
+        it('should return false for bill to-do searches so they keep reading their server snapshot', () => {
+            // Given suggested searches including expense report to-dos and bill to-dos
+            const suggestedSearches = SearchUIUtils.getSuggestedSearches(1);
+
+            // When we check whether each search uses live to-do results
+            // Then expense report to-dos use live data while bill to-dos stay on their server snapshot
+            expect(SearchUIUtils.isTodoSearch(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.APPROVE].recentSearchHash, suggestedSearches)).toBe(true);
+            expect(SearchUIUtils.isTodoSearch(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.PAY].recentSearchHash, suggestedSearches)).toBe(true);
+            expect(SearchUIUtils.isTodoSearch(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_APPROVE].recentSearchHash, suggestedSearches)).toBe(false);
+            expect(SearchUIUtils.isTodoSearch(suggestedSearches[CONST.SEARCH.SEARCH_KEYS.BILLS_PAY].recentSearchHash, suggestedSearches)).toBe(false);
         });
     });
 
@@ -19738,6 +19863,47 @@ describe('Trip search', () => {
         expect(rows.find((row) => row.reportID === '2')?.formattedTraveler).toBe('Travel Admin');
     });
 
+    it('shows the approver, and Review only on trips waiting on the current user', () => {
+        // Given a trip with a booking waiting on the current user, a trip they already approved and a trip without approvals
+        const data = createMock<OnyxTypes.SearchResults['data']>({
+            ...tripData,
+            reportNameValuePairs_1: {
+                tripData: {
+                    bookingApprovalState: {
+                        flight: {
+                            status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.OUTSTANDING,
+                            approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD,
+                            approvalID: 'approval-1',
+                            approverAccountIDs: [628],
+                            deadline: {iso8601: '2099-01-01T00:00:00', zoneId: 'UTC'},
+                        },
+                    },
+                },
+            },
+            reportNameValuePairs_2: {
+                tripData: {
+                    bookingApprovalState: {
+                        hotel: {
+                            status: CONST.TRAVEL.BOOKING_APPROVAL.STATUS.APPROVED,
+                            approvalType: CONST.TRAVEL.BOOKING_APPROVAL.TYPE.HARD,
+                            approvalID: 'approval-2',
+                            approverAccountIDs: [629, 628],
+                            decidedByAccountID: 628,
+                        },
+                    },
+                },
+            },
+        });
+
+        // When the search results are turned into rows for the current user, account 628
+        const [rows] = getSectionsByType(getTripSections(true, data), SearchUIUtils.isTripListItemType);
+
+        // Then only the trip waiting on them asks for Review, and each trip shows who it waits on or who decided it
+        expect(rows.find((row) => row.reportID === '1')).toEqual(expect.objectContaining({action: CONST.SEARCH.ACTION_TYPES.REVIEW, formattedApprover: 'Travel Admin'}));
+        expect(rows.find((row) => row.reportID === '2')).toEqual(expect.objectContaining({action: CONST.SEARCH.ACTION_TYPES.VIEW, formattedApprover: 'Travel Admin'}));
+        expect(rows.find((row) => row.reportID === '3')).toEqual(expect.objectContaining({action: CONST.SEARCH.ACTION_TYPES.VIEW, formattedApprover: ''}));
+    });
+
     it('shows and sorts by the trip fare instead of the room total', () => {
         // Given a trip whose room total was overwritten to 0 when the room was opened, while its fare is still in the trip payload
         const data = createMock<OnyxTypes.SearchResults['data']>({
@@ -19835,14 +20001,20 @@ describe('Trip search', () => {
         expect(SearchUIUtils.normalizeTripStatuses([CONST.SEARCH.TRIP_STATUS.CANCELED])).toEqual([CONST.SEARCH.TRIP_STATUS.CANCELED]);
     });
 
-    it('offers upcoming, done and canceled as trip room statuses', () => {
+    it('offers the trip room statuses, including the approval ones', () => {
         // Given a trip search with and without the TravelApproval beta
         const getStatusValues = (shouldReturnTripRooms: boolean) =>
             SearchUIUtils.getMultiSelectFilterOptions(FILTER_KEYS.STATUS, CONST.SEARCH.DATA_TYPES.TRIP, translateLocal, undefined, shouldReturnTripRooms).map((option) => option.value);
 
         // When the Status filter options are built
         // Then trip rooms offer their own statuses, and the expense search keeps current and past
-        expect(getStatusValues(true)).toEqual([CONST.SEARCH.TRIP_STATUS.UPCOMING, CONST.SEARCH.TRIP_STATUS.DONE, CONST.SEARCH.TRIP_STATUS.CANCELED]);
+        expect(getStatusValues(true)).toEqual([
+            CONST.SEARCH.TRIP_STATUS.UPCOMING,
+            CONST.SEARCH.TRIP_STATUS.OUTSTANDING,
+            CONST.SEARCH.TRIP_STATUS.REJECTED,
+            CONST.SEARCH.TRIP_STATUS.DONE,
+            CONST.SEARCH.TRIP_STATUS.CANCELED,
+        ]);
         expect(getStatusValues(false)).toEqual([CONST.SEARCH.STATUS.TRIP.CURRENT, CONST.SEARCH.STATUS.TRIP.PAST]);
     });
 
@@ -19892,13 +20064,14 @@ describe('Trip search', () => {
             SearchUIUtils.getColumnsToShow({currentAccountID: 628, data: tripData, type: CONST.SEARCH.DATA_TYPES.TRIP, shouldReturnTripRooms});
 
         // When the columns are worked out with and without the beta
-        // Then trip rooms get the trip columns, with no Approver column until approval data exists, and the expense search keeps its own columns
+        // Then trip rooms get the trip columns, including the approver, and the expense search keeps its own columns
         expect(getColumns(true)).toEqual([
             CONST.SEARCH.TABLE_COLUMNS.START_DATE,
             CONST.SEARCH.TABLE_COLUMNS.END_DATE,
             CONST.SEARCH.TABLE_COLUMNS.STATUS,
             CONST.SEARCH.TABLE_COLUMNS.TRIP_NAME,
             CONST.SEARCH.TABLE_COLUMNS.TRAVELER,
+            CONST.SEARCH.TABLE_COLUMNS.APPROVER,
             CONST.SEARCH.TABLE_COLUMNS.TOTAL,
             CONST.SEARCH.TABLE_COLUMNS.ACTION,
         ]);

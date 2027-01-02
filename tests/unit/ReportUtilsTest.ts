@@ -17871,6 +17871,27 @@ describe('ReportUtils', () => {
                 expect(result?.actionBadge).toBe(CONST.REPORT.ACTION_BADGE.ADD);
             });
 
+            it('should not return the ADD badge when submit has cleared the chat outstanding flag', async () => {
+                // Given the chat flag is already false and only this empty report remains
+                const workspaceChat = await setUpEmptyReport(CONST.POLICY.ROLE.USER, {
+                    workspaceChatOverrides: {hasOutstandingChildRequest: false, iouReportID: undefined},
+                });
+
+                // When attention is derived for that chat
+                const result = getReasonAndReportActionThatRequiresAttention({
+                    optionOrReport: workspaceChat,
+                    currentUserLogin: currentUserEmail,
+                    currentUserAccountID,
+                    transactionViolations: undefined,
+                    reportMetadata: undefined,
+                    isReportArchived: false,
+                });
+
+                // Then neither a green dot nor Add shows, because Add only labels a green dot that already exists and never creates one
+                expect(requiresAttentionFromCurrentUser(workspaceChat, currentUserEmail, currentUserAccountID, undefined, undefined)).toBe(false);
+                expect(result?.actionBadge).not.toBe(CONST.REPORT.ACTION_BADGE.ADD);
+            });
+
             it('should not return the ADD badge when the current user is approve-only', async () => {
                 // Given the same empty report, but the current user is an approve-only member who can't add expenses
                 const workspaceChat = await setUpEmptyReport(CONST.POLICY.ROLE.APPROVE_ONLY);
@@ -25737,6 +25758,44 @@ describe('ReportUtils', () => {
             const result = getViolatingReportIDForRBRInLHN(chatReport, transactionViolationsCollection, policyData);
             expect(result).toBe(expenseReportID);
 
+            await Onyx.clear();
+        });
+
+        it('does not sort the reports of the workspace to answer whether the chat has a violating report', async () => {
+            // Given my workspace chat, in a workspace with two expense reports
+            await Onyx.clear();
+            const policyID = 'policy-rbr-no-sort';
+            const olderCreated = '2026-01-01 10:00:00.000';
+            const newerCreated = '2026-01-02 10:00:00.000';
+            const chatReport: Report = {...createPolicyExpenseChat(810), ownerAccountID: currentUserAccountID, policyID};
+            await Onyx.merge(ONYXKEYS.SESSION, {accountID: currentUserAccountID, email: currentUserEmail});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${chatReport.reportID}`, chatReport);
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}811`, {...createExpenseReport(811), ownerAccountID: currentUserAccountID, policyID, created: olderCreated});
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}812`, {...createExpenseReport(812), ownerAccountID: currentUserAccountID, policyID, created: newerCreated});
+            await waitForBatchedUpdates();
+            const localeCompareSpy = jest.spyOn(String.prototype, 'localeCompare');
+
+            try {
+                // When the report attributes of the chat are computed, which happens for each workspace chat in the LHN
+                const result = generateReportAttributes({
+                    report: chatReport,
+                    chatReport: undefined,
+                    transactionViolations: {},
+                    isReportArchived: false,
+                    allTransactions: {},
+                    policies: {},
+                    currentUserLogin: currentUserEmail,
+                    currentUserAccountID,
+                    isOffline: false,
+                });
+
+                // Then no report is compared by its creation date, because the order only matters when a caller needs the oldest one
+                expect(result.hasViolationsToDisplayInLHN).toBe(false);
+                expect(localeCompareSpy).not.toHaveBeenCalledWith(olderCreated);
+                expect(localeCompareSpy).not.toHaveBeenCalledWith(newerCreated);
+            } finally {
+                localeCompareSpy.mockRestore();
+            }
             await Onyx.clear();
         });
 

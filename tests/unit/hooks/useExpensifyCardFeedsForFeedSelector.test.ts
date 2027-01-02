@@ -3,6 +3,8 @@ import {renderHook} from '@testing-library/react-native';
 import useExpensifyCardFeedsForFeedSelector from '@hooks/useExpensifyCardFeedsForFeedSelector';
 import useOnyx from '@hooks/useOnyx';
 
+import type {ExpensifyCardFeedProgram} from '@libs/ExpensifyCardFeedSelectorUtils';
+
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 
@@ -12,6 +14,13 @@ const currentPolicyID = 'policy_current';
 const otherPolicyID = 'policy_other';
 const currentUserAccountID = 1001;
 const orphanDomainFundID = 5555;
+
+type MockFeedParams = {
+    settings?: Record<string, unknown>;
+    linkedPolicyIDs?: string[];
+    policies?: Record<string, unknown>;
+    domains?: Record<string, unknown>;
+};
 
 jest.mock('@hooks/useOnyx', () => jest.fn());
 
@@ -381,5 +390,87 @@ describe('useExpensifyCardFeedsForFeedSelector', () => {
         expect(result.current.allFeeds).toHaveLength(0);
         expect(result.current.primaryFeeds).toHaveLength(0);
         expect(result.current.otherFeeds).toHaveLength(0);
+    });
+
+    describe('travel feeds on a workspace account', () => {
+        const hostPolicyID = 'AB12CD34EF56AB12';
+        const joiningPolicyID = 'CD34EF56AB12CD34';
+        const hostAccountID = 9001;
+        const TRAVEL_PROGRAM = CONST.TRAVEL.PROGRAM_TRAVEL_US;
+
+        function policyWithAccount(policyID: string, policyAccountID: number) {
+            return {[`${ONYXKEYS.COLLECTION.POLICY}${policyID}`]: {id: policyID, role: CONST.POLICY.ROLE.ADMIN, policyAccountID}};
+        }
+
+        function mockFeed({settings = {}, linkedPolicyIDs = [hostPolicyID], policies = {}, domains = {}}: MockFeedParams) {
+            const program = {paymentBankAccountID: 23242, isEnabled: true};
+            mockUseOnyx.mockImplementation((key) => {
+                if (key === ONYXKEYS.COLLECTION.PRIVATE_EXPENSIFY_CARD_SETTINGS) {
+                    return [{[cardSettingsKey(hostAccountID)]: {[US_PROGRAM]: program, [TRAVEL_PROGRAM]: {...program, linkedPolicyIDs}, ...settings}}, {status: 'loaded'}];
+                }
+                if (key === ONYXKEYS.COLLECTION.POLICY) {
+                    return [{...policyWithAccount(joiningPolicyID, 9002), ...policies}, {status: 'loaded'}];
+                }
+                if (key === ONYXKEYS.COLLECTION.DOMAIN) {
+                    return [domains, {status: 'loaded'}];
+                }
+                return [undefined, {status: 'loaded'}];
+            });
+        }
+
+        function getFundIDs(policyID: string, programs?: ExpensifyCardFeedProgram[]) {
+            const {result} = renderHook(() => useExpensifyCardFeedsForFeedSelector(policyID, programs));
+            return result.current.allFeeds.map((feed) => feed.fundID);
+        }
+
+        const hostPolicy = policyWithAccount(hostPolicyID, hostAccountID);
+
+        it('leaves out the feed of another workspace, but keeps its regular card feed', () => {
+            // Given an admin of two workspaces, where one hosts both a card feed and a travel feed on its account
+            mockFeed({policies: hostPolicy});
+
+            // Then the other workspace is only offered the card feed
+            expect(getFundIDs(joiningPolicyID, [TRAVEL_PROGRAM])).toEqual([]);
+            expect(getFundIDs(joiningPolicyID)).toEqual([hostAccountID]);
+        });
+
+        it('leaves out the feed when the admin only has access to the workspace account, not the workspace', () => {
+            // Given a domain admin of the workspace account who isn't in the hosting workspace, with the account identified by its domain email or the card settings
+            const domainKey = `${ONYXKEYS.COLLECTION.DOMAIN}${hostAccountID}`;
+            const adminDomain = domainWithAdmin(hostAccountID, currentUserAccountID);
+            const workspaceDomainName = `${CONST.EXPENSIFY_POLICY_DOMAIN}${hostPolicyID.toLowerCase()}${CONST.EXPENSIFY_POLICY_DOMAIN_EXTENSION}`;
+
+            // Then the feed isn't offered in either case
+            mockFeed({domains: {[domainKey]: {...adminDomain[domainKey], email: `+@${workspaceDomainName}`}}});
+            expect(getFundIDs(joiningPolicyID, [TRAVEL_PROGRAM])).toEqual([]);
+
+            mockFeed({domains: adminDomain, settings: {domainName: workspaceDomainName}});
+            expect(getFundIDs(joiningPolicyID, [TRAVEL_PROGRAM])).toEqual([]);
+        });
+
+        it('leaves out the feed when the workspace is only linked to the regular card feed of the same account', () => {
+            mockFeed({policies: hostPolicy, settings: {[US_PROGRAM]: {paymentBankAccountID: 23242, linkedPolicyIDs: [joiningPolicyID]}}});
+
+            expect(getFundIDs(joiningPolicyID, [TRAVEL_PROGRAM])).toEqual([]);
+        });
+
+        it('keeps the feed for a workspace that is already linked to it', () => {
+            mockFeed({policies: hostPolicy, linkedPolicyIDs: [hostPolicyID, joiningPolicyID.toLowerCase()]});
+
+            expect(getFundIDs(joiningPolicyID, [TRAVEL_PROGRAM])).toEqual([hostAccountID]);
+        });
+
+        it('keeps the feed for the workspace that hosts it, even when it is not linked', () => {
+            mockFeed({policies: hostPolicy, linkedPolicyIDs: []});
+
+            expect(getFundIDs(hostPolicyID.toLowerCase(), [TRAVEL_PROGRAM])).toEqual([hostAccountID]);
+        });
+
+        it('keeps a feed on a company domain', () => {
+            const domainKey = `${ONYXKEYS.COLLECTION.DOMAIN}${hostAccountID}`;
+            mockFeed({domains: {[domainKey]: {...domainWithAdmin(hostAccountID, currentUserAccountID)[domainKey], email: '+@company.com'}}});
+
+            expect(getFundIDs(joiningPolicyID, [TRAVEL_PROGRAM])).toEqual([hostAccountID]);
+        });
     });
 });

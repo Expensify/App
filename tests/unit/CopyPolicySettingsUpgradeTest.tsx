@@ -1,5 +1,6 @@
 import {act, render, screen} from '@testing-library/react-native';
 
+import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import OnyxListItemProvider from '@components/OnyxListItemProvider';
 
 import type {Part} from '@libs/actions/Policy/CopyPolicySettings';
@@ -8,6 +9,7 @@ import CopyPolicySettingsUpgradePage from '@pages/workspace/copyPolicySettings/C
 import type {UpgradeIntroViewProps} from '@pages/workspace/upgrade/UpgradeIntroView';
 
 import CONST from '@src/CONST';
+import IntlStore from '@src/languages/IntlStore';
 import ONYXKEYS from '@src/ONYXKEYS';
 import ROUTES from '@src/ROUTES';
 import type {Policy} from '@src/types/onyx';
@@ -111,13 +113,15 @@ function createTestPolicy(id: string, name: string, type: 'team' | 'corporate'):
         employeeList: {
             [TEST_USER_EMAIL]: {email: TEST_USER_EMAIL, role: 'admin'},
         },
-    } as Policy;
+    };
 }
 
 function renderUpgradePage() {
     return render(
         <OnyxListItemProvider>
-            <CopyPolicySettingsUpgradePage />
+            <LocaleContextProvider>
+                <CopyPolicySettingsUpgradePage />
+            </LocaleContextProvider>
         </OnyxListItemProvider>,
     );
 }
@@ -146,6 +150,27 @@ describe('CopyPolicySettingsUpgradePage', () => {
     afterEach(async () => {
         await Onyx.clear();
         await waitForBatchedUpdates();
+    });
+
+    it('names the setting that needs Control instead of the part it belongs to', async () => {
+        // Given a Control source with a category GL code and only Categories selected
+        await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${SOURCE_POLICY_ID}`, {areCategoriesEnabled: true, connections: null});
+        await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${SOURCE_POLICY_ID}`, {
+            // eslint-disable-next-line hosted/naming-convention -- 'GL Code' is the key the server uses
+            Travel: {name: 'Travel', enabled: true, 'GL Code': '6000', areCommentsRequired: false, externalID: '', origin: '', unencodedName: 'Travel'},
+        });
+        await Onyx.merge(ONYXKEYS.COPY_POLICY_SETTINGS, {parts: [CONST.POLICY.POLICY_FEATURE.CATEGORIES]});
+
+        await IntlStore.load(CONST.LOCALES.EN);
+
+        // When the upgrade step opens
+        renderUpgradePage();
+        await waitForBatchedUpdates();
+
+        // Then it stays open and names the GL codes, because Categories itself is available on Collect
+        expect(screen.getByTestId('upgrade-intro')).toBeTruthy();
+        expect(mockNavigate).not.toHaveBeenCalled();
+        expect(capturedIntroProps?.description).toContain('Source Workspace uses category GL and payroll codes, which require a Control plan');
     });
 
     it('keeps the upgrade intro loading until the bulk upgrade completes', async () => {

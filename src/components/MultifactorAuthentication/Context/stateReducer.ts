@@ -83,6 +83,7 @@ function stateReducer(state: MultifactorAuthenticationState, action: Action): Mu
             }
             // We can safely make this assertion because the params type is already type-guarded in both the executeScenario and the actions themselves.
             // Each scenario config satisfies MultifactorAuthenticationScenarioConfig at definition; the union prevents direct assertion.
+            // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- Indexing MULTIFACTOR_AUTHENTICATION_SCENARIO_CONFIG by a scenario union yields configs with contravariant payload-specific action handlers that cannot assign to the erased MultifactorAuthenticationScenarioConfig in state
             const scenario = MULTIFACTOR_AUTHENTICATION_SCENARIO_CONFIG[action.payload.scenario] as MultifactorAuthenticationScenarioConfig;
             return {
                 ...DEFAULT_STATE,

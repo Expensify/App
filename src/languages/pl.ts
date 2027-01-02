@@ -1052,6 +1052,7 @@ const translations: TranslationDeepObject<typeof en> = {
         asCopilot: 'jako drugi pilot dla',
         assistedBy: (agentName: string) => `wspierany przez ${agentName}`,
         humanSupportAgent: 'ludzki agent wsparcia',
+        viaExpensifySupport: 'przez wsparcie Expensify',
         harvestCreatedExpenseReport: (reportUrl: string, reportName: string) =>
             `utworzył(-a) ten raport, aby zawierał wszystkie wydatki z <a href="${reportUrl}">${reportName}</a>, których nie można było złożyć z wybraną przez Ciebie częstotliwością`,
         createdReportForUnapprovedTransactions: (reportUrl: string, reportName: string, reportID: string, isReportDeleted: boolean) =>
@@ -5925,6 +5926,17 @@ ${amount} dla ${merchant} - ${date}`,
                 'Jesteś członkiem przestrzeni roboczej z włączonymi podróżami, ale nie jest to twoja domyślna przestrzeń robocza. Aby dokonać rezerwacji, włącz podróże w swojej domyślnej przestrzeni roboczej albo zmień domyślną przestrzeń roboczą na taką, która ma włączone podróże.',
         },
         approval: {
+            decision: {
+                approved: (bookingTitle?: string) => (bookingTitle ? `zatwierdzono ${bookingTitle}` : `zatwierdził(a) rezerwację`),
+                rejected: (bookingTitle?: string) => (bookingTitle ? `odrzucono ${bookingTitle}` : `odrzucił rezerwację`),
+                wasApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona` : `Rezerwacja została zaakceptowana`),
+                wasRejected: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została odrzucona` : `Rezerwacja została odrzucona`),
+                autoApproved: (bookingTitle?: string) => (bookingTitle ? `Rezerwacja ${bookingTitle} została zatwierdzona automatycznie` : `Rezerwacja została zatwierdzona automatycznie`),
+                canceled: (bookingTitle?: string) =>
+                    bookingTitle
+                        ? `Rezerwacja ${bookingTitle} została anulowana, ponieważ nie zatwierdzono jej na czas`
+                        : `Rezerwacja została anulowana, ponieważ nie została zatwierdzona na czas`,
+            },
             status: {outstanding: 'Nierozliczone', approved: 'Zatwierdzone', rejected: 'Odrzucono', canceled: 'Anulowano'},
             deadline: {
                 softApproval: (time: string) => `Zostanie automatycznie zatwierdzone za ${time}. Do tego czasu możesz bezpłatnie anulować.`,
@@ -5977,6 +5989,7 @@ ${amount} dla ${merchant} - ${date}`,
             categories: 'Kategorie',
             vendors: 'Dostawcy',
             noVendorsFound: 'Nie znaleziono dostawców',
+            noVendorsFoundDescription: 'Dodaj dostawców w oprogramowaniu księgowym i ponownie zsynchronizuj połączenie.',
             tags: 'Tagi',
             customField1: 'Niestandardowe pole 1',
             customField2: 'Niestandardowe pole 2',
@@ -6482,9 +6495,6 @@ ${amount} dla ${merchant} - ${date}`,
                 createEntities: 'Automatycznie twórz jednostki',
                 createEntitiesDescription: (integrationName = 'QuickBooks Online') =>
                     `Automatycznie twórz rekordy dostawców pracowników w ${integrationName}, jeśli jeszcze nie istnieją, oraz automatycznie twórz klientów podczas eksportowania faktur.`,
-                createVendors: (integrationName = 'QuickBooks Online') => `Utwórz dostawców ${integrationName}`,
-                createVendorsDescription: (integrationName = 'QuickBooks Online') =>
-                    `Pozwól administratorom przestrzeni roboczej tworzyć w Expensify nowych dostawców ${integrationName}. Od razu je zsynchronizujemy.`,
                 reimbursedReportsDescription: (integrationName = 'QuickBooks Online') =>
                     `Za każdym razem, gdy raport zostanie opłacony za pomocą Expensify ACH, odpowiednia płatność rachunku zostanie utworzona na poniższym koncie ${integrationName}.`,
                 qboBillPaymentAccount: (integrationName = 'QuickBooks Online') => `Konto płatności rachunków ${integrationName}`,
@@ -6929,6 +6939,7 @@ ${amount} dla ${merchant} - ${date}`,
                 inviteEmployeesWithApproversDescription:
                     'Zaimportuj rekordy pracowników NetSuite i zaproś pracowników do tego obszaru roboczego. NetSuite ustala ich osoby zatwierdzające, więc Twoje przepływy akceptacji są zarządzane w NetSuite.',
                 autoCreateEntities: 'Automatycznie twórz pracowników/dostawców',
+                autoCreateEntitiesDescription: 'Automatycznie twórz rekordy dostawców pracowników w NetSuite, jeśli jeszcze nie istnieją.',
                 enableCategories: 'Włącz nowo zaimportowane kategorie',
                 customFormID: 'Niestandardowy identyfikator formularza',
                 customFormIDDescription:
@@ -7740,7 +7751,6 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             currentBalanceDescription: 'Bieżące saldo to suma wszystkich zaksięgowanych transakcji Kartą Expensify, które miały miejsce od ostatniej daty rozliczenia.',
             balanceWillBeSettledOn: (settlementDate: string) => `Saldo zostanie rozliczone w dniu ${settlementDate}`,
             settleBalance: 'Ureguluj saldo',
-            settleBalanceConfirmationTitle: 'Uregulować saldo?',
             settleBalanceConfirmationPrompt:
                 'Spowoduje to uregulowanie bieżącego salda w następnym dniu roboczym. Po pomyślnym zakończeniu kwota zostanie ponownie dodana do pozostałego limitu.',
             cardLimit: 'Limit karty',
@@ -7813,8 +7823,30 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
             csvColumnLimit: 'Limit',
             noCardFeedsAvailable: 'Brak dostępnych kanałów kart',
             noCardFeedsAvailableDescription: 'Dla tego obszaru roboczego nie ma dostępnych żadnych kanałów kart.',
+            partialBalanceWillBeSettledOn: (amount: string, settlementDate: string) => `${amount} zostanie rozliczona ${settlementDate}`,
+            settleBalanceDescription: 'Wybierz, w jaki sposób chcesz spłacić saldo swojej Karty Expensify.',
+            settleCurrentBalance: 'Spłać bieżące saldo',
+            settlePartialBalance: 'Spłać część salda',
+            settlePartialBalanceAmount: 'Kwota',
+            settleBalanceAmountAboveMaximum: (maximum: string) => `Wpisz kwotę do ${maximum}`,
+            settleBalanceError: 'Nie udało się dodać rozliczenia do kolejki. Spróbuj ponownie.',
+            settleBalanceFailedSettlementError: 'Nie możesz rozliczyć częściowego salda, dopóki poprzednie rozliczenie nie powiedzie się.',
+            settleBalanceAlreadyQueuedError: 'Rozliczenie jest już w kolejce dla tego obszaru roboczego.',
+            settlementFrequencyPartialWarningTitle: 'Uregulować bieżące saldo?',
+            settlementFrequencyPartialWarningPrompt:
+                'Zmiana częstotliwości rozliczeń spowoduje całkowite rozliczenie twojego bieżącego salda w następnym dniu roboczym. Wszystkie zaplanowane częściowe rozliczenia zostaną zignorowane.',
+            settlePartialBalanceAmountHint: 'Kwota częściowa zostanie zaokrąglona w górę do najbliższej kwoty odpowiadającej całkowitej liczbie rozliczonych transakcji.',
+            settlePartialBalanceAmountTooLow: (zeroAmount: string) => `Częściowa kwota musi być większa niż ${zeroAmount}`,
+            settlePartialBalanceAmountAboveBalance: 'Kwota częściowa nie może przekraczać bieżącego salda',
+            settlePartialBalanceExplanation:
+                'To spłaci część twojego bieżącego salda w następny dzień roboczy. Gdy operacja się powiedzie, kwota zostanie dodana z powrotem do twojego pozostałego limitu.',
             addCardFeed: 'Dodaj kanał karty',
             shareCardFeedPrompt: 'Potwierdź, że chcesz udostępnić ten kanał karty i transakcje administratorom tego workspace’u.',
+            settlePartialBalanceConfirmTitle: 'Potwierdź kwotę',
+            settlePartialBalanceRoundedUp: (requestedAmount: string) =>
+                `Wprowadzona kwota ${requestedAmount} została zaokrąglona w górę, żeby odpowiadać pełnej liczbie rozliczonych transakcji.`,
+            settlePartialBalanceConfirmAmount: (roundedAmount: string) => `Kwota twojej częściowej spłaty wyniesie <strong>${roundedAmount}</strong>.`,
+            settleBalanceNothingToSettle: 'Nie ma jeszcze zaksięgowanych transakcji do rozliczenia.',
         },
         categories: {
             deleteCategories: 'Usuń kategorie',
@@ -8487,6 +8519,20 @@ _Aby uzyskać bardziej szczegółowe instrukcje, [odwiedź naszą stronę pomocy
 Aby udostępnić te funkcje w innych przestrzeniach roboczych, zaktualizuj je, aby kontynuować.
 
 Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
+                controlOnlySettings: {
+                    customRoles: 'niestandardowe role członków',
+                    advancedApproval: 'zaawansowane procesy akceptacji',
+                    autoApproval: 'limity automatycznej akceptacji',
+                    autoPay: 'limity automatycznego zwrotu kosztów',
+                    categoryCodes: 'konta księgi głównej i kody płacowe kategorii',
+                    categoryLimits: 'limity i wymagania kategorii',
+                    tagGLCodes: 'kody księgi głównej na tagach',
+                    multiLevelTags: 'wielopoziomowe tagi',
+                    customTaxCodes: 'zmienione kody podatkowe',
+                    controlConnection: 'połączenia księgowe tylko w planie Control',
+                    reportFields: 'pola raportu',
+                    lockedReportTitles: 'zablokowane tytuły raportów',
+                },
             },
         },
         emptyWorkspace: {
@@ -9083,6 +9129,9 @@ Plan Control zaczyna się od 9 USD za aktywnego członka miesięcznie.`,
             defaultAccount: 'Domyślne konto',
             autoSync: 'Automatyczna synchronizacja',
             autoSyncDescription: 'Synchronizuj NetSuite i Expensify automatycznie, każdego dnia. Eksportuj sfinalizowany raport w czasie rzeczywistym',
+            createVendors: (integrationName: string) => `Utwórz dostawców ${integrationName}`,
+            createVendorsDescription: (integrationName: string) =>
+                `Pozwól administratorom przestrzeni roboczej tworzyć w Expensify nowych dostawców ${integrationName}. Od razu je zsynchronizujemy.`,
             reimbursedReports: 'Synchronizuj rozliczone raporty',
             cardReconciliation: 'Uzgadnianie karty',
             reconciliationAccount: 'Konto rozliczeniowe',
@@ -10376,6 +10425,7 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     'To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany.',
                 fallbackBannerWithExplanation: (explanation: string) =>
                     `To nie jest standardowa reguła, więc przygotowaliśmy regułę agenta. Reguły agenta są uruchamiane, gdy wydatek lub raport zostanie utworzony albo zaktualizowany. ${explanation}`,
+                applyToExistingUnsubmittedExpenses: 'Zastosuj do istniejących niewysłanych wydatków',
             },
             tabs: {
                 general: 'Ogólne',
@@ -11078,6 +11128,8 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
                     [COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD.CASH]: 'Wydatki z własnej kieszeni zostaną wyeksportowane po opłaceniu',
                 },
             },
+            autoCreateVendor: 'Automatycznie twórz dostawców',
+            autoCreateVendorDescription: 'Automatycznie twórz rekordy dostawców pracowników w Zoho Books, jeśli jeszcze nie istnieją.',
             syncReimbursedReports: 'Synchronizuj rozliczone raporty',
             syncReimbursedReportsDescription: 'Gdy raport zostanie opłacony przez ACH, w tym koncie zostanie wygenerowana płatność rachunku.',
             billPaymentAccount: {label: 'Konto do opłacania rachunków', description: 'Wybierz konto rozliczeniowe, które Zoho Books uznaje, gdy Expensify oznacza rachunek jako opłacony.'},
@@ -12198,6 +12250,13 @@ Dodaj więcej zasad wydatków, żeby chronić płynność finansową firmy.`,
             emptyPayResults: {
                 title: 'Brak wydatków do opłacenia',
                 subtitle: 'Gratulacje! Przekroczyłeś linię mety.',
+            },
+            emptyBillsApproveResults: {
+                title: 'Brak rachunków do zatwierdzenia',
+                subtitle: 'Zero rachunków. Maksymalny luz. Dobra robota!',
+            },
+            emptyBillsPayResults: {
+                title: 'Brak rachunków do opłacenia',
             },
             emptyExportResults: {
                 title: 'Brak wydatków do wyeksportowania',
@@ -14369,6 +14428,7 @@ Oto *paragon testowy*, żeby pokazać Ci, jak to działa:`,
         members: {
             title: 'Członkowie',
             accountMergeRequestDenied: 'Scalenie konta odrzucone.',
+            accountMergeRequestApproved: 'Scalenie konta zatwierdzone.',
             findMember: 'Znajdź członka',
             addMember: 'Dodaj członka',
             allMembers: 'Wszyscy członkowie',
