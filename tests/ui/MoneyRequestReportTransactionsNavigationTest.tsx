@@ -1,6 +1,8 @@
 import {act, fireEvent, render, screen, waitFor} from '@testing-library/react-native';
 
 import ComposeProviders from '@components/ComposeProviders';
+import ExpenseSwipeProvider, {useExpenseSwipeControls} from '@components/ExpenseSwipe/ExpenseSwipeContext';
+import type {ExpenseSwipeControls} from '@components/ExpenseSwipe/types';
 import {LocaleContextProvider} from '@components/LocaleContextProvider';
 import type {MoneyRequestReportTransactionListController, TransactionListItemData} from '@components/MoneyRequestReportView/MoneyRequestReportTransactionList';
 import MoneyRequestReportTransactionList from '@components/MoneyRequestReportView/MoneyRequestReportTransactionList';
@@ -111,6 +113,13 @@ jest.mock('@hooks/usePermissions', () => ({
     default: () => ({isBetaEnabled: () => false, isBetaEnabledOrUnknown: () => false}),
 }));
 
+const mockShouldUseSingleExpenseTableView = {value: false};
+
+jest.mock('@hooks/useSingleExpenseReportView', () => ({
+    __esModule: true,
+    default: () => ({shouldUseSingleExpenseTableView: mockShouldUseSingleExpenseTableView.value}),
+}));
+
 const mockIsOffline = {value: false};
 
 jest.mock('@hooks/useNetwork', () => ({
@@ -150,6 +159,7 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockIsOffline.value = false;
+        mockShouldUseSingleExpenseTableView.value = false;
         await Onyx.clear();
         // The report's own actions are deliberately absent: this is the cache-cleared shape, where the
         // seeded sibling IDs are known but the IOU actions that resolve them have not been fetched yet.
@@ -303,6 +313,123 @@ describe('MoneyRequestReportTransactionsNavigation', () => {
             expect(setParamsSpy).toHaveBeenCalledWith(expect.objectContaining({anchorTransactionID: SECOND_TRANSACTION_ID, backTo: ROUTES.HOME}));
         });
     });
+
+    describe('swipe controls', () => {
+        /** Renders the arrows with a swipe area next to them and returns what the area gets */
+        async function renderWithSwipe(currentTransactionID: string) {
+            const shared: {controls: ExpenseSwipeControls | null} = {controls: null};
+            function SwipeProbe() {
+                shared.controls = useExpenseSwipeControls();
+                return null;
+            }
+            render(
+                <LocaleContextProvider>
+                    <ExpenseSwipeProvider>
+                        <MoneyRequestReportTransactionsNavigation currentTransactionID={currentTransactionID} />
+                        <SwipeProbe />
+                    </ExpenseSwipeProvider>
+                </LocaleContextProvider>,
+            );
+            await waitForBatchedUpdates();
+            return shared;
+        }
+
+        beforeEach(() => {
+            jest.spyOn(Navigation, 'getActiveRoute').mockReturnValue(ROUTES.REPORT_WITH_ID.getRoute('origin'));
+            jest.spyOn(ReportActions, 'openReport').mockImplementation(() => {});
+        });
+
+        it('opens the next expense the way the next arrow does', async () => {
+            // Given the first of two expenses, whose sibling already has a thread
+            const setParamsSpy = jest.spyOn(Navigation, 'setParams').mockImplementation(() => {});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`, buildIOUActions());
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}thread2`, {reportID: 'thread2'});
+            const shared = await renderWithSwipe(FIRST_TRANSACTION_ID);
+            expect(shared.controls?.previousExpense).toBeUndefined();
+            expect(shared.controls?.nextExpense).toMatchObject({
+                transactionID: SECOND_TRANSACTION_ID,
+                reportID: IOU_REPORT_ID,
+                reportActionID: 'action2',
+                threadReportID: 'thread2',
+            });
+
+            // When the swipe lands on the next expense
+            act(() => shared.controls?.nextExpense?.open());
+
+            // Then it opens the thread a press on the arrow opens, so the two can't drift apart
+            await waitFor(() => {
+                expect(setParamsSpy).toHaveBeenCalledWith(expect.objectContaining({reportID: 'thread2', anchorTransactionID: SECOND_TRANSACTION_ID}));
+            });
+        });
+
+        it('opens the previous expense the way the previous arrow does', async () => {
+            // Given the second of two expenses, offline so the first one opens without a fetch
+            mockIsOffline.value = true;
+            const setParamsSpy = jest.spyOn(Navigation, 'setParams').mockImplementation(() => {});
+            const shared = await renderWithSwipe(SECOND_TRANSACTION_ID);
+
+            // When the swipe lands on the previous expense
+            act(() => shared.controls?.previousExpense?.open());
+
+            // Then the first expense opens, because it is the one the swipe showed
+            await waitFor(() => {
+                expect(setParamsSpy).toHaveBeenCalledWith(expect.objectContaining({anchorTransactionID: FIRST_TRANSACTION_ID}));
+            });
+        });
+
+        it('leaves out an expense whose arrow is disabled', async () => {
+            // Given a next expense that is not on a report and whose action is unknown, so there is nothing to open
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${SECOND_TRANSACTION_ID}`, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID});
+
+            // When the arrows render next to a swipe area
+            const shared = await renderWithSwipe(FIRST_TRANSACTION_ID);
+
+            // Then the swipe has no next expense, or it would land on one that can't open
+            expect(screen.getByLabelText(translateLocal('common.nextExpense'))).toBeDisabled();
+            expect(shared.controls?.nextExpense).toBeUndefined();
+        });
+
+        it('leaves out an expense whose report opens as a table', async () => {
+            // Given a next expense that is alone on its report, and a user who opens such reports as a table
+            mockShouldUseSingleExpenseTableView.value = true;
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${IOU_REPORT_ID}`, {reportID: IOU_REPORT_ID, transactionCount: 1});
+
+            // When the arrows render next to a swipe area
+            const shared = await renderWithSwipe(FIRST_TRANSACTION_ID);
+
+            // Then only the arrow opens it, because the swipe would show an expense and land on a table
+            expect(screen.getByLabelText(translateLocal('common.nextExpense'))).toBeEnabled();
+            expect(shared.controls?.nextExpense).toBeUndefined();
+        });
+
+        it.each([
+            {name: 'opens the expense when its data arrives', shouldCancel: false},
+            {name: 'does not open the expense when its data arrives after the swipe gave up', shouldCancel: true},
+        ])('$name', async ({shouldCancel}) => {
+            // Given a swipe that landed on an expense whose report actions are still loading
+            const setParamsSpy = jest.spyOn(Navigation, 'setParams').mockImplementation(() => {});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}thread2`, {reportID: 'thread2'});
+            const shared = await renderWithSwipe(FIRST_TRANSACTION_ID);
+            act(() => shared.controls?.nextExpense?.open());
+            expect(setParamsSpy).not.toHaveBeenCalled();
+            if (shouldCancel) {
+                act(() => shared.controls?.cancelOpen());
+            }
+
+            // When they arrive
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${IOU_REPORT_ID}`, buildIOUActions());
+                await waitForBatchedUpdates();
+                // The arrows navigate on the next frame
+                await new Promise((resolve) => {
+                    requestAnimationFrame(resolve);
+                });
+            });
+
+            // Then the expense opens only while the swipe still waits for it, or it would replace what the user does by then
+            expect(setParamsSpy).toHaveBeenCalledTimes(shouldCancel ? 0 : 1);
+        });
+    });
 });
 
 const EXPENSE_REPORT_ID = 'expense1';
@@ -410,6 +537,7 @@ describe('MoneyRequestReportTransactionList - RHP arrow order', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockIsOffline.value = false;
+        mockShouldUseSingleExpenseTableView.value = false;
         mockUnifiedList.controller = undefined;
         // The list only seeds the carousel while a transaction thread is open in the RHP.
         mockFocusedRoute.value = {name: SCREENS.RIGHT_MODAL.SEARCH_REPORT, key: 'rhp'};
