@@ -17,7 +17,7 @@ import CONST from '@src/CONST';
 import type {ValueOf} from 'type-fest';
 
 import noop from 'lodash/noop';
-import React, {useEffect, useRef} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {View} from 'react-native';
 
 import Modal from '.';
@@ -81,6 +81,7 @@ function FileDownloadModal({
     onModalHide,
 }: FileDownloadModalProps) {
     const shouldAutoDownload = useRef(false);
+    const [canCloseOnBackdropPress, setCanCloseOnBackdropPress] = useState(false);
 
     const {translate} = useLocalize();
     // We need to use isSmallScreenWidth here because the Modal breaks in RHP with shouldUseNarrowLayout.
@@ -97,6 +98,13 @@ function FileDownloadModal({
     useEffect(() => {
         shouldAutoDownload.current = isVisible;
     }, [isVisible]);
+
+    // The second press of a double press on the button that opened the modal lands on the background. Closing the modal
+    // then would cancel the file, and for Submit via PDF it would also retract the report.
+    useEffect(() => {
+        const timer = setTimeout(() => setCanCloseOnBackdropPress(true), CONST.DOUBLE_PRESS_GUARD_MS);
+        return () => clearTimeout(timer);
+    }, []);
 
     useEffect(() => {
         if (!isVisible || !shouldAutoDownload.current || !isReady) {
@@ -115,6 +123,9 @@ function FileDownloadModal({
     return (
         <Modal
             onClose={isDismissible ? onClose : noop}
+            onBackdropPress={isDismissible && canCloseOnBackdropPress ? onClose : noop}
+            // A background press that doesn't close the modal must not release the keyboard focus from it either
+            shouldDeactivateFocusTrapOnOutsideInteraction={canCloseOnBackdropPress}
             onModalHide={onModalHide}
             isVisible={isVisible}
             shouldTreatModalAsCovering={shouldTreatModalAsCovering}

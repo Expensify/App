@@ -83,6 +83,15 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
 
     const {feedback} = usePaymentAnimationsContext();
     const [primaryActionWidth, setPrimaryActionWidth] = useState(0);
+
+    // Removing a hold puts Submit exactly where Remove hold was, so the second press of a double press would submit the report.
+    const [pressablePrimaryAction, setPressablePrimaryAction] = useState(primaryAction);
+    const isPrimaryActionJustReplaced = !!pressablePrimaryAction && pressablePrimaryAction !== primaryAction;
+    useEffect(() => {
+        const timer = setTimeout(() => setPressablePrimaryAction(primaryAction), CONST.DOUBLE_PRESS_GUARD_MS);
+        return () => clearTimeout(timer);
+    }, [primaryAction]);
+
     // Feedback keeps More compact until it clears, even if the report has no next action.
     const hasPrimaryContent = !!primaryAction || !!feedback;
     const shouldMoreButtonTakeRemainingWidth = (shouldDisplayButtonsInSeparateLine || isMediumScreenWidth) && !hasPrimaryContent;
@@ -107,6 +116,7 @@ function MoneyReportHeaderActions({reportID, primaryAction, isReportInSearch, ba
             {hasPrimaryContent && (
                 <View
                     style={!shouldDisplayNarrowMoreButton ? [styles.flex1] : undefined}
+                    pointerEvents={isPrimaryActionJustReplaced ? 'none' : 'auto'}
                     onLayout={(event) => {
                         if (feedback) {
                             return;

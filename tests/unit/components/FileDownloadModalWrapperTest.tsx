@@ -18,6 +18,8 @@ describe('FileDownloadModalWrapper', () => {
     const mockedModal = jest.mocked(Modal);
     const mockedActivityIndicator = jest.mocked(ActivityIndicator);
     const getLatestModalProps = () => mockedModal.mock.calls.at(-1)?.[0];
+    // The real modal closes on a background press unless it gets its own handler for it
+    const pressBackground = () => (getLatestModalProps()?.onBackdropPress ?? getLatestModalProps()?.onClose)?.();
 
     const getWrapperElement = (props: Partial<FileDownloadModalWrapperProps> = {}) => (
         <FileDownloadModalWrapper
@@ -107,6 +109,37 @@ describe('FileDownloadModalWrapper', () => {
 
         // Then the show promise is left for closeModal to settle once the modal has hidden
         expect(resolveModal).not.toHaveBeenCalled();
+    });
+
+    it('stays open when the second press of a double press on the button that opened it lands on the background', () => {
+        // Given Submit via PDF just opened the modal, and closing it while the PDF generates takes the submit back
+        jest.useFakeTimers();
+        const resolveModal = jest.fn();
+        render(getWrapperElement({resolveModal, shouldResolveOnDismiss: true}));
+
+        // When the second press lands on the background 300 ms later
+        act(() => {
+            jest.advanceTimersByTime(300);
+            pressBackground();
+        });
+
+        // Then the modal stays open and keeps the keyboard focus inside, because the user never meant to cancel
+        expect(getLatestModalProps()?.isVisible).toBe(true);
+        expect(getLatestModalProps()?.shouldDeactivateFocusTrapOnOutsideInteraction).toBe(false);
+        expect(resolveModal).not.toHaveBeenCalled();
+
+        // When the user presses the background later
+        act(() => {
+            jest.advanceTimersByTime(CONST.DOUBLE_PRESS_GUARD_MS);
+        });
+        act(() => {
+            pressBackground();
+        });
+
+        // Then the modal closes as a cancel, as it always did
+        expect(getLatestModalProps()?.isVisible).toBe(false);
+        expect(resolveModal).toHaveBeenCalledWith({action: ModalActions.CLOSE});
+        jest.useRealTimers();
     });
 
     it.each([CONST.FILE_DOWNLOAD_STATUS.READY, CONST.FILE_DOWNLOAD_STATUS.FAILED])('confirms when dismissed once the file is %s', (status) => {
