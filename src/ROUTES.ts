@@ -1700,6 +1700,7 @@ const DYNAMIC_ROUTES = {
             SCREENS.WORKSPACE.ACCOUNTING.DUALENTRY_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.CAMPFIRE_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.DIGITS_CARD_ACCOUNT_CARD_LIST,
+            SCREENS.WORKSPACE.ACCOUNTING.COUNT_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.ZOHO_BOOKS_CARD_ACCOUNT_CARD_LIST,
             SCREENS.WORKSPACE.ACCOUNTING.BUSINESS_CENTRAL_CARD_ACCOUNT_CARD_LIST,
         ],
@@ -6260,6 +6261,22 @@ const ROUTES = {
     POLICY_ACCOUNTING_COUNT_COMPANY_CARD_ACCOUNT: {
         route: 'workspaces/:policyID/accounting/count/export/company-card-account',
         getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/export/company-card-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_CARD_PROGRAM_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/export/card-program-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/export/card-program-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_CARD_PROGRAM_ACCOUNT_SELECTOR: {
+        route: 'workspaces/:policyID/accounting/count/export/card-program-account/:feed',
+        getRoute: (policyID: string, feed: CardFeedWithDomainID) => `workspaces/${policyID}/accounting/count/export/card-program-account/${encodeURIComponent(feed)}` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_CARD_ACCOUNT: {
+        route: 'workspaces/:policyID/accounting/count/export/card-account',
+        getRoute: (policyID: string) => `workspaces/${policyID}/accounting/count/export/card-account` as const,
+    },
+    POLICY_ACCOUNTING_COUNT_CARD_ACCOUNT_CARD_LIST: {
+        route: 'workspaces/:policyID/accounting/count/export/card-account/:feed',
+        getRoute: (policyID: string, feed: CardFeedWithDomainID) => `workspaces/${policyID}/accounting/count/export/card-account/${encodeURIComponent(feed)}` as const,
     },
     POLICY_ACCOUNTING_COUNT_ADVANCED: {
         route: 'workspaces/:policyID/accounting/count/advanced',

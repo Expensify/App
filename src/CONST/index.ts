@@ -5227,6 +5227,8 @@ const CONST = {
         DEFAULT_VENDORID: 'defaultVendorID',
         CREDIT_CARD_ACCOUNT_ID: 'creditCardAccountID',
         CARD_HAS_FEED_PREFIX: 'cardHasFeed_',
+        EXPORT_TO_MULTIPLE_ACCOUNTS: 'exportToMultipleAccounts',
+        CARD_PROGRAM_ACCOUNT_PREFIX: 'cardProgramAccount_',
         ACCOUNTING_METHOD: 'accountingMethod',
         AUTO_SYNC: 'autoSync',
         SYNC_REIMBURSED_REPORTS: 'syncReimbursedReports',
@@ -7162,6 +7164,11 @@ const CONST = {
              * Name of Card NVP for Digits custom export accounts
              */
             NVP_DIGITS_EXPORT_ACCOUNT: 'digits_export_account',
+
+            /**
+             * Name of Card NVP for COUNT custom export accounts
+             */
+            NVP_COUNT_EXPORT_ACCOUNT: 'count_export_account',
 
             /**
              * Name of Card NVP for Zoho Books custom export accounts

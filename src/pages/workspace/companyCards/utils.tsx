@@ -9,6 +9,7 @@ import type {SettingsNavigatorParamList} from '@libs/Navigation/types';
 import {getNetSuiteCreditCardAccounts} from '@libs/NetSuiteUtils';
 import {getSageIntacctNonReimbursableActiveDefaultVendor} from '@libs/PolicyUtils';
 
+import {isCountCardExportAccount} from '@pages/workspace/accounting/count/export/CountCardAccountUtils';
 import getDigitsCompanyCardAccount from '@pages/workspace/accounting/digits/export/getDigitsCompanyCardAccount';
 import {getCurrentAccountingIntegrationName} from '@pages/workspace/accounting/utils';
 
@@ -94,6 +95,7 @@ type ProgramAccountExport = {
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DUALENTRY_EXPORT_ACCOUNT
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_CAMPFIRE_EXPORT_ACCOUNT
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_DIGITS_EXPORT_ACCOUNT
+        | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_COUNT_EXPORT_ACCOUNT
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_ZOHO_BOOKS_EXPORT_ACCOUNT
         | typeof CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_BUSINESS_CENTRAL_EXPORT_ACCOUNT;
 
@@ -585,6 +587,36 @@ function getPolicyCardExportSettings(
                     // While the admin hasn't picked a company card account, the exporter uses a computed one, so that's the default shown here
                     workspaceProgramAccountKey: getDigitsCompanyCardAccount(policy)?.id,
                     programAccountKeysByFeed: digitsExport?.cardProgramAccounts,
+                    exportsToLabel: translate('common.exportsTo'),
+                    defaultTitleSuffix: translate('common.default').toLocaleLowerCase(),
+                    defaultOptionPrefix: translate('common.default'),
+                },
+            };
+        }
+        case CONST.POLICY.CONNECTIONS.NAME.COUNT: {
+            const countExport = policy?.connections?.count?.config?.export;
+
+            return {
+                description: currentConnectionName
+                    ? translate('workspace.moreFeatures.companyCards.integrationExport', currentConnectionName, translate('workspace.count.cardAccount.label'))
+                    : undefined,
+                exportType: CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_COUNT_EXPORT_ACCOUNT,
+                shouldHideMenuItemDescription: true,
+                shouldShowMenuItemIcon: true,
+                // COUNT exports every card expense to an account, as a transaction or an expense receipt, so the toggle alone decides whether a card can have its own account
+                shouldShowMenuItem: countExport?.exportToMultipleAccounts,
+                accountSelection: {
+                    type: CONST.COMPANY_CARDS.EXPORT_RESOLVER.PROGRAM_ACCOUNT,
+                    nvpKey: CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_COUNT_EXPORT_ACCOUNT,
+                    accounts: (policy?.connections?.count?.data?.accounts ?? []).map((account) => ({
+                        id: account.id,
+                        label: account.name,
+                        keyForList: account.id,
+                        configKey: account.id,
+                        isSelectable: isCountCardExportAccount(account),
+                    })),
+                    workspaceProgramAccountKey: countExport?.creditCardAccountID,
+                    programAccountKeysByFeed: countExport?.cardProgramAccounts,
                     exportsToLabel: translate('common.exportsTo'),
                     defaultTitleSuffix: translate('common.default').toLocaleLowerCase(),
                     defaultOptionPrefix: translate('common.default'),

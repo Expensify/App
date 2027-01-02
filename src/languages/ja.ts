@@ -11056,6 +11056,35 @@ ${reportName}`,
                 label: '会社カード口座',
                 description: '会社カードの取引をどこにエクスポートするか選択してください。',
             },
+            exportToMultipleAccounts: '複数アカウントへのエクスポートを設定',
+            cardProgramAccount: {
+                label: 'カードプログラム口座',
+                description: 'これらのカードプログラムのワークスペースアカウントを上書きします。',
+                descriptionLevel2: 'このカードプログラムのワークスペース口座を上書きします。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'すべてのプログラムがデフォルト口座を使用します';
+                    }
+                    return {
+                        one: `カスタムアカウント付きプログラム ${count} 件`,
+                        other: `カスタムアカウント付きプログラムが ${count} 件あります`,
+                    };
+                },
+            },
+            cardAccount: {
+                label: 'カードごとの口座',
+                description: '個々のカードに対してプログラム口座を上書きします。',
+                descriptionLevel2: 'これらのカードのプログラム口座を上書きします。',
+                countInfo: ({count}: {count: number}) => {
+                    if (!count) {
+                        return 'すべてのカードはプログラムアカウントを使用します';
+                    }
+                    return {
+                        one: `カスタムアカウント付きカードが ${count} 件あります`,
+                        other: `カスタムアカウントのカードが ${count} 枚`,
+                    };
+                },
+            },
             noVendorsFound: 'ベンダーが見つかりませんでした',
             noVendorsFoundDescription: 'COUNT に仕入先を追加して、もう一度同期してください',
             noAccountsFound: 'アカウントが見つかりません',

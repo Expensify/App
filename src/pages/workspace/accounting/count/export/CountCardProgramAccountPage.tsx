@@ -1,0 +1,123 @@
+/**
+ * Lists each company card feed that has active cards, with the COUNT account its expenses export to.
+ * A feed without its own account falls back to the workspace company card account, shown as the default.
+ */
+import ConnectionLayout from '@components/ConnectionLayout';
+import MenuItem from '@components/MenuItem';
+import MenuItemField from '@components/MenuItem/presets/MenuItemField';
+import OfflineWithFeedback from '@components/OfflineWithFeedback';
+import {useSession} from '@components/OnyxListItemProvider';
+import Text from '@components/Text';
+
+import useCardFeeds from '@hooks/useCardFeeds';
+import useCardsLists from '@hooks/useCardsLists';
+import useLocalize from '@hooks/useLocalize';
+import useThemeStyles from '@hooks/useThemeStyles';
+
+import {getCardsUsingCustomExportCount} from '@libs/CardFeedUtils';
+import {getCustomOrFormattedFeedName} from '@libs/CardUtils';
+import Navigation from '@libs/Navigation/Navigation';
+import {areSettingsInErrorFields, settingsPendingAction} from '@libs/PolicyUtils';
+
+import withPolicyConnections from '@pages/workspace/withPolicyConnections';
+import type {WithPolicyConnectionsProps} from '@pages/workspace/withPolicyConnections';
+
+import {callIfAuthenticated} from '@userActions/Session';
+
+import CONST from '@src/CONST';
+import ROUTES from '@src/ROUTES';
+import type {WorkspaceCardsList} from '@src/types/onyx';
+import type {CardFeedWithDomainID, CombinedCardFeed} from '@src/types/onyx/CardFeeds';
+
+import type {OnyxEntry} from 'react-native-onyx';
+
+import React from 'react';
+import {View} from 'react-native';
+
+import {getCardFeedsWithCards, getCountCardProgramAccount} from './CountCardAccountUtils';
+
+type CountCardProgramAccountFeedRowProps = Pick<WithPolicyConnectionsProps, 'policy'> & {
+    cardFeed: CombinedCardFeed;
+    feedWithDomainID: CardFeedWithDomainID;
+
+    /** The feed's cards in its own domain, to count the ones that export to an account of their own */
+    cardsList: OnyxEntry<WorkspaceCardsList>;
+};
+
+function CountCardProgramAccountFeedRow({policy, cardFeed, feedWithDomainID, cardsList}: CountCardProgramAccountFeedRowProps) {
+    const session = useSession();
+    const {translate} = useLocalize();
+    const policyID = policy?.id;
+    const countConfig = policy?.connections?.count?.config;
+    const feedKey = cardFeed.feed;
+    const feedName = getCustomOrFormattedFeedName(translate, feedKey, cardFeed.customFeedName, false);
+    const offlineFeedbackKey = `${CONST.COUNT_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${feedKey}`;
+    const isUsingCustomAccount = !!countConfig?.export?.cardProgramAccounts?.[feedKey];
+    const cardProgramAccount = getCountCardProgramAccount(policy, feedKey);
+    const cardProgramAccountDisplayName = cardProgramAccount ? `${cardProgramAccount.name}${isUsingCustomAccount ? '' : ` (${translate('common.default').toLocaleLowerCase()})`}` : '';
+    const customCardsCount = getCardsUsingCustomExportCount(
+        {[feedWithDomainID]: cardFeed},
+        {[feedWithDomainID]: cardsList},
+        CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_COUNT_EXPORT_ACCOUNT,
+    ).totalCount;
+
+    return (
+        <OfflineWithFeedback pendingAction={settingsPendingAction([offlineFeedbackKey], countConfig?.pendingFields)}>
+            <MenuItem.Root
+                sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.ACCOUNTING.COUNT.CARD_PROGRAM_ACCOUNT_FEED_ROW}
+                onPress={callIfAuthenticated(
+                    () => (policyID ? Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_CARD_PROGRAM_ACCOUNT_SELECTOR.getRoute(policyID, feedWithDomainID)) : undefined),
+                    session,
+                )}
+            >
+                <MenuItemField.Row
+                    name={feedName ?? ''}
+                    value={cardProgramAccountDisplayName}
+                >
+                    {areSettingsInErrorFields([offlineFeedbackKey], countConfig?.errorFields) && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                    <MenuItem.Chevron />
+                </MenuItemField.Row>
+                {!!customCardsCount && <MenuItem.HelpText message={translate('workspace.count.cardAccount.countInfo', {count: customCardsCount})} />}
+            </MenuItem.Root>
+        </OfflineWithFeedback>
+    );
+}
+
+function CountCardProgramAccountPage({policy}: WithPolicyConnectionsProps) {
+    const {translate} = useLocalize();
+    const styles = useThemeStyles();
+    const policyID = policy?.id;
+    const [cardFeeds] = useCardFeeds(policyID);
+    const [cardLists] = useCardsLists();
+    const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID) : undefined;
+
+    return (
+        <ConnectionLayout
+            displayName="CountCardProgramAccountPage"
+            headerTitle="workspace.count.cardProgramAccount.label"
+            accessVariants={[CONST.POLICY.ACCESS_VARIANTS.ADMIN, CONST.POLICY.ACCESS_VARIANTS.PAID]}
+            policyID={policyID}
+            featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
+            contentContainerStyle={styles.pb2}
+            titleStyle={styles.ph5}
+            connectionName={CONST.POLICY.CONNECTIONS.NAME.COUNT}
+            onBackButtonPress={() => Navigation.goBack(backPath)}
+            shouldBeBlocked
+        >
+            <View>
+                <Text style={[styles.ph5, styles.pb5]}>{translate('workspace.count.cardProgramAccount.description')}</Text>
+            </View>
+            {getCardFeedsWithCards(cardFeeds, cardLists).map(({cardFeed, feedWithDomainID, cardsList}) => (
+                <CountCardProgramAccountFeedRow
+                    key={feedWithDomainID}
+                    policy={policy}
+                    cardFeed={cardFeed}
+                    feedWithDomainID={feedWithDomainID}
+                    cardsList={cardsList}
+                />
+            ))}
+        </ConnectionLayout>
+    );
+}
+
+export default withPolicyConnections(CountCardProgramAccountPage);

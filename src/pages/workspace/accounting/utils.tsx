@@ -938,11 +938,23 @@ function getAccountingIntegrationData(
                     CONST.COUNT_CONFIG.EXPORT_DATE,
                     CONST.COUNT_CONFIG.DEFAULT_VENDORID,
                     CONST.COUNT_CONFIG.CREDIT_CARD_ACCOUNT_ID,
+                    CONST.COUNT_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
                     // A feed's bank feed toggle only has a pending or error state after it changes, so those keys cover every toggle that needs one
                     ...Object.keys({...policy?.connections?.count?.config?.pendingFields, ...policy?.connections?.count?.config?.errorFields}).filter((settingName) =>
                         settingName.startsWith(CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX),
                     ),
+                    ...Object.values(cardFeeds ?? {}).map((program) => `${CONST.COUNT_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${program.feed}`),
                 ],
+                externalSubscribedExportSettingsPendingAction: getCardsCustomExportPendingAction(
+                    cardFeeds ?? {},
+                    cardList ?? {},
+                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_COUNT_EXPORT_ACCOUNT,
+                ),
+                externalSubscribedExportSettingsHasErrorFields: areCardsCustomExportInErrorFields(
+                    cardFeeds ?? {},
+                    cardList ?? {},
+                    CONST.COMPANY_CARDS.EXPORT_CARD_TYPES.NVP_COUNT_EXPORT_ACCOUNT,
+                ),
                 onAdvancedPagePress: () => Navigation.navigate(ROUTES.POLICY_ACCOUNTING_COUNT_ADVANCED.getRoute(policyID)),
                 subscribedAdvancedSettings: [
                     CONST.COUNT_CONFIG.ACCOUNTING_METHOD,

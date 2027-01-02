@@ -4066,6 +4066,12 @@ type CountExport = {
      */
     cardHasFeed: Record<CardFeedWithNumber, boolean>;
 
+    /** Whether company card feeds and cards can export to accounts of their own instead of the company card account. Off when unset */
+    exportToMultipleAccounts: boolean;
+
+    /** The COUNT account each company card feed exports to, keyed by feed. A feed without one uses the company card account */
+    cardProgramAccounts: Record<CardFeedWithNumber, string>;
+
     /** Whether auto-sync exports reports when they're final approved (accrual) or paid (cash). Accrual when unset */
     accountingMethod: ValueOf<typeof COMMON_CONST.INTEGRATIONS.ACCOUNTING_METHOD>;
 
@@ -4102,6 +4108,9 @@ type CountSync = {
 /** Offline feedback key for a company card feed's bank feed toggle */
 type CountExportCardHasFeedOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.CARD_HAS_FEED_PREFIX}${string}`;
 
+/** Offline feedback key for a company card feed's own export account */
+type CountExportCardProgramAccountsOfflineFeedbackKey = `${typeof CONST.COUNT_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${string}`;
+
 /**
  * Automatic synchronization settings for COUNT.
  */
@@ -4133,7 +4142,11 @@ type CountConnectionsConfig = OnyxCommon.OnyxValueWithOfflineFeedback<
 
         errorFields?: OnyxCommon.ErrorFields;
     },
-    CountCodingFieldMappingsOfflineFeedbackKey | CountExportCardHasFeedOfflineFeedbackKey | keyof CountExport | keyof CountSync
+    | CountCodingFieldMappingsOfflineFeedbackKey
+    | CountExportCardHasFeedOfflineFeedbackKey
+    | CountExportCardProgramAccountsOfflineFeedbackKey
+    | keyof Omit<CountExport, 'cardProgramAccounts'>
+    | keyof CountSync
 >;
 
 /** State of integration connection */

@@ -10,11 +10,13 @@ import {
     updateCountBillPaymentAccount,
     updateCountBillPaymentAccountHasFeed,
     updateCountCardHasFeed,
+    updateCountCardProgramAccount,
     updateCountCreditCardAccount,
     updateCountDefaultVendor,
     updateCountEnableNewCategories,
     updateCountExportDate,
     updateCountExporter,
+    updateCountExportToMultipleAccounts,
     updateCountFieldMapping,
     updateCountSettlementsAccount,
     updateCountSyncExpensifyCardSettlements,
@@ -238,6 +240,15 @@ describe('actions/connections/Count', () => {
                 newValue: 'account-2',
                 oldValue: 'account-1',
             },
+            {
+                name: 'updateCountExportToMultipleAccounts',
+                update: () => updateCountExportToMultipleAccounts(MOCK_POLICY_ID, true, false),
+                command: WRITE_COMMANDS.UPDATE_COUNT_EXPORT_TO_MULTIPLE_ACCOUNTS,
+                parameters: {policyID: MOCK_POLICY_ID, enabled: true},
+                settingName: CONST.COUNT_CONFIG.EXPORT_TO_MULTIPLE_ACCOUNTS,
+                newValue: true,
+                oldValue: false,
+            },
         ])('$name writes the export setting and rolls it back with an error when the server rejects it', ({update, command, parameters, settingName, newValue, oldValue}) => {
             // Given an export setting that already has a value
             // When the admin picks a new one on the COUNT Export page
@@ -328,6 +339,75 @@ describe('actions/connections/Count', () => {
                         },
                     },
                 ],
+            });
+        });
+
+        it("saves a card feed's own account, and removes it again when the server rejects the first change", () => {
+            // Given a company card feed that exports to the company card account
+            const feedKey = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+            const feedbackKey = `${CONST.COUNT_CONFIG.CARD_PROGRAM_ACCOUNT_PREFIX}${feedKey}`;
+
+            // When the admin picks an account of its own for the feed
+            updateCountCardProgramAccount(MOCK_POLICY_ID, feedKey, 'account-2');
+
+            // Then the backend gets the feed and its account
+            expect(writeSpy).toHaveBeenCalledWith(
+                WRITE_COMMANDS.UPDATE_COUNT_CARD_PROGRAM_ACCOUNT,
+                {policyID: MOCK_POLICY_ID, feedKey, cardProgramAccountID: 'account-2'},
+                expect.anything(),
+            );
+
+            // Then the feed shows its account right away with a pending indicator, and a failure removes it with an error, so
+            // the feed goes back to the company card account
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                count: {
+                                    config: {
+                                        export: {cardProgramAccounts: {[feedKey]: 'account-2'}},
+                                        pendingFields: {[feedbackKey]: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                successData: [{key: POLICY_KEY, value: {connections: {count: {config: {pendingFields: {[feedbackKey]: null}}}}}}],
+                failureData: [
+                    {
+                        key: POLICY_KEY,
+                        value: {
+                            connections: {
+                                count: {
+                                    config: {
+                                        export: {cardProgramAccounts: {[feedKey]: null}},
+                                        pendingFields: {[feedbackKey]: null},
+                                        errorFields: {[feedbackKey]: ANY_VALUE},
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+            });
+        });
+
+        it("removes a card feed's own account right away when the admin picks the company card account, and restores it on failure", () => {
+            // Given a company card feed that exports to an account of its own
+            const feedKey = CONST.COMPANY_CARD.FEED_BANK_NAME.VISA;
+
+            // When the admin picks the company card account for it, which sends no account
+            updateCountCardProgramAccount(MOCK_POLICY_ID, feedKey, '', 'account-1');
+
+            // Then the backend gets an empty account so it removes the feed's own one, the row stops showing it right away,
+            // and a failure puts the old account back
+            expect(writeSpy).toHaveBeenCalledWith(WRITE_COMMANDS.UPDATE_COUNT_CARD_PROGRAM_ACCOUNT, {policyID: MOCK_POLICY_ID, feedKey, cardProgramAccountID: ''}, expect.anything());
+            expect(getFirstWriteOnyxData()).toMatchObject({
+                optimisticData: [{key: POLICY_KEY, value: {connections: {count: {config: {export: {cardProgramAccounts: {[feedKey]: null}}}}}}}],
+                failureData: [{key: POLICY_KEY, value: {connections: {count: {config: {export: {cardProgramAccounts: {[feedKey]: 'account-1'}}}}}}}],
             });
         });
 

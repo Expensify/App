@@ -28,6 +28,8 @@ import type {CountAccount} from '@src/types/onyx/Policy';
 import React from 'react';
 import {View} from 'react-native';
 
+import {isCountCardExportAccount} from './CountCardAccountUtils';
+
 type AccountListItem = ListItem & {
     value: CountAccount['id'];
 };
@@ -41,16 +43,13 @@ function CountCompanyCardAccountPage({policy}: WithPolicyConnectionsProps) {
     const creditCardAccountID = countConfig?.export?.creditCardAccountID;
     const backPath = policyID ? ROUTES.POLICY_ACCOUNTING_COUNT_EXPORT.getRoute(policyID) : undefined;
 
-    // Card expenses land in an active bank or credit card account, so ledger-only accounts like Accounts Payable aren't offered
     const data: AccountListItem[] =
-        policy?.connections?.count?.data?.accounts
-            ?.filter((accountItem) => accountItem.isActive && accountItem.isPhysicalAccount)
-            .map((accountItem) => ({
-                value: accountItem.id,
-                text: accountItem.name,
-                keyForList: accountItem.id,
-                isSelected: creditCardAccountID === accountItem.id,
-            })) ?? [];
+        policy?.connections?.count?.data?.accounts?.filter(isCountCardExportAccount).map((accountItem) => ({
+            value: accountItem.id,
+            text: accountItem.name,
+            keyForList: accountItem.id,
+            isSelected: creditCardAccountID === accountItem.id,
+        })) ?? [];
     const {filteredData, textInputOptions} = useSelectionListSearch(data, translate('common.noResultsFound'));
 
     const headerContent = (

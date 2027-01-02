@@ -656,6 +656,8 @@ const WRITE_COMMANDS = {
     UPDATE_COUNT_DEFAULT_VENDOR: 'UpdateCountDefaultVendor',
     UPDATE_COUNT_CREDIT_CARD_ACCOUNT: 'UpdateCountCreditCardAccount',
     UPDATE_COUNT_CARD_HAS_FEED: 'UpdateCountCardHasFeed',
+    UPDATE_COUNT_EXPORT_TO_MULTIPLE_ACCOUNTS: 'UpdateCountExportToMultipleAccounts',
+    UPDATE_COUNT_CARD_PROGRAM_ACCOUNT: 'UpdateCountCardProgramAccount',
     UPDATE_COUNT_AUTO_SYNC: 'UpdateCountAutoSync',
     UPDATE_COUNT_ACCOUNTING_METHOD: 'UpdateCountAccountingMethod',
     UPDATE_COUNT_SYNC_REIMBURSED_REPORTS: 'UpdateCountSyncReimbursedReports',
@@ -1550,6 +1552,8 @@ type WriteCommandParameters = {
     [WRITE_COMMANDS.UPDATE_COUNT_DEFAULT_VENDOR]: Parameters.UpdateCountDefaultVendorParams;
     [WRITE_COMMANDS.UPDATE_COUNT_CREDIT_CARD_ACCOUNT]: Parameters.UpdateCountCreditCardAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_CARD_HAS_FEED]: Parameters.UpdateCountCardHasFeedParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_EXPORT_TO_MULTIPLE_ACCOUNTS]: Parameters.UpdateCountExportToMultipleAccountsParams;
+    [WRITE_COMMANDS.UPDATE_COUNT_CARD_PROGRAM_ACCOUNT]: Parameters.UpdateCountCardProgramAccountParams;
     [WRITE_COMMANDS.UPDATE_COUNT_AUTO_SYNC]: Parameters.UpdateCountAutoSyncParams;
     [WRITE_COMMANDS.UPDATE_COUNT_ACCOUNTING_METHOD]: Parameters.UpdateCountAccountingMethodParams;
     [WRITE_COMMANDS.UPDATE_COUNT_SYNC_REIMBURSED_REPORTS]: Parameters.UpdateCountSyncReimbursedReportsParams;

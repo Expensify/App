@@ -190,6 +190,8 @@ export type {default as UpdateCountExportDateParams} from './UpdateCountExportDa
 export type {default as UpdateCountDefaultVendorParams} from './UpdateCountDefaultVendorParams';
 export type {default as UpdateCountCreditCardAccountParams} from './UpdateCountCreditCardAccountParams';
 export type {default as UpdateCountCardHasFeedParams} from './UpdateCountCardHasFeedParams';
+export type {default as UpdateCountExportToMultipleAccountsParams} from './UpdateCountExportToMultipleAccountsParams';
+export type {default as UpdateCountCardProgramAccountParams} from './UpdateCountCardProgramAccountParams';
 export type {default as UpdateCountAutoSyncParams} from './UpdateCountAutoSyncParams';
 export type {default as UpdateCountAccountingMethodParams} from './UpdateCountAccountingMethodParams';
 export type {default as UpdateCountSyncReimbursedReportsParams} from './UpdateCountSyncReimbursedReportsParams';
