@@ -29,8 +29,16 @@ async function setReportActions(actions: ReportAction[]) {
     await waitForBatchedUpdates();
 }
 
-const conciergeReport = {reportID: CONCIERGE_REPORT_ID} as Report;
-const otherReport = {reportID: OTHER_REPORT_ID} as Report;
+const conciergeReport: Report = {reportID: CONCIERGE_REPORT_ID};
+const otherReport: Report = {reportID: OTHER_REPORT_ID};
+const conciergeThread: Report = {reportID: '3', type: CONST.REPORT.TYPE.CHAT, parentReportID: CONCIERGE_REPORT_ID, parentReportActionID: acceptedMessage.reportActionID};
+const nestedConciergeThread: Report = {reportID: '4', type: CONST.REPORT.TYPE.CHAT, parentReportID: conciergeThread.reportID, parentReportActionID: '5'};
+const otherReportThread: Report = {reportID: '6', type: CONST.REPORT.TYPE.CHAT, parentReportID: OTHER_REPORT_ID, parentReportActionID: '7'};
+
+async function setReports(reports: Report[]) {
+    await Promise.all(reports.map((report) => Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${report.reportID}`, report)));
+    await waitForBatchedUpdates();
+}
 
 let mockCurrentPermission: NotificationPermissionStatus = 'default';
 
@@ -200,6 +208,98 @@ describe('useShouldShowEnableNotificationsBanner', () => {
         expect(result.current).toBe(true);
         rerender({report: conciergeReport, accountID: CURRENT_USER_ACCOUNT_ID + 1});
         // Then only the author of an accepted message qualifies.
+        expect(result.current).toBe(false);
+    });
+
+    it('shows in the opened thread when the first message in Concierge is acknowledged', async () => {
+        // Given a first question that opened a Concierge thread but has not been acknowledged.
+        await setReports([conciergeThread]);
+        await setReportActions([{...acceptedMessage, isOptimisticAction: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}]);
+        const {result} = renderHook(() => useShouldShowEnableNotificationsBanner(conciergeThread, CURRENT_USER_ACCOUNT_ID));
+        expect(result.current).toBe(false);
+
+        // When the question is acknowledged while the user stays in the thread.
+        await Onyx.merge(REPORT_ACTIONS_KEY, {[acceptedMessage.reportActionID]: {pendingAction: null, isOptimisticAction: null}});
+        await waitForBatchedUpdates();
+
+        // Then the root question qualifies the thread without returning to the main chat.
+        expect(result.current).toBe(true);
+    });
+
+    it('shows in a nested Concierge thread', async () => {
+        // Given an acknowledged question in Concierge and a nested reply thread.
+        await setReports([conciergeThread, nestedConciergeThread]);
+        // When the nested thread opens.
+        const {result} = renderHook(() => useShouldShowEnableNotificationsBanner(nestedConciergeThread, CURRENT_USER_ACCOUNT_ID));
+        // Then the banner follows the conversation below the direct thread.
+        expect(result.current).toBe(true);
+    });
+
+    it('shows in a nested Concierge thread once its missing parent loads', async () => {
+        // Given a nested thread opened from a deep link before its parent is cached, so its link to Concierge is unknown.
+        await setReports([nestedConciergeThread]);
+        const {result} = renderHook(() => useShouldShowEnableNotificationsBanner(nestedConciergeThread, CURRENT_USER_ACCOUNT_ID));
+        expect(result.current).toBe(false);
+        // When the parent loads and completes the chain.
+        await setReports([conciergeThread]);
+        // Then the banner appears without reopening the thread, because the hook also watches parents that are not cached yet.
+        expect(result.current).toBe(true);
+    });
+
+    it('stays hidden when the user has only created a task in Concierge', async () => {
+        // Given a task created in Concierge, which is stored as an acknowledged comment from the user.
+        const taskReport: Report = {reportID: '8', type: CONST.REPORT.TYPE.TASK, parentReportID: CONCIERGE_REPORT_ID, parentReportActionID: acceptedMessage.reportActionID};
+        const createdTask: ReportAction = {
+            ...acceptedMessage,
+            message: {type: CONST.REPORT.MESSAGE.TYPE.COMMENT, text: 'Buy milk', html: 'Buy milk', whisperedTo: [], taskReportID: taskReport.reportID},
+        };
+        await setReports([taskReport]);
+        await setReportActions([createdTask]);
+        // When the Concierge chat and the task open.
+        const conciergeChat = renderHook(() => useShouldShowEnableNotificationsBanner(conciergeReport, CURRENT_USER_ACCOUNT_ID));
+        const task = renderHook(() => useShouldShowEnableNotificationsBanner(taskReport, CURRENT_USER_ACCOUNT_ID));
+        // Then neither offers notifications, because the user has not asked Concierge anything.
+        expect(conciergeChat.result.current).toBe(false);
+        expect(task.result.current).toBe(false);
+        // When the user then sends a question.
+        await setReportActions([createdTask, {...acceptedMessage, reportActionID: '9'}]);
+        // Then the task does not block the banner.
+        expect(conciergeChat.result.current).toBe(true);
+        expect(task.result.current).toBe(true);
+    });
+
+    it('qualifies an acknowledged follow-up in the open Concierge thread', async () => {
+        // Given no cached acknowledged question in the main chat and a pending follow-up in the thread.
+        await setReports([conciergeThread]);
+        await setReportActions([]);
+        const threadActionsKey = `${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${conciergeThread.reportID}` as const;
+        await Onyx.set(threadActionsKey, {[acceptedMessage.reportActionID]: {...acceptedMessage, isOptimisticAction: true, pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.ADD}});
+        await waitForBatchedUpdates();
+        const {result} = renderHook(() => useShouldShowEnableNotificationsBanner(conciergeThread, CURRENT_USER_ACCOUNT_ID));
+        expect(result.current).toBe(false);
+        // When the follow-up is acknowledged.
+        await Onyx.merge(threadActionsKey, {[acceptedMessage.reportActionID]: {pendingAction: null, isOptimisticAction: null}});
+        await waitForBatchedUpdates();
+        // Then the thread's own message qualifies without a root question.
+        expect(result.current).toBe(true);
+    });
+
+    it('stays hidden in a thread outside Concierge', async () => {
+        // Given a thread below another report despite an acknowledged Concierge question.
+        await setReports([otherReportThread]);
+        // When that unrelated thread opens.
+        const {result} = renderHook(() => useShouldShowEnableNotificationsBanner(otherReportThread, CURRENT_USER_ACCOUNT_ID));
+        // Then the banner remains limited to Concierge conversations.
+        expect(result.current).toBe(false);
+    });
+
+    it('respects session dismissal in Concierge threads', async () => {
+        // Given a dismissed banner and an acknowledged Concierge question.
+        await setReports([conciergeThread]);
+        await Onyx.set(ONYXKEYS.RAM_ONLY_HAS_DISMISSED_CONCIERGE_NOTIFICATION_BANNER, true);
+        // When the Concierge thread opens.
+        const {result} = renderHook(() => useShouldShowEnableNotificationsBanner(conciergeThread, CURRENT_USER_ACCOUNT_ID));
+        // Then thread navigation does not override dismissal.
         expect(result.current).toBe(false);
     });
 });
