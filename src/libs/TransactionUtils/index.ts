@@ -1408,7 +1408,7 @@ function isUnreportedManagedCardTransaction(transaction?: Transaction): boolean 
 
 /**
  * Whether the expense has no settled value yet: SmartScan is still running, an Expensify Card charge is still pending,
- * or the scan failed and left required fields empty.
+ * or the scan failed and left the amount or date empty.
  */
 function isExpenseValueUnsettled(transaction: Transaction, report: OnyxEntry<Report>, isTransactionScanning: (transactionToCheck: OnyxEntry<Transaction>) => boolean = isScanning): boolean {
     return isTransactionScanning(transaction) || (isExpensifyCardTransaction(transaction) && isPending(transaction)) || hasSmartScanFailedWithMissingFields([transaction], report);
@@ -1452,17 +1452,22 @@ function recalculateUnreportedTransactionDetails() {
 }
 
 /**
- * Check if the transaction has a smartscan failed with missing fields before violation is written
+ * Check whether a failed scan still needs an amount or date before it can be submitted or approved.
  */
 function hasSmartScanFailedWithMissingFields(transactions: Transaction[], report: OnyxEntry<Report>): boolean {
+    const isExpenseReport = report?.type === CONST.REPORT.TYPE.EXPENSE;
     return transactions.some(
-        (transaction) => isScanRequest(transaction) && transaction?.receipt?.state === CONST.IOU.RECEIPT_STATE.SCAN_FAILED && hasMissingSmartscanFields(transaction, report),
+        (transaction) =>
+            isScanRequest(transaction) &&
+            transaction?.receipt?.state === CONST.IOU.RECEIPT_STATE.SCAN_FAILED &&
+            // Missing merchant is a submission warning, not an unsettled expense value.
+            (isCreatedMissing(transaction) || isFailedScanAmountPlaceholder(transaction) || (!isExpenseReport && !isExpenseUnreported(transaction) && isAmountMissing(transaction, false))),
     );
 }
 
 /**
- * Whether every expense on the report is still scanning, is a pending card charge, or failed SmartScan with missing
- * required fields, so there's nothing on the report that can be approved yet. A mixed report stays approvable so one
+ * Whether every expense on the report is still scanning, is a pending card charge, or failed SmartScan with a missing
+ * amount or date, so there's nothing on the report that can be approved yet. A mixed report stays approvable so one
  * expense that still needs fixing doesn't block approving the rest.
  */
 function hasOnlyUnsettledExpenses(transactions: Transaction[], report: OnyxEntry<Report>): boolean {
@@ -1475,7 +1480,8 @@ function hasOnlyUnsettledExpenses(transactions: Transaction[], report: OnyxEntry
  * sync with the server.
  */
 function isScanFailedTransactionMovedOnPayment(transaction: Transaction, report: OnyxEntry<Report>): boolean {
-    if (!hasSmartScanFailedWithMissingFields([transaction], report)) {
+    // Payment movement follows the backend's missing-field rule, independently of submission eligibility.
+    if (!isScanRequest(transaction) || transaction.receipt?.state !== CONST.IOU.RECEIPT_STATE.SCAN_FAILED || !hasMissingSmartscanFields(transaction, report)) {
         return false;
     }
     return getMerchant(transaction) === CONST.TRANSACTION.PARTIAL_TRANSACTION_MERCHANT && getAmount(transaction, true) === 0;

@@ -816,7 +816,8 @@ describe('getReportPreviewAction', () => {
         ).toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.VIEW);
     });
 
-    it('canSubmit should return false for expense preview when smartscan failed with missing fields (before violation is written)', async () => {
+    it('allows preview Submit after correcting only the amount of a failed scan', async () => {
+        // Given a failed scan with no amount in an otherwise submittable report
         const TRANSACTION_ID = 'TRANSACTION_ID';
         const report: Report = {
             ...createRandomReport(REPORT_ID, undefined),
@@ -841,12 +842,14 @@ describe('getReportPreviewAction', () => {
             iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
             receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
             merchant: '',
+            created: '2026-12-01',
         });
 
         const {result: isReportArchived} = renderHook(() => useReportIsArchived(report?.parentReportID));
 
         await waitForBatchedUpdatesWithAct();
 
+        // When the amount is still missing, the preview falls back to View
         expect(
             getReportPreviewAction({
                 isReportArchived: isReportArchived.current,
@@ -861,6 +864,23 @@ describe('getReportPreviewAction', () => {
                 rules: undefined,
             }),
         ).toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.VIEW);
+        // Then entering only the amount restores Submit, with the merchant warning left to confirmation
+        for (const amountFields of [{amount: -1000}, {amount: 0, modifiedAmount: -1000}]) {
+            expect(
+                getReportPreviewAction({
+                    isReportArchived: isReportArchived.current,
+                    currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                    currentUserLogin: CURRENT_USER_EMAIL,
+                    report,
+                    policy,
+                    transactions: [{...transaction, ...amountFields}],
+                    bankAccountList: {},
+                    reportMetadata: undefined,
+                    ownerLogin: CURRENT_USER_EMAIL,
+                    rules: undefined,
+                }),
+            ).toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.SUBMIT);
+        }
     });
 
     describe('canApprove', () => {
@@ -1094,7 +1114,7 @@ describe('getReportPreviewAction', () => {
             ).toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.VIEW);
         });
 
-        it('should return VIEW for report whose only expense failed SmartScan with missing fields', async () => {
+        it('allows preview Approve after correcting only the amount of a failed scan', async () => {
             // Given a submitted expense report whose only expense failed SmartScan and has no amount
             const report = {
                 ...createRandomReport(REPORT_ID, undefined),
@@ -1138,6 +1158,24 @@ describe('getReportPreviewAction', () => {
                     rules: undefined,
                 }),
             ).toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.VIEW);
+            // When only the amount is corrected and the failed receipt state persists
+            for (const amountFields of [{amount: -1000}, {amount: 0, modifiedAmount: -1000}]) {
+                // Then the preview offers Approve despite the missing merchant
+                expect(
+                    getReportPreviewAction({
+                        isReportArchived: false,
+                        currentUserAccountID: CURRENT_USER_ACCOUNT_ID,
+                        currentUserLogin: CURRENT_USER_EMAIL,
+                        report,
+                        policy,
+                        transactions: [{...transaction, ...amountFields, merchant: ''}],
+                        bankAccountList: {},
+                        reportMetadata: undefined,
+                        ownerLogin: CURRENT_USER_EMAIL,
+                        rules: undefined,
+                    }),
+                ).toBe(CONST.REPORT.REPORT_PREVIEW_ACTIONS.APPROVE);
+            }
         });
 
         it('should return VIEW instead of APPROVE when submitter is the manager on a Submit workspace', async () => {

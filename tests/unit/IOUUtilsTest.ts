@@ -877,7 +877,7 @@ describe('canApproveIOU', () => {
         expect(ReportUtils.canApproveIOU(report, policy, reportMetadata, currentUserAccountID, [transaction])).toBe(false);
     });
 
-    it('should return false when the only expense failed SmartScan with missing fields', async () => {
+    it('only blocks failed-scan approval while the amount is missing, not the merchant', async () => {
         // Given a submitted expense report whose only expense failed SmartScan and has no amount
         const report = createMock<Report>({
             reportID: REPORT_ID,
@@ -908,6 +908,16 @@ describe('canApproveIOU', () => {
         // When checking if approve action is available
         // Then it should return false because there is nothing the approver can approve until the missing fields are filled in
         expect(ReportUtils.canApproveIOU(report, policy, {}, currentUserAccountID, [scanFailedTransaction])).toBe(false);
+        expect(ReportUtils.canApproveExpenseReport(report, [scanFailedTransaction], currentUserAccountID, {}, policy)).toBe(false);
+
+        // When the amount is entered but the merchant is cleared, the receipt can remain failed
+        for (const amountFields of [{amount: -1000}, {amount: 0, modifiedAmount: -1000}]) {
+            const corrected = {...scanFailedTransaction, ...amountFields, merchant: ''};
+
+            // Then both approval entry points allow the known-value expense
+            expect(ReportUtils.canApproveIOU(report, policy, {}, currentUserAccountID, [corrected])).toBe(true);
+            expect(ReportUtils.canApproveExpenseReport(report, [corrected], currentUserAccountID, {}, policy)).toBe(true);
+        }
     });
 
     it('should return true when a report mixes a complete expense with an expense that failed SmartScan', async () => {

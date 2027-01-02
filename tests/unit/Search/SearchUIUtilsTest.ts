@@ -2837,6 +2837,38 @@ describe('SearchUIUtils', () => {
             expect(actions).toContain(CONST.SEARCH.ACTION_TYPES.APPROVE);
         });
 
+        test.each([0, -1000])('offers Search row Approve for a failed scan with no merchant only after its amount is entered: %s', (amount) => {
+            // Given a submitted report whose only failed scan still has an empty merchant
+            const localSearchResults = {
+                ...searchResults.data,
+                [`report_${reportID}`]: {
+                    ...report1,
+                    reportID,
+                    ownerAccountID: submitterAccountID,
+                    managerID: adminAccountID,
+                    stateNum: CONST.REPORT.STATE_NUM.SUBMITTED,
+                    statusNum: CONST.REPORT.STATUS_NUM.SUBMITTED,
+                },
+                [`transactions_${transactionID}`]: {
+                    ...searchResults.data[`transactions_${transactionID}`],
+                    reportID,
+                    amount,
+                    modifiedAmount: undefined,
+                    merchant: '',
+                    modifiedMerchant: undefined,
+                    created: '2026-12-01',
+                    iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
+                    receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
+                },
+            };
+
+            // When Search computes the report row action from the returned transaction
+            const actions = SearchUIUtils.getActions(localSearchResults, {}, `report_${reportID}`, CONST.SEARCH.SEARCH_KEYS.EXPENSES, adminEmail, adminAccountID, {}, {}, undefined);
+
+            // Then missing merchant does not suppress Approve, but an unknown amount still does
+            expect(actions.includes(CONST.SEARCH.ACTION_TYPES.APPROVE)).toBe(amount !== 0);
+        });
+
         test('Should not return `Submit` action for a viewer who is not the owner on a Submit workspace that prevents self approval when the owner submits to themselves', () => {
             // Given a Submit workspace that prevents self approval, whose default approver is the submitter, so the submitter's
             // report routes back to the submitter

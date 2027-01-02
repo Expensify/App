@@ -2277,7 +2277,8 @@ describe('getSecondaryAction', () => {
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
     });
 
-    it('should not include SUBMIT option when smartscan failed with missing fields before violation is written', async () => {
+    it('allows secondary Submit after correcting only the amount of a failed scan', async () => {
+        // Given a failed scan in a report whose submission is offered in the secondary menu
         const report = createMock<Report>({
             reportID: REPORT_ID,
             type: CONST.REPORT.TYPE.EXPENSE,
@@ -2301,8 +2302,10 @@ describe('getSecondaryAction', () => {
             iouRequestType: CONST.IOU.REQUEST_TYPE.SCAN,
             receipt: {state: CONST.IOU.RECEIPT_STATE.SCAN_FAILED},
             merchant: '',
+            created: '2026-12-01',
         });
 
+        // When the amount is still missing, Submit must stay hidden
         const result = getSecondaryReportActions({
             currentUserLogin: EMPLOYEE_EMAIL,
             currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
@@ -2320,6 +2323,27 @@ describe('getSecondaryAction', () => {
             cardList: undefined,
         });
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT)).toBe(false);
+        // Then entering only the amount restores the secondary Submit action
+        for (const amountFields of [{amount: -1000}, {amount: 0, modifiedAmount: -1000}]) {
+            expect(
+                getSecondaryReportActions({
+                    currentUserLogin: EMPLOYEE_EMAIL,
+                    currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                    submitterLogin: '',
+                    managerLogin: undefined,
+                    report,
+                    chatReport,
+                    reportTransactions: [{...transaction, ...amountFields}],
+                    originalTransaction: createMock<Transaction>({}),
+                    violations: {},
+                    bankAccountList: {},
+                    policy,
+                    rules: undefined,
+                    policyApprovalRules: undefined,
+                    cardList: undefined,
+                }),
+            ).toContain(CONST.REPORT.SECONDARY_ACTIONS.SUBMIT);
+        }
     });
 
     it('includes APPROVE option for approver and report with duplicates', async () => {
@@ -2423,6 +2447,28 @@ describe('getSecondaryAction', () => {
 
         // Then a duplicate cannot bypass the missing-amount check, but a complete expense still allows approval
         expect(result.includes(CONST.REPORT.SECONDARY_ACTIONS.APPROVE)).toBe(hasCompleteExpense);
+        // When the failed scan's amount is corrected without entering a merchant
+        for (const amountFields of [{amount: -1000}, {amount: 0, modifiedAmount: -1000}]) {
+            // Then secondary Approve is available even without a separate complete expense
+            expect(
+                getSecondaryReportActions({
+                    currentUserLogin: EMPLOYEE_EMAIL,
+                    currentUserAccountID: EMPLOYEE_ACCOUNT_ID,
+                    submitterLogin: '',
+                    managerLogin: undefined,
+                    report,
+                    chatReport,
+                    reportTransactions: [{...transaction, ...amountFields, merchant: ''}],
+                    originalTransaction: createMock<Transaction>({}),
+                    violations: {[`${ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS}${transaction.transactionID}`]: [violation]},
+                    bankAccountList: {},
+                    policy,
+                    rules: undefined,
+                    policyApprovalRules: undefined,
+                    cardList: undefined,
+                }),
+            ).toContain(CONST.REPORT.SECONDARY_ACTIONS.APPROVE);
+        }
     });
 
     it('does not include APPROVE option for approver and report with only pending transactions', async () => {
