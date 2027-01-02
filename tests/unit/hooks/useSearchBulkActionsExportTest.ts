@@ -426,7 +426,6 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canReject: false,
         canHold: false,
         canSplit: false,
-        hasBeenSplit: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,

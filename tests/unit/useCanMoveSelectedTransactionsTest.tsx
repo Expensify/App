@@ -61,7 +61,6 @@ const selectedTransactions: SelectedTransactions = {
         canReject: false,
         canHold: false,
         canSplit: false,
-        hasBeenSplit: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,

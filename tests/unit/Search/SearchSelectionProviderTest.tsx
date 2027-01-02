@@ -44,7 +44,6 @@ function buildSelected(...keys: string[]): SelectedTransactions {
                 canReject: false,
                 canHold: false,
                 canSplit: false,
-                hasBeenSplit: false,
                 isHeld: false,
                 canUnhold: false,
                 isFromOneTransactionReport: false,

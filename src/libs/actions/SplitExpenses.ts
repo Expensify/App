@@ -69,7 +69,12 @@ function initSplitExpense(
     personalPolicyOutputCurrency: string | undefined,
     getCurrencyDecimals: CurrencyListActionsContextType['getCurrencyDecimals'],
     getCurrencySymbol: CurrencyListActionsContextType['getCurrencySymbol'],
-    {navigateToEditSplitExpense = false}: {navigateToEditSplitExpense?: boolean} = {},
+    // Search callers include snapshot-only transactions and reports, with live Onyx values taking precedence.
+    {
+        navigateToEditSplitExpense = false,
+        transactions = allTransactions,
+        reports = allReports,
+    }: {navigateToEditSplitExpense?: boolean; transactions?: OnyxCollection<Transaction>; reports?: OnyxCollection<Report>} = {},
 ): void {
     if (!transaction) {
         return;
@@ -80,13 +85,13 @@ function initSplitExpense(
         return;
     }
 
-    const parentReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
+    const parentReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${report?.parentReportID}`];
     const originalTransactionID = transaction?.comment?.originalTransactionID;
-    const originalTransaction = allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`];
+    const originalTransaction = transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${originalTransactionID}`];
     const {isExpenseSplit} = getOriginalTransactionWithSplitInfo(transaction, originalTransaction);
-    const relatedTransactions = getChildTransactions(allTransactions, originalTransactionID);
+    const relatedTransactions = getChildTransactions(transactions, originalTransactionID);
     const hasMultipleSplits = relatedTransactions.length > 1;
-    const transactionReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`];
+    const transactionReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${transaction?.reportID}`];
     const shouldShowSplitIndicator = isExpenseSplit && hasMultipleSplits;
 
     const isSelfDMReport = isSelfDM(report) || isSelfDM(parentReport);
@@ -105,10 +110,10 @@ function initSplitExpense(
     if (isExpenseSplit && shouldShowSplitIndicator) {
         const transactionDetails = getTransactionDetails(originalTransaction);
         const splitExpenses = relatedTransactions.map((currentTransaction) => {
-            const currentTransactionReport = allReports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentTransaction?.reportID}`];
+            const currentTransactionReport = reports?.[`${ONYXKEYS.COLLECTION.REPORT}${currentTransaction?.reportID}`];
             const itemReportID = resolveSplitItemReportID({
                 childTransaction: currentTransaction,
-                allReports,
+                allReports: reports,
                 selfDMContextReportID: isSelfDMReport ? reportID : undefined,
                 selfDMReportIDFallback: selfDMReportID,
             });

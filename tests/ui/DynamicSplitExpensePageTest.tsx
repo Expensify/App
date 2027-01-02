@@ -14,7 +14,7 @@ import updateSplitTransactionsFromSplitExpensesFlow from '@pages/iou/updateSplit
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import SCREENS from '@src/SCREENS';
-import type {Report, Transaction} from '@src/types/onyx';
+import type {Report, ReportAction, Transaction} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import React from 'react';
@@ -152,6 +152,7 @@ describe('DynamicSplitExpensePage', () => {
     });
 
     beforeEach(async () => {
+        jest.clearAllMocks();
         capturedSplitListData = [];
         mockSearchResultsData = undefined;
         await Onyx.clear();
@@ -194,6 +195,98 @@ describe('DynamicSplitExpensePage', () => {
             }),
         ]);
         await waitForBatchedUpdatesWithAct();
+    });
+
+    it('renders and saves existing splits when the original, siblings and report exist only in search', async () => {
+        // Given an existing split on a fresh device with only its draft stored outside the search snapshot.
+        const original = makeTransaction(ORIGINAL_TRANSACTION_ID, CONST.REPORT.SPLIT_REPORT_ID, 300);
+        const openSplit: Transaction = {
+            ...makeTransaction(OPEN_SPLIT_TRANSACTION_ID, SELF_DM_REPORT_ID, 100),
+            comment: {originalTransactionID: ORIGINAL_TRANSACTION_ID, source: CONST.IOU.TYPE.SPLIT},
+        };
+        const sibling: Transaction = {...openSplit, transactionID: FROZEN_SPLIT_TRANSACTION_ID, amount: 200};
+        const searchResultsData: SearchResultDataType = {};
+        searchResultsData[`${ONYXKEYS.COLLECTION.TRANSACTION}${ORIGINAL_TRANSACTION_ID}`] = original;
+        searchResultsData[`${ONYXKEYS.COLLECTION.TRANSACTION}${OPEN_SPLIT_TRANSACTION_ID}`] = openSplit;
+        searchResultsData[`${ONYXKEYS.COLLECTION.TRANSACTION}${FROZEN_SPLIT_TRANSACTION_ID}`] = sibling;
+        searchResultsData[`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`] = {
+            reportID: SELF_DM_REPORT_ID,
+            chatType: CONST.REPORT.CHAT_TYPE.SELF_DM,
+            ownerAccountID: CURRENT_USER_ACCOUNT_ID,
+            stateNum: CONST.REPORT.STATE_NUM.OPEN,
+            statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+        };
+        const snapshotAction: ReportAction = {
+            reportActionID: 'snapshotAction1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created: '2024-01-01',
+            originalMessage: {type: CONST.IOU.REPORT_ACTION_TYPE.CREATE, IOUTransactionID: ORIGINAL_TRANSACTION_ID, amount: 300, currency: CONST.CURRENCY.USD},
+        };
+        const overriddenSnapshotAction: ReportAction = {
+            reportActionID: 'sharedAction1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created: '2024-01-01',
+            message: [{type: 'COMMENT', html: 'stale snapshot', text: 'stale snapshot'}],
+        };
+        const liveAction: ReportAction = {
+            reportActionID: 'sharedAction1',
+            actionName: CONST.REPORT.ACTIONS.TYPE.IOU,
+            created: '2024-01-02',
+            message: [{type: 'COMMENT', html: 'live update', text: 'live update'}],
+        };
+        searchResultsData[`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${SELF_DM_REPORT_ID}`] = {
+            snapshotAction1: snapshotAction,
+            sharedAction1: overriddenSnapshotAction,
+        };
+        mockSearchResultsData = searchResultsData;
+        await Onyx.multiSet({
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}${ORIGINAL_TRANSACTION_ID}` as const]: null,
+            [`${ONYXKEYS.COLLECTION.TRANSACTION}${OPEN_SPLIT_TRANSACTION_ID}` as const]: null,
+            [`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}` as const]: null,
+            [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${SELF_DM_REPORT_ID}` as const]: {
+                sharedAction1: liveAction,
+            },
+            [SPLIT_DRAFT_KEY]: {
+                ...original,
+                reportID: SELF_DM_REPORT_ID,
+                comment: {
+                    originalTransactionID: ORIGINAL_TRANSACTION_ID,
+                    splitExpenses: [
+                        {transactionID: OPEN_SPLIT_TRANSACTION_ID, amount: -150, created: '2024-01-01'},
+                        {transactionID: FROZEN_SPLIT_TRANSACTION_ID, amount: -150, created: '2024-01-01'},
+                    ],
+                },
+            },
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // When the search split overview is opened and the edited amounts are saved.
+        renderPage();
+        await waitForBatchedUpdatesWithAct();
+        expect(capturedSplitListData.map((item) => item.transactionID)).toEqual([OPEN_SPLIT_TRANSACTION_ID, FROZEN_SPLIT_TRANSACTION_ID]);
+        fireEvent.press(screen.getByText(TestHelper.translateLocal('common.save')));
+        await waitForBatchedUpdatesWithAct();
+
+        // Then the page remains available and sends the original, both existing siblings, and merged report actions (live winning) to the save flow.
+        expect(updateSplitTransactionsFromSplitExpensesFlow).toHaveBeenCalledWith(
+            expect.objectContaining({
+                allTransactionsList: expect.objectContaining({
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${ORIGINAL_TRANSACTION_ID}`]: original,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${OPEN_SPLIT_TRANSACTION_ID}`]: openSplit,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}${FROZEN_SPLIT_TRANSACTION_ID}`]: sibling,
+                }),
+                transactionData: expect.objectContaining({originalTransactionID: ORIGINAL_TRANSACTION_ID}),
+                // The report only the search snapshot has must reach the save flow as well, or it saves as if the report were missing.
+                transactionReport: expect.objectContaining({reportID: SELF_DM_REPORT_ID}),
+                allReportsList: expect.objectContaining({[`${ONYXKEYS.COLLECTION.REPORT}${SELF_DM_REPORT_ID}`]: expect.objectContaining({reportID: SELF_DM_REPORT_ID})}),
+                allReportActionsList: expect.objectContaining({
+                    [`${ONYXKEYS.COLLECTION.REPORT_ACTIONS}${SELF_DM_REPORT_ID}`]: {
+                        snapshotAction1: snapshotAction,
+                        sharedAction1: liveAction,
+                    },
+                }),
+            }),
+        );
     });
 
     it('marks a split whose approved report is only in search results data as non-editable', async () => {

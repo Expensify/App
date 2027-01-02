@@ -289,7 +289,6 @@ async function mergeTransaction(transactionID: string, reportID: string, overrid
         canReject: false,
         canHold: false,
         canSplit: false,
-        hasBeenSplit: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.SUBMIT,

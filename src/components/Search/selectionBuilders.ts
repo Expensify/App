@@ -16,7 +16,7 @@ import {
 } from '@libs/SearchUIUtils';
 import type {SearchDateRange, SearchGroupKey, SelectedGroupValueFilter} from '@libs/SearchUIUtils';
 import type {ShiftRangeBatch} from '@libs/shiftRangeSelection';
-import {getOriginalTransactionWithSplitInfo, hasValidModifiedAmount, isExpenseUnreported, isOnHold, isTransactionPendingDelete} from '@libs/TransactionUtils';
+import {hasValidModifiedAmount, isExpenseUnreported, isOnHold, isTransactionPendingDelete} from '@libs/TransactionUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -234,7 +234,6 @@ function mapTransactionItemToSelectedEntry({
                 policy: item.policy,
                 parentReport,
             }),
-            hasBeenSplit: getOriginalTransactionWithSplitInfo(itemTransaction, originalItemTransaction).isExpenseSplit,
             action: item.action,
             groupCurrency: item.groupCurrency,
             groupExchangeRate: item.groupExchangeRate,
@@ -312,7 +311,6 @@ function buildGroupSelectedEntry({amount, displayAmount, currency, action, repor
         canHold: false,
         canSplit: false,
         canReject: false,
-        hasBeenSplit: false,
         isHeld: false,
         canUnhold: false,
         action,

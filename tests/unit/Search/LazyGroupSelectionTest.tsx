@@ -24,7 +24,7 @@ import type {SearchGroupKey} from '@libs/SearchUIUtils';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {SearchResults, Transaction} from '@src/types/onyx';
+import type {Report, SearchResults, Transaction} from '@src/types/onyx';
 import type {SearchResultDataType} from '@src/types/onyx/SearchResults';
 
 import type * as ReactNavigation from '@react-navigation/native';
@@ -224,7 +224,7 @@ let reportSearchResults = makeReportSearchResults();
 
 const FLAT_TRANSACTION_ID = 'flat-1';
 
-const makeFlatExpense = (amount: number) =>
+const makeFlatExpense = (amount: number, report: Partial<Report> = {reportID: '11'}) =>
     // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- minimal fixture: only fields read by selection builders are required
     ({
         transactionID: FLAT_TRANSACTION_ID,
@@ -233,7 +233,7 @@ const makeFlatExpense = (amount: number) =>
         amount,
         groupAmount: amount,
         reportID: '11',
-        report: {reportID: '11'},
+        report,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
     }) as unknown as TransactionListItemType;
 
@@ -1286,19 +1286,22 @@ describe('Lazily loaded group selection', () => {
     });
 
     it('rebuilds a selected expense from its live transaction rather than the search snapshot, as a click does', async () => {
-        // Given a checked expense that was then split on another device, which reaches the live transaction but not the snapshot
+        // Given a checked self-DM expense that then becomes pending on another device, which reaches the live transaction but not the snapshot
+        flatExpense = makeFlatExpense(-3000, {reportID: '11', chatType: CONST.REPORT.CHAT_TYPE.SELF_DM});
+        flatFilteredData = [flatExpense, ...flatRangeRows];
+        flatSearchResults = makeFlatSearchResults(flatExpense);
         const {result, rerender} = renderFlatSelection();
         await act(async () => {
             result.current.toggle(flatExpense);
             await waitForBatchedUpdatesWithAct();
         });
-        expect(result.current.selectedTransactions[FLAT_TRANSACTION_ID]?.hasBeenSplit).toBe(false);
+        expect(result.current.selectedTransactions[FLAT_TRANSACTION_ID]?.canSplit).toBe(true);
         flatLiveTransactions = {
             [`${ONYXKEYS.COLLECTION.TRANSACTION}${FLAT_TRANSACTION_ID}`]: {
                 ...createRandomTransaction(0),
                 transactionID: FLAT_TRANSACTION_ID,
                 reportID: '11',
-                comment: {originalTransactionID: 'original-1', source: CONST.IOU.TYPE.SPLIT},
+                status: CONST.TRANSACTION.STATUS.PENDING,
             },
         };
 
@@ -1307,8 +1310,8 @@ describe('Lazily loaded group selection', () => {
         rerender({});
         await act(async () => waitForBatchedUpdatesWithAct());
 
-        // Then the expense reads as split, so the bulk menu cannot offer Split on it again
-        expect(result.current.selectedTransactions[FLAT_TRANSACTION_ID]?.hasBeenSplit).toBe(true);
+        // Then the expense reads as pending, so the bulk menu cannot offer Split on it
+        expect(result.current.selectedTransactions[FLAT_TRANSACTION_ID]?.canSplit).toBe(false);
     });
 
     it('prunes an excluded expense after it leaves the settled search results', async () => {

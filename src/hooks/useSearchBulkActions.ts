@@ -137,11 +137,13 @@ import playSound, {SOUNDS} from '@libs/Sound';
 import StringUtils from '@libs/StringUtils';
 import {shouldRestrictUserBillableActions} from '@libs/SubscriptionUtils';
 import {
+    getChildTransactions,
     getDeleteConfirmationPrompt,
     getDeleteExpenseTitle,
     getOriginalTransactionWithSplitInfo,
     getSubmitBlockReason,
     getTransactionViolations,
+    hasAllSplitChildren,
     hasCustomUnitOutOfPolicyViolation,
     hasReceipt as hasReceiptTransactionUtils,
     hasTransactionBeenRejected,
@@ -185,6 +187,7 @@ import Onyx from 'react-native-onyx';
 
 import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
+import useAllReports from './useAllReports';
 import useAllReportsTransactionsAndViolations from './useAllReportsTransactionsAndViolations';
 import useAllTransactions from './useAllTransactions';
 import useBulkPayOptions from './useBulkPayOptions';
@@ -204,6 +207,7 @@ import useHoldRejectEducationalModal from './useHoldRejectEducationalModal';
 import useHoldSubmitterEducationalModal from './useHoldSubmitterEducationalModal';
 import useIsVendorColumnAvailable from './useIsVendorColumnAvailable';
 import {useMemoizedLazyExpensifyIcons} from './useLazyAsset';
+import useLoadMissingSplitOriginal from './useLoadMissingSplitOriginal';
 import useLocalize from './useLocalize';
 import useNetwork from './useNetwork';
 import useOnyx from './useOnyx';
@@ -487,6 +491,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
     const [ownerBillingGracePeriodEnd] = useOnyx(ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END);
     const allTransactions = useAllTransactions();
+    const allReportsWithSearch = useAllReports();
     const canMoveSelectedTransactions = useCanMoveSelectedTransactions(selectedTransactions, allTransactions);
     const allReportsTransactionsAndViolations = useAllReportsTransactionsAndViolations();
     const [allReports] = useOnyx(ONYXKEYS.COLLECTION.REPORT);
@@ -499,7 +504,6 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const [policies] = useOnyx(ONYXKEYS.COLLECTION.POLICY);
     const [integrationsExportTemplates] = useOnyx(ONYXKEYS.NVP_INTEGRATION_SERVER_EXPORT_TEMPLATES);
     const [csvExportLayouts] = useOnyx(ONYXKEYS.NVP_CSV_EXPORT_LAYOUTS);
-    const [transactions] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION);
     const [visibleColumns] = useOnyx(ONYXKEYS.FORMS.SEARCH_ADVANCED_FILTERS_FORM, {selector: columnsSelector});
     const isVendorColumnAvailable = useIsVendorColumnAvailable();
     const [allTransactionViolations] = useOnyx(ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS);
@@ -848,13 +852,27 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
 
     const {exportExpensifyCardStatementPDF, exportExpensifyCardSettlementsCSV} = useExpensifyCardStatementExport({queryJSON, expensifyCardStatementSelection});
     const firstTransactionID = selectedTransactionsKeys.at(0);
-    const firstTransaction =
-        (firstTransactionID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransactionID}`] : undefined) ??
-        (firstTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransactionID}`] : undefined);
+    const firstTransaction = firstTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstTransactionID}`] : undefined;
+    const firstOriginalTransactionID = firstTransaction?.comment?.originalTransactionID;
+    const firstOriginalTransaction = firstOriginalTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined;
+    const isFirstTransactionSplitChild = selectedTransactionsKeys.length === 1 && firstTransaction?.comment?.source === CONST.IOU.TYPE.SPLIT;
+    const firstChildTransactions = isFirstTransactionSplitChild ? getChildTransactions(allTransactions, firstOriginalTransactionID) : [];
+    // Nothing is missing for an expense that was never split
+    const firstChildTransactionCount = firstChildTransactions.length;
+    const areAllFirstSplitsLoaded = !isFirstTransactionSplitChild || hasAllSplitChildren(firstOriginalTransaction, firstChildTransactions);
+    useLoadMissingSplitOriginal({
+        selectedTransaction: selectedTransactionsKeys.length === 1 ? firstTransaction : undefined,
+        originalTransaction: firstOriginalTransaction,
+        searchResultsData: currentSearchResults?.data,
+    });
     const [firstTransactionFetchedReport] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${firstTransaction?.reportID}`);
     const isFirstTransactionUnreported = firstTransaction?.reportID === CONST.REPORT.UNREPORTED_REPORT_ID;
-    const firstTransactionReport = firstTransactionFetchedReport ?? (isFirstTransactionUnreported ? selfDMReport : undefined);
-    const [firstTransactionPolicy] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${firstTransactionReport?.policyID}`);
+    const firstTransactionReport =
+        firstTransactionFetchedReport ??
+        currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.REPORT}${firstTransaction?.reportID}`] ??
+        (isFirstTransactionUnreported ? selfDMReport : undefined);
+    // The billing restriction check below must also see a policy that only the search snapshot has
+    const firstTransactionPolicy = getPolicyFromSearchSnapshot(firstTransactionReport?.policyID, currentSearchResults?.data, policies);
     const splitEffectivePolicy = useSplitEffectivePolicy(firstTransactionReport, undefined, firstTransaction);
     const personalPolicy = usePersonalPolicy();
     const restrictedActionPolicyID = useRestrictedActionPolicyID(firstTransactionPolicy);
@@ -3619,20 +3637,16 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         );
 
         const isSplittable = !!firstTransactionMeta?.canSplit;
-        const isAlreadySplit = !!firstTransactionMeta?.hasBeenSplit;
-
-        const canSplitTransaction = selectedTransactionsKeys.length === 1 && !isAlreadySplit && isSplittable;
-        const firstOriginalTransactionID = firstTransaction?.comment?.originalTransactionID;
-        const firstOriginalTransaction =
-            (firstOriginalTransactionID ? currentSearchResults?.data?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined) ??
-            (firstOriginalTransactionID ? transactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined) ??
-            (firstOriginalTransactionID ? allTransactions?.[`${ONYXKEYS.COLLECTION.TRANSACTION}${firstOriginalTransactionID}`] : undefined);
         const {isExpenseSplit: isFirstTransactionExpenseSplit, originalTransaction: firstSourceTransaction} = getOriginalTransactionWithSplitInfo(firstTransaction, firstOriginalTransaction);
         const isFirstTransactionPerDiemSplit = selectedTransactionsKeys.length === 1 && isFirstTransactionExpenseSplit && isPerDiemRequest(firstSourceTransaction);
 
+        // An existing split can only be edited once all its children are known, otherwise the edit would open the wrong flow or drop a sibling
+        const canSplitTransaction = selectedTransactionsKeys.length === 1 && isSplittable && (!isFirstTransactionExpenseSplit || areAllFirstSplitsLoaded);
+        const shouldShowSplitIndicator = isFirstTransactionExpenseSplit && firstChildTransactionCount > 1;
+
         if (canSplitTransaction) {
             options.push({
-                text: translate('iou.split'),
+                text: shouldShowSplitIndicator ? translate('iou.editSplits') : translate('iou.split'),
                 icon: expensifyIcons.ArrowSplit,
                 value: CONST.SEARCH.BULK_ACTION_TYPES.SPLIT,
                 sentryLabel: CONST.SENTRY_LABEL.SEARCH.BULK_ACTIONS_SPLIT,
@@ -3646,6 +3660,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         personalPolicy?.outputCurrency,
                         getCurrencyDecimals,
                         getCurrencySymbol,
+                        {transactions: allTransactions, reports: allReportsWithSearch},
                     );
                 },
             });
@@ -3789,7 +3804,10 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         getCurrencySymbol,
         amountOwed,
         allTransactions,
-        transactions,
+        allReportsWithSearch,
+        firstChildTransactionCount,
+        areAllFirstSplitsLoaded,
+        firstOriginalTransaction,
         isBetaEnabled,
         defaultExpensePolicy,
         expensifyCardStatementSelection,

@@ -1272,6 +1272,20 @@ function getChildTransactions(transactions: OnyxCollection<Transaction>, origina
 }
 
 /**
+ * Whether the given children's signed amounts add up to the original's.
+ * Signed amounts preserve negative splits so mixed-sign sets aren't miscounted by absolute values (a subset with cancelling shares can still match).
+ * Spend results are filtered and paginated, so the children found there can be a partial set that would open the
+ * wrong flow or leave a sibling out of the edit. Without the original there is nothing to compare against.
+ */
+function hasAllSplitChildren(originalTransaction: OnyxEntry<Transaction>, childTransactions: Array<OnyxEntry<Transaction>>): boolean {
+    if (!originalTransaction || childTransactions.length === 0) {
+        return false;
+    }
+    const childrenTotal = childTransactions.reduce((total, child) => total + getAmount(child, true), 0);
+    return childrenTotal === getAmount(originalTransaction, true);
+}
+
+/**
  * Creates sections data for unreported expenses, marking transactions with DELETE pending action as disabled
  */
 function createUnreportedExpenses(transactions: Array<OnyxEntry<Transaction> | undefined>): UnreportedExpenseListItemType[] {
@@ -1698,6 +1712,7 @@ export {
     getTransactionPendingAction,
     isTransactionPendingDelete,
     getChildTransactions,
+    hasAllSplitChildren,
     createUnreportedExpenses,
     getEligibleTransactionsToAdd,
     isDemoTransaction,

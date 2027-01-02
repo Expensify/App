@@ -149,7 +149,6 @@ function makeTransaction(reportID = 'report1'): SelectedTransactions[string] {
         canReject: false,
         canHold: false,
         canSplit: false,
-        hasBeenSplit: false,
         isHeld: false,
         canUnhold: false,
         isFromOneTransactionReport: false,

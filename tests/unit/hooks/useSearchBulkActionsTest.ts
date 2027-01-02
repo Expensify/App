@@ -21,6 +21,7 @@ import {
     submitMoneyRequestOnSearch,
 } from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
+import initSplitExpense from '@libs/actions/SplitExpenses';
 import Navigation from '@libs/Navigation/Navigation';
 import type * as NetworkState from '@libs/NetworkState';
 import {buildOptimisticExportIntegrationAction} from '@libs/ReportUtils';
@@ -95,6 +96,7 @@ jest.mock('@libs/actions/SplitExpenses.ts', () => ({
 }));
 
 jest.mock('@libs/actions/Report', () => ({
+    openReport: jest.fn(),
     deleteAppReport: jest.fn(),
     exportReportToPDF: jest.fn(),
     markAsManuallyExported: jest.fn(),
@@ -316,7 +318,6 @@ function makeSelectedTransaction(overrides: Partial<SelectedTransactions[string]
         canReject: false,
         canHold: false,
         canSplit: false,
-        hasBeenSplit: false,
         isHeld: false,
         canUnhold: false,
         action: CONST.SEARCH.ACTION_TYPES.VIEW,
@@ -393,6 +394,265 @@ describe('useSearchBulkActions - CSV export flow', () => {
 
     afterEach(async () => {
         await Onyx.clear();
+    });
+
+    describe('split actions', () => {
+        const originalTransaction: Transaction = {
+            transactionID: 'original',
+            reportID: CONST.REPORT.SPLIT_REPORT_ID,
+            amount: -300,
+            currency: CONST.CURRENCY.USD,
+            created: '2026-12-01',
+            merchant: 'Per diem',
+            iouRequestType: CONST.IOU.REQUEST_TYPE.PER_DIEM,
+        };
+        const childTransactions: Transaction[] = [1, 2, 3].map((id) => ({
+            ...originalTransaction,
+            transactionID: `child${id}`,
+            reportID: 'report1',
+            amount: -100,
+            comment: {originalTransactionID: originalTransaction.transactionID, source: CONST.IOU.TYPE.SPLIT},
+        }));
+
+        beforeEach(() => {
+            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true})};
+            mockCurrentSearchResults = {
+                data: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: originalTransaction,
+                    ...Object.fromEntries(childTransactions.map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction])),
+                },
+            };
+        });
+
+        it('offers Edit splits and reuses the initializer without exposing Delete', async () => {
+            // Given one selected child of a three-way per diem split, with its children loaded in Onyx and its report only in search results.
+            const snapshotReport = {reportID: 'report1', type: CONST.REPORT.TYPE.EXPENSE};
+            mockCurrentSearchResults = {
+                data: {
+                    ...mockCurrentSearchResults?.data,
+                    [`${ONYXKEYS.COLLECTION.REPORT}report1`]: snapshotReport,
+                },
+            };
+            await Promise.all(childTransactions.map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
+
+            // When the bulk menu is built and Edit splits is selected.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitFor(() => {
+                expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.editSplits');
+            });
+            act(() => result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.onSelected?.());
+
+            // Then the existing split initializer receives the selected child, merged transactions, and merged reports, and Delete stays hidden.
+            expect(initSplitExpense).toHaveBeenCalledWith(childTransactions.at(0), snapshotReport, undefined, undefined, undefined, undefined, expect.any(Function), expect.any(Function), {
+                transactions: expect.objectContaining({
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: originalTransaction,
+                }),
+                reports: expect.objectContaining({
+                    [`${ONYXKEYS.COLLECTION.REPORT}report1`]: snapshotReport,
+                }),
+            });
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.DELETE)).toBe(false);
+        });
+
+        it.each([0, 1])('offers Edit splits with only %s children in Onyx and a complete search snapshot', async (cachedChildCount) => {
+            // Given all three children in search, with an empty or partially populated live collection.
+            await Promise.all(childTransactions.slice(0, cachedChildCount).map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
+
+            // When the menu is built from the search selection.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // Then search-only siblings are available for editing rather than hiding the action.
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.editSplits');
+        });
+
+        it('updates Edit splits availability as live children complete the set and one is pending deletion', async () => {
+            // Given a selected split whose siblings are filtered out of the search results, so only part of the split is known.
+            mockCurrentSearchResults = {
+                data: {[`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: originalTransaction, [`${ONYXKEYS.COLLECTION.TRANSACTION}child1`]: childTransactions.at(0)},
+            };
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+            const getSplitOptionText = () => result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text;
+            expect(getSplitOptionText()).toBeUndefined();
+
+            // When the remaining live children load, without changing the search snapshot.
+            await act(async () => {
+                await Promise.all(childTransactions.slice(1).map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
+            });
+
+            // Then Edit splits appears, and disappears again while a sibling is pending deletion because the known set no longer adds up.
+            await waitFor(() => {
+                expect(getSplitOptionText()).toBe('iou.editSplits');
+            });
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}child2`, {pendingAction: CONST.RED_BRICK_ROAD_PENDING_ACTION.DELETE});
+            });
+            await waitFor(() => {
+                expect(getSplitOptionText()).toBeUndefined();
+            });
+        });
+
+        it.each([1, 2])('hides the split action when only %s of the 3 children are known', async (knownChildCount) => {
+            // Given a filtered or paginated Spend result that holds the original but only part of its children.
+            mockCurrentSearchResults = {
+                data: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: originalTransaction,
+                    ...Object.fromEntries(childTransactions.slice(0, knownChildCount).map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction])),
+                },
+            };
+
+            // When the bulk action menu is built.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // Then neither Split nor Edit splits is offered, as either would open the wrong flow or leave a sibling out.
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)).toBe(false);
+        });
+
+        it('hides the split action when the original is unavailable to verify the children against', async () => {
+            // Given all three children but no original transaction in Onyx or in the search results.
+            mockCurrentSearchResults = {data: Object.fromEntries(childTransactions.map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction]))};
+
+            // When the bulk action menu is built.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // Then the action stays hidden, because the children cannot be shown to be the whole split.
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)).toBe(false);
+        });
+
+        it('applies the billing restriction using a policy that only exists in the search results', async () => {
+            // Given an unsplit expense on a workspace owned by the user, which is past its billing grace period but only known to the search snapshot.
+            mockSelectedTransactions = {original: makeSelectedTransaction({canSplit: true})};
+            mockCurrentSearchResults = {
+                data: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: {...originalTransaction, reportID: 'report1'},
+                    [`${ONYXKEYS.COLLECTION.REPORT}report1`]: {reportID: 'report1', policyID: 'snapshotPolicy'},
+                    [`${ONYXKEYS.COLLECTION.POLICY}snapshotPolicy`]: {id: 'snapshotPolicy', ownerAccountID: CURRENT_USER_ACCOUNT_ID},
+                },
+            };
+            await Onyx.multiSet({
+                [ONYXKEYS.NVP_PRIVATE_OWNER_BILLING_GRACE_PERIOD_END]: 1,
+                [ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED]: 100,
+            });
+
+            // When Split is selected.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+            act(() => result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.onSelected?.());
+
+            // Then the initializer is told to redirect to the restricted action page for that policy.
+            expect(initSplitExpense).toHaveBeenCalledWith(
+                expect.anything(),
+                expect.anything(),
+                expect.anything(),
+                undefined,
+                'snapshotPolicy',
+                undefined,
+                expect.any(Function),
+                expect.any(Function),
+                expect.anything(),
+            );
+        });
+
+        it.each(['no split permission', 'multiple selections'])('does not enable splitting for %s', async (scenario) => {
+            // Given cached children but a selection outside the eligible single per diem split case.
+            await Promise.all(childTransactions.map((transaction) => Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, transaction)));
+            if (scenario === 'no split permission') {
+                mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: false})};
+            } else if (scenario === 'multiple selections') {
+                mockSelectedTransactions.child2 = makeSelectedTransaction({canSplit: true});
+            }
+
+            // When the bulk action menu is built.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // Then the new Edit splits path does not bypass existing selection and split restrictions.
+            expect(result.current.headerButtonsOptions.some((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)).toBe(false);
+        });
+
+        it.each([CONST.IOU.REQUEST_TYPE.MANUAL, CONST.IOU.REQUEST_TYPE.DISTANCE])('offers Edit splits for a %s expense split', async (iouRequestType) => {
+            // Given an eligible split whose original and siblings exist only in search.
+            mockCurrentSearchResults = {
+                data: Object.fromEntries(
+                    [originalTransaction, ...childTransactions].map((transaction) => [`${ONYXKEYS.COLLECTION.TRANSACTION}${transaction.transactionID}`, {...transaction, iouRequestType}]),
+                ),
+            };
+
+            // When Spend builds the single-selection menu.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // Then editing existing splits is not restricted to per diem expenses.
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.editSplits');
+        });
+
+        it('uses live original classification rather than a stale search original', async () => {
+            // Given a search expense split whose live original identifies a bill split.
+            await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}original`, {...originalTransaction, comment: {splits: []}});
+
+            // When the menu resolves the original transaction.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+            await waitForBatchedUpdates();
+
+            // Then the label matches the initializer's live classification rather than promising Edit splits.
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.split');
+        });
+
+        it('keeps Split for an eligible unsplit expense', () => {
+            // Given an ordinary unsplit expense with permission to split.
+            mockSelectedTransactions = {original: makeSelectedTransaction({canSplit: true})};
+            mockCurrentSearchResults = {data: {[`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: {...originalTransaction, reportID: 'report1'}}};
+
+            // When the menu is built.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then the existing create-split action retains its label.
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.split');
+        });
+
+        it('offers Edit splits for a complete mixed-sign split', () => {
+            // Given an original of -100 completely split into -150 and +50 (signed sum equals -100).
+            const mixedOriginal: Transaction = {...originalTransaction, amount: -100};
+            const mixedChild1: Transaction = {...childTransactions[0], transactionID: 'child1', amount: -150};
+            const mixedChild2: Transaction = {...childTransactions[1], transactionID: 'child2', amount: 50};
+            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true})};
+            mockCurrentSearchResults = {
+                data: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: mixedOriginal,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}child1`]: mixedChild1,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}child2`]: mixedChild2,
+                },
+            };
+
+            // When the menu is built.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then Edit splits is offered instead of treating the absolute sum (200) as incomplete.
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)?.text).toBe('iou.editSplits');
+        });
+
+        it('hides Edit splits for an incomplete mixed-sign split whose absolute amounts match the original', () => {
+            // Given an original of -300 with only -200 and +100 loaded (signed sum -100, missing another -200 child).
+            const mixedChild1: Transaction = {...childTransactions[0], transactionID: 'child1', amount: -200};
+            const mixedChild2: Transaction = {...childTransactions[1], transactionID: 'child2', amount: 100};
+            mockSelectedTransactions = {child1: makeSelectedTransaction({canSplit: true})};
+            mockCurrentSearchResults = {
+                data: {
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}original`]: originalTransaction,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}child1`]: mixedChild1,
+                    [`${ONYXKEYS.COLLECTION.TRANSACTION}child2`]: mixedChild2,
+                },
+            };
+
+            // When the menu is built.
+            const {result} = renderHook(() => useSearchBulkActions({queryJSON: baseQueryJSON}), {wrapper: OnyxListItemProvider});
+
+            // Then Edit splits stays hidden instead of accepting the matching absolute sum (300).
+            expect(result.current.headerButtonsOptions.find((option) => option.value === CONST.SEARCH.BULK_ACTION_TYPES.SPLIT)).toBeUndefined();
+        });
     });
 
     it.each([
