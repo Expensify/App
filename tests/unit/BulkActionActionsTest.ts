@@ -1,6 +1,8 @@
 import {WRITE_COMMANDS} from '@libs/API/types';
+import type * as NetworkState from '@libs/NetworkState';
 
-import {buildBulkActionOnyxData, clearBulkAction} from '@userActions/BulkAction';
+import {buildBulkActionOnyxData, canQueueBulkAction, clearBulkAction} from '@userActions/BulkAction';
+import {queueBulkSubmitSelectedReports} from '@userActions/Search';
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
@@ -15,6 +17,12 @@ import waitForBatchedUpdates from '../utils/waitForBatchedUpdates';
 
 jest.mock('@libs/Navigation/Navigation');
 
+let mockIsOffline = false;
+jest.mock('@libs/NetworkState', () => ({
+    ...jest.requireActual<typeof NetworkState>('@libs/NetworkState'),
+    getIsOffline: () => mockIsOffline,
+}));
+
 describe('BulkAction actions', () => {
     let mockFetch: MockFetch;
 
@@ -23,6 +31,7 @@ describe('BulkAction actions', () => {
     });
 
     beforeEach(() => {
+        mockIsOffline = false;
         mockFetch = TestHelper.getGlobalFetchMock();
         global.fetch = mockFetch;
         return Onyx.clear().then(waitForBatchedUpdates);
@@ -58,6 +67,22 @@ describe('BulkAction actions', () => {
         TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.CLEAR_BULK_ACTION, 1);
     });
 
+    test.each([
+        {reason: 'one report is selected', selectedCount: 1, isOffline: false, isActingAsDelegate: false, expected: false},
+        {reason: 'the user is offline', selectedCount: 2, isOffline: true, isActingAsDelegate: false, expected: false},
+        {reason: 'a copilot acts for the user', selectedCount: 2, isOffline: false, isActingAsDelegate: true, expected: false},
+        {reason: 'the user selected two reports', selectedCount: 2, isOffline: false, isActingAsDelegate: false, expected: true},
+    ])('canQueueBulkAction returns $expected when $reason', ({selectedCount, isOffline, isActingAsDelegate, expected}) => {
+        // Given the network state
+        mockIsOffline = isOffline;
+
+        // When the selection is checked
+        const canQueue = canQueueBulkAction(selectedCount, isActingAsDelegate);
+
+        // Then it goes in one request only if the modal can finish and nobody else has to show in the history
+        expect(canQueue).toBe(expected);
+    });
+
     test('buildBulkActionOnyxData keeps the payment type of a bank payment on the record', () => {
         // Given a bulk payment through a bank account
         // When its record is started
@@ -76,5 +101,17 @@ describe('BulkAction actions', () => {
         // Then the record has no payment type at all, so it looks the same as before bank payments existed
         expect(onyxData.optimisticData.at(0)?.value).not.toHaveProperty('paymentType');
         expect(onyxData.failureData.at(0)?.value).not.toHaveProperty('paymentType');
+    });
+
+    test('queueBulkSubmitSelectedReports sends every report in one request', async () => {
+        // Given two reports to be submitted
+        // When they are queued
+        queueBulkSubmitSelectedReports(['1', '2']);
+        await waitForBatchedUpdates();
+
+        // Then one request lists both reports
+        TestHelper.expectAPICommandToHaveBeenCalled(WRITE_COMMANDS.QUEUE_BULK_SUBMIT_REPORTS, 1);
+        const body = TestHelper.getFetchMockCalls(WRITE_COMMANDS.QUEUE_BULK_SUBMIT_REPORTS).at(0)?.[1]?.body;
+        expect(body instanceof FormData ? body.get('reportIDList') : undefined).toBe('1,2');
     });
 });

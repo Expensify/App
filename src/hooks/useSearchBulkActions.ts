@@ -20,6 +20,7 @@ import type {BulkPaySelectionData, PaymentData, SearchColumnType, SearchQueryJSO
 
 import {getAccountingIntegrationDisplayName, getExportLabelForConnection, isIntuitEnterpriseSuiteConnection} from '@libs/AccountingUtils';
 import {payBill} from '@libs/actions/BillPay';
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {exportReceiptsToZip, exportReportsToPDF} from '@libs/actions/Export';
 import {followGlobalReimbursementsBulkPay} from '@libs/actions/GlobalReimbursementsBulkPay';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
@@ -55,6 +56,7 @@ import {
     queueBulkPayReports,
     queueBulkExpenseAction,
     queueBulkSubmitReports,
+    queueBulkSubmitSelectedReports,
     queueExportSearchItemsToCSV,
     queueExportSearchWithTemplate,
     resolveSearchPayPaymentMethod,
@@ -177,6 +179,7 @@ import type {OnyxCollection, OnyxEntry} from 'react-native-onyx';
 import type {ValueOf} from 'type-fest';
 
 /* eslint-disable react-hooks/refs -- Refs in this hook are used inside callbacks that capture stable references; the lint rule flags false positives for these patterns */
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {hasSeenTourSelector, isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
 import {isCardStatementReportSelector} from '@selectors/ReportNameValuePairs';
@@ -185,6 +188,7 @@ import Onyx from 'react-native-onyx';
 
 import type {RejectModalAction} from './useHoldRejectEducationalModal';
 
+import useActionLoadingReportIDs from './useActionLoadingReportIDs';
 import useAllReportsTransactionsAndViolations from './useAllReportsTransactionsAndViolations';
 import useAllTransactions from './useAllTransactions';
 import useBulkPayOptions from './useBulkPayOptions';
@@ -482,6 +486,7 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const currentUserPersonalDetails = useCurrentUserPersonalDetails();
     const {accountID, email, login: currentUserLogin, localCurrencyCode} = currentUserPersonalDetails;
     const delegateAccountID = useDelegateAccountID();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
     const {activePolicyID, activePolicy, defaultWorkspaceName} = usePaymentContext();
     const [userBillingGracePeriodEnds] = useOnyx(ONYXKEYS.COLLECTION.SHARED_NVP_PRIVATE_USER_BILLING_GRACE_PERIOD_END);
     const [amountOwed] = useOnyx(ONYXKEYS.NVP_PRIVATE_AMOUNT_OWED);
@@ -606,6 +611,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
     const selectedReportIDs = Object.values(selectedReports)
         .map((report) => report.reportID)
         .filter((reportID) => reportID !== undefined);
+
+    const actionLoadingReportIDs = useActionLoadingReportIDs();
+    const isActionRunningOnSelection =
+        !isOffline &&
+        [...selectedReportIDs, ...selectedTransactionReportIDs].some((reportID) => actionLoadingReportIDs.has(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${reportID}`));
 
     // Reports with no expenses have nothing to export, so every export flow blocks them instead of producing an empty file.
     const emptyReports = useMemo(
@@ -2936,24 +2946,37 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                 const summary = mergeReportSubmitViolationSummaries(perReportSummaries);
 
                 const runSubmit = (shouldResolveViolations?: boolean) => {
-                    const personalDetailsByLogins = getPersonalDetailsByLogin();
-                    for (const item of itemsToSubmit) {
-                        const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`];
-                        if (policy) {
-                            submitMoneyRequestOnSearch({
-                                hash,
-                                // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- bulk Submit is only offered for report rows, and switching to a snapshot lookup would skip reports absent from the snapshot
-                                reportList: [item as Report],
-                                policy: [policy],
-                                submitterLogin: getLoginByAccountID(item.ownerAccountID, personalDetails),
-                                getCurrencyDecimals,
-                                rules,
-                                personalDetailsByLogins,
-                                delegateAccountID,
-                                shouldResolveAcknowledgedViolations: shouldResolveViolations,
-                            });
-                        } else {
-                            Log.info('[BulkSubmit] Skipping report: policy not found in Onyx', false, {reportID: item?.reportID, policyID: item?.policyID});
+                    // The backend's bulk submit only covers the user's own reports, and can't resolve violations or pick an approver on a Submit plan workspace.
+                    // Those selections are submitted report by report.
+                    const shouldSubmitInOneRequest =
+                        canQueueBulkAction(reportIDsToSubmit.size, isActingAsDelegate) &&
+                        blockedReportIDs.size === 0 &&
+                        !shouldResolveViolations &&
+                        !doSelectedItemsBelongToSubmitPolicy &&
+                        noReportsShouldMarkAsDone &&
+                        itemsToSubmit.every((item) => item.ownerAccountID === accountID);
+                    if (shouldSubmitInOneRequest) {
+                        queueBulkSubmitSelectedReports([...reportIDsToSubmit]);
+                    } else {
+                        const personalDetailsByLogins = getPersonalDetailsByLogin();
+                        for (const item of itemsToSubmit) {
+                            const policy = policies?.[`${ONYXKEYS.COLLECTION.POLICY}${item.policyID}`];
+                            if (policy) {
+                                submitMoneyRequestOnSearch({
+                                    hash,
+                                    // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- bulk Submit is only offered for report rows, and switching to a snapshot lookup would skip reports absent from the snapshot
+                                    reportList: [item as Report],
+                                    policy: [policy],
+                                    submitterLogin: getLoginByAccountID(item.ownerAccountID, personalDetails),
+                                    getCurrencyDecimals,
+                                    rules,
+                                    personalDetailsByLogins,
+                                    delegateAccountID,
+                                    shouldResolveAcknowledgedViolations: shouldResolveViolations,
+                                });
+                            } else {
+                                Log.info('[BulkSubmit] Skipping report: policy not found in Onyx', false, {reportID: item?.reportID, policyID: item?.policyID});
+                            }
                         }
                     }
 
@@ -2978,6 +3001,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
                         if (areAllSelectedReportsBlocked) {
                             return;
                         }
+                    }
+
+                    if (shouldSubmitInOneRequest) {
+                        clearSelectedTransactions();
+                        return;
                     }
 
                     // Submitting only changes the report, so the rows keep serving the snapshot's pre-submit report
@@ -3314,6 +3342,11 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
             }
 
             return buildResult(deletedTransactionOptions);
+        }
+
+        // Another action on these reports has to wait for the one that is still running.
+        if (isActionRunningOnSelection) {
+            return buildResult([exportButtonOption]);
         }
 
         // Edit multiple, Merge and Download receipts act only on loaded expenses, so they would leave out a group entry's unloaded ones, though not a cash back row's, since it holds none.
@@ -3822,6 +3855,8 @@ function useSearchBulkActions({queryJSON}: UseSearchBulkActionsParams) {
         showReportPDFDownloadModal,
         getPersonalDetailsByLogin,
         canMoveSelectedTransactions,
+        isActionRunningOnSelection,
+        isActingAsDelegate,
     ]);
 
     // When the dropdown surfaces the export options directly there is no "Export" row above them, so on its own the

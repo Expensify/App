@@ -5,7 +5,7 @@ import type {SearchQueryJSON, SelectedReports, SelectedTransactions} from '@comp
 
 import useSearchBulkActions from '@hooks/useSearchBulkActions';
 
-import {submitMoneyRequestOnSearch} from '@libs/actions/Search';
+import {queueBulkSubmitSelectedReports, submitMoneyRequestOnSearch} from '@libs/actions/Search';
 import type * as SearchActions from '@libs/actions/Search';
 
 import CONST from '@src/CONST';
@@ -24,6 +24,7 @@ import waitForBatchedUpdates from '../../utils/waitForBatchedUpdates';
 // ---------------------------------------------------------------------------
 
 const mockSubmitMoneyRequestOnSearch = jest.mocked(submitMoneyRequestOnSearch);
+const mockQueueBulkSubmitSelectedReports = jest.mocked(queueBulkSubmitSelectedReports);
 
 jest.mock('@libs/actions/SplitExpenses.ts', () => ({
     __esModule: true,
@@ -64,6 +65,7 @@ jest.mock('@libs/actions/Search', () => ({
     isCurrencySupportWalletBulkPay: jest.fn(() => false),
     payMoneyRequestOnSearch: jest.fn(),
     submitMoneyRequestOnSearch: jest.fn(),
+    queueBulkSubmitSelectedReports: jest.fn(),
     unholdMoneyRequestOnSearch: jest.fn(),
 }));
 
@@ -527,8 +529,9 @@ describe('useSearchBulkActions - bulk submit with blocked reports', () => {
 
         expect(mockShowConfirmModal).not.toHaveBeenCalled();
         await waitFor(() => {
-            expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledTimes(2);
+            expect(mockQueueBulkSubmitSelectedReports).toHaveBeenCalledWith([REPORT_A_ID, REPORT_B_ID]);
         });
+        expect(mockSubmitMoneyRequestOnSearch).not.toHaveBeenCalled();
     });
 
     it('shows the violations confirmation modal once for a shared violation across two reports, and submits without asking the backend to resolve anything for an "other" violation', async () => {
@@ -543,8 +546,7 @@ describe('useSearchBulkActions - bulk submit with blocked reports', () => {
         await triggerBulkSubmit();
 
         // Then the modal must show a single deduped bullet instead of repeating the same violation once per report,
-        // and since it's an "other" violation with nothing for the backend to resolve, both submits must be sent
-        // with shouldResolveAcknowledgedViolations=false even though the user confirmed the modal
+        // and since it's an "other" violation with nothing for the backend to resolve, both reports go in one request
         expect(mockShowConfirmModal).toHaveBeenCalledTimes(1);
         expect(mockShowConfirmModal).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -556,11 +558,9 @@ describe('useSearchBulkActions - bulk submit with blocked reports', () => {
             }),
         );
         await waitFor(() => {
-            expect(mockSubmitMoneyRequestOnSearch).toHaveBeenCalledTimes(2);
+            expect(mockQueueBulkSubmitSelectedReports).toHaveBeenCalledWith([REPORT_A_ID, REPORT_B_ID]);
         });
-        // An "other" violation (e.g. over category limit) has nothing for the backend to resolve.
-        expect(mockSubmitMoneyRequestOnSearch.mock.calls.at(0)?.at(0)?.shouldResolveAcknowledgedViolations).toBe(false);
-        expect(mockSubmitMoneyRequestOnSearch.mock.calls.at(1)?.at(0)?.shouldResolveAcknowledgedViolations).toBe(false);
+        expect(mockSubmitMoneyRequestOnSearch).not.toHaveBeenCalled();
     });
 
     it('marks the rejected report as resolved with the backend when the user confirms the violations modal', async () => {
