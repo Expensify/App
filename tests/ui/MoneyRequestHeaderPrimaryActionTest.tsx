@@ -116,6 +116,27 @@ describe('MoneyRequestHeaderPrimaryAction Keep this one', () => {
         await waitForBatchedUpdatesWithAct();
     });
 
+    it.each([EXPENSE_REPORT_ID, OTHER_REPORT_ID])('hides Keep this one when participating report %s and its workspace become archived', async (archivedReportID) => {
+        // Given both expenses are initially mergeable
+        await loadDuplicate(buildOpenExpenseReport(OTHER_REPORT_ID));
+        const policyID = 'archivedWorkspace';
+        await act(async () => {
+            await Onyx.merge(`${ONYXKEYS.COLLECTION.REPORT}${archivedReportID}`, {policyID});
+        });
+        await renderHeader();
+        expect(screen.getByText('violations.keepThisOne')).toBeOnTheScreen();
+
+        // When archive metadata changes without changing the report's open state
+        await act(async () => {
+            await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedReportID}`, {private_isArchived: '2027-01-01'});
+            await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {id: policyID, archivedDate: '2027-01-01'});
+        });
+        await waitForBatchedUpdatesWithAct();
+
+        // Then neither keeping this expense nor discarding an archived peer is offered as a merge
+        expect(screen.queryByText('violations.keepThisOne')).not.toBeOnTheScreen();
+    });
+
     it('is offered when every duplicate and its report are loaded', async () => {
         // Given the duplicate and its open report are both in Onyx
         await loadDuplicate(buildOpenExpenseReport(OTHER_REPORT_ID));

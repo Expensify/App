@@ -411,6 +411,77 @@ describe('Confirming the details kept from duplicate expenses', () => {
             jest.restoreAllMocks();
         });
 
+        it.each(['kept', 'discarded'])('blocks when the %s expense becomes archived during confirmation without merging the remaining expenses', async (participant) => {
+            // Given three expenses across active workspaces, with confirmation already open
+            const otherPolicyID = 'otherPolicy';
+            const thirdTransactionID = 'thirdTransaction';
+            const archivedReportID = participant === 'kept' ? EXPENSE_REPORT_ID : OTHER_REPORT_ID;
+            const archivedPolicyID = participant === 'kept' ? POLICY_ID : otherPolicyID;
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}${OTHER_REPORT_ID}`, {
+                    reportID: OTHER_REPORT_ID,
+                    policyID: otherPolicyID,
+                    ownerAccountID: SUBMITTER_ACCOUNT_ID,
+                    type: CONST.REPORT.TYPE.EXPENSE,
+                    stateNum: CONST.REPORT.STATE_NUM.OPEN,
+                    statusNum: CONST.REPORT.STATUS_NUM.OPEN,
+                });
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.TRANSACTION}${DUPLICATE_TRANSACTION_ID}`, {reportID: OTHER_REPORT_ID});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}${thirdTransactionID}`, buildExpense(thirdTransactionID));
+                await Onyx.merge(ONYXKEYS.REVIEW_DUPLICATES, {duplicates: [DUPLICATE_TRANSACTION_ID, thirdTransactionID]});
+            });
+            await renderPageAs(SUBMITTER_ACCOUNT_ID);
+
+            // When either participant's workspace and report are archived without changing the report's open state
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${archivedPolicyID}`, {id: archivedPolicyID, archivedDate: '2027-01-01'});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${archivedReportID}`, {private_isArchived: '2027-01-01'});
+            });
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Confirm'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then nothing is submitted or dismissed, and the user is directed to the non-destructive recovery
+            expect(mergeDuplicates).not.toHaveBeenCalled();
+            expect(resolveDuplicates).not.toHaveBeenCalled();
+            expect(Navigation.dismissModal).not.toHaveBeenCalled();
+            expect(Navigation.dismissToSuperWideRHP).not.toHaveBeenCalled();
+            expect(screen.getByText(TestHelper.translateLocal('iou.archivedDuplicatesCannotBeMerged'))).toBeOnTheScreen();
+            expect(screen.UNSAFE_queryByType(ActivityIndicator)).toBeNull();
+
+            // When the workspace is restored, the same mounted confirmation can submit the complete selection
+            await act(async () => {
+                await Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${archivedPolicyID}`, {archivedDate: null});
+            });
+            await waitForBatchedUpdatesWithAct();
+            fireEvent.press(screen.getByText('Confirm'));
+            await waitForBatchedUpdatesWithAct();
+            expect(mergeDuplicates).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    transactionList: expect.arrayContaining([
+                        expect.objectContaining({transactionID: DUPLICATE_TRANSACTION_ID}),
+                        expect.objectContaining({transactionID: thirdTransactionID}),
+                    ]),
+                }),
+            );
+        });
+
+        it.each(['report', 'workspace'])('does not add an archive restriction when only the %s is archived', async (archivedRecord) => {
+            // Given only one half of the confirmed report-and-workspace archive condition
+            await act(async () => {
+                await Onyx.set(`${ONYXKEYS.COLLECTION.POLICY}${POLICY_ID}`, {id: POLICY_ID, ...(archivedRecord === 'workspace' ? {archivedDate: '2027-01-01'} : {})});
+                await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${EXPENSE_REPORT_ID}`, {private_isArchived: archivedRecord === 'report' ? '2027-01-01' : null});
+            });
+            await renderPageAs(SUBMITTER_ACCOUNT_ID);
+
+            // When the owner confirms
+            fireEvent.press(screen.getByText('Confirm'));
+            await waitForBatchedUpdatesWithAct();
+
+            // Then the existing valid merge behavior is preserved
+            expect(mergeDuplicates).toHaveBeenCalledTimes(1);
+        });
+
         it.each([
             {user: 'the submitter merges', accountID: SUBMITTER_ACCOUNT_ID, sendDuplicates: mergeDuplicates, closePage: 'dismissModal' as const},
             {user: 'an admin holds', accountID: ADMIN_ACCOUNT_ID, sendDuplicates: resolveDuplicates, closePage: 'dismissToSuperWideRHP' as const},
@@ -485,6 +556,11 @@ describe('Confirming the details kept from duplicate expenses', () => {
                 reason: 'there is no duplicate left to act on',
                 error: 'violations.cannotMergeDuplicates' as const,
                 block: () => Onyx.merge(ONYXKEYS.REVIEW_DUPLICATES, {duplicates: []}),
+            },
+            {
+                reason: 'one of the reviewed duplicates is missing but another is still loaded',
+                error: 'violations.cannotMergeDuplicates' as const,
+                block: () => Onyx.merge(ONYXKEYS.REVIEW_DUPLICATES, {duplicates: [DUPLICATE_TRANSACTION_ID, 'missingDuplicate']}),
             },
             {
                 reason: 'a card expense would be removed',

@@ -2187,6 +2187,8 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'Cette dépense présente des détails similaires à une autre. Veuillez examiner les doublons pour continuer.',
         someDuplicatesArePaid: 'Certains de ces doublons ont déjà été approuvés ou payés.',
         someDuplicatesAreUnavailable: "Certains de ces doublons n'ont pas pu être chargés, vous pouvez donc uniquement tous les conserver.",
+        archivedDuplicatesCannotBeMerged:
+            'Certaines dépenses figurent dans des rapports archivés dans des espaces de travail archivés et ne peuvent pas être fusionnées. Vous pouvez plutôt toutes les conserver.',
         cardDuplicatesCannotBeMerged: 'Les dépenses par carte ne peuvent pas être fusionnées entre elles, vous pouvez donc uniquement toutes les conserver.',
         keepCardDuplicate: 'Les dépenses par carte ne peuvent pas être supprimées, conservez donc la dépense par carte.',
         reviewDuplicates: 'Examiner les doublons',

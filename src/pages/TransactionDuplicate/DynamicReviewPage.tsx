@@ -124,13 +124,14 @@ function DynamicReviewPage() {
     const [selectedTransactionPolicyTags] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY_TAGS}${selectedTransactionReport?.policyID}`);
     const isTrackIntentUser = isTrackOnboardingChoice(introSelected?.choice);
 
-    const {hasSettledOrApprovedReport: hasSettledOrApprovedTransaction, hasUnloadedReport} = useDuplicateReportsStatus(transactions);
+    const {hasSettledOrApprovedReport: hasSettledOrApprovedTransaction, hasUnloadedReport, hasArchivedReport} = useDuplicateReportsStatus(transactions);
+    const isArchivedMergeBlocked = isReportOwner(selectedTransactionReport, currentPersonalDetails.accountID) && hasArchivedReport;
     // A duplicate that isn't loaded yet, or whose report isn't, may be approved or paid, and merging it fails server-side.
     const hasUnloadedTransaction = transactions.length < transactionIDs.length;
     const canKeepSelectedIfLoaded = !hasSettledOrApprovedTransaction && !hasUnloadedReport && !hasUnloadedTransaction;
     // Only checked once Keep selected would otherwise show, so the card message never stacks on the paid or unavailable one
     const isCardMergeBlocked = canKeepSelectedIfLoaded && hasMultipleOwnerCardExpenses;
-    const canKeepSelected = canKeepSelectedIfLoaded && !isCardMergeBlocked;
+    const canKeepSelected = canKeepSelectedIfLoaded && !isCardMergeBlocked && !isArchivedMergeBlocked;
     // With a single card expense the owner can still keep it, so Keep selected stays and only the cash rows are blocked
     const isCardRemovalBlocked = canKeepSelected && isCurrentUserReportOwner && wouldDeleteCardExpense(effectiveSelectedTransactionID, transactions);
     const [isLoadingDuplicateDetails] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_IS_LOADING_DUPLICATE_TRANSACTION_DETAILS}${transactionID}`);
@@ -148,6 +149,11 @@ function DynamicReviewPage() {
         politeness: 'polite',
     });
     useAccessibilityAnnouncement(translate('iou.keepCardDuplicate'), isCardRemovalBlocked, {
+        shouldAnnounceOnNative: true,
+        shouldAnnounceOnWeb: true,
+        politeness: 'polite',
+    });
+    useAccessibilityAnnouncement(translate('iou.archivedDuplicatesCannotBeMerged'), isArchivedMergeBlocked, {
         shouldAnnounceOnNative: true,
         shouldAnnounceOnWeb: true,
         politeness: 'polite',
@@ -296,7 +302,7 @@ function DynamicReviewPage() {
     };
 
     const keepSelected = () => {
-        if (!selectedTransaction || !selectedTransactionReport) {
+        if (!selectedTransaction || !selectedTransactionReport || !canKeepSelected) {
             return;
         }
         // On a busy device the user can go back before this runs, and the next step would open over the screen they went back to
@@ -383,6 +389,7 @@ function DynamicReviewPage() {
                         {shouldShowUnavailableMessage && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.someDuplicatesAreUnavailable')}</Text>}
                         {isCardMergeBlocked && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.cardDuplicatesCannotBeMerged')}</Text>}
                         {isCardRemovalBlocked && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.keepCardDuplicate')}</Text>}
+                        {isArchivedMergeBlocked && <Text style={[styles.textNormal, styles.colorMuted, styles.mb5]}>{translate('iou.archivedDuplicatesCannotBeMerged')}</Text>}
                         <DuplicateTransactionsList
                             transactions={transactions}
                             selectedTransactionID={effectiveSelectedTransactionID}
@@ -394,7 +401,7 @@ function DynamicReviewPage() {
                     <FixedFooter style={[styles.mtAuto, styles.gap3]}>
                         <Button
                             sentryLabel={CONST.SENTRY_LABEL.TRANSACTION_DUPLICATE.KEEP_ALL_BUTTON}
-                            variant={hasSettledOrApprovedTransaction || isCardMergeBlocked ? CONST.BUTTON_VARIANT.SUCCESS : undefined}
+                            variant={hasSettledOrApprovedTransaction || isCardMergeBlocked || isArchivedMergeBlocked ? CONST.BUTTON_VARIANT.SUCCESS : undefined}
                             size={CONST.BUTTON_SIZE.LARGE}
                             onPress={() => chooseOnce(startKeepingAll, keepAll)}
                             isLoading={isKeepingAll}

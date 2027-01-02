@@ -2352,6 +2352,7 @@ const translations = {
         expenseDuplicate: 'This expense has similar details to another one. Please review the duplicates to continue.',
         someDuplicatesArePaid: 'Some of these duplicates have been approved or paid already.',
         someDuplicatesAreUnavailable: "Some of these duplicates couldn't be loaded, so you can only keep all of them.",
+        archivedDuplicatesCannotBeMerged: "Some expenses are on archived reports in archived workspaces and can't be merged. You can keep all of them instead.",
         cardDuplicatesCannotBeMerged: "Card expenses can't be merged with each other, so you can only keep all of them.",
         keepCardDuplicate: "Card expenses can't be removed, so keep the card expense.",
         reviewDuplicates: 'Review duplicates',

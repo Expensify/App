@@ -2164,6 +2164,7 @@ const translations: TranslationDeepObject<typeof en> = {
         expenseDuplicate: 'Este gasto tiene detalles similares a otro. Por favor, revisa los duplicados para continuar.',
         someDuplicatesArePaid: 'Algunos de estos duplicados ya han sido aprobados o pagados.',
         someDuplicatesAreUnavailable: 'Algunos de estos duplicados no se pudieron cargar, así que solo puedes conservarlos todos.',
+        archivedDuplicatesCannotBeMerged: 'Algunos gastos están en informes archivados de espacios de trabajo archivados y no se pueden combinar. Puedes conservarlos todos en su lugar.',
         cardDuplicatesCannotBeMerged: 'Los gastos con tarjeta no se pueden combinar entre sí, así que solo puedes conservarlos todos.',
         keepCardDuplicate: 'Los gastos con tarjeta no se pueden eliminar, así que conserva el gasto con tarjeta.',
         reviewDuplicates: 'Revisar duplicados',

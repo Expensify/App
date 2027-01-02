@@ -3,6 +3,7 @@ import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeed
 import {showContextMenuForReport, useShowContextMenuActions, useShowContextMenuState} from '@components/ShowContextMenuContext';
 
 import {useCurrencyListActions} from '@hooks/useCurrencyList';
+import useDuplicateReportsStatus from '@hooks/useDuplicateReportsStatus';
 import useIsFSLabelMasked from '@hooks/useIsFSLabelMasked';
 import useLocalize from '@hooks/useLocalize';
 import useOnyx from '@hooks/useOnyx';
@@ -75,9 +76,11 @@ function TransactionPreview(props: TransactionPreviewProps) {
     // Get transaction violations for given transaction id from onyx, find duplicated transactions violations and get duplicates
     const allDuplicateIDs = violations?.find((violation) => violation.name === CONST.VIOLATIONS.DUPLICATED_TRANSACTION)?.data?.duplicates ?? [];
     const [allDuplicates] = useTransactionsByID(allDuplicateIDs);
+    const {hasArchivedReport} = useDuplicateReportsStatus(allDuplicates ?? [], transaction);
     const duplicates = removeSettledAndApprovedTransactions(allDuplicates ?? []);
     const sessionAccountID = session?.accountID;
-    const areThereDuplicates = allDuplicateIDs.length > 0 && duplicates.length > 0 && allDuplicateIDs.length === duplicates.length;
+    const isArchivedMergeBlocked = ownerAccountID === session?.accountID && hasArchivedReport;
+    const areThereDuplicates = allDuplicateIDs.length > 0 && duplicates.length > 0 && allDuplicateIDs.length === duplicates.length && !isArchivedMergeBlocked;
 
     // The label repeats the merchant and amount the card shows, so in a masked chat the card is named from its (masked) content instead
     const isLabelMasked = useIsFSLabelMasked();
@@ -99,8 +102,12 @@ function TransactionPreview(props: TransactionPreviewProps) {
         clearIOUError(chatReportID);
     };
 
-    const navigateToReviewFields = () =>
+    const navigateToReviewFields = () => {
+        if (isArchivedMergeBlocked) {
+            return;
+        }
         Navigation.navigate(getReviewNavigationRoute(Navigation.getActiveRoute(), route.params?.reportID, transaction, duplicates, policy, policyCategories, policyTags ?? {}, report));
+    };
 
     const transactionPreview = transaction;
 
