@@ -95,4 +95,18 @@ describe('EscapeHandler', () => {
         expect(Navigation.closeRHPFlow).toHaveBeenCalledWith(2);
         expect(Navigation.dismissModal).not.toHaveBeenCalled();
     });
+
+    it('closes only the attachment that is open above wide RHP screens', () => {
+        // Given an attachment opened from an expense, with wide RHP screens below it
+        mockGetRHPScreenCountToClose.mockReturnValue(2);
+        mockTopRouteName = SCREENS.REPORT_ATTACHMENTS;
+        render(<EscapeHandler />);
+
+        // When Escape is pressed
+        act(() => mockEscapeCallback?.());
+
+        // Then the RHP screens stay, because the user only sees the attachment close
+        expect(Navigation.dismissModal).toHaveBeenCalledTimes(1);
+        expect(Navigation.closeRHPFlow).not.toHaveBeenCalled();
+    });
 });

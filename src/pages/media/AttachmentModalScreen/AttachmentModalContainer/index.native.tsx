@@ -1,5 +1,7 @@
 import ScreenWrapper from '@components/ScreenWrapper';
 
+import useKeyboardShortcut from '@hooks/useKeyboardShortcut';
+
 import attachmentModalHandler from '@libs/AttachmentModalHandler';
 import Navigation from '@libs/Navigation/Navigation';
 import shouldEnableAttachmentModalKeyboardAvoidance from '@libs/shouldEnableAttachmentModalKeyboardAvoidance';
@@ -9,6 +11,8 @@ import AttachmentStateContextProvider from '@pages/media/AttachmentModalScreen/A
 import type {AttachmentModalOnCloseOptions} from '@pages/media/AttachmentModalScreen/AttachmentModalBaseContent/types';
 import AttachmentModalContext from '@pages/media/AttachmentModalScreen/AttachmentModalContext';
 import type {AttachmentModalScreenType} from '@pages/media/AttachmentModalScreen/types';
+
+import CONST from '@src/CONST';
 
 import {SafeString} from 'expensify-common';
 import React, {useContext, useEffect} from 'react';
@@ -43,6 +47,9 @@ function AttachmentModalContainer<Screen extends AttachmentModalScreenType>({con
             attachmentModalHandler.handleModalClose(close);
         }
     };
+
+    // Close the screen when the Escape key of a hardware keyboard is pressed
+    useKeyboardShortcut(CONST.KEYBOARD_SHORTCUTS.ESCAPE, () => closeScreen(), {shouldBubble: true});
 
     useEffect(() => {
         onShow?.();

@@ -16,6 +16,7 @@ import type {StackCardInterpolationProps} from '@react-navigation/stack';
 
 import type {EnterAnimation} from './useModalCardStyleInterpolator';
 
+import getAttachmentTransitionSpec from './getAttachmentTransitionSpec';
 import hideKeyboardOnSwipe from './hideKeyboardOnSwipe';
 import RHP_WEB_TRANSITION_SPEC, {getNarrowLayoutTransitionSpec} from './RHPTransitionSpec';
 import useModalCardStyleInterpolator from './useModalCardStyleInterpolator';
@@ -28,6 +29,7 @@ type RootNavigatorScreenOptions = {
     splitNavigator: PlatformStackNavigationOptions;
     fullScreen: PlatformStackNavigationOptions;
     fullScreenTabPage: PlatformStackNavigationOptions;
+    attachmentScreen: PlatformStackNavigationOptions;
 };
 
 const commonScreenOptions: PlatformStackNavigationOptions = {
@@ -129,6 +131,19 @@ const useRootNavigatorScreenOptions = () => {
             web: {
                 cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: {kind: 'none'}, applySidePanelOffset: true}),
                 cardStyle: shouldUseNarrowLayout ? StyleUtils.getStyleWithEnvSafeAreaPadding(StyleUtils.getNavigationModalCardStyle()) : {...themeStyles.h100, width: '100%'},
+            },
+        },
+        attachmentScreen: {
+            headerShown: false,
+            web: {
+                presentation: Presentation.TRANSPARENT_MODAL,
+                // The attachment draws its own backdrop
+                cardOverlayEnabled: false,
+                // Keeps the screen as high as the window. Without it a tall attachment, for example a video, pushes the Send button below the edge.
+                cardStyle: StyleUtils.getNavigationModalCardStyle(),
+                // The attachment moves by itself (see useAttachmentTransitionStyle)
+                cardStyleInterpolator: (props: StackCardInterpolationProps) => modalCardStyleInterpolator({props, enter: {kind: 'none'}}),
+                transitionSpec: getAttachmentTransitionSpec(shouldUseNarrowLayout),
             },
         },
     } satisfies RootNavigatorScreenOptions;

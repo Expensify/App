@@ -4,6 +4,7 @@ import useOnyx from '@hooks/useOnyx';
 
 import KeyboardShortcut from '@libs/KeyboardShortcut';
 import getActiveTabName from '@libs/Navigation/helpers/getActiveTabName';
+import {isAttachmentScreenName} from '@libs/Navigation/helpers/isNavigatorName';
 import isSideModalNavigator from '@libs/Navigation/helpers/isSideModalNavigator';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import type {NavigationRoute} from '@libs/Navigation/types';
@@ -64,6 +65,14 @@ function EscapeHandler() {
                     return;
                 }
 
+                const topmostRootRoute = navigationRef.getRootState()?.routes.at(-1);
+
+                // An attachment can be open above the RHP, so it closes before the RHP screens below it.
+                if (isAttachmentScreenName(topmostRootRoute?.name)) {
+                    Navigation.dismissModal();
+                    return;
+                }
+
                 const rhpScreenCountToClose = getRHPScreenCountToClose();
                 if (rhpScreenCountToClose > 0) {
                     Navigation.closeRHPFlow(rhpScreenCountToClose);
@@ -85,7 +94,6 @@ function EscapeHandler() {
                     return;
                 }
 
-                const topmostRootRoute = navigationRef.getRootState()?.routes.at(-1);
                 const isFocusedOnWorkspaceTab =
                     topmostRootRoute?.name === NAVIGATORS.TAB_NAVIGATOR && getActiveTabName(topmostRootRoute as NavigationRoute) === NAVIGATORS.WORKSPACE_NAVIGATOR;
                 if (isFocusedOnWorkspaceTab) {

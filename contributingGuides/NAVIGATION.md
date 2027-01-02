@@ -1791,6 +1791,22 @@ It is worth mentioning that during refresh on any screen, the `OnboardingModalNa
 > [!NOTE]
 > There are more modal navigators in the application, this section only describes those that contain many screens and are displayed quite often.
 
+### Draw the content of a modal screen in the screen
+
+A screen must not render only a `Modal` component. The `Modal` sits above its own empty screen, so there are two things to close. The browser's Back button closes only the screen, and the `Modal` stays in place until the screen's closing animation ends.
+
+Instead, give the screen the `transparentModal` presentation and draw the content in the screen:
+
+-   Use `DismissibleBackdrop` for the backdrop. It closes the screen when the backdrop or Escape is pressed.
+-   Use `styles.getFullSizeModalCard()` for a card that fills the window on a narrow layout and has margins on a wide one, or `CenteredModalLayout` for a card that is as big as its content.
+-   Use `ScreenWrapper` inside a full size card. It adds the safe area paddings and traps the focus. `CenteredModalLayout` already traps it.
+-   The stack starts the opening animation of a screen after the screen has rendered, and the screen's animation ignores a close until the opening has ended. If the content takes long to render, animate the content itself. See `useAttachmentTransitionStyle`.
+-   Set `role={CONST.ROLE.DIALOG}` and `aria-modal` on the card, because the screen doesn't add them.
+-   Register the screen with `setCloseModalScreen()`, so `Modal.close()` closes it before the search, another panel or a notification opens a page.
+-   The side panel is above all screens. If the content can be opened from the side panel, hide the panel while the screen is open, but keep it mounted. See `isCoveredByAttachment` in `SidePanelModal`.
+
+`AttachmentModalContainer` and `DynamicCardAuthenticationPage` are examples. The `Modal` component is still the right choice for content that opens on top of a page without its own URL, such as menus and confirmations.
+
 # API Reference
 
 The Navigation API provides several methods for handling navigation within the application. Each method serves a specific purpose and has its own set of parameters and use cases.

@@ -58,7 +58,7 @@ function DynamicCardAuthenticationPage({route}: DynamicCardAuthenticationPagePro
 
     return (
         <DismissibleBackdrop onDismiss={onClose}>
-            <View style={styles.getCardAuthenticationModalInnerView(shouldUseNarrowLayout)}>
+            <View style={styles.getFullSizeModalCard(shouldUseNarrowLayout)}>
                 <ScreenWrapper
                     includePaddingTop={shouldUseNarrowLayout}
                     includeSafeAreaPaddingBottom={false}

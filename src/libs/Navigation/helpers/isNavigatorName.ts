@@ -24,6 +24,19 @@ const MODAL_NAVIGATORS_SET = new Set<string>([
     NAVIGATORS.SHARE_MODAL_NAVIGATOR,
     NAVIGATORS.TEST_TOOLS_MODAL_NAVIGATOR,
 ]);
+// Root screens that show an attachment above the current page
+const ATTACHMENT_SCREENS_SET = new Set<string>([
+    SCREENS.REPORT_ATTACHMENTS,
+    SCREENS.REPORT_ADD_ATTACHMENT,
+    SCREENS.REPORT_AVATAR,
+    SCREENS.DYNAMIC_PROFILE_AVATAR,
+    SCREENS.WORKSPACE_AVATAR,
+    SCREENS.WORKSPACE_DOCUMENT,
+    SCREENS.BILLING_RECEIPT,
+    SCREENS.TRANSACTION_RECEIPT,
+    SCREENS.MONEY_REQUEST.RECEIPT_PREVIEW,
+    SCREENS.MONEY_REQUEST.ODOMETER_PREVIEW,
+]);
 const PRE_MOUNT_BUFFER_HOSTS_SET = new Set<string>([NAVIGATORS.RIGHT_MODAL_NAVIGATOR, NAVIGATORS.SHARE_MODAL_NAVIGATOR]);
 const SIDEBARS_SET = new Set(Object.values(SPLIT_TO_SIDEBAR));
 const ONBOARDING_SCREENS_SET = new Set(Object.values(SCREENS.ONBOARDING));
@@ -64,6 +77,10 @@ function isModalNavigatorName(screen: string | undefined) {
     return checkIfScreenHasMatchingNameToSetValues(screen, MODAL_NAVIGATORS_SET);
 }
 
+function isAttachmentScreenName(screen: string | undefined) {
+    return checkIfScreenHasMatchingNameToSetValues(screen, ATTACHMENT_SCREENS_SET);
+}
+
 function isSidebarScreenName(screen: string | undefined) {
     return checkIfScreenHasMatchingNameToSetValues<SplitNavigatorSidebarScreen>(screen, SIDEBARS_SET);
 }
@@ -72,4 +89,13 @@ function isWorkspaceNavigatorRouteName(screen: string | undefined) {
     return checkIfScreenHasMatchingNameToSetValues<WorkspaceNavigatorRouteName>(screen, WORKSPACES_TAB_SET);
 }
 
-export {isFullScreenName, isModalNavigatorName, isOnboardingFlowName, isPreMountBufferHostName, isSidebarScreenName, isSplitNavigatorName, isWorkspaceNavigatorRouteName};
+export {
+    isAttachmentScreenName,
+    isFullScreenName,
+    isModalNavigatorName,
+    isOnboardingFlowName,
+    isPreMountBufferHostName,
+    isSidebarScreenName,
+    isSplitNavigatorName,
+    isWorkspaceNavigatorRouteName,
+};

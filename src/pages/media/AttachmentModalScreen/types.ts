@@ -11,8 +11,6 @@ type AttachmentModalContainerModalProps = {
 
     /** Callback to fire when the modal is closed */
     onClose?: () => void;
-
-    shouldHandleNavigationBack?: boolean;
 };
 
 type AttachmentModalScreenType =
