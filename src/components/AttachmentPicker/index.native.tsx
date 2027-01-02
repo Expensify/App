@@ -559,6 +559,7 @@ function AttachmentPicker({
         close();
     };
 
+    // On iOS, the picker can fail to open if the popover is still dismissing.
     const launchPendingPicker = () => {
         const item = pickerRequest.current;
         if (!item || item === 'active') {
@@ -618,6 +619,7 @@ function AttachmentPicker({
         <>
             <Popover
                 onClose={() => {
+                    // A late popover close must not cancel the active picker.
                     if (pickerRequest.current === 'active') {
                         return;
                     }
