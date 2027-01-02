@@ -56,7 +56,7 @@ type ColumnStyleKey =
     | typeof CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION;
 
 type BaseListItemHeaderProps<TItem extends ListItem> = {
-    item: BaseGroupListItemType;
+    item: BaseGroupListItemType & TItem;
 
     /** The display name to show for this group */
     displayName: string;
@@ -67,7 +67,7 @@ type BaseListItemHeaderProps<TItem extends ListItem> = {
     /** The column style key for sizing (e.g., CATEGORY, MERCHANT) */
     columnStyleKey: ColumnStyleKey;
 
-    onCheckboxPress?: (item: TItem) => void;
+    onCheckboxPress?: (item: BaseGroupListItemType) => void;
 
     /** Whether this section items disabled for selection */
     isDisabled?: boolean | null;
@@ -90,11 +90,7 @@ type BaseListItemHeaderProps<TItem extends ListItem> = {
     columns?: SearchColumnType[];
 };
 
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function BaseListItemHeaderImpl({
+function BaseListItemHeader<TItem extends ListItem>({
     item,
     displayName,
     groupColumnKey,
@@ -107,7 +103,7 @@ function BaseListItemHeaderImpl({
     isExpanded,
     onDownArrowClick,
     columns,
-}: BaseListItemHeaderProps<ListItem>) {
+}: BaseListItemHeaderProps<TItem>) {
     const styles = useThemeStyles();
     const StyleUtils = useStyleUtils();
     const {isLargeScreenWidth} = useResponsiveLayout();
@@ -156,7 +152,7 @@ function BaseListItemHeaderImpl({
                 <View style={[styles.flexRow, styles.alignItemsCenter, styles.mnh40, styles.flex1, styles.gap3, isLargeScreenWidth && styles.alignSelfStretch]}>
                     {!!canSelectMultiple && (
                         <TableCheckbox
-                            onPress={() => onCheckboxPress?.(item as ListItem)}
+                            onPress={() => onCheckboxPress?.(item)}
                             isChecked={isSelectAllChecked}
                             isIndeterminate={isIndeterminate}
                             disabled={!!isDisabled || item.isDisabledCheckbox}
@@ -194,10 +190,6 @@ function BaseListItemHeaderImpl({
             </View>
         </View>
     );
-}
-
-function BaseListItemHeader<TItem extends ListItem>(props: BaseListItemHeaderProps<TItem>) {
-    return <BaseListItemHeaderImpl {...(props as BaseListItemHeaderProps<ListItem>)} />;
 }
 
 export default BaseListItemHeader;

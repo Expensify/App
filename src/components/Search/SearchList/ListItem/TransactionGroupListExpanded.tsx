@@ -5,7 +5,6 @@ import {PressableWithFeedback} from '@components/Pressable';
 import ScrollView from '@components/ScrollView';
 import {useSyncedHorizontalScroll} from '@components/Search/hooks/useSyncedHorizontalScroll';
 import SearchTableHeader from '@components/Search/SearchTableHeader';
-import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 import {useWideRHPActions} from '@components/WideRHPContextProvider';
 
@@ -42,7 +41,6 @@ import {columnsSelector} from '@src/selectors/AdvancedSearchFiltersForm';
 import {hasCompletedGuidedSetupFlowSelector, hasSeenTourSelector} from '@src/selectors/Onboarding';
 import {personalDetailsListSelector} from '@src/selectors/PersonalDetails';
 import {fullPolicySnapshotLastModifiedByPolicyIDSelector} from '@src/selectors/Policy';
-import type * as OnyxTypes from '@src/types/onyx';
 
 import React from 'react';
 import {View} from 'react-native';
@@ -52,11 +50,7 @@ import type {TransactionGroupListExpandedProps, TransactionListItemType} from '.
 import ExpandedTransactionItemRow from './ExpandedTransactionItemRow';
 import getGroupShowMoreState from './getGroupShowMoreState';
 
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function TransactionGroupListExpandedImpl({
+function TransactionGroupListExpanded({
     transactionsQueryJSON,
     showTooltip,
     canSelectMultiple,
@@ -81,7 +75,7 @@ function TransactionGroupListExpandedImpl({
     onUndelete,
     hideSearchTableHeader,
     syncScrollKey,
-}: TransactionGroupListExpandedProps<ListItem>) {
+}: TransactionGroupListExpandedProps) {
     const theme = useTheme();
     const styles = useThemeStyles();
     const {windowWidth} = useWindowDimensions();
@@ -171,7 +165,6 @@ function TransactionGroupListExpandedImpl({
     const {scrollViewRef: horizontalScrollViewRef, syncProps: horizontalSyncProps} = useSyncedHorizontalScroll(syncScrollKey, shouldScrollHorizontally);
 
     const {markReportRHPWidth} = useWideRHPActions();
-    const selectRow = onSelectRow as (item: ListItem, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent, rowPersonalDetails?: OnyxTypes.PersonalDetailsList) => void;
     const openReportInRHP = (transactionItem: TransactionListItemType, event?: ModifiedMouseEvent) => {
         const backTo = Navigation.getActiveRoute();
         const reportID = getReportIDForTransaction(transactionItem, transactionItem?.reportAction?.childReportID);
@@ -230,7 +223,7 @@ function TransactionGroupListExpandedImpl({
 
         // The arrow navigation in RHP is only allowed for group-by:reports
         if (!isExpenseReportType) {
-            selectRow(transactionItem as ListItem, true, event, personalDetails);
+            onSelectRow(transactionItem, true, event, personalDetails);
             return;
         }
 
@@ -278,7 +271,7 @@ function TransactionGroupListExpandedImpl({
 
         // A deleted transaction has no report to open, so a row press toggles its selection instead of dead-ending in navigation.
         if (isMobileSelectionModeEnabled || isDeletedTransaction(transaction) || isTransactionPendingDelete(transaction)) {
-            onSelectionButtonPress?.(transaction as ListItem);
+            onSelectionButtonPress?.(transaction);
             return;
         }
         openReportInRHP(transaction, event);
@@ -390,7 +383,7 @@ function TransactionGroupListExpandedImpl({
                                     shouldUseNarrowLayout={!isLargeScreenWidth}
                                     shouldShowCheckbox={!!canSelectMultiple}
                                     checkboxSentryLabel={CONST.SENTRY_LABEL.SEARCH.EXPANDED_TRANSACTION_ROW_CHECKBOX}
-                                    onCheckboxPress={(_transactionID, shiftKey) => onSelectionButtonPress?.(transaction as ListItem, undefined, shiftKey)}
+                                    onCheckboxPress={(_transactionID, shiftKey) => onSelectionButtonPress?.(transaction, undefined, shiftKey)}
                                     columns={currentColumns}
                                     onButtonPress={(event) => handleButtonPress(transaction, event)}
                                     style={[styles.noBorderRadius, isLargeScreenWidth ? styles.ph3 : styles.p4, styles.flex1]}
@@ -448,10 +441,6 @@ function TransactionGroupListExpandedImpl({
     ) : (
         content
     );
-}
-
-function TransactionGroupListExpanded<TItem extends ListItem>(props: TransactionGroupListExpandedProps<TItem>) {
-    return <TransactionGroupListExpandedImpl {...(props as TransactionGroupListExpandedProps<ListItem>)} />;
 }
 
 export default TransactionGroupListExpanded;

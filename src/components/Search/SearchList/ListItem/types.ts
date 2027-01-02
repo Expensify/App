@@ -11,6 +11,7 @@ import type {
     CardList,
     LastPaymentMethod,
     PersonalDetails,
+    PersonalDetailsList,
     Policy,
     PolicyTagLists,
     Report,
@@ -649,10 +650,13 @@ type TransactionGroupListItemProps<TItem extends ListItem> = ListItemProps<TItem
         onToggle: () => void;
     };
 
-type TransactionGroupListExpandedProps<TItem extends ListItem> = Pick<
-    TransactionGroupListItemProps<TItem>,
-    'showTooltip' | 'canSelectMultiple' | 'onSelectionButtonPress' | 'columns' | 'groupBy' | 'accountID' | 'onSelectRow' | 'nonPersonalAndWorkspaceCards' | 'onUndelete'
+type TransactionGroupListExpandedProps = Pick<
+    TransactionGroupListItemProps<TransactionListItemType>,
+    'showTooltip' | 'canSelectMultiple' | 'onSelectionButtonPress' | 'columns' | 'groupBy' | 'accountID' | 'nonPersonalAndWorkspaceCards' | 'onUndelete'
 > & {
+    /** Called with the expense row that was opened, and the personal details loaded for the group's expenses */
+    onSelectRow: (item: TransactionListItemType, shouldSetOptimisticPreviewData?: boolean, event?: ModifiedMouseEvent, rowPersonalDetails?: PersonalDetailsList) => void;
+
     /** Whether the network is offline */
     isOffline?: boolean;
     violations?: Record<string, TransactionViolations | undefined> | undefined;

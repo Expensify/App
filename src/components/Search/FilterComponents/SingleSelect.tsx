@@ -50,11 +50,7 @@ type SingleSelectProps<T> = SearchFilterCommonProps<SingleSelectItem<T> | undefi
     headerHeight?: number;
 };
 
-/**
- * Non-generic implementation so OXC's React Compiler can memoize the component.
- * OXC bails on type params inside components ("Unsupported declaration type for hoisting").
- */
-function SingleSelectImpl({
+function SingleSelect<T extends string>({
     value,
     items,
     isSearchable,
@@ -72,7 +68,7 @@ function SingleSelectImpl({
     footer,
     allowDeselect,
     onChange,
-}: SingleSelectProps<string>) {
+}: SingleSelectProps<T>) {
     const {translate} = useLocalize();
     const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const styles = useThemeStyles();
@@ -173,10 +169,6 @@ function SingleSelectImpl({
             </Activity>
         </ListFilterWrapper>
     );
-}
-
-function SingleSelect<T extends string>(props: SingleSelectProps<T>) {
-    return <SingleSelectImpl {...(props as SingleSelectProps<string>)} />;
 }
 
 export type {SingleSelectItem};

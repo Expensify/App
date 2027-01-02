@@ -9,8 +9,9 @@ import type {TransactionViolationGroupListItemType} from './types';
 
 import BaseListItemHeader from './BaseListItemHeader';
 
-type ViolationListItemHeaderProps<TItem extends ListItem> = Omit<BaseListItemHeaderProps<TItem>, 'item' | 'displayName' | 'groupColumnKey' | 'columnStyleKey'> & {
+type ViolationListItemHeaderProps<TItem extends ListItem> = Omit<BaseListItemHeaderProps<TItem>, 'item' | 'displayName' | 'groupColumnKey' | 'columnStyleKey' | 'onCheckboxPress'> & {
     violation: TransactionViolationGroupListItemType;
+    onCheckboxPress?: (item: TransactionViolationGroupListItemType) => void;
 };
 
 function ViolationListItemHeader<TItem extends ListItem>({
@@ -30,7 +31,7 @@ function ViolationListItemHeader<TItem extends ListItem>({
             displayName={violationItem.formattedViolation}
             groupColumnKey={CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION}
             columnStyleKey={CONST.SEARCH.TABLE_COLUMNS.GROUP_VIOLATION}
-            onCheckboxPress={onCheckboxPress}
+            onCheckboxPress={() => onCheckboxPress?.(violationItem)}
             isDisabled={isDisabled}
             canSelectMultiple={canSelectMultiple}
             isSelectAllChecked={isSelectAllChecked}
