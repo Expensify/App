@@ -1,9 +1,11 @@
+import getPlatform from '@libs/getPlatform';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import Navigation from '@libs/Navigation/Navigation';
 import navigationRef from '@libs/Navigation/navigationRef';
 import TransitionTracker from '@libs/Navigation/TransitionTracker';
 import {isPendingDeletePolicy, shouldShowPolicy as shouldShowPolicyUtil} from '@libs/PolicyUtils';
 
+import CONST from '@src/CONST';
 import NAVIGATORS from '@src/NAVIGATORS';
 import ROUTES from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
@@ -16,10 +18,12 @@ import {findFocusedRoute, StackActions, TabActions} from '@react-navigation/nati
 
 import getActiveTabName from './getActiveTabName';
 import {saveWorkspacesTabPathToSessionStorage} from './lastVisitedTabPathUtils';
+import {markWorkspaceOpen} from './workspaceOpenDiagnostics';
 
 type RouteType = NavigationState['routes'][number] | PartialState<NavigationState>['routes'][number];
 
 function jumpToWorkspacesTab(tabNavStateKey: string) {
+    markWorkspaceOpen('jump');
     navigationRef.dispatch({
         ...TabActions.jumpTo(NAVIGATORS.WORKSPACE_NAVIGATOR),
         target: tabNavStateKey,
@@ -89,6 +93,11 @@ const navigateToWorkspacesPage = ({currentUserLogin, shouldUseNarrowLayout, poli
             if (policy?.id && existingTabNavStateKey) {
                 const focusedWorkspaceSplitRouteName = lastWorkspacesTabNavigatorRoute.state ? findFocusedRoute(lastWorkspacesTabNavigatorRoute.state)?.name : undefined;
                 const isOnWorkspaceInitial = focusedWorkspaceSplitRouteName === SCREENS.WORKSPACE.INITIAL;
+                if (isOnWorkspaceInitial) {
+                    markWorkspaceOpen('menu');
+                } else {
+                    markWorkspaceOpen(focusedWorkspaceSplitRouteName === SCREENS.WORKSPACE.MEMBERS ? 'members' : 'otherPage');
+                }
                 // On narrow layouts, navigating with the bottom tab bar must always land on a page that still
                 // displays that tab bar. Workspace sub-pages (Travel, Members, Workflows, Accounting, ...) hide
                 // it, so restoring one here would switch the tab and hide the tab bar in a single action.
@@ -96,16 +105,22 @@ const navigateToWorkspacesPage = ({currentUserLogin, shouldUseNarrowLayout, poli
                 // last visited sub-page.
                 if (shouldUseNarrowLayout && !isOnWorkspaceInitial) {
                     if (lastWorkspacesTabNavigatorRoute.state?.key) {
-                        // Live state: pop the workspace split to WorkspaceInitialPage while the tab is
-                        // still hidden, then jump to the tab. Resetting first prevents any sub-page from
-                        // flashing before WorkspaceInitialPage appears.
+                        // WorkspaceSplitNavigator disables the hidden page's closing animation on web.
+                        // Native still needs to finish the pop before the tab can be shown.
+                        markWorkspaceOpen('pop');
                         navigationRef.dispatch({...StackActions.popToTop(), target: lastWorkspacesTabNavigatorRoute.state.key});
+                        if (getPlatform() === CONST.PLATFORM.WEB) {
+                            jumpToWorkspacesTab(existingTabNavStateKey);
+                            return;
+                        }
+                        markWorkspaceOpen('wait');
                         TransitionTracker.runAfterTransitions({callback: () => jumpToWorkspacesTab(existingTabNavStateKey), waitForUpcomingTransition: true});
                         return;
                     }
                     // Session-storage state: the WorkspaceSplitNavigator isn't mounted yet, so we can't
                     // dispatch popToTop. Overwrite the saved path with the workspace-initial URL so
                     // WorkspaceRouter/SplitRouter rehydrate to just WORKSPACE_INITIAL when they mount.
+                    markWorkspaceOpen('savedPath');
                     saveWorkspacesTabPathToSessionStorage(ROUTES.WORKSPACE_INITIAL.getRoute(policy.id));
                 }
                 jumpToWorkspacesTab(existingTabNavStateKey);

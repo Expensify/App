@@ -1,3 +1,4 @@
+import getPlatform from '@libs/getPlatform';
 import interceptAnonymousUser from '@libs/interceptAnonymousUser';
 import navigateToWorkspacesPage from '@libs/Navigation/helpers/navigateToWorkspacesPage';
 import Navigation from '@libs/Navigation/Navigation';
@@ -18,15 +19,13 @@ import {StackActions, TabActions} from '@react-navigation/native';
 import createRandomPolicy from '../utils/collections/policies';
 import createMock from '../utils/createMock';
 
+jest.mock('@libs/getPlatform', () => jest.fn());
 jest.mock('@libs/Navigation/navigationRef');
 jest.mock('@libs/Navigation/Navigation');
 jest.mock('@libs/Navigation/TransitionTracker', () => ({
     __esModule: true,
     default: {
-        runAfterTransitions: jest.fn(({callback}: {callback: () => void}) => {
-            callback();
-            return {cancel: () => {}};
-        }),
+        runAfterTransitions: jest.fn(),
         startTransition: jest.fn(),
         endTransition: jest.fn(),
     },
@@ -108,13 +107,16 @@ describe('navigateToWorkspacesPage', () => {
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
-    it('pops workspace split to root then jumps to tab on narrow layout when a sub-page is focused (no flicker)', () => {
+    it.each([CONST.PLATFORM.WEB, CONST.PLATFORM.IOS, CONST.PLATFORM.ANDROID])('restores the menu from Members on narrow %s without waiting for a hidden web animation', (platform) => {
+        // Given a workspace left on Members, hold any transition callback until the animation finishes.
+        jest.mocked(getPlatform).mockReturnValue(platform);
         jest.mocked(PolicyUtils.shouldShowPolicy).mockReturnValue(true);
         jest.mocked(PolicyUtils.isPendingDeletePolicy).mockReturnValue(false);
         mockIntercept();
 
         const WORKSPACE_SPLIT_STATE_KEY = 'workspace-split-state-key-456';
 
+        // When the user taps Workspaces from another tab
         navigateToWorkspacesPage({
             ...baseParams,
             shouldUseNarrowLayout: true,
@@ -129,9 +131,17 @@ describe('navigateToWorkspacesPage', () => {
             },
         });
 
+        // Then the reset precedes the tab switch, and only native waits for its closing animation.
         expect(mockedDispatch).toHaveBeenNthCalledWith(1, {...StackActions.popToTop(), target: WORKSPACE_SPLIT_STATE_KEY});
+        if (platform === CONST.PLATFORM.WEB) {
+            expect(TransitionTracker.runAfterTransitions).not.toHaveBeenCalled();
+        } else {
+            expect(mockedDispatch).toHaveBeenCalledTimes(1);
+            expect(TransitionTracker.runAfterTransitions).toHaveBeenCalledWith(expect.objectContaining({waitForUpcomingTransition: true}));
+            jest.mocked(TransitionTracker.runAfterTransitions).mock.calls.at(0)?.[0].callback();
+        }
+        expect(mockedDispatch).toHaveBeenCalledTimes(2);
         expect(mockedDispatch).toHaveBeenNthCalledWith(2, {...TabActions.jumpTo(NAVIGATORS.WORKSPACE_NAVIGATOR), target: TAB_NAV_STATE_KEY});
-        expect(TransitionTracker.runAfterTransitions).toHaveBeenCalledWith(expect.objectContaining({waitForUpcomingTransition: true}));
         expect(Navigation.navigate).not.toHaveBeenCalled();
     });
 
