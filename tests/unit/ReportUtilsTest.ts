@@ -697,7 +697,9 @@ describe('ReportUtils', () => {
             jest.mocked(Navigation.goBack).mockClear();
 
             // When the reader taps the parent message, navigation must carry its link back to the parent.
-            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, currentUserAccountID, {'1234': {'5678': true}});
+            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, currentUserAccountID, undefined, {
+                '1234': {'5678': true},
+            });
 
             // Then the parent can position and highlight the message instead of restoring an unrelated viewport.
             expect(Navigation.goBack).toHaveBeenLastCalledWith(ROUTES.REPORT_WITH_ID.getRoute('1234', '5678'));
@@ -710,7 +712,9 @@ describe('ReportUtils', () => {
             jest.mocked(Navigation.goBack).mockClear();
 
             // When the reader returns from its thread.
-            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, currentUserAccountID, {'1234': {'5678': false}});
+            navigateToLinkedReportAction({report: parentReport, reportAction: parentAction, shouldDisplayNewMarker: false}, false, true, currentUserAccountID, undefined, {
+                '1234': {'5678': false},
+            });
 
             // Then the ordinary report remains reachable without targeting a message it cannot display.
             expect(Navigation.goBack).toHaveBeenCalledTimes(1);
@@ -720,7 +724,7 @@ describe('ReportUtils', () => {
         it('opens the parent chat at a whisper for the account it is whispered to', () => {
             // Given a thread whose parent action is a whisper to one account
             // When that account opens the parent action
-            navigateToLinkedReportAction(ancestor, false, true, WHISPER_TARGET_ACCOUNT_ID);
+            navigateToLinkedReportAction(ancestor, false, true, WHISPER_TARGET_ACCOUNT_ID, undefined);
 
             // Then the parent chat opens scrolled to the whisper
             expect(Navigation.goBack).toHaveBeenCalledWith(linkedActionRoute);
@@ -729,7 +733,7 @@ describe('ReportUtils', () => {
         it('opens the parent chat without scrolling to a whisper for an account it is not whispered to', () => {
             // Given a thread whose parent action is a whisper to one account
             // When another account opens the parent action
-            navigateToLinkedReportAction(ancestor, false, true, WHISPER_TARGET_ACCOUNT_ID + 1);
+            navigateToLinkedReportAction(ancestor, false, true, WHISPER_TARGET_ACCOUNT_ID + 1, undefined);
 
             // Then the parent chat opens without scrolling to the whisper, because that account cannot see it
             expect(Navigation.goBack).toHaveBeenCalledWith(ROUTES.REPORT_WITH_ID.getRoute(REPORT_ID));
