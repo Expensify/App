@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- rule triggers and actions are keyed by their numeric position */
+/* eslint-disable hosted/naming-convention -- rule triggers and actions are keyed by their numeric position */
 import {act, renderHook} from '@testing-library/react-native';
 
 import usePolicyApprovalRules from '@hooks/usePolicyApprovalRules';

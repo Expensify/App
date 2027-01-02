@@ -40,6 +40,7 @@ function AttachmentModalContextProvider({children}: ChildrenProps) {
         currentAttachment.current = attachmentProps;
     };
     const getCurrentAttachment = <Route extends AttachmentModalScreenType, RouteParams extends AttachmentModalScreenParams<Route> = AttachmentModalScreenParams<Route>>() =>
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- One shared ref stores params for multiple AttachmentModalScreenType routes under the base params type, so reading back route-specific RouteParams requires a cast
         currentAttachment.current as RouteParams | undefined;
     const contextValue = {
         isAttachmentHidden: (reportActionID: string) => hiddenAttachments.current[reportActionID],

@@ -26647,7 +26647,7 @@ async function isAuthorizedViaLinkedIssues(prBody, actor) {
       const { data: issue2 } = await GithubUtils_default.octokit.issues.get({
         owner,
         repo,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         issue_number: number
       });
       if (issue2.assignees?.some((assignee) => assignee.login?.toLowerCase() === actor.toLowerCase())) {
@@ -26677,7 +26677,7 @@ async function isAuthorizedContributor({ prNumber, actor, actorAssociation, repo
   const { data: pr } = await GithubUtils_default.octokit.pulls.get({
     owner: repoOwner,
     repo: repoName,
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     pull_number: prNumber
   });
   const prBody = pr.body ?? "";

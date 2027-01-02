@@ -77,7 +77,7 @@ const categoriesWithoutGLCode: PolicyCategories = {
 };
 
 const categoriesWithGLCode: PolicyCategories = {
-    // eslint-disable-next-line @typescript-eslint/naming-convention
+    // eslint-disable-next-line hosted/naming-convention
     Travel: {name: 'Travel', enabled: true, 'GL Code': '6000'},
 };
 
@@ -86,7 +86,7 @@ const buildTagLists = (glCode?: string): PolicyTagLists => ({
         name: 'Department',
         required: false,
         orderWeight: 0,
-        // eslint-disable-next-line @typescript-eslint/naming-convention
+        // eslint-disable-next-line hosted/naming-convention
         tags: {Engineering: {name: 'Engineering', enabled: true, 'GL Code': glCode}},
     },
 });

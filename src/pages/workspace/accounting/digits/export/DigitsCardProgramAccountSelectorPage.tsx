@@ -7,6 +7,7 @@ import type {ListItem} from '@components/SelectionList/types';
 import SelectionScreen from '@components/SelectionScreen';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCardFeeds from '@hooks/useCardFeeds';
 import useCardsLists from '@hooks/useCardsLists';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
@@ -103,6 +104,11 @@ function DigitsCardProgramAccountSelectorPage({
         />
     );
 
+    const isSelectionChanged = (row: AccountListItem) => {
+        const savedAccountID = feedKey ? digitsConfig?.export?.cardProgramAccounts?.[feedKey] : undefined;
+        return row.value === defaultAccountID ? !!savedAccountID : row.value !== savedAccountID;
+    };
+
     const selectCardProgramAccount = (item: AccountListItem) => {
         if (policyID && feedKey) {
             // Choosing the default stores no account for the feed, so the backend removes the feed's entry and the feed
@@ -110,13 +116,14 @@ function DigitsCardProgramAccountSelectorPage({
             // the one shown, so it also clears a feed account that happens to equal the default.
             const savedAccountID = digitsConfig?.export?.cardProgramAccounts?.[feedKey];
             const isChoosingDefault = item.value === defaultAccountID;
-            const hasChanged = isChoosingDefault ? !!savedAccountID : item.value !== savedAccountID;
-            if (hasChanged) {
+            if (isSelectionChanged(item)) {
                 updateDigitsCardProgramAccount(policyID, feedKey, isChoosingDefault ? '' : item.value, savedAccountID);
             }
         }
         Navigation.goBack(backPath);
     };
+
+    const draft = useAccountingSelectionDraft(filteredData, selectCardProgramAccount, sortedData, isSelectionChanged);
 
     return (
         <SelectionScreen
@@ -125,14 +132,14 @@ function DigitsCardProgramAccountSelectorPage({
             featureName={CONST.POLICY.MORE_FEATURES.ARE_CONNECTIONS_ENABLED}
             displayName="DigitsCardProgramAccountSelectorPage"
             headerTitleAlreadyTranslated={title}
-            data={filteredData}
+            data={draft.data}
             textInputOptions={textInputOptions}
             shouldBeBlocked={!hasActiveCards}
             headerContent={headerContent}
             listEmptyContent={listEmptyContent}
             shouldShowListEmptyContent={!textInputOptions.value}
-            onSelectRow={selectCardProgramAccount}
-            shouldSingleExecuteRowSelect
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedOptionKey={cardProgramAccountID}
             onBackButtonPress={() => Navigation.goBack(backPath)}
             connectionName={CONST.POLICY.CONNECTIONS.NAME.DIGITS}

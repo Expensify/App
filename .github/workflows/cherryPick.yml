@@ -133,7 +133,8 @@ jobs:
 
       - name: Fetch history of relevant refs
         run: |
-          git fetch origin main ${{ inputs.TARGET }} --no-recurse-submodules --no-tags --shallow-exclude ${{ steps.getPreviousVersion.outputs.PREVIOUS_VERSION }}
+          # See "Fast fetch" in .github/workflows/README.md for the setting. Back to a minor release (x.y.0-0) is months of history, which needs the mirror's refs.
+          git ${{ !contains(steps.getPreviousVersion.outputs.PREVIOUS_VERSION, '.0-0') && '-c core.alternateRefsCommand=true' || '' }} fetch origin main ${{ inputs.TARGET }} --no-recurse-submodules --no-tags --shallow-exclude ${{ steps.getPreviousVersion.outputs.PREVIOUS_VERSION }}
           cd Mobile-Expensify
           git fetch origin main ${{ inputs.TARGET }} --no-recurse-submodules --no-tags --shallow-exclude ${{ steps.getPreviousVersion.outputs.PREVIOUS_VERSION }}
 

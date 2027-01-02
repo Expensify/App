@@ -50,8 +50,8 @@ describe('useFlatNavSections', () => {
         jest.clearAllMocks();
         jest.mocked(useSearchTypeMenuSectionsForNavigation).mockReturnValue(typeMenuSections);
         jest.mocked(useTodoCounts).mockReturnValue({
-            counts: {[SEARCH_KEYS.SUBMIT]: 0, [SEARCH_KEYS.APPROVE]: 4, [SEARCH_KEYS.PAY]: 0, [SEARCH_KEYS.EXPORT]: 0},
-            reportIDs: {[SEARCH_KEYS.SUBMIT]: [], [SEARCH_KEYS.APPROVE]: [], [SEARCH_KEYS.PAY]: [], [SEARCH_KEYS.EXPORT]: []},
+            counts: {[SEARCH_KEYS.SUBMIT]: 0, [SEARCH_KEYS.APPROVE]: 4, [SEARCH_KEYS.PAY]: 0, [SEARCH_KEYS.EXPORT]: 0, [SEARCH_KEYS.BILLS_APPROVE]: 0, [SEARCH_KEYS.BILLS_PAY]: 0},
+            reportIDs: {[SEARCH_KEYS.SUBMIT]: [], [SEARCH_KEYS.APPROVE]: [], [SEARCH_KEYS.PAY]: [], [SEARCH_KEYS.EXPORT]: [], [SEARCH_KEYS.BILLS_APPROVE]: [], [SEARCH_KEYS.BILLS_PAY]: []},
         });
         jest.mocked(useFlatNavSavedSearchItems).mockReturnValue([savedSearchItem]);
     });

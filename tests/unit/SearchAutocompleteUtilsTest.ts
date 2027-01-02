@@ -64,11 +64,11 @@ describe('SearchAutocompleteUtils', () => {
     describe('parseForLiveMarkdown', () => {
         const currentUserName = 'currentuser@example.com';
         const mockSubstitutionMap: SubstitutionMap = {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'in:123456': 'Office Chat',
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'from:john@example.com': 'John Doe',
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             'policyID:ABC123': 'Test Policy',
         };
 
@@ -323,6 +323,17 @@ describe('SearchAutocompleteUtils', () => {
             ]);
         });
 
+        it('should highlight APPROVAL_CHANGE filter only with a known approval change', () => {
+            // Given an approval change filter with a known value and one with an unknown value
+            // When each is parsed for highlighting
+            const validResult = parseForLiveMarkdown('approval-change:bypass', currentUserName, mockSubstitutionMap, mockKnownValues);
+            const invalidResult = parseForLiveMarkdown('approval-change:invalid', currentUserName, mockSubstitutionMap, mockKnownValues);
+
+            // Then only the known value is highlighted, so a typo shows as plain text
+            expect(validResult).toEqual([{start: 16, type: 'mention-user', length: 6}]);
+            expect(invalidResult).toEqual([]);
+        });
+
         it('should not highlight WITHDRAWAL_STATUS filter with invalid value', () => {
             const input = 'withdrawal-status:invalid';
 
@@ -514,7 +525,7 @@ describe('SearchAutocompleteUtils', () => {
         it('should handle substitution map values for new filters', () => {
             const mockSubstitutionMapWithNewFilters: SubstitutionMap = {
                 ...mockSubstitutionMap,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'attendee:emp123': 'Employee Name',
             };
 
@@ -545,7 +556,7 @@ describe('SearchAutocompleteUtils', () => {
             const input = 'bankAccount:Chase';
             const substitutionMapWithBankAccount: SubstitutionMap = {
                 ...mockSubstitutionMap,
-                // eslint-disable-next-line @typescript-eslint/naming-convention
+                // eslint-disable-next-line hosted/naming-convention
                 'bankAccount:Chase': '42',
             };
 
