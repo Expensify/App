@@ -17,7 +17,6 @@ If your goal is to stop paying for Expensify while keeping access to your histor
 
 You can close your own account if all of the following are true:
 
- - Your account is verified.
  - Your account isn't managed by a domain.
  - You aren't the owner of an active workspace. Archived workspaces don't block account closure.
  - You don't have an outstanding balance owed on your account.
