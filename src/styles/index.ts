@@ -6716,6 +6716,14 @@ const staticStyles = (theme: ThemeColors) =>
             maxWidth: 260,
         },
 
+        // The outline draws outside the pill's own border, 3px out, without changing the pill's size
+        userPillManualApprover: {
+            outlineStyle: 'dashed',
+            outlineColor: theme.success,
+            outlineWidth: 2,
+            outlineOffset: 1,
+        },
+
         userPillStandalone: {
             marginTop: 4,
             marginBottom: 4,

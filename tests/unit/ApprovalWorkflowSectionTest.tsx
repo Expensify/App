@@ -350,4 +350,21 @@ describe('ApprovalWorkflowSection', () => {
         // Then the members keep their order, since the Approvals list keys each workflow by its first member
         expect(workflow.members.map((member) => member.email)).toEqual(['zoe@example.com', 'adam@example.com']);
     });
+
+    it('marks only the members whose approver an admin set by hand, while the HR integration manages the others', () => {
+        // Given a Manager mode workflow where one member's approver was set by hand and the other still follows their HR manager
+        const workflow: ApprovalWorkflow = {
+            ...baseWorkflow,
+            members: [
+                {email: 'manual@example.com', displayName: 'Manual Member', isApproverManual: true},
+                {email: 'synced@example.com', displayName: 'Synced Member'},
+            ],
+        };
+
+        // When the workflow card renders
+        renderSection({approvalWorkflow: workflow, onPress: jest.fn(), isHRAdvancedMode: true, providerName: 'BambooHR'});
+
+        // Then only the hand-set member's pill carries the marker, so admins can tell which members the sync no longer updates
+        expect(screen.getAllByLabelText('workflowsPage.manualApproverTooltip')).toHaveLength(1);
+    });
 });

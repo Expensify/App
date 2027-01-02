@@ -1,6 +1,7 @@
 import {write} from '@libs/API';
 import type {CreateWorkspaceApprovalParams, RemoveWorkspaceApprovalParams, SetApprovalWorkflowParams, UpdateWorkspaceApprovalParams} from '@libs/API/parameters';
 import {WRITE_COMMANDS} from '@libs/API/types';
+import {getHRFinalApprover, isMergeHRManagerMode} from '@libs/merge/HRUtils';
 import {getDefaultApprover, getPolicyApproverLogins, hasDynamicExternalWorkflow, shouldFilterExpensifyTeam} from '@libs/PolicyUtils';
 import type {ApprovalWorkflowRulesDiff} from '@libs/RuleUtils';
 import {filterRulesForPolicy, getApprovalWorkflowRulesForPolicy} from '@libs/RuleUtils';
@@ -85,10 +86,22 @@ type ClearApprovalWorkflowApproverParams = {
 };
 
 /**
- * Dynamic External Workflow policies keep their approval mode when workflows are edited, since the backend does not change it
+ * Dynamic External Workflow policies keep their approval mode when workflows are edited, since the backend does not change it.
+ * Neither do Merge HR policies in manager mode, whose sync keeps the mode advanced.
  */
 function getOptimisticApprovalMode(policy: Policy, approvalMode: ValueOf<typeof CONST.POLICY.APPROVAL_MODE>) {
-    return hasDynamicExternalWorkflow(policy) ? policy.approvalMode : approvalMode;
+    return hasDynamicExternalWorkflow(policy) || isMergeHRManagerMode(policy) ? policy.approvalMode : approvalMode;
+}
+
+/**
+ * The approver that members who leave a workflow submit to. Merge HR in manager mode sends them to its final approver,
+ * which its own settings own, so a workflow save there never changes the policy's default approver.
+ */
+function getWorkflowDefaultApprover(policy: Policy): string {
+    if (isMergeHRManagerMode(policy)) {
+        return getHRFinalApprover(policy) ?? getDefaultApprover(policy);
+    }
+    return getDefaultApprover(policy);
 }
 
 /**
@@ -110,6 +123,8 @@ function getRolledBackEmployeeList(previousEmployeeList: NullishDeep<PolicyEmplo
                       forwardsTo: previousEmployeeList[email]?.forwardsTo ?? null,
                       overLimitForwardsTo: previousEmployeeList[email]?.overLimitForwardsTo ?? null,
                       approvalLimit: previousEmployeeList[email]?.approvalLimit ?? null,
+                      isApproverManual: previousEmployeeList[email]?.isApproverManual ?? null,
+                      hrApprover: previousEmployeeList[email]?.hrApprover ?? null,
                       pendingAction: null,
                       pendingFields: null,
                   }
@@ -127,14 +142,16 @@ function createApprovalWorkflow({approvalWorkflow, policy, addExpenseApprovalsTa
     const previousApprovalMode = policy.approvalMode;
     const previousDefaultApprover = getDefaultApprover(policy);
     const firstApprover = approvalWorkflow.approvers.at(0)?.email;
+    const isHRManagerMode = isMergeHRManagerMode(policy);
 
     // A default workflow's first approver is the policy's default approver, which only needs sending when it changes
-    const newDefaultApprover = approvalWorkflow.isDefault && firstApprover !== previousDefaultApprover ? firstApprover : undefined;
+    const newDefaultApprover = !isHRManagerMode && approvalWorkflow.isDefault && firstApprover !== previousDefaultApprover ? firstApprover : undefined;
     const updatedEmployees = convertApprovalWorkflowToPolicyEmployees({
         previousEmployeeList,
         approvalWorkflow,
         type: CONST.APPROVAL_WORKFLOW.TYPE.CREATE,
-        defaultApprover: previousDefaultApprover,
+        defaultApprover: getWorkflowDefaultApprover(policy),
+        shouldMarkApproverManual: isHRManagerMode,
     });
 
     // If there are no changes to the employees list or the default approver, we can exit early
@@ -202,8 +219,9 @@ function updateApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, membersToRem
         return;
     }
 
-    const previousDefaultApprover = getDefaultApprover(policy);
-    const newDefaultApprover = approvalWorkflow.isDefault ? approvalWorkflow.approvers.at(0)?.email : undefined;
+    const isHRManagerMode = isMergeHRManagerMode(policy);
+    const previousDefaultApprover = getWorkflowDefaultApprover(policy);
+    const newDefaultApprover = !isHRManagerMode && approvalWorkflow.isDefault ? approvalWorkflow.approvers.at(0)?.email : undefined;
     const previousEmployeeList = Object.fromEntries(Object.entries(policy.employeeList ?? {}).map(([key, value]) => [key, {...value, pendingAction: null}]));
     const updatedEmployees = convertApprovalWorkflowToPolicyEmployees({
         previousEmployeeList,
@@ -212,6 +230,7 @@ function updateApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, membersToRem
         membersToRemove,
         approversToRemove,
         defaultApprover: newDefaultApprover ?? previousDefaultApprover ?? '',
+        shouldMarkApproverManual: isHRManagerMode,
     });
 
     // Force the new default approver's `submitsTo` to themselves whenever the default
@@ -313,8 +332,14 @@ function removeApprovalWorkflow(approvalWorkflow: ApprovalWorkflow, policy: Onyx
     }
 
     const previousEmployeeList = Object.fromEntries(Object.entries(policy.employeeList ?? {}).map(([key, value]) => [key, {...value, pendingAction: null}]));
-    const defaultApprover = getDefaultApprover(policy);
-    const updatedEmployees = convertApprovalWorkflowToPolicyEmployees({previousEmployeeList, approvalWorkflow, type: CONST.APPROVAL_WORKFLOW.TYPE.REMOVE, defaultApprover});
+    const defaultApprover = getWorkflowDefaultApprover(policy);
+    const updatedEmployees = convertApprovalWorkflowToPolicyEmployees({
+        previousEmployeeList,
+        approvalWorkflow,
+        type: CONST.APPROVAL_WORKFLOW.TYPE.REMOVE,
+        defaultApprover,
+        shouldMarkApproverManual: isMergeHRManagerMode(policy),
+    });
     // Deep merge at the employee level to preserve fields not included in updatedEmployees (e.g., overLimitForwardsTo)
     const mergedEmployeeList = Object.fromEntries(Object.keys({...previousEmployeeList, ...updatedEmployees}).map((key) => [key, {...previousEmployeeList[key], ...updatedEmployees[key]}]));
 
@@ -962,10 +987,23 @@ function setApprovalWorkflowApprover({approver, approverIndex, currentApprovalWo
 
     const approvers: Array<Approver | undefined> = [...currentApprovalWorkflow.approvers];
     approvers[approverIndex] = approver;
+    const hrFinalApproverEmail = isMergeHRManagerMode(policy) ? getHRFinalApprover(policy) : undefined;
 
-    // Employee settings decide who approves after the approver in every legacy workflow they're in, so the steps after them follow those settings.
-    // Approval workflow rules give each workflow its own steps, so the ones the admin set up stay.
-    if (!shouldUseApprovalWorkflowRules && policy.employeeList[approver.email]?.forwardsTo) {
+    // Merge HR in manager mode routes every report through one approver and then its final approver, which only its
+    // settings change, so the chain is rebuilt around the chosen approver instead of following their employee settings
+    if (hrFinalApproverEmail) {
+        approvers.splice(0, approvers.length, approver);
+        if (approver.email !== hrFinalApproverEmail) {
+            approvers.push({
+                email: hrFinalApproverEmail,
+                avatar: personalDetailsByEmail[hrFinalApproverEmail]?.avatar,
+                displayName: personalDetailsByEmail[hrFinalApproverEmail]?.displayName ?? hrFinalApproverEmail,
+                isCircularReference: false,
+            });
+        }
+    } else if (!shouldUseApprovalWorkflowRules && policy.employeeList[approver.email]?.forwardsTo) {
+        // Employee settings decide who approves after the approver in every legacy workflow they're in, so the steps after them follow those settings.
+        // Approval workflow rules give each workflow its own steps, so the ones the admin set up stay.
         const additionalApprovers = calculateApprovers({employees: policy.employeeList, firstEmail: approver.email, personalDetailsByEmail});
 
         approvers.splice(approverIndex, approvers.length, ...additionalApprovers);
@@ -1167,6 +1205,68 @@ function saveMemberApprovalWorkflow({approvalWorkflow, policy, rules, shouldUseA
     clearApprovalWorkflow();
 }
 
+/**
+ * Sends a member that an admin moved by hand back to the approver the HR sync set for them, and clears the manual flag so
+ * the sync keeps their approver up to date again. A member whose HR approver is unknown or has left the workspace goes
+ * to the HR final approver, which is where the sync sends members without a manager.
+ */
+function resetMemberApproverToHR(policy: OnyxEntry<Policy>, memberEmail: string) {
+    const previousEmployee = policy?.employeeList?.[memberEmail];
+    if (!policy || !previousEmployee?.isApproverManual) {
+        return;
+    }
+
+    const hrApprover = previousEmployee.hrApprover;
+    const submitsTo = hrApprover && policy.employeeList?.[hrApprover] ? hrApprover : getWorkflowDefaultApprover(policy);
+    const key = `${ONYXKEYS.COLLECTION.POLICY}${policy.id}` as const;
+
+    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                employeeList: {
+                    [memberEmail]: {
+                        submitsTo,
+                        isApproverManual: null,
+                        hrApprover: null,
+                    },
+                },
+            },
+        },
+    ];
+    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [];
+    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+        {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key,
+            value: {
+                employeeList: {
+                    [memberEmail]: {
+                        submitsTo: previousEmployee.submitsTo ?? null,
+                        isApproverManual: true,
+                        hrApprover: hrApprover ?? null,
+                    },
+                },
+            },
+        },
+    ];
+    const feedback = buildMemberApproverOnyxData(policy.id, memberEmail);
+    optimisticData.push(...feedback.optimisticData);
+    successData.push(...feedback.successData);
+    failureData.push(...feedback.failureData);
+
+    const parameters: UpdateWorkspaceApprovalParams = {
+        policyID: policy.id,
+        employees: JSON.stringify([{email: memberEmail, submitsTo, isApproverManual: false}]),
+    };
+    write(WRITE_COMMANDS.UPDATE_WORKSPACE_APPROVAL, parameters, {
+        optimisticData,
+        successData,
+        failureData,
+    });
+}
+
 function clearMemberApproverError(policyID: string, memberEmail: string, rules?: OnyxCollection<Rule>) {
     clearApprovalWorkflowRulesErrors({members: buildMembersFromEmails([memberEmail]), rules: filterRulesForPolicy(rules, policyID)});
     Onyx.merge(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {employeeList: {[memberEmail]: {errorFields: {submitsTo: null}}}});
@@ -1257,6 +1357,7 @@ export {
     selectMemberApprovalWorkflowDestination,
     saveMemberApprovalWorkflow,
     clearMemberApproverError,
+    resetMemberApproverToHR,
     createApprovalWorkflow,
     createApprovalWorkflowRules,
     importApprovalWorkflowRules,

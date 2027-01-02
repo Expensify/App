@@ -59,7 +59,7 @@ import {setPolicyTravelMemberAccess} from '@libs/actions/Policy/Travel';
 import {saveApprovalWorkflowsOnApproversRemoval} from '@libs/actions/Workflow';
 import {isRuleBotEnforcingRules} from '@libs/AgentRulesUtils';
 import {getLatestErrorMessageField} from '@libs/ErrorUtils';
-import {getConnectedHRProvider} from '@libs/merge/HRUtils';
+import {getConnectedHRProvider, isMergeHRManagerMode} from '@libs/merge/HRUtils';
 import {showMergeManualSyncLimitModalIfReached} from '@libs/merge/MergeUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
@@ -467,6 +467,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
     // A Dynamic External Workflow set to hide people takes the approval configuration off screen everywhere it is
     // surfaced, so the column goes with it rather than showing approvers the workspace is hiding.
     const shouldShowApproverColumn = isWideTableLayout && isApprovalsEnabled && !shouldHideDynamicExternalWorkflowPeople(policy) && !isEmptyObject(firstApproverByMemberEmail);
+    const isHRManagerMode = isMergeHRManagerMode(policy);
     const shouldUseOrdinalApproverLabel = hasMultiLevelApprovalWorkflow(enforcedApprovalWorkflows);
 
     // Submit workspaces have a flat role model where every member, including the owner, is an Editor.
@@ -509,6 +510,7 @@ function WorkspaceMembersPage({route, policy}: WorkspaceMembersPageProps) {
             approverDisplayName,
             approverLogin: approver?.email,
             approverPendingAction: approverPendingActionByMemberEmail[login],
+            isApproverManual: !!approver && isHRManagerMode && !!policyEmployee.isApproverManual,
             keyForList: login,
             role,
             isOwner,

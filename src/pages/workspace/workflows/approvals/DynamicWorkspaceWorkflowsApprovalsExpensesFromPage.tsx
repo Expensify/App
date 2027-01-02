@@ -5,6 +5,7 @@ import {ModalActions} from '@components/Modal/Global/ModalContext';
 import Text from '@components/Text';
 
 import useConfirmModal from '@hooks/useConfirmModal';
+import useConfirmStopSyncingApprovers from '@hooks/useConfirmStopSyncingApprovers';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useDynamicBackPath from '@hooks/useDynamicBackPath';
 import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
@@ -86,7 +87,8 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
     const inviteDraft = selectionOverride?.inviteDraft ?? invitedEmailsToAccountIDsDraft;
     const icons = useMemoizedLazyExpensifyIcons(['FallbackAvatar']);
     const {showConfirmModal} = useConfirmModal();
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
+    const confirmStopSyncingApprovers = useConfirmStopSyncingApprovers();
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
     const {login: currentUserLogin = ''} = useCurrentUserPersonalDetails();
     const firstApprover = approvalWorkflow?.originalApprovers?.[0]?.email ?? '';
     const employeeAndApprovalMembersPersonalDetails = usePersonalDetailsByLogins([...Object.keys(policy?.employeeList ?? {}), ...(workflowMembers ?? []).map((member) => member.email)]);
@@ -349,7 +351,7 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
         goBack();
     };
 
-    const nextStep = () => {
+    const nextStep = async () => {
         const existingMembers: Member[] = [];
         const usersToInvite: Array<{
             email: string;
@@ -434,6 +436,11 @@ function DynamicWorkspaceWorkflowsApprovalsExpensesFromPage({policy, isLoadingRe
             Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(route.params.policyID, 0));
         } else if (approvalWorkflow?.isFastEdit) {
             const updatedApprovalWorkflow = {...approvalWorkflow, members: allMembers};
+            const allMemberEmails = new Set(allMembers.map((member) => member.email));
+            const membersToRemove = (approvalWorkflow.originalMembers ?? []).filter((member) => !allMemberEmails.has(member.email));
+            if (!shouldUseApprovalWorkflowRules && !(await confirmStopSyncingApprovers({approvalWorkflow: updatedApprovalWorkflow, membersToRemove, policy}))) {
+                return;
+            }
             Navigation.goBack(backPath, {
                 compareParams: false,
                 afterTransition: () =>

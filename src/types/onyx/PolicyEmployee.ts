@@ -34,6 +34,18 @@ type PolicyEmployee = OnyxCommon.OnyxValueWithOfflineFeedback<
         /** Email of the user this user forwards all reports to when the report total is over the 'approvalLimit' */
         overLimitForwardsTo?: string;
 
+        /**
+         * True when an admin set this member's approver while an HR integration syncs approvers from manager relations,
+         * so the sync leaves their `submitsTo` alone. Absent, never false, for every other member. Null clears it.
+         */
+        isApproverManual?: boolean | null;
+
+        /**
+         * Email of the approver the HR sync would set for this member, kept only while `isApproverManual` is set so the
+         * admin can switch the member back. Empty when the sync found no manager for them. Null clears it.
+         */
+        hrApprover?: string | null;
+
         /** Whether the member holds an active Expensify Card on this workspace, which blocks removing them from it */
         hasActiveExpensifyCard?: boolean;
 

@@ -16,6 +16,7 @@ import useOnyx from '@hooks/useOnyx';
 import useShouldUseApprovalWorkflowRules from '@hooks/useShouldUseApprovalWorkflowRules';
 import useThemeStyles from '@hooks/useThemeStyles';
 
+import {isMergeHRManagerMode} from '@libs/merge/HRUtils';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
 import Parser from '@libs/Parser';
@@ -60,9 +61,12 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
     const styles = useThemeStyles();
     const {translate, toLocaleOrdinalWithWords, localeCompare, formatPhoneNumber} = useLocalize();
     const {convertToDisplayString} = useCurrencyListActions();
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
     const [session] = useOnyx(ONYXKEYS.SESSION, {selector: authTokenTypeSelector});
     const approverCount = approvalWorkflow.approvers.length;
+
+    // Merge HR in manager mode routes reports through one approver the admin picks and then its own final approver
+    const isHRManagerMode = isMergeHRManagerMode(policy);
     const currency = policy?.outputCurrency ?? CONST.CURRENCY.USD;
     const isNewMemberWorkflow = !!approvalWorkflow.memberWorkflow?.isConfirmed && !approvalWorkflow.memberWorkflow.destination;
     let memberDescriptionKey: TranslationPaths = 'workflowsEditApprovalsPage.memberChangeDescription';
@@ -75,7 +79,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
     const approverDescriptions = getApproverTitles({
         approvers: approvalWorkflow.approvers,
         getTitle: (position, count, approver, isLast) => {
-            if (approverCount <= 1) {
+            if (approverCount <= 1 || (isHRManagerMode && position === 0)) {
                 return translate('workflowsPage.approver');
             }
             return position > 0 && isLast ? translate('workflowsPage.finalApprover') : `${toLocaleOrdinalWithWords(position + 1)} ${translate('workflowsPage.approver').toLowerCase()}`;
@@ -251,6 +255,10 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                         !shouldUseApprovalWorkflowRules && !errorText && approvalWorkflow.usedApproverEmails.some((approverEmail) => approverEmail === approver?.email);
                     const hintText = isApproverInMultipleWorkflows ? translate('workflowsPage.approverInMultipleWorkflows') : undefined;
 
+                    // The final approver comes from the HR connection's settings, so it is shown but can't be changed here
+                    const isReadOnlyApprover = isHRManagerMode && approverIndex > 0;
+                    const editThisApprover = isReadOnlyApprover ? undefined : callIfAuthenticated(() => editApprover(approverIndex), session);
+
                     return (
                         <OfflineWithFeedback
                             // eslint-disable-next-line react/no-array-index-key
@@ -264,7 +272,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                                 ]
                                     .filter(Boolean)
                                     .join('. ')}
-                                onPress={callIfAuthenticated(() => editApprover(approverIndex), session)}
+                                onPress={editThisApprover}
                                 sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_APPROVER}
                                 style={errorText || hintText ? styles.pb0 : undefined}
                             >
@@ -281,9 +289,11 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                                             </View>
                                         )}
                                     </MenuItemField.Content>
-                                    <MenuItem.Trailing>
-                                        <MenuItem.Chevron />
-                                    </MenuItem.Trailing>
+                                    {!isReadOnlyApprover && (
+                                        <MenuItem.Trailing>
+                                            <MenuItem.Chevron />
+                                        </MenuItem.Trailing>
+                                    )}
                                 </MenuItem.Row>
                             </MenuItemSectionRoot>
                             {(!!errorText || !!hintText) && (
@@ -299,7 +309,7 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                                     )}
                                     {!!hintText && (
                                         <PressableWithoutFeedback
-                                            onPress={callIfAuthenticated(() => editApprover(approverIndex), session)}
+                                            onPress={editThisApprover}
                                             sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_APPROVER}
                                             accessible={false}
                                             tabIndex={-1}
@@ -318,21 +328,23 @@ function ApprovalWorkflowEditor({approvalWorkflow, removeApprovalWorkflow, polic
                     );
                 })}
 
-                <MenuItemSectionRoot
-                    onPress={addAdditionalApprover}
-                    sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADDITIONAL_APPROVER}
-                >
-                    <MenuItemField.Row name={approverCount > 0 ? translate('workflowsCreateApprovalsPage.additionalApprover') : translate('workflowsPage.approver')}>
-                        {!!approvalWorkflow?.errors?.additionalApprover && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
-                        <MenuItem.Chevron />
-                    </MenuItemField.Row>
-                    {!!approvalWorkflow?.errors?.additionalApprover && (
-                        <MenuItem.HelpText
-                            isError
-                            message={translate(approvalWorkflow.errors.additionalApprover)}
-                        />
-                    )}
-                </MenuItemSectionRoot>
+                {(!isHRManagerMode || approverCount === 0) && (
+                    <MenuItemSectionRoot
+                        onPress={addAdditionalApprover}
+                        sentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_EDITOR_ADDITIONAL_APPROVER}
+                    >
+                        <MenuItemField.Row name={approverCount > 0 ? translate('workflowsCreateApprovalsPage.additionalApprover') : translate('workflowsPage.approver')}>
+                            {!!approvalWorkflow?.errors?.additionalApprover && <MenuItem.BrickRoadIndicator status={CONST.BRICK_ROAD_INDICATOR_STATUS.ERROR} />}
+                            <MenuItem.Chevron />
+                        </MenuItemField.Row>
+                        {!!approvalWorkflow?.errors?.additionalApprover && (
+                            <MenuItem.HelpText
+                                isError
+                                message={translate(approvalWorkflow.errors.additionalApprover)}
+                            />
+                        )}
+                    </MenuItemSectionRoot>
+                )}
 
                 {!!removeApprovalWorkflow && !approvalWorkflow.isDefault && (
                     <View style={styles.mt6}>

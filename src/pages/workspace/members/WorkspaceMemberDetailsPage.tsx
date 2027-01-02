@@ -123,7 +123,9 @@ import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {View} from 'react-native';
 
+import MemberManualApproverHelp from './memberDetails/MemberManualApproverHelp';
 import MemberTagVisibilityFields from './memberDetails/MemberTagVisibilityFields';
+import MemberUseHRManagerLink from './memberDetails/MemberUseHRManagerLink';
 
 type WorkspaceMemberDetailsPageProps = Omit<WithPolicyAndFullscreenLoadingProps, 'route'> & PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.MEMBER_DETAILS>;
 
@@ -768,6 +770,17 @@ function WorkspaceMemberDetailsPage({policy, route}: WorkspaceMemberDetailsPageP
                                             )}
                                         </MenuItem.Row>
                                     </MenuItem.Root>
+                                    <MemberManualApproverHelp
+                                        policy={policy}
+                                        memberLogin={memberLogin}
+                                    >
+                                        {shouldAllowApproverEdit && (
+                                            <MemberUseHRManagerLink
+                                                policy={policy}
+                                                memberLogin={memberLogin}
+                                            />
+                                        )}
+                                    </MemberManualApproverHelp>
                                 </OfflineWithFeedback>
                             )}
                             {shouldShowOfficeLocation && (

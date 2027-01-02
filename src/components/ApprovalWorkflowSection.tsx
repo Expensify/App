@@ -24,9 +24,12 @@ import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
 
+import type {UserPillData, UserPillDecoration} from './UserPills';
+
 import Button from './Button';
 import FormHelpMessage from './FormHelpMessage';
 import Icon from './Icon';
+import ManualApproverMarker from './ManualApproverMarker';
 import OfflineWithFeedback from './OfflineWithFeedback';
 import {useSession} from './OnyxListItemProvider';
 import PressableWithoutFeedback from './Pressable/PressableWithoutFeedback';
@@ -128,6 +131,7 @@ function ApprovalWorkflowSection({
     const {convertToDisplayString} = useCurrencyListActions();
     const {shouldUseNarrowLayout} = useResponsiveLayout();
     const fromProviderSuffix = providerName ? ` (${translate('workflowsPage.approverFromProvider', {provider: providerName})})` : '';
+    const areAllMembersApproverManual = approvalWorkflow.members.length > 0 && approvalWorkflow.members.every((member) => member.isApproverManual);
     const approverTitles = getApproverTitles({
         approvers: approvalWorkflow.approvers,
         getTitle: (position, count, approver, isLast) => {
@@ -136,7 +140,8 @@ function ApprovalWorkflowSection({
                 if (isLast && isConfiguredFinalApprover) {
                     return translate('workflowsPage.finalApprover');
                 }
-                if (count <= 1) {
+                // Once an admin has set every member's approver by hand, none of them follows their HR manager anymore
+                if (count <= 1 || areAllMembersApproverManual) {
                     return translate('workflowsPage.approver');
                 }
                 return `${translate('workflowsPage.manager')}${fromProviderSuffix}`;
@@ -174,6 +179,27 @@ function ApprovalWorkflowSection({
         displayName: m.displayName,
         email: m.email,
     }));
+    const manualApproverMemberEmails = isHRAdvancedMode ? new Set(sortedMembers.filter((member) => member.isApproverManual).map((member) => member.email)) : undefined;
+
+    // The marker sits on the member's pill rather than on the card, because the card's other members still follow their HR manager
+    const getPillDecoration = manualApproverMemberEmails
+        ? (user: UserPillData): UserPillDecoration | undefined => {
+              if (!user.email || !manualApproverMemberEmails.has(user.email)) {
+                  return undefined;
+              }
+              const tooltip = translate('workflowsPage.manualApproverTooltip', {
+                  memberName: Str.isSMSLogin(user.displayName) ? formatPhoneNumber(user.displayName) : user.displayName,
+                  provider: providerName ?? '',
+              });
+              return {
+                  style: styles.userPillManualApprover,
+                  tooltip,
+                  accessory: <ManualApproverMarker accessibilityLabel={tooltip} />,
+              };
+          }
+        : undefined;
+    // Each manual approver outline draws 3px outside its pill, so a gap of 8 leaves 2px between neighboring outlines
+    const memberPillsStyle = manualApproverMemberEmails?.size ? styles.gap2 : undefined;
     const pressAction = isDisabled ? undefined : onPress;
     const forkPressAction = isDisabled ? undefined : onForkPress;
     const forkTooltip = translate('workflowsPage.approvalForkTooltip');
@@ -238,9 +264,15 @@ function ApprovalWorkflowSection({
                                         users={memberPills}
                                         onShowAllPress={onShowAllMembersPress}
                                         showAllSentryLabel={CONST.SENTRY_LABEL.WORKSPACE.WORKFLOWS.APPROVAL_SECTION_SHOW_ALL_MEMBERS}
+                                        getPillDecoration={getPillDecoration}
+                                        style={memberPillsStyle}
                                     />
                                 ) : (
-                                    <UserPills users={memberPills} />
+                                    <UserPills
+                                        users={memberPills}
+                                        getPillDecoration={getPillDecoration}
+                                        style={memberPillsStyle}
+                                    />
                                 )}
                             </View>
                         )}

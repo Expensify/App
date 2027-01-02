@@ -111,11 +111,11 @@ jest.mock('@components/UserPill', () => {
 
 const policy = createMock<Policy>({id: policyID, type: CONST.POLICY.TYPE.CORPORATE, outputCurrency: CONST.CURRENCY.USD});
 
-function renderEditor() {
+function renderEditor(editorPolicy: Policy = policy) {
     return render(
         <ApprovalWorkflowEditor
             approvalWorkflow={mockWorkflow}
-            policy={policy}
+            policy={editorPolicy}
             policyID={policyID}
             ref={null}
         />,
@@ -456,5 +456,32 @@ describe('Approval workflow composed rows', () => {
         // Then only the primary approver field remains, without an obsolete disabled picker
         expect(view.UNSAFE_getAllByType(MenuItem.Root)).toHaveLength(1);
         expect(screen.queryByText('workflowsApprovalLimitPage.additionalApproverLabel')).toBeNull();
+    });
+
+    it('lets the admin change only the first approver when a Merge HR integration routes approvals by manager', () => {
+        // Given a BambooHR manager-mode workspace, whose own settings pick the final approver after the admin's choice
+        const hrManagerPolicy = createMock<Policy>({
+            ...policy,
+            connections: {
+                [CONST.POLICY.CONNECTIONS.NAME.MERGE_HR]: {
+                    config: {integration: 'bamboohr', approvalMode: CONST.MERGE.APPROVAL_MODE.MANAGER, finalApprover: 'final@example.com', groups: []},
+                },
+            },
+        });
+        mockWorkflow.approvers.push({email: 'final@example.com', displayName: 'Final Approver'});
+
+        // When the admin presses the final approver's row
+        renderEditor(hrManagerPolicy);
+        fireEvent.press(screen.getByText('Final Approver'), pressEvent);
+
+        // Then nothing opens and no further approver can be added, since the HR settings own the rest of the chain
+        expect(Navigation.navigate).not.toHaveBeenCalled();
+        expect(screen.queryByText('workflowsCreateApprovalsPage.additionalApprover')).toBeNull();
+
+        // When the admin presses the first approver's row
+        fireEvent.press(screen.getByRole('button', {name: 'Approver One'}), pressEvent);
+
+        // Then its picker opens as usual
+        expect(Navigation.navigate).toHaveBeenCalledWith(ROUTES.WORKSPACE_WORKFLOWS_APPROVALS_APPROVER.getRoute(policyID, 0));
     });
 });

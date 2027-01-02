@@ -7,6 +7,7 @@ import ScreenWrapper from '@components/ScreenWrapper';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
 import useConfirmHiddenApprovalWorkflowRoutes from '@hooks/useConfirmHiddenApprovalWorkflowRoutes';
+import useConfirmStopSyncingApprovers from '@hooks/useConfirmStopSyncingApprovers';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
@@ -43,6 +44,7 @@ type MemberApprovalWorkflowPageProps = WithPolicyAndFullscreenLoadingProps & Pla
 function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageProps) {
     const {translate} = useLocalize();
     const confirmHiddenRoutes = useConfirmHiddenApprovalWorkflowRoutes();
+    const confirmStopSyncingApprovers = useConfirmStopSyncingApprovers();
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const {rulesCollection, shouldUseApprovalWorkflowRules} = useApprovalWorkflows(policy);
     const {login = ''} = useCurrentUserPersonalDetails();
@@ -84,6 +86,9 @@ function MemberApprovalWorkflowPage({policy, route}: MemberApprovalWorkflowPageP
         }
         const workflowBeforeEdit = context.destination ?? (!context.isConfirmed ? {members: [context.member], approvers: approvalWorkflow.originalApprovers, isDefault: false} : undefined);
         if (!(await confirmHiddenRoutes({workflow: workflowBeforeEdit, policy, rules: rulesCollection, shouldUseApprovalWorkflowRules}))) {
+            return;
+        }
+        if (!shouldUseApprovalWorkflowRules && !(await confirmStopSyncingApprovers({approvalWorkflow, policy}))) {
             return;
         }
         startWithLoading(() =>

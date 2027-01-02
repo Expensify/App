@@ -6,7 +6,11 @@ type CreateWorkspaceApprovalParams = {
      *  email: string;
      *  forwardsTo?: string;
      *  submitsTo?: string;
+     *  isApproverManual?: boolean;
+     *  hrApprover?: string;
      * }>
+     * isApproverManual and hrApprover are sent in Merge HR manager mode: true with the approver the HR sync last set when an admin
+     * picks a member's approver by hand, and false to hand the member back to the sync
      */
     employees: string;
 

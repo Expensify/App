@@ -41,7 +41,7 @@ import {
 } from '@libs/PolicyUtils';
 import {isControlPolicyOnlyRole} from '@libs/PolicyUtils/permissions';
 import {filterRulesForPolicy} from '@libs/RuleUtils';
-import {hasApprovalWorkflowRules, isApprovalWorkflowLockedByIntegration} from '@libs/WorkflowUtils';
+import {hasApprovalWorkflowRules, isApprovalWorkflowImportLockedByIntegration} from '@libs/WorkflowUtils';
 
 import NotFoundPage from '@pages/ErrorPage/NotFoundPage';
 
@@ -84,11 +84,11 @@ function ImportedMembersPage({route}: ImportedMembersPageProps) {
 
     // With rules, each row lists every approver of the member's workflow, each with their own approval type and limit,
     // instead of the member's own submitsTo, forwardsTo and limit
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
 
     // An integration that sets the approvers overwrites them on its next sync, so while it locks the workflows the importer
     // leaves the approver columns out and only imports the rest of each member
-    const canImportApproverColumns = !isApprovalWorkflowLockedByIntegration(policy, hasApprovalWorkflowRules(rules, policyID));
+    const canImportApproverColumns = !isApprovalWorkflowImportLockedByIntegration(policy, hasApprovalWorkflowRules(rules, policyID));
 
     // Approval workflows don't route any report while approvals are off, so their approvers are only imported while approvals are on
     const canImportApprovers = shouldUseApprovalWorkflowRules && canImportApproverColumns && getApprovalWorkflow(policy) !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;

@@ -6,6 +6,8 @@ import type {AvatarSource} from '@libs/UserAvatarUtils';
 import CONST from '@src/CONST';
 import type {SentryLabel} from '@src/types/utils/SentryLabel';
 
+import type {StyleProp, ViewStyle} from 'react-native';
+
 import {Str} from 'expensify-common';
 import React from 'react';
 import {View} from 'react-native';
@@ -22,10 +24,27 @@ type UserPillData = {
     email?: string;
 };
 
+type UserPillDecoration = {
+    /** Added to the pill's own style, such as an outline that sets it apart */
+    style?: StyleProp<ViewStyle>;
+
+    /** Shown when hovering anywhere on the pill, in place of the user details tooltip */
+    tooltip?: string;
+
+    /** Shown inside the pill after the name, such as an icon */
+    accessory?: React.ReactNode;
+};
+
 type UserPillsProps = {
     users: UserPillData[];
     maxVisible?: number;
     isSelectable?: boolean;
+
+    /** Changes how a user's pill looks, such as a border, an icon after the name or a tooltip that marks them. Return nothing to leave the pill plain. */
+    getPillDecoration?: (user: UserPillData) => UserPillDecoration | undefined;
+
+    /** Added to the style of the row of pills, such as a wider gap for pills whose decoration draws outside them */
+    style?: StyleProp<ViewStyle>;
 } & (
     | {onShowAllPress?: undefined; showAllSentryLabel?: undefined}
     | {
@@ -38,7 +57,7 @@ type UserPillsProps = {
 
 const DEFAULT_MAX_VISIBLE = 6;
 
-function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, showAllSentryLabel, isSelectable = false}: UserPillsProps) {
+function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, showAllSentryLabel, isSelectable = false, getPillDecoration, style}: UserPillsProps) {
     const styles = useThemeStyles();
     const {translate, formatPhoneNumber} = useLocalize();
 
@@ -54,9 +73,10 @@ function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, sho
             : '';
 
     return (
-        <View style={[styles.flexRow, styles.flexWrap, styles.userPillsContainer]}>
+        <View style={[styles.flexRow, styles.flexWrap, styles.userPillsContainer, style]}>
             {visibleUsers.map((user) => {
                 const hasRealAccountID = user.accountID !== undefined && user.accountID !== CONST.DEFAULT_NUMBER_ID;
+                const decoration = getPillDecoration?.(user);
                 return (
                     <UserPill
                         key={hasRealAccountID ? user.accountID : user.email || user.displayName}
@@ -65,7 +85,11 @@ function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, sho
                         accountID={user.accountID}
                         email={user.email}
                         isSelectable={isSelectable}
-                    />
+                        style={decoration?.style}
+                        tooltip={decoration?.tooltip}
+                    >
+                        {decoration?.accessory}
+                    </UserPill>
                 );
             })}
             {hiddenCount > 0 && (
@@ -94,3 +118,4 @@ function UserPills({users, maxVisible = DEFAULT_MAX_VISIBLE, onShowAllPress, sho
 UserPills.displayName = 'UserPills';
 
 export default UserPills;
+export type {UserPillData, UserPillDecoration};

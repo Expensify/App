@@ -6,6 +6,7 @@ import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWith
 import ScreenWrapper from '@components/ScreenWrapper';
 
 import useApprovalWorkflows from '@hooks/useApprovalWorkflows';
+import useConfirmStopSyncingApprovers from '@hooks/useConfirmStopSyncingApprovers';
 import useCurrentUserPersonalDetails from '@hooks/useCurrentUserPersonalDetails';
 import useHasApprovalWorkflowRules from '@hooks/useHasApprovalWorkflowRules';
 import useLocalize from '@hooks/useLocalize';
@@ -51,7 +52,8 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     const hasApprovalWorkflowRules = useHasApprovalWorkflowRules(route.params.policyID);
     const styles = useThemeStyles();
     const {translate} = useLocalize();
-    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules();
+    const shouldUseApprovalWorkflowRules = useShouldUseApprovalWorkflowRules(policy);
+    const confirmStopSyncingApprovers = useConfirmStopSyncingApprovers();
     const [approvalWorkflow] = useOnyx(ONYXKEYS.APPROVAL_WORKFLOW);
     const {availableMembers, usedApproverEmails} = useApprovalWorkflows(policy);
     const [introSelected] = useOnyx(ONYXKEYS.NVP_INTRO_SELECTED);
@@ -73,12 +75,16 @@ function WorkspaceWorkflowsApprovalsCreatePage({policy, isLoadingReportData = tr
     useRedirectNonControlWorkspaceToApprovalsUpgrade(policy, shouldShowNotFoundView);
     useInitializeApprovalCreationDraft({policy, approvalWorkflow, availableMembers, usedApproverEmails, shouldShowNotFoundView});
 
-    const createApprovalWorkflow = () => {
+    const createApprovalWorkflow = async () => {
         if (!approvalWorkflow || !isControlWorkspace) {
             return;
         }
 
         if (!validateApprovalWorkflow(approvalWorkflow)) {
+            return;
+        }
+
+        if (!shouldUseApprovalWorkflowRules && !(await confirmStopSyncingApprovers({approvalWorkflow, policy}))) {
             return;
         }
 
