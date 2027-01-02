@@ -56,6 +56,40 @@ describe('useAccountingSelectionDraft', () => {
         expect(SAVED.isSelected).toBe(true);
     });
 
+    it('lets Save be pressed again after an asynchronous save resolves to false', async () => {
+        // Given a save that is decided later, like a warning the admin can cancel
+        const results = [false, undefined];
+        const onSave = jest.fn<Promise<boolean | void>, [SelectorType]>(() => Promise.resolve(results.shift()));
+        const {result} = renderHook(() => useAccountingSelectionDraft([SAVED, NEXT], onSave));
+        act(() => result.current.selectRow(NEXT));
+
+        // When Save is pressed twice before the first save is decided
+        act(() => result.current.confirmButtonOptions.onConfirm());
+        act(() => result.current.confirmButtonOptions.onConfirm());
+
+        // Then only one save is started
+        expect(onSave).toHaveBeenCalledTimes(1);
+
+        // When that save resolves to false and Save is pressed again
+        await act(async () => {
+            await Promise.resolve();
+        });
+        act(() => result.current.confirmButtonOptions.onConfirm());
+
+        // Then the save runs again with the marked row
+        expect(onSave).toHaveBeenCalledTimes(2);
+        expect(onSave.mock.calls[1][0]).toBe(NEXT);
+
+        // When the second save goes through and Save is pressed once more
+        await act(async () => {
+            await Promise.resolve();
+        });
+        act(() => result.current.confirmButtonOptions.onConfirm());
+
+        // Then nothing more is saved
+        expect(onSave).toHaveBeenCalledTimes(2);
+    });
+
     it('follows asynchronous saved data until a choice is staged', () => {
         // Given: options initially have not loaded.
         const onSave = jest.fn();

@@ -397,5 +397,5 @@ function CategoryPicker({
 }
 
 export default CategoryPicker;
-export {CategoryPickerList, getCategoryPickerOptions, useCategoryPickerData};
+export {CategoryPickerList, getCategoryPickerOptions, useCategoryPickerData, useCategoryPickerListProps, useCategoryPickerOptions};
 export type {CategoryPickerProps};

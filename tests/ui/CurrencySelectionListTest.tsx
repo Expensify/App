@@ -1,6 +1,7 @@
 import {act, render} from '@testing-library/react-native';
 
 import CurrencySelectionList from '@components/CurrencySelectionList';
+import CurrencyConfirmedSelectionList from '@components/CurrencySelectionList/CurrencyConfirmedSelectionList';
 import SelectionListWithSections from '@components/SelectionList/SelectionListWithSections';
 
 import type * as ReactNavigation from '@react-navigation/native';
@@ -71,6 +72,35 @@ describe('CurrencySelectionList', () => {
 
     beforeEach(() => {
         mockedSelectionList.mockClear();
+    });
+
+    it('stages repeated choices and saves the final currency even when search hides it', () => {
+        // Given a persistent currency editor with USD saved.
+        const onSelect = jest.fn();
+        render(
+            <CurrencyConfirmedSelectionList
+                searchInputLabel="Search"
+                initiallySelectedCurrencyCode="USD"
+                onSave={onSelect}
+            />,
+        );
+        const choose = (code: string) => {
+            const props = mockedSelectionList.mock.lastCall?.[0];
+            const row = props?.sections.flatMap((section) => section.data).find((item) => item.keyForList === code);
+            if (!row || !props) {
+                throw new Error('Expected currency');
+            }
+            act(() => props.onSelectRow(row));
+        };
+        // When two choices are staged and a subsequent search hides the latest one.
+        choose('EUR');
+        choose('GBP');
+        act(() => mockedSelectionList.mock.lastCall?.[0].textInputOptions?.onChangeText?.('JPY'));
+        expect(onSelect).not.toHaveBeenCalled();
+        act(() => mockedSelectionList.mock.lastCall?.[0].confirmButtonOptions?.onConfirm?.());
+        // Then Save, not a row tap, commits the final currency once.
+        expect(onSelect).toHaveBeenCalledTimes(1);
+        expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({currencyCode: 'GBP'}));
     });
 
     it.each([

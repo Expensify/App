@@ -1,3 +1,5 @@
+import Button from '@components/Button';
+import FixedFooter from '@components/FixedFooter';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import OfflineWithFeedback from '@components/OfflineWithFeedback';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -24,7 +26,7 @@ import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type SCREENS from '@src/SCREENS';
 
-import React from 'react';
+import React, {useState} from 'react';
 
 type PolicyWorkArrangementPageProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DISTANCE_RATES_WORK_ARRANGEMENT>;
 
@@ -33,6 +35,7 @@ function PolicyWorkArrangementPage({route}: PolicyWorkArrangementPageProps) {
     const styles = useThemeStyles();
     const {translate} = useLocalize();
     const {isBetaEnabled} = usePermissions();
+    const [draftIsOffice, setDraftIsOffice] = useState<boolean>();
     const isWorkArrangementEnabled = isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS) && isBetaEnabled(CONST.BETAS.COMMUTER_EXCLUSIONS_ARRANGEMENTS);
 
     const [policyData] = useOnyx(`${ONYXKEYS.COLLECTION.POLICY}${policyID}`, {
@@ -46,11 +49,12 @@ function PolicyWorkArrangementPage({route}: PolicyWorkArrangementPageProps) {
     });
 
     const onSelect = (isOffice: boolean) => {
+        if (!isWorkArrangementEnabled || !policyData?.isHomeAndOfficeMethod || isOffice === policyData.isOfficeWorkArrangement) {
+            return;
+        }
         // The selected option follows the effective arrangement, but a failed save has to put back whatever the
         // workspace actually had, which is nothing at all until an admin saves one.
-        if (isOffice !== policyData?.isOfficeWorkArrangement) {
-            setPolicyWorkArrangement(policyID, isOffice, policyData?.storedIsOfficeWorkArrangement);
-        }
+        setPolicyWorkArrangement(policyID, isOffice, policyData.storedIsOfficeWorkArrangement);
         Navigation.goBack();
     };
 
@@ -81,10 +85,27 @@ function PolicyWorkArrangementPage({route}: PolicyWorkArrangementPageProps) {
                         addBottomSafeAreaPadding
                     >
                         <WorkArrangementSelector
-                            isOffice={policyData?.isOfficeWorkArrangement}
-                            onSelect={onSelect}
+                            isOffice={draftIsOffice ?? policyData?.isOfficeWorkArrangement}
+                            onSelect={setDraftIsOffice}
                         />
                     </ScrollView>
+                    <FixedFooter addBottomSafeAreaPadding>
+                        <Button
+                            sentryLabel={CONST.SENTRY_LABEL.SELECTION_LIST.CONFIRM_BUTTON}
+                            variant={CONST.BUTTON_VARIANT.SUCCESS}
+                            size={CONST.BUTTON_SIZE.LARGE}
+                            isDisabled={draftIsOffice === undefined || draftIsOffice === policyData?.isOfficeWorkArrangement}
+                            onPress={() => {
+                                if (draftIsOffice === undefined) {
+                                    return;
+                                }
+                                onSelect(draftIsOffice);
+                            }}
+                        >
+                            <Button.KeyboardShortcut />
+                            <Button.Text>{translate('common.save')}</Button.Text>
+                        </Button>
+                    </FixedFooter>
                 </OfflineWithFeedback>
             </ScreenWrapper>
         </AccessOrNotFoundWrapper>

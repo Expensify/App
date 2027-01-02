@@ -1,17 +1,18 @@
 import type {ListItem, SelectionListWithSectionsProps} from '@components/SelectionList/types';
 
+import type {SelectionDraftSaveResult} from '@hooks/useAccountingSelectionDraft';
+
 type CurrencyListItem = ListItem & {
     currencyName: string;
     currencyCode: string;
 };
 
-type CurrencySelectionListProps = Partial<SelectionListWithSectionsProps<CurrencyListItem>> & {
+type CurrencySelectionListOptionsProps = Partial<SelectionListWithSectionsProps<CurrencyListItem>> & {
     /** Label for the search text input */
     searchInputLabel: string;
 
     initiallySelectedCurrencyCode?: string;
     recentlyUsedCurrencies?: string[];
-    onSelect: (item: CurrencyListItem) => void;
 
     /** The array of selected currencies. This prop should be used when multiple currencies can be selected */
     selectedCurrencies?: string[];
@@ -30,4 +31,17 @@ type CurrencySelectionListProps = Partial<SelectionListWithSectionsProps<Currenc
     shouldAutoFocusSearchInput?: boolean;
 };
 
-export type {CurrencyListItem, CurrencySelectionListProps};
+type CurrencySelectionListProps = CurrencySelectionListOptionsProps & {
+    /** Called with the currency as soon as its row is tapped */
+    onSelect: (item: CurrencyListItem) => void;
+};
+
+type CurrencyConfirmedSelectionListProps = CurrencySelectionListOptionsProps & {
+    /** Called with the marked currency when Save is pressed. Return or resolve false when the save did not go through. */
+    onSave: (item: CurrencyListItem) => SelectionDraftSaveResult | Promise<SelectionDraftSaveResult>;
+
+    /** Overrides when Save is enabled, for flows where saving the already saved currency is still an action */
+    isSelectionChanged?: (item: CurrencyListItem) => boolean;
+};
+
+export type {CurrencyListItem, CurrencySelectionListOptionsProps, CurrencySelectionListProps, CurrencyConfirmedSelectionListProps};

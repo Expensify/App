@@ -47,13 +47,13 @@ function WorkspaceOverviewCurrencyGovernmentRateCountryPage({route}: WorkspaceOv
     // Saving closes the currency page too, so it goes back to the page the currency page was opened from
     const pageBehindCurrencyPage = isDynamicRoute ? stripDynamicRouteSuffixFromPath(currencyPagePath, DYNAMIC_ROUTES.WORKSPACE_CURRENCY.path) : ROUTES.WORKSPACE_OVERVIEW.getRoute(policyID);
 
-    const saveCountry = (selectedCountry: string) => {
+    const saveCountry = async (selectedCountry: string) => {
         if (!policy) {
             goBackToCurrencyPage();
             return;
         }
 
-        return applyWorkspaceCurrencyChange(currencyCode, {
+        await applyWorkspaceCurrencyChange(currencyCode, {
             isForcedToChangeCurrency,
             shouldStartExpensifyCardEnrollment,
             governmentRateCountry: selectedCountry,

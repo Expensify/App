@@ -65,10 +65,13 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
     };
 
     const submitListValueUpdate = (value: string) => {
+        if (value === currentInitialValue || (value !== '' && !reportField?.values.some((option, index) => option === value && !reportField.disabledOptions?.[index]))) {
+            return;
+        }
         updateReportFieldInitialValue({
             policy,
             reportFieldID,
-            newInitialValue: currentInitialValue === value ? '' : value,
+            newInitialValue: value,
             reviewWorkspaceSettingsTaskData: getReviewWorkspaceSettingsTaskCompletion(),
         });
         Navigation.goBack();
@@ -173,7 +176,13 @@ function FieldsInitialValuePage({policy, policyID, reportFieldID, featureName, e
                         listValues={reportField.values}
                         disabledOptions={reportField.disabledOptions}
                         value={initialValue}
-                        onValueChange={submitListValueUpdate}
+                        onValueChange={(value) => setInitialValue(initialValue === value ? '' : value)}
+                        confirmButtonOptions={{
+                            showButton: hasAvailableListValues,
+                            text: translate('common.save'),
+                            isDisabled: initialValue === currentInitialValue,
+                            onConfirm: () => submitListValueUpdate(initialValue),
+                        }}
                     />
                 )}
             </ScreenWrapper>

@@ -1,4 +1,4 @@
-import CurrencySelectionList from '@components/CurrencySelectionList';
+import CurrencyConfirmedSelectionList from '@components/CurrencySelectionList/CurrencyConfirmedSelectionList';
 import type {CurrencyListItem} from '@components/CurrencySelectionList/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -46,10 +46,10 @@ function PaymentCurrencyPage() {
 
                     <Text style={[styles.mh5, styles.mv4]}>{translate('billingCurrency.paymentCurrencyDescription')}</Text>
 
-                    <CurrencySelectionList
+                    <CurrencyConfirmedSelectionList
                         recentlyUsedCurrencies={[]}
                         searchInputLabel={translate('common.search')}
-                        onSelect={(option: CurrencyListItem) => {
+                        onSave={(option: CurrencyListItem) => {
                             if (option.currencyCode !== paymentCurrency) {
                                 updateGeneralSettings(personalPolicy, personalPolicy?.name ?? '', option.currencyCode);
                             }

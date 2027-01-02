@@ -1,3 +1,4 @@
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useLocalize from '@hooks/useLocalize';
 
 import {getUnitTranslationKey} from '@libs/WorkspaceDisplayUtils';
@@ -34,13 +35,16 @@ function UnitPicker({defaultValue, onOptionSelected}: UnitPickerProps) {
         keyForList: unit,
         isSelected: defaultValue === unit,
     }));
+    const draft = useAccountingSelectionDraft(unitOptions, onOptionSelected);
 
     return (
         <SelectionList
-            data={unitOptions}
+            data={draft.data}
             ListItem={SingleSelectListItem}
-            onSelectRow={onOptionSelected}
+            onSelectRow={draft.selectRow}
+            confirmButtonOptions={draft.confirmButtonOptions}
             initiallyFocusedItemKey={unitOptions.find((unit) => unit.isSelected)?.keyForList}
+            addBottomSafeAreaPadding
         />
     );
 }

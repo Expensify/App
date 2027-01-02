@@ -47,23 +47,26 @@ const mockShowConfirmModal = jest.fn();
 // The Connections page that opened the currency page on top of itself
 const mockDynamicBackPath = `workspaces/${POLICY_ID}/connections`;
 
-jest.mock('@components/CurrencySelectionList', () => {
+// What the page reported for the last Save: false means the save did not go through and Save can be pressed again
+let mockLastSaveResult: Promise<boolean | void> | undefined;
+
+jest.mock('@components/CurrencySelectionList/CurrencyConfirmedSelectionList', () => {
     const {Pressable, Text} = jest.requireActual<typeof ReactNative>('react-native');
-    return ({onSelect}: {onSelect: (item: CurrencyListItem) => void}) => (
+    return ({onSave}: {onSave: (item: CurrencyListItem) => Promise<boolean | void>}) => (
         <>
             {['USD', 'GBP', 'EUR', 'AUD', 'HKD', 'NOK'].map((currencyCode) => (
                 <Pressable
                     key={currencyCode}
                     testID={`currency-${currencyCode}`}
                     accessibilityRole="button"
-                    onPress={() =>
-                        onSelect({
+                    onPress={() => {
+                        mockLastSaveResult = onSave({
                             currencyCode,
                             currencyName: currencyCode,
                             keyForList: currencyCode,
                             text: currencyCode,
-                        })
-                    }
+                        });
+                    }}
                 >
                     <Text>{currencyCode}</Text>
                 </Pressable>
@@ -256,9 +259,10 @@ describe('WorkspaceOverviewCurrencyPage', () => {
         fireEvent.press(screen.getByTestId('currency-HKD'));
         await waitFor(() => expect(mockShowConfirmModal).toHaveBeenCalled());
 
-        // Then the admin stays on the picker and nothing is sent
+        // Then the admin stays on the picker, nothing is sent, and the page reports that the save did not go through so Save can be pressed again
         expect(mockNavigate).not.toHaveBeenCalled();
         expect(updateGeneralSettings).not.toHaveBeenCalled();
+        await expect(mockLastSaveResult).resolves.toBe(false);
     });
 
     it('passes the stored bank accounts, card countries, ACH data and mileage rates to the currency change', async () => {

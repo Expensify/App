@@ -1,4 +1,4 @@
-import CurrencySelectionList from '@components/CurrencySelectionList';
+import CurrencyConfirmedSelectionList from '@components/CurrencySelectionList/CurrencyConfirmedSelectionList';
 import type {CurrencyListItem} from '@components/CurrencySelectionList/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import {ModalActions} from '@components/Modal/Global/ModalContext';
@@ -60,12 +60,12 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
     };
 
     const applyCurrencySelection = (currencyCode: string) => {
-        applyWorkspaceCurrencyChange(currencyCode, {isForcedToChangeCurrency, shouldStartExpensifyCardEnrollment, backTo: isDynamicRoute ? backPath : undefined});
+        return applyWorkspaceCurrencyChange(currencyCode, {isForcedToChangeCurrency, shouldStartExpensifyCardEnrollment, backTo: isDynamicRoute ? backPath : undefined});
     };
 
     const onSelectCurrency = async (item: CurrencyListItem) => {
         if (!policy) {
-            return;
+            return false;
         }
 
         const [bankAccountList] = await Onyx.multiGet([ONYXKEYS.BANK_ACCOUNT_LIST]);
@@ -91,7 +91,7 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
                 }
                 Navigation.navigate(ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy.id, CONST.TAB.WORKFLOWS.PAYMENTS));
             });
-            return;
+            return false;
         }
 
         const isAutoUpdateOn = !!policy.shouldAutoUpdateGovernmentDistanceRates;
@@ -108,7 +108,7 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
                           shouldStartExpensifyCardEnrollment,
                       }),
             );
-            return;
+            return false;
         }
 
         // Moving to another supported currency with auto-update on swaps which government's rates get copied
@@ -127,10 +127,11 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
                 }
                 applyCurrencySelection(item.currencyCode);
             });
-            return;
+            return false;
         }
 
-        applyCurrencySelection(item.currencyCode);
+        // When the next page opens on top of this one, the admin can come back and save another currency
+        return applyCurrencySelection(item.currencyCode);
     };
 
     return (
@@ -152,11 +153,10 @@ function WorkspaceOverviewCurrencyPage({policy}: WorkspaceOverviewCurrencyPagePr
                     title={translate('workspace.editor.currencyInputLabel')}
                     onBackButtonPress={goBack}
                 />
-                <CurrencySelectionList
+                <CurrencyConfirmedSelectionList
+                    isSelectionChanged={isForcedToChangeCurrency || shouldStartExpensifyCardEnrollment ? () => true : undefined}
                     searchInputLabel={translate('workspace.editor.currencyInputLabel')}
-                    onSelect={(item) => {
-                        onSelectCurrency(item);
-                    }}
+                    onSave={onSelectCurrency}
                     initiallySelectedCurrencyCode={policy?.outputCurrency}
                     addBottomSafeAreaPadding
                 />

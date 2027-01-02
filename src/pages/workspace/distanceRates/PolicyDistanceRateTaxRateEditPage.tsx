@@ -1,6 +1,6 @@
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
-import TaxPicker from '@components/TaxPicker';
+import TaxConfirmedPicker from '@components/TaxPicker/TaxConfirmedPicker';
 
 import useLocalize from '@hooks/useLocalize';
 import useReviewWorkspaceSettingsTaskCompletion from '@hooks/useReviewWorkspaceSettingsTaskCompletion';
@@ -80,7 +80,7 @@ function PolicyDistanceRateTaxRateEditPage({route, policy}: PolicyDistanceRateTa
                 testID="PolicyDistanceRateTaxRateEditPage"
             >
                 <HeaderWithBackButtonAndTitle title={translate('workspace.taxes.taxRate')} />
-                <TaxPicker
+                <TaxConfirmedPicker
                     selectedTaxRate={selectedTaxRate}
                     policyID={policyID}
                     onSubmit={onTaxRateChange}

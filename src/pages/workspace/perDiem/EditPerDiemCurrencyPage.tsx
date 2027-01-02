@@ -1,4 +1,4 @@
-import CurrencySelectionList from '@components/CurrencySelectionList';
+import CurrencyConfirmedSelectionList from '@components/CurrencySelectionList/CurrencyConfirmedSelectionList';
 import type {CurrencyListItem} from '@components/CurrencySelectionList/types';
 import HeaderWithBackButtonAndTitle from '@components/Header/composed/HeaderWithBackButtonAndTitle';
 import ScreenWrapper from '@components/ScreenWrapper';
@@ -69,9 +69,9 @@ function EditPerDiemCurrencyPage({route}: EditPerDiemCurrencyPageProps) {
                 <View style={[styles.pb4, styles.mh5]}>
                     <Text style={[styles.sidebarLinkText, styles.optionAlternateText]}>{translate('workspace.perDiem.editCurrencySubtitle', selectedRate?.name ?? '')}</Text>
                 </View>
-                <CurrencySelectionList
+                <CurrencyConfirmedSelectionList
                     initiallySelectedCurrencyCode={selectedRate?.currency}
-                    onSelect={editCurrency}
+                    onSave={editCurrency}
                     searchInputLabel={translate('common.search')}
                     addBottomSafeAreaPadding
                 />

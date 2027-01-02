@@ -34,6 +34,7 @@ type ApplyWorkspaceCurrencyChangeOptions = {
 /**
  * Returns a function that applies a workspace currency change: clears bank account drafts, writes the new currency,
  * and re-enables government rate auto-update when a country was chosen for a shared (EUR) currency.
+ * The function resolves to false when the caller's page stays in the stack under the next page, so the user can come back to it and change the currency again.
  */
 function useApplyWorkspaceCurrencyChange(policy: OnyxEntry<Policy>) {
     const getReviewWorkspaceSettingsTaskCompletion = useReviewWorkspaceSettingsTaskCompletion();
@@ -44,7 +45,7 @@ function useApplyWorkspaceCurrencyChange(policy: OnyxEntry<Policy>) {
         {isForcedToChangeCurrency = false, shouldStartExpensifyCardEnrollment = false, governmentRateCountry, backTo}: ApplyWorkspaceCurrencyChangeOptions = {},
     ) => {
         if (!policy) {
-            return;
+            return false;
         }
         const [bankAccountList, supportedCountriesByCurrency, reimbursementAccount, governmentMileageRates] = await Onyx.multiGet([
             ONYXKEYS.BANK_ACCOUNT_LIST,
@@ -73,7 +74,7 @@ function useApplyWorkspaceCurrencyChange(policy: OnyxEntry<Policy>) {
                 }),
                 {forceReplace: true},
             );
-            return;
+            return true;
         }
 
         const isSupportedForGlobalReimbursement = isCurrencySupportedForGlobalReimbursement(currencyCode);
@@ -82,20 +83,21 @@ function useApplyWorkspaceCurrencyChange(policy: OnyxEntry<Policy>) {
                 getEligibleExistingBusinessBankAccounts(bankAccountList, currencyCode, true, undefined, isBetaEnabled(CONST.BETAS.MISMATCHED_REIMBURSEMENT_CURRENCY)).length > 0;
             if (hasValidExistingAccounts) {
                 Navigation.navigate(ROUTES.BANK_ACCOUNT_CONNECT_EXISTING_BUSINESS_BANK_ACCOUNT.getRoute(policy.id, ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy.id)));
-                return;
+                return false;
             }
             navigateToBankAccountRoute({
                 policyID: policy.id,
                 backTo: ROUTES.WORKSPACE_WORKFLOWS.getRoute(policy.id),
                 navigationOptions: {forceReplace: true},
             });
-            return;
+            return true;
         }
         if (backTo) {
             Navigation.setNavigationActionToMicrotaskQueue(() => Navigation.goBack(backTo));
-            return;
+            return true;
         }
         Navigation.setNavigationActionToMicrotaskQueue(Navigation.goBack);
+        return true;
     };
 }
 
