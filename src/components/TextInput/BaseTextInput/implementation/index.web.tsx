@@ -352,6 +352,10 @@ function BaseTextInput({
 
     const verticalPaddingDiff = StyleUtils.getVerticalPaddingDiffFromStyle(newTextInputContainerStyles);
     const autoGrowVerticalInset = StyleUtils.getAutoGrowHeightInputVerticalInset(newTextInputContainerStyles, isMultiline && hasLabel);
+    const autoGrowHeightInputStyle =
+        autoGrowHeight && !isAutoGrowHeightMarkdown
+            ? StyleUtils.getAutoGrowHeightInputStyle(textInputHeight, typeof maxAutoGrowHeight === 'number' ? maxAutoGrowHeight : 0, autoGrowVerticalInset)
+            : undefined;
     const inputPaddingLeft = !!prefixCharacter && StyleUtils.getPaddingLeft(prefixCharacterPadding + styles.pl1.paddingLeft);
     const inputPaddingRight = !!suffixCharacter && StyleUtils.getPaddingRight(StyleUtils.getCharacterPadding(suffixCharacter) + styles.pr1.paddingRight);
     // This is workaround for https://github.com/Expensify/App/issues/47939: in case when user is using Chrome on Android we set inputMode to 'search' to disable autocomplete bar above the keyboard.
@@ -517,17 +521,10 @@ function BaseTextInput({
                                         // (See https://github.com/Expensify/App/issues/41766)
                                         !isMultiline && isMobileChrome() && {boxSizing: 'content-box', height: undefined, ...styles.overflowAuto},
 
-                                        // Stop scrollbar flashing when breaking lines with autoGrowHeight enabled.
-                                        ...(autoGrowHeight && !isAutoGrowHeightMarkdown
-                                            ? [
-                                                  StyleUtils.getAutoGrowHeightInputStyle(
-                                                      textInputHeight,
-                                                      typeof maxAutoGrowHeight === 'number' ? maxAutoGrowHeight : 0,
-                                                      autoGrowVerticalInset,
-                                                  ),
-                                                  styles.verticalAlignTop,
-                                              ]
-                                            : []),
+                                        autoGrowHeightInputStyle,
+                                        // Keep the fixed-height textarea inside the field so focus cannot scroll its outer box.
+                                        autoGrowHeightInputStyle?.height !== undefined && styles.mh100,
+                                        !!autoGrowHeightInputStyle && styles.verticalAlignTop,
                                         isAutoGrowHeightMarkdown ? [StyleUtils.getMarkdownMaxHeight(maxAutoGrowHeight), styles.verticalAlignTop] : undefined,
                                         // Add disabled color theme when field is not editable.
                                         inputProps.disabled && shouldUseDisabledStyles && styles.textInputDisabled,
