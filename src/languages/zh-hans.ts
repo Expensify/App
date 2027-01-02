@@ -10725,6 +10725,8 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabled: '无法启用项目和客户',
             projectsAndCustomersCannotBeEnabledDescription: '仅当导出选项为“采购发票”时，才能启用项目和客户',
             enableNewCategoriesDescription: '新的 Dynamics 365 Business Central 科目将可作为类别使用。',
+            invalidTenantID: '从 Microsoft Entra 应用注册的“概述”页面复制目录（租户）ID，或输入您的租户域名。',
+            invalidClientID: '从 Microsoft Entra 应用注册的“概述”页面复制“应用程序（客户端）ID”。',
         },
         count: {
             workspace: '工作区',

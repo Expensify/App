@@ -11017,6 +11017,8 @@ ${reportName}`,
             projectsAndCustomersCannotBeEnabled: 'プロジェクトと顧客を有効にできません',
             projectsAndCustomersCannotBeEnabledDescription: 'プロジェクトと顧客は、エクスポートオプションが「仕入請求書」の場合にのみ有効化できます',
             enableNewCategoriesDescription: '新しい Dynamics 365 Business Central アカウントは、カテゴリとして利用できるようになります。',
+            invalidTenantID: 'Microsoft Entra アプリ登録の［概要］ページからディレクトリ (テナント) ID をコピーするか、テナントのドメイン名を入力してください。',
+            invalidClientID: 'Microsoft Entra アプリ登録の［概要］ページから、アプリケーション (クライアント) ID をコピーします。',
         },
         count: {
             workspace: 'ワークスペース',

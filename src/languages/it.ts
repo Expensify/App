@@ -11194,6 +11194,8 @@ Aggiungi altre regole di spesa per proteggere il flusso di cassa aziendale.`,
             projectsAndCustomersCannotBeEnabled: 'Impossibile abilitare Progetti e Clienti',
             projectsAndCustomersCannotBeEnabledDescription: 'Progetti e clienti possono essere abilitati solo se l’opzione di esportazione è “Fattura di acquisto”',
             enableNewCategoriesDescription: 'I nuovi account Dynamics 365 Business Central saranno disponibili come categorie.',
+            invalidTenantID: 'Copia l’ID della directory (tenant) dalla pagina Overview della registrazione dell’app Microsoft Entra oppure inserisci il nome di dominio del tuo tenant.',
+            invalidClientID: 'Copia l’ID applicazione (client) dalla pagina Panoramica della registrazione dell’app Microsoft Entra.',
         },
         count: {
             workspace: 'Spazio di lavoro',
