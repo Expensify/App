@@ -18,7 +18,7 @@ import {assignReportToMe} from '@libs/actions/IOU/ReportWorkflow';
 import Navigation from '@libs/Navigation/Navigation';
 import type {PlatformStackScreenProps} from '@libs/Navigation/PlatformStackNavigation/types';
 import type {ReportChangeApproverParamList} from '@libs/Navigation/types';
-import {hasDynamicExternalWorkflow, isControlPolicy, isPendingDeletePolicy, isPolicyAdmin} from '@libs/PolicyUtils';
+import {isApproverChangeBlockedByDynamicExternalWorkflow, isControlPolicy, isPendingDeletePolicy, isPolicyAdmin} from '@libs/PolicyUtils';
 import {hasViolations as hasViolationsReportUtils, isAllowedToApproveExpenseReport, isMoneyRequestReport, isMoneyRequestReportPendingDeletion, isProcessingReport} from '@libs/ReportUtils';
 
 import CONST from '@src/CONST';
@@ -76,7 +76,7 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
     const isASAPSubmitBetaEnabled = isBetaEnabled(CONST.BETAS.ASAP_SUBMIT);
     const hasViolations = hasViolationsReportUtils(report?.reportID, transactionViolations, currentUserDetails.accountID, currentUserDetails.login ?? '');
     const backPath = useDynamicBackPath(DYNAMIC_ROUTES.REPORT_CHANGE_APPROVER.path);
-    const isDEWEnabled = hasDynamicExternalWorkflow(policy);
+    const isApproverChangeBlocked = isApproverChangeBlockedByDynamicExternalWorkflow(policy, isBetaEnabled(CONST.BETAS.DEW_CHANGE_APPROVER));
 
     const isApprovalEnabled = !!policy?.approvalMode && policy.approvalMode !== CONST.POLICY.APPROVAL_MODE.OPTIONAL;
     // Members only have the reassignment action, so its destination must still be available.
@@ -88,7 +88,7 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
     };
 
     const data: Array<ListItem<ApproverType>> = [];
-    if (hasAdminPermission && !isDEWEnabled) {
+    if (hasAdminPermission && !isApproverChangeBlocked) {
         data.push({
             text: translate('iou.changeApprover.actions.addApprover'),
             keyForList: APPROVER_TYPE.ADD_APPROVER,
@@ -104,7 +104,7 @@ function DynamicReportChangeApproverPage({report, policy, isLoadingReportData}: 
             isSelected: false,
         });
     }
-    if ((hasAdminPermission || canMemberReassignApprover) && !isPendingDeletePolicy(policy) && !isDEWEnabled) {
+    if ((hasAdminPermission || canMemberReassignApprover) && !isPendingDeletePolicy(policy) && !isApproverChangeBlocked) {
         data.push({
             text: translate('iou.changeApprover.actions.reassignApprover'),
             keyForList: APPROVER_TYPE.REASSIGN_APPROVER,
