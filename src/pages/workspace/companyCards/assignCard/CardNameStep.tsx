@@ -31,8 +31,6 @@ import INPUT_IDS from '@src/types/form/EditExpensifyCardNameForm';
 
 import React from 'react';
 
-import withAssignCardAccess from './withAssignCardAccess';
-
 type CardNameStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_CARD_NAME>;
 
 function CardNameStep({route}: CardNameStepProps) {
@@ -124,4 +122,4 @@ function CardNameStep({route}: CardNameStepProps) {
     );
 }
 
-export default withAssignCardAccess(CardNameStep);
+export default CardNameStep;

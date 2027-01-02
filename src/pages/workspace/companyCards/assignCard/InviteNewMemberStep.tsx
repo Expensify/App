@@ -31,7 +31,7 @@ import type {AssignCardData} from '@src/types/onyx/AssignCard';
 import {Str} from 'expensify-common';
 import React, {useEffect} from 'react';
 
-import withAssignCardAccess from './withAssignCardAccess';
+import withFullDelegateAccess from './withFullDelegateAccess';
 
 type InviteeNewMemberStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.COMPANY_CARDS_ASSIGN_CARD_INVITE_NEW_MEMBER> &
     WithCurrentUserPersonalDetailsProps;
@@ -156,4 +156,4 @@ function InviteNewMemberStep({route, currentUserPersonalDetails}: InviteeNewMemb
     );
 }
 
-export default withAssignCardAccess(withCurrentUserPersonalDetails(InviteNewMemberStep));
+export default withFullDelegateAccess(withCurrentUserPersonalDetails(InviteNewMemberStep));

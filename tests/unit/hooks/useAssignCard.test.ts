@@ -1,7 +1,7 @@
 /* eslint-disable hosted/naming-convention */
 import {renderHook} from '@testing-library/react-native';
 
-import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 
 import useAssignCard from '@hooks/useAssignCard';
 import useCardFeedErrors from '@hooks/useCardFeedErrors';
@@ -12,7 +12,7 @@ import useNetwork from '@hooks/useNetwork';
 import useOnyx from '@hooks/useOnyx';
 import usePolicy from '@hooks/usePolicy';
 
-import {clearAddNewCardFlow, clearAssignCardStepAndData, setAddNewCompanyCardStepAndData, setAssignCardStepAndData} from '@libs/actions/CompanyCards';
+import {setAddNewCompanyCardStepAndData, setAssignCardStepAndData} from '@libs/actions/CompanyCards';
 import {importPlaidAccounts} from '@libs/actions/Plaid';
 import Navigation from '@libs/Navigation/Navigation';
 
@@ -128,13 +128,11 @@ jest.mock('@components/DelegateNoAccessModalProvider', () => {
     return {
         ...actual,
         useDelegateNoAccessState: jest.fn(),
-        useDelegateNoAccessActions: jest.fn(),
     };
 });
 
 describe('useAssignCard', () => {
     const mockOnOfflineAssign = jest.fn();
-    const mockShowDelegateNoAccessModal = jest.fn();
 
     beforeAll(() => {
         Onyx.init({keys: ONYXKEYS});
@@ -152,7 +150,6 @@ describe('useAssignCard', () => {
         jest.mocked(useOnyx).mockReturnValue([undefined, {status: 'loaded'}]);
         jest.mocked(useCardFeedErrors).mockReturnValue(createMock<CardFeedErrors>({cardFeedErrors: {}}));
         jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: false, isDelegateAccessRestricted: false});
-        jest.mocked(useDelegateNoAccessActions).mockReturnValue({showDelegateNoAccessModal: mockShowDelegateNoAccessModal});
     });
 
     afterEach(async () => {
@@ -253,41 +250,40 @@ describe('useAssignCard', () => {
     });
 
     describe('delegate access', () => {
-        it.each([false, true])('blocks a Limited Copilot before assignment side effects when offline is %s', (isOffline) => {
-            // Given an eligible direct feed and a Limited Copilot, including when offline
-            jest.mocked(useCardFeeds).mockReturnValue([mockDirectFeedData, undefined, {}, workspaceAccountID]);
-            jest.mocked(useNetwork).mockReturnValue({isOffline});
-            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted: true});
-            const {result} = renderHook(() => useAssignCard({feedName: mockDirectFeed, policyID: mockPolicyID, onOfflineAssign: mockOnOfflineAssign}));
-
-            // When assignment is requested, the button remains enabled to explain the restriction
-            expect(result.current.isAssigningCardDisabled).toBe(false);
-            result.current.assignCard('Chase Checking 0000', 'Chase Checking 0000');
-
-            // Then no assignment state, imports, offline prompt, or navigation are started
-            expect(mockShowDelegateNoAccessModal).toHaveBeenCalledTimes(1);
-            expect(mockOnOfflineAssign).not.toHaveBeenCalled();
-            expect(clearAddNewCardFlow).not.toHaveBeenCalled();
-            expect(clearAssignCardStepAndData).not.toHaveBeenCalled();
-            expect(setAssignCardStepAndData).not.toHaveBeenCalled();
-            expect(setAddNewCompanyCardStepAndData).not.toHaveBeenCalled();
-            expect(importPlaidAccounts).not.toHaveBeenCalled();
-            expect(Navigation.setNavigationActionToMicrotaskQueue).not.toHaveBeenCalled();
-        });
-
-        it.each([false, true])('allows assignment for an owner or Full Copilot (acting as delegate: %s)', (isActingAsDelegate) => {
-            // Given an owner or Full Copilot with an eligible commercial feed
+        it.each([
+            ['an owner', false, false],
+            ['a Full Copilot', true, false],
+            ['a Limited Copilot', true, true],
+        ])('allows assignment for %s', (_name, isActingAsDelegate, isDelegateAccessRestricted) => {
+            // Given a user who can assign cards, on an eligible commercial feed. Limited Copilots can assign company cards on purpose.
             jest.mocked(useCardFeeds).mockReturnValue([mockCustomFeedData, undefined, {}, workspaceAccountID]);
-            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted: false});
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate, isDelegateAccessRestricted});
             const {result} = renderHook(() => useAssignCard({feedName: mockCustomFeed, policyID: mockPolicyID, onOfflineAssign: mockOnOfflineAssign}));
 
             // When they start assignment
             result.current.assignCard('490901XXXXXX1234', 'encryptedCardID');
 
-            // Then the existing flow proceeds without a delegate warning
-            expect(mockShowDelegateNoAccessModal).not.toHaveBeenCalled();
+            // Then the assignment flow opens, because the server accepts the assignment from all of them
             expect(setAssignCardStepAndData).toHaveBeenCalledTimes(1);
             expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+        });
+
+        it.each([
+            ['refreshes the Plaid card list for a Full Copilot', false, 1],
+            ['does not refresh the Plaid card list for a Limited Copilot', true, 0],
+        ])('%s', (_name, isDelegateAccessRestricted, expectedImportCount) => {
+            // Given a Plaid feed with a working connection
+            const plaidFeedData = {[mockDirectFeed]: {...mockDirectFeedData[mockDirectFeed], plaidAccessToken: 'access-token'}};
+            jest.mocked(useCardFeeds).mockReturnValue([plaidFeedData, undefined, {}, workspaceAccountID]);
+            jest.mocked(useDelegateNoAccessState).mockReturnValue({isActingAsDelegate: true, isDelegateAccessRestricted});
+            const {result} = renderHook(() => useAssignCard({feedName: mockDirectFeed, policyID: mockPolicyID, onOfflineAssign: mockOnOfflineAssign}));
+
+            // When the copilot starts assignment
+            result.current.assignCard('Chase Checking 0000', 'Chase Checking 0000');
+
+            // Then only the Full Copilot refreshes the list, because the server refuses feed changes from Limited Copilots
+            expect(importPlaidAccounts).toHaveBeenCalledTimes(expectedImportCount);
+            expect(setAssignCardStepAndData).toHaveBeenCalledTimes(1);
         });
     });
 

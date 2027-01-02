@@ -1,4 +1,4 @@
-import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
+import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 
 import {importPlaidAccounts} from '@libs/actions/Plaid';
 import {getCompanyCardFeed, getCompanyFeeds, getDefaultCardName, getPlaidCountryForFeed, getPlaidInstitutionId, isCSVUploadFeed, isCustomFeed, isSelectedFeedExpired} from '@libs/CardUtils';
@@ -36,8 +36,6 @@ type UseAssignCardProps = {
 };
 
 function useAssignCard({feedName, policyID, onOfflineAssign}: UseAssignCardProps) {
-    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
-    const {showDelegateNoAccessModal} = useDelegateNoAccessActions();
     const [cardFeeds] = useCardFeeds(policyID);
     const companyFeeds = getCompanyFeeds(cardFeeds);
     const currentFeedData = feedName ? companyFeeds?.[feedName] : undefined;
@@ -61,11 +59,6 @@ function useAssignCard({feedName, policyID, onOfflineAssign}: UseAssignCardProps
      * @param cardID - The identifier sent to backend (equals cardName for direct feeds)
      */
     const assignCard = (cardName?: string, cardID?: string) => {
-        if (isDelegateAccessRestricted) {
-            showDelegateNoAccessModal();
-            return;
-        }
-
         if (isAssigningCardDisabled) {
             return;
         }
@@ -124,6 +117,7 @@ type UseInitialAssignCardStepProps = {
 
 function useInitialAssignCardStep({policyID, selectedFeed}: UseInitialAssignCardStepProps) {
     const {isOffline} = useNetwork();
+    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
 
     const policy = usePolicy(policyID);
     const {currencyList} = useCurrencyListState();
@@ -163,8 +157,8 @@ function useInitialAssignCardStep({policyID, selectedFeed}: UseInitialAssignCard
             cardToAssign.startDate = '';
         }
 
-        // Refetch plaid card list
-        if (!isFeedExpired && plaidAccessToken && !hasImportedPlaidAccounts.current) {
+        // Refetch plaid card list. The server refuses this for Limited copilots because it updates the feed settings, so they assign from the stored list.
+        if (!isDelegateAccessRestricted && !isFeedExpired && plaidAccessToken && !hasImportedPlaidAccounts.current) {
             const country = feedData?.country ?? '';
             importPlaidAccounts('', selectedFeed, '', country, getDomainNameForPolicy(policyID), '', plaidAccessToken);
             hasImportedPlaidAccounts.current = true;

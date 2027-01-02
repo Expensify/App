@@ -1,3 +1,4 @@
+import {useDelegateNoAccessState} from '@components/DelegateNoAccessModalProvider';
 import FormAlertWithSubmitButton from '@components/FormAlertWithSubmitButton';
 import InteractiveStepWrapper from '@components/InteractiveStepWrapper';
 import SelectionList from '@components/SelectionList';
@@ -54,8 +55,6 @@ import {Str} from 'expensify-common';
 import React, {useEffect, useState} from 'react';
 import {Keyboard} from 'react-native';
 
-import withAssignCardAccess from './withAssignCardAccess';
-
 type AssigneeStepProps = PlatformStackScreenProps<SettingsNavigatorParamList, typeof SCREENS.WORKSPACE.DYNAMIC_COMPANY_CARDS_ASSIGN_CARD_ASSIGNEE>;
 
 type AssigneeListItem = ListItem & {
@@ -94,7 +93,10 @@ function AssigneeStep({route}: AssigneeStepProps) {
     });
     const [shouldShowError, setShouldShowError] = useState(false);
     const [isSearchingForUsers] = useOnyx(ONYXKEYS.RAM_ONLY_IS_SEARCHING_FOR_USERS);
-    const canInviteMembers = canMemberWrite(policy, session?.email ?? '', CONST.POLICY.POLICY_FEATURE.MEMBERS);
+    const {isDelegateAccessRestricted} = useDelegateNoAccessState();
+
+    // Limited copilots can assign cards to existing members, but the server refuses their member invites.
+    const canInviteMembers = !isDelegateAccessRestricted && canMemberWrite(policy, session?.email ?? '', CONST.POLICY.POLICY_FEATURE.MEMBERS);
 
     const ineligibleInvites = getIneligibleInvitees(policy?.employeeList);
     const excludedUsers: Record<string, boolean> = {};
@@ -366,4 +368,4 @@ function AssigneeStep({route}: AssigneeStepProps) {
     );
 }
 
-export default withAssignCardAccess(AssigneeStep);
+export default AssigneeStep;
