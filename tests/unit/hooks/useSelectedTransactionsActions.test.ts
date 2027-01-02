@@ -12,6 +12,7 @@ import {queueBulkUnholdSelectedExpenses} from '@libs/actions/Search';
 import initSplitExpense from '@libs/actions/SplitExpenses';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation from '@libs/Navigation/Navigation';
+import type * as NetworkState from '@libs/NetworkState';
 // eslint-disable-next-line no-restricted-imports -- Namespace import is required to spy on ReportUtils without replacing the production module.
 import * as ReportUtils from '@libs/ReportUtils';
 
@@ -171,6 +172,10 @@ jest.mock('@hooks/useNetworkWithOfflineStatus', () => ({
         isOffline: mockIsOffline,
     })),
 }));
+jest.mock('@libs/NetworkState', () => ({
+    ...jest.requireActual<typeof NetworkState>('@libs/NetworkState'),
+    getIsOffline: () => mockIsOffline,
+}));
 const CURRENT_USER_ACCOUNT_ID = 1;
 const CURRENT_USER_LOGIN = 'test@example.com';
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
@@ -186,7 +191,6 @@ const {HOLD, UNHOLD, MOVE} = CONST.REPORT.SELECTED_TRANSACTIONS_BULK_ACTION_TYPE
 const renderHookWithProvider: typeof renderHook = (callback, options) => renderHook(callback, {...options, wrapper: OnyxListItemProvider});
 
 describe('useSelectedTransactionsActions', () => {
-    const COPILOT_ACCOUNT_ID = 77;
     const mockBeginExportWithTemplate = jest.fn();
     const mockOnExportFailed = jest.fn();
     const mockOnExportOffline = jest.fn();
@@ -958,15 +962,14 @@ describe('useSelectedTransactionsActions', () => {
 
         // Then one request carries both expenses
         expect(queueBulkUnholdSelectedExpenses).toHaveBeenCalledTimes(1);
-        expect(queueBulkUnholdSelectedExpenses).toHaveBeenCalledWith(['123', '456']);
+        expect(queueBulkUnholdSelectedExpenses).toHaveBeenCalledWith(['123', '456'], [report.reportID]);
         expect(unholdRequest).not.toHaveBeenCalled();
         expect(mockClearSelectedTransactions).toHaveBeenCalledWith(true);
     });
 
     it('removes the hold from each expense with its own request when a copilot does it', async () => {
-        // Given a copilot with two held expenses selected on one report
+        // Given a copilot who isn't in the personal details yet, with two held expenses selected on one report
         await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
-        await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
         const report = {...createRandomReport(1, undefined), type: CONST.REPORT.TYPE.EXPENSE};
         const reportActions: ReportAction[] = [
             {

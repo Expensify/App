@@ -267,7 +267,6 @@ jest.mock('@components/Search/SearchContext', () => ({
 }));
 
 const CURRENT_USER_ACCOUNT_ID = 1;
-const COPILOT_ACCOUNT_ID = 77;
 
 jest.mock('@hooks/useCurrentUserPersonalDetails', () => ({
     __esModule: true,
@@ -382,6 +381,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
     beforeEach(async () => {
         jest.clearAllMocks();
         mockIsOffline = false;
+        mockIsNetworkOffline = false;
         mockAreStrictPolicyRulesEnabled = false;
         mockAreAllMatchingItemsSelected = false;
         await Onyx.clear();
@@ -1062,6 +1062,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
         it('shows the unhold option offline and removes the hold from every selected expense optimistically', async () => {
             // Given the user is offline with two held expenses selected that they can unhold
             mockIsOffline = true;
+            mockIsNetworkOffline = true;
             mockSelectedTransactions = {
                 tx1: makeSelectedTransaction({
                     canUnhold: true,
@@ -1114,15 +1115,14 @@ describe('useSearchBulkActions - CSV export flow', () => {
 
             // Then one request carries both expenses
             expect(queueBulkUnholdSelectedExpenses).toHaveBeenCalledTimes(1);
-            expect(queueBulkUnholdSelectedExpenses).toHaveBeenCalledWith(['tx1', 'tx2']);
+            expect(queueBulkUnholdSelectedExpenses).toHaveBeenCalledWith(['tx1', 'tx2'], ['report1']);
             expect(mockUnholdRequest).not.toHaveBeenCalled();
             expect(mockClearSelectedTransactions).toHaveBeenCalledTimes(1);
         });
 
         it('removes the hold from each expense with its own request when a copilot does it', async () => {
-            // Given a copilot with two held expenses selected
+            // Given a copilot who isn't in the personal details yet, with two held expenses selected
             await Onyx.merge(ONYXKEYS.ACCOUNT, {delegatedAccess: {delegate: 'copilot@example.com'}});
-            await Onyx.merge(ONYXKEYS.PERSONAL_DETAILS_LIST, {[COPILOT_ACCOUNT_ID]: {accountID: COPILOT_ACCOUNT_ID, login: 'copilot@example.com'}});
             mockSelectedTransactions = {
                 tx1: makeSelectedTransaction({canUnhold: true, isHeld: true, policyID: undefined, reportAction: createMock<ReportAction>({childReportID: 'childReport1'})}),
                 tx2: makeSelectedTransaction({canUnhold: true, isHeld: true, policyID: undefined, reportAction: createMock<ReportAction>({childReportID: 'childReport2'})}),
@@ -1163,6 +1163,7 @@ describe('useSearchBulkActions - CSV export flow', () => {
         it('starts each unhold from the totals the previous unhold on the same report returned', async () => {
             // Given the user is offline with two held expenses on one report, since the hook reads the report once and then removes the hold from both in one loop
             mockIsOffline = true;
+            mockIsNetworkOffline = true;
             await Onyx.set(`${ONYXKEYS.COLLECTION.REPORT}report1`, createMock<Report>({reportID: 'report1', unheldTotal: 0, unheldReimbursableTotal: 0}));
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}tx1`, createMock<Transaction>({transactionID: 'tx1', reportID: 'report1'}));
             await Onyx.set(`${ONYXKEYS.COLLECTION.TRANSACTION}tx2`, createMock<Transaction>({transactionID: 'tx2', reportID: 'report1'}));

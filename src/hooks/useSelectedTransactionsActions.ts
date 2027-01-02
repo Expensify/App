@@ -3,12 +3,14 @@ import {useDelegateNoAccessActions, useDelegateNoAccessState} from '@components/
 import type {PopoverMenuItem} from '@components/PopoverMenu';
 import {useSearchQueryContext, useSearchSelectionActions, useSearchSelectionContext} from '@components/Search/SearchContext';
 
+import {canQueueBulkAction} from '@libs/actions/BulkAction';
 import {initBulkEditDraftTransaction} from '@libs/actions/IOU/BulkEdit';
 import {unholdRequest} from '@libs/actions/IOU/Hold';
 import {setupMergeTransactionDataAndNavigate} from '@libs/actions/MergeTransaction';
 import {exportReportToCSV} from '@libs/actions/Report';
 import {getExportTemplates, handlePreventSearchAPI, queueBulkUnholdSelectedExpenses} from '@libs/actions/Search';
 import initSplitExpense from '@libs/actions/SplitExpenses';
+import getNonEmptyStringOnyxID from '@libs/getNonEmptyStringOnyxID';
 import createDynamicRoute from '@libs/Navigation/helpers/dynamicRoutesUtils/createDynamicRoute';
 import Navigation, {navigationRef} from '@libs/Navigation/Navigation';
 import {getLoginByAccountID} from '@libs/PersonalDetailsUtils';
@@ -38,8 +40,10 @@ import ROUTES, {DYNAMIC_ROUTES} from '@src/ROUTES';
 import type {Route} from '@src/ROUTES';
 import type {ExportTemplate, Policy, Report, ReportAction, Session, Transaction} from '@src/types/onyx';
 
+import {isActingAsDelegateSelector} from '@selectors/Account';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {policyExpenseChatSelector} from '@selectors/Report';
+import {isActionLoadingSelector} from '@selectors/ReportMetaData';
 import {useCallback, useMemo, useRef, useState} from 'react';
 import {DeviceEventEmitter} from 'react-native';
 
@@ -137,6 +141,8 @@ function useSelectedTransactionsActions({
     const {deleteTransactions, shouldOpenSplitExpenseEditFlowOnDelete} = useDeleteTransactions({report, reportActions, policy});
     const {login, accountID: currentUserAccountID} = useCurrentUserPersonalDetails();
     const delegateAccountID = useDelegateAccountID();
+    const [isActingAsDelegate = false] = useOnyx(ONYXKEYS.ACCOUNT, {selector: isActingAsDelegateSelector});
+    const [isReportActionLoading] = useOnyx(`${ONYXKEYS.COLLECTION.RAM_ONLY_REPORT_LOADING_STATE}${getNonEmptyStringOnyxID(report?.reportID)}`, {selector: isActionLoadingSelector});
     const [personalDetails] = useAllPersonalDetails();
     const defaultExpensePolicy = useDefaultExpensePolicy();
 
@@ -388,7 +394,8 @@ function useSelectedTransactionsActions({
             });
         }
 
-        if (canUnholdTransactions) {
+        // The hold can't be removed again while the bulk action that removes it is still running
+        if (canUnholdTransactions && (isOffline || !isReportActionLoading)) {
             options.push({
                 text: translate('iou.unhold'),
                 icon: expensifyIcons.Stopwatch,
@@ -400,10 +407,9 @@ function useSelectedTransactionsActions({
                         return;
                     }
 
-                    // The status modal of a bulk action can't finish offline, and a bulk action can't record which copilot acted, so the hold is
-                    // removed from each expense then.
-                    if (selectedTransactionIDs.length > 1 && !isOffline && !delegateAccountID) {
-                        queueBulkUnholdSelectedExpenses(selectedTransactionIDs);
+                    if (canQueueBulkAction(selectedTransactionIDs.length, isActingAsDelegate)) {
+                        const selectedReportIDs = [...new Set(selectedTransactionsList.map((transaction) => transaction.reportID).filter((reportID) => reportID !== undefined))];
+                        queueBulkUnholdSelectedExpenses(selectedTransactionIDs, selectedReportIDs);
                         clearSelectedTransactions(true);
                         return;
                     }
