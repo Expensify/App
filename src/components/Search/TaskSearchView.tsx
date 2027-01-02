@@ -132,7 +132,7 @@ function TaskSearchView({
                 scrollToIndex={scrollToListIndex}
                 flattenedItemsLength={data.length}
                 onEndReached={onEndReached}
-                onEndReachedThreshold={0.75}
+                onEndReachedThreshold={2}
                 ListFooterComponent={ListFooterComponent}
                 onLayout={onLayout}
                 contentContainerStyle={contentContainerStyle}
