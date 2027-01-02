@@ -44,6 +44,25 @@ describe('getImportedApprovers', () => {
         ]);
     });
 
+    it('reports a missing approver even when the skipped position has no mapped columns', () => {
+        // Given a file with no columns for the second approver and a third approver on the last row
+        const spreadsheetData = toColumns([
+            ['Email', 'Approver 1', 'Approver 3'],
+            ['first@example.com', 'manager@example.com', ''],
+            ['second@example.com', 'manager@example.com', 'director@example.com'],
+        ]);
+
+        // When the importer reads only the mapped range
+        const {error} = getImportedApprovers({
+            spreadsheetData,
+            mappedColumns: [CONST.CSV_IMPORT_COLUMNS.EMAIL, getApproverColumnRole(1, 'approver'), getApproverColumnRole(3, 'approver')],
+            containsHeader: true,
+        });
+
+        // Then the gap must still be reported on the original spreadsheet row
+        expect(error).toEqual({translationKey: 'spreadsheet.approversOutOfOrder', rowNumber: 3});
+    });
+
     it.each([
         [
             'two over limit approvers in a row with the same limit',

@@ -489,6 +489,7 @@ type GetImportedApproversParams = {
     containsHeader: boolean;
     currencySymbol?: string;
     currency?: string;
+    validatedAmounts?: ReadonlyMap<string, string>;
 };
 
 /**
@@ -496,17 +497,25 @@ type GetImportedApproversParams = {
  * workflow can't hold, along with every approver whose approval type and limit don't match. Limits are converted to cents, so
  * their cells are expected to hold valid amounts.
  */
-function getImportedApprovers({spreadsheetData, mappedColumns, containsHeader, currencySymbol, currency}: GetImportedApproversParams): {
+function getImportedApprovers({spreadsheetData, mappedColumns, containsHeader, currencySymbol, currency, validatedAmounts}: GetImportedApproversParams): {
     approversByRow: ImportedSpreadsheetApprover[][];
     error?: ImportedApproversError;
 
     /** The approvers with a limit who get every report, or who are over limit approvers without a limit, each listed once */
     limitMismatchApproverEmails: string[];
 } {
-    const getCell = (position: number, field: ApproverColumnField, rowIndex: number) => {
+    // Keep gaps before the last mapped position so a missing intermediate approver still fails validation.
+    const lastPosition = mappedColumns.reduce((last, column) => Math.max(last, parseApproverColumnRole(column)?.position ?? 0), 0);
+    const getColumn = (position: number, field: ApproverColumnField) => {
         const columnIndex = mappedColumns.indexOf(getApproverColumnRole(position, field));
-        return columnIndex === -1 ? '' : String(spreadsheetData.at(columnIndex)?.at(rowIndex) ?? '').trim();
+        return columnIndex === -1 ? undefined : spreadsheetData.at(columnIndex);
     };
+    const approverColumns = Array.from({length: lastPosition}, (_, index) => ({
+        position: index + 1,
+        approver: getColumn(index + 1, 'approver'),
+        approvalType: getColumn(index + 1, 'approvalType'),
+        limit: getColumn(index + 1, 'limit'),
+    }));
     const firstRowIndex = containsHeader ? 1 : 0;
     const rowCount = Math.max((spreadsheetData.at(0)?.length ?? 0) - firstRowIndex, 0);
 
@@ -517,10 +526,14 @@ function getImportedApprovers({spreadsheetData, mappedColumns, containsHeader, c
         const rowNumber = rowIndex + 1;
         const approvers: ImportedSpreadsheetApprover[] = [];
         let hasSkippedApprover = false;
-        for (let position = 1; position <= CONST.IMPORT_SPREADSHEET.MAX_APPROVERS; position++) {
-            const email = getCell(position, 'approver', rowIndex).toLowerCase();
-            const approvalType = normalizeApproverText(getCell(position, 'approvalType', rowIndex));
-            const limitAmount = normalizeImportedAmount(getCell(position, 'limit', rowIndex), currencySymbol, currency);
+        for (const columns of approverColumns) {
+            const email = String(columns.approver?.at(rowIndex) ?? '')
+                .trim()
+                .toLowerCase();
+            const rawApprovalType = String(columns.approvalType?.at(rowIndex) ?? '').trim();
+            const approvalType = rawApprovalType ? normalizeApproverText(rawApprovalType) : '';
+            const rawLimit = String(columns.limit?.at(rowIndex) ?? '').trim();
+            const limitAmount = rawLimit ? (validatedAmounts?.get(rawLimit) ?? normalizeImportedAmount(rawLimit, currencySymbol, currency)) : '';
             if (!email) {
                 hasSkippedApprover = true;
                 if (approvalType || limitAmount) {
@@ -542,7 +555,7 @@ function getImportedApprovers({spreadsheetData, mappedColumns, containsHeader, c
             }
 
             // Like in the workflow editor, the first approver gets every report, so only the approvers after them can be over limit approvers
-            if (isOverLimitApprover && position === 1) {
+            if (isOverLimitApprover && columns.position === 1) {
                 error ??= {translationKey: 'spreadsheet.firstApproverOverLimit', rowNumber};
             }
 
