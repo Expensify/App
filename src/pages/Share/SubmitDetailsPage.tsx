@@ -128,6 +128,7 @@ function SubmitDetailsPage({
     const [conciergeChat] = useOnyx(`${ONYXKEYS.COLLECTION.REPORT}${conciergeReportID}`);
     const [quickAction] = useOnyx(ONYXKEYS.NVP_QUICK_ACTION_GLOBAL_CREATE);
     const [rules] = useOnyx(ONYXKEYS.COLLECTION.RULE);
+    const [allReportNameValuePairs] = useOnyx(ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS);
     const getPersonalDetailsByLogin = useGetPersonalDetailsByLogin();
     const reportAttributesDerived = useReportAttributes();
     const privateIsArchivedMap = usePrivateIsArchivedMap();
@@ -488,6 +489,7 @@ function SubmitDetailsPage({
                     rules,
                     personalDetailsByLogins: getPersonalDetailsByLogin(),
                     currentUserPersonalDetails,
+                    allReportNameValuePairs,
                 });
             }
 

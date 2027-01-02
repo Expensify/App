@@ -12,7 +12,7 @@ import {commitRequestMoney, planRequestMoney} from '@userActions/IOU/TrackExpens
 
 import CONST from '@src/CONST';
 import ONYXKEYS from '@src/ONYXKEYS';
-import type {Policy, Report, ReportAction, Transaction} from '@src/types/onyx';
+import type {Policy, Report, ReportAction, ReportNameValuePairs, Transaction} from '@src/types/onyx';
 import type Beta from '@src/types/onyx/Beta';
 import type {Receipt} from '@src/types/onyx/Transaction';
 
@@ -110,6 +110,20 @@ describe('useRequestMoneySubmission', () => {
 
         // Then the reserved ID is forwarded, so the optimistic transaction and chat data line up with the chat the screen subscribes to
         expect(mockPlanRequestMoney).toHaveBeenCalledWith(expect.objectContaining({optimisticChatReportID: optimisticP2PReportID}));
+    });
+
+    it('passes the stored RNVPs to planRequestMoney', async () => {
+        // Given an RNVP stored in Onyx
+        const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}iou-1` as const;
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        const reportNameValuePairs: ReportNameValuePairs = {private_isArchived: ''};
+        await Onyx.merge(reportNameValuePairsKey, reportNameValuePairs);
+
+        // When an expense is submitted
+        await submit(buildParams(), false);
+
+        // Then planRequestMoney gets the RNVP collection, so it doesn't have to read it from the Onyx cache
+        expect(mockPlanRequestMoney).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs: expect.objectContaining({[reportNameValuePairsKey]: reportNameValuePairs})}));
     });
 
     it('commits the plan it built, behind the write barrier from the caller', async () => {

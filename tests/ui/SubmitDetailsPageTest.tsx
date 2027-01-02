@@ -572,6 +572,23 @@ describe('SubmitDetailsPage', () => {
         );
     });
 
+    it('submits the shared expense with the stored RNVPs', async () => {
+        // Given an RNVP stored in Onyx
+        const reportNameValuePairsKey = `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}shared-rnvp` as const;
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        const reportNameValuePairs = {private_isArchived: ''};
+        await Onyx.merge(reportNameValuePairsKey, reportNameValuePairs);
+        await waitForBatchedUpdates();
+
+        // When the shared expense is confirmed
+        await renderAndConfirm();
+
+        // Then the expense is requested with the RNVP collection, so requestMoney doesn't have to read it from the Onyx cache
+        expect(TrackExpense.requestMoney).toHaveBeenCalledWith(
+            expect.objectContaining({allReportNameValuePairs: expect.objectContaining({[reportNameValuePairsKey]: reportNameValuePairs})}),
+        );
+    });
+
     // Error #2 — share receipts must carry a trace id and log captured/submitted milestones so receipt
     // upload issues can be correlated end-to-end in production logs.
     it('stamps the shared receipt with a trace id and logs the capture and submit milestones with source share', async () => {

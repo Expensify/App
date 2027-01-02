@@ -77,6 +77,7 @@ function buildContext(transaction: Transaction, receiptErrorOverrides: Partial<R
         rules: {},
         personalDetailsByLogins: CURRENT_USER_PERSONAL_DETAILS_BY_LOGINS,
         conciergeChat: undefined,
+        allReportNameValuePairs: undefined,
         isSelfTourViewed: true,
         isASAPSubmitBetaEnabled: false,
         isTrackIntentUser: false,
@@ -360,6 +361,22 @@ describe('buildRetryPayload', () => {
             expect(outcome).toBe('dispatched');
             expect(clearReceiptError).toHaveBeenCalledTimes(1);
             expect(jest.mocked(requestMoney).mock.invocationCallOrder.at(0)).toBeLessThan(clearReceiptError.mock.invocationCallOrder.at(0) ?? 0);
+        });
+
+        it('passes the RNVP collection from the dispatch context to the retried expense', async () => {
+            // Given a retryable failure whose dispatch context carries the RNVPs read by the receipt view, since the stored retry params leave them out
+            // eslint-disable-next-line @typescript-eslint/naming-convention
+            const allReportNameValuePairs = {[`${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${IOU_REPORT_ID}`]: {private_isArchived: ''}};
+            const context = {...buildContext(buildFailedTransaction()), allReportNameValuePairs};
+
+            // When Try again is pressed
+            await retryReceiptUpload(
+                context,
+                jest.fn(() => Promise.resolve()),
+            );
+
+            // Then requestMoney gets that same collection, so it doesn't have to read the RNVPs from the Onyx cache
+            expect(requestMoney).toHaveBeenCalledWith(expect.objectContaining({allReportNameValuePairs}));
         });
     });
 

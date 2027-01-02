@@ -5,7 +5,7 @@ import type {CurrencyListActionsContextType} from '@hooks/useCurrencyList';
 
 import type BasePolicyParams from '@userActions/IOU/types/BasePolicyParams';
 
-import type {IntroSelected, Report, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
+import type {IntroSelected, Report, ReportNameValuePairs, Rule, Transaction, TransactionViolations} from '@src/types/onyx';
 import type {CurrentUserPersonalDetails} from '@src/types/onyx/PersonalDetails';
 import type {ReceiptError} from '@src/types/onyx/Transaction';
 import type {FileObject} from '@src/types/utils/Attachment';
@@ -62,6 +62,9 @@ type ReceiptRetryDispatchContext = ReceiptRetryContext & {
 
     /** Read when Try again is pressed, so the receipt view does not subscribe to the Concierge chat on every expense row. */
     conciergeChat: OnyxEntry<Report>;
+
+    /** All RNVPs, used to find the report to add the retried expense to and to recalculate its title when the title is a formula */
+    allReportNameValuePairs: OnyxCollection<ReportNameValuePairs>;
 };
 
 type RetryOutcome = 'dispatched' | 'fileMissing' | 'payloadIncomplete' | 'unsupportedAction' | 'dispatchFailed';
