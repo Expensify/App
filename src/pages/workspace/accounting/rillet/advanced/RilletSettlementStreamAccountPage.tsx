@@ -11,10 +11,12 @@ import SingleSelectListItem from '@components/SelectionList/ListItem/SingleSelec
 import type {ListItem} from '@components/SelectionList/types';
 import Text from '@components/Text';
 
+import useAccountingSelectionDraft from '@hooks/useAccountingSelectionDraft';
 import useCanConfigureRilletSettlementStream from '@hooks/useCanConfigureRilletSettlementStream';
 import {useMemoizedLazyIllustrations} from '@hooks/useLazyAsset';
 import useLocalize from '@hooks/useLocalize';
 import useSelectionListSearch from '@hooks/useSelectionListSearch';
+import useShouldFooterBeInsideList from '@hooks/useShouldFooterBeInsideList';
 import useThemeStyles from '@hooks/useThemeStyles';
 
 import {clearRilletErrorField, updateRilletSettlementStreamBankAccount} from '@libs/actions/connections/Rillet';
@@ -62,6 +64,7 @@ function RilletSettlementStreamAccountPage({
     const {translate} = useLocalize();
     const styles = useThemeStyles();
     const illustrations = useMemoizedLazyIllustrations(['Telescope']);
+    const shouldFooterBeInsideList = useShouldFooterBeInsideList();
     const policyID = policy?.id;
     const rilletConnection = policy?.connections?.rillet;
     const rilletConfig = rilletConnection?.config;
@@ -98,6 +101,8 @@ function RilletSettlementStreamAccountPage({
         Navigation.goBack(backPath);
     };
 
+    const draft = useAccountingSelectionDraft(filteredData, setStreamBankAccount, data);
+
     return (
         <AccessOrNotFoundWrapper
             policyID={policyID}
@@ -123,9 +128,11 @@ function RilletSettlementStreamAccountPage({
                     shouldDisableOpacity={!filteredData.length}
                 >
                     <SelectionList
-                        data={filteredData}
+                        data={draft.data}
                         ListItem={SingleSelectListItem}
-                        onSelectRow={setStreamBankAccount}
+                        onSelectRow={draft.selectRow}
+                        confirmButtonOptions={draft.confirmButtonOptions}
+                        shouldFooterBeInsideList={shouldFooterBeInsideList}
                         showScrollIndicator
                         shouldShowTooltips={false}
                         initiallyFocusedItemKey={selectedBankAccountID}
@@ -140,7 +147,6 @@ function RilletSettlementStreamAccountPage({
                                 containerStyle={styles.pb10}
                             />
                         }
-                        shouldSingleExecuteRowSelect
                         shouldUpdateFocusedIndex={isSearchableList}
                         shouldScrollToFocusedIndexOnMount={!isSearchableList}
                         disableMaintainingScrollPosition={isSearchableList}

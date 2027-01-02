@@ -74,7 +74,6 @@ type DeleteMoneyRequestFunctionParams = {
     chatReport: OnyxEntry<OnyxTypes.Report>;
     isChatIOUReportArchived: boolean;
     isArchivedIOUReport: boolean;
-    isSingleTransactionView?: boolean;
     transactionIDsPendingDeletion?: string[];
     selectedTransactionIDs?: string[];
     /** The grouped-search snapshot hash the delete was fired from. */
@@ -718,7 +717,7 @@ function getCleanUpTransactionThreadReportOnyxData({
     transactionThreadID?: string;
     shouldDeleteTransactionThread: boolean;
     isChatIOUReportArchived?: boolean;
-    updatedReportPreviewAction?: ReportAction;
+    updatedReportPreviewAction?: Partial<ReportAction>;
     shouldAddUpdatedReportPreviewActionToOnyxData?: boolean;
     currentUserAccountID: number;
     transactionThread?: OnyxEntry<OnyxTypes.Report>;
@@ -854,7 +853,7 @@ function getCleanUpTransactionThreadReportOnyxData({
             childCommenterCount,
             childLastVisibleActionCreated,
             childOldestFourAccountIDs,
-        } as ReportAction;
+        };
     }
 
     return {
@@ -869,8 +868,6 @@ function getCleanUpTransactionThreadReportOnyxData({
  *
  * @param transactionID  - The transactionID of IOU
  * @param reportAction - The reportAction of the transaction in the IOU report
- * @param isSingleTransactionView - whether we are in the transaction thread report
- * @return the url to navigate back once the money request is deleted
  */
 function deleteMoneyRequest({
     transactionID,
@@ -883,7 +880,6 @@ function deleteMoneyRequest({
     chatReport,
     isChatIOUReportArchived,
     isArchivedIOUReport,
-    isSingleTransactionView = false,
     transactionIDsPendingDeletion,
     selectedTransactionIDs,
     searchHash,
@@ -929,20 +925,6 @@ function deleteMoneyRequest({
         currentUserAccountID,
         chatReportActions,
         iouReportNameValuePairs,
-    });
-
-    const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
-        transactionID,
-        reportAction,
-        transactionThreadReport,
-        iouReport,
-        iouReportTransactions,
-        chatReport,
-        isChatReportArchived: isChatIOUReportArchived,
-        getCurrencyDecimals,
-        currentUserAccountID,
-        isSingleTransactionView,
-        chatReportActions,
     });
 
     // STEP 2: Build Onyx data
@@ -1257,8 +1239,6 @@ function deleteMoneyRequest({
     // STEP 3: Make the API request
     API.writeWhenReady(WRITE_COMMANDS.DELETE_MONEY_REQUEST, parameters, {optimisticData, successData, failureData}, writeBarrier ?? IMMEDIATE);
     clearPdfByOnyxKey(transactionID);
-
-    return urlToNavigateBack;
 }
 
 export {cleanUpMoneyRequest, deleteMoneyRequest, getNavigationUrlOnMoneyRequestDelete, getCleanUpTransactionThreadReportOnyxData, navigateAwayFromDeletedLastExpenseReport};

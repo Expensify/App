@@ -49,6 +49,7 @@ import type {OnyxEntry} from 'react-native-onyx';
 import {isTrackIntentUserSelector} from '@selectors/Onboarding';
 import {loginSelector} from '@selectors/PersonalDetails';
 import {policyTypeSelector} from '@selectors/Policy';
+import {getReportTransactionsFromCollections} from '@selectors/ReportTransactionsAndViolations';
 import lodashIsEmpty from 'lodash/isEmpty';
 import React, {useState} from 'react';
 import Onyx from 'react-native-onyx';
@@ -240,23 +241,28 @@ function DynamicIOURequestStepDistanceRate({
             }
 
             if (isEditing && transaction?.transactionID) {
-                // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
-                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, parentReportNameValuePairs] = await Onyx.multiGet([
-                    ONYXKEYS.COLLECTION.RULE,
-                    `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`,
-                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
-                    `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
-                    ONYXKEYS.NVP_INTRO_SELECTED,
-                    `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
-                ]);
+                const [rules, policyCategories, policyTags, reportPolicyTags, introSelected, parentReportNameValuePairs, allTransactions, allSavedTransactionViolations] =
+                    // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- This RHP step never renders inside a SearchScopeProvider, so useOnyx would read the same live key; a one-shot read in the save handler is enough
+                    await Onyx.multiGet([
+                        ONYXKEYS.COLLECTION.RULE,
+                        `${ONYXKEYS.COLLECTION.POLICY_CATEGORIES}${report?.policyID}`,
+                        `${ONYXKEYS.COLLECTION.POLICY_TAGS}${report?.policyID}`,
+                        `${ONYXKEYS.COLLECTION.POLICY_TAGS}${getNonEmptyStringOnyxID(parentReport?.policyID)}`,
+                        ONYXKEYS.NVP_INTRO_SELECTED,
+                        `${ONYXKEYS.COLLECTION.REPORT_NAME_VALUE_PAIRS}${getNonEmptyStringOnyxID(parentReport?.reportID)}`,
+                        ONYXKEYS.COLLECTION.TRANSACTION,
+                        ONYXKEYS.COLLECTION.TRANSACTION_VIOLATIONS,
+                    ]);
                 // Persist preference so the default stays in sync across the workspace (the same way as in the setMoneyRequestDistanceRate)
                 setLastSelectedDistanceRate(policy, customUnitRateID);
+                const iouReportTransactions = getReportTransactionsFromCollections(allTransactions, allSavedTransactionViolations, parentReport?.reportID);
                 updateMoneyRequestDistanceRate({
                     translate,
                     isVendorMatchingBetaEnabled,
                     transaction,
                     transactionThreadReport: report,
                     parentReport,
+                    iouReportTransactions,
                     iouReportOwnerLogin,
                     rateID: customUnitRateID,
                     policy,

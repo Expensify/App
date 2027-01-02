@@ -80,11 +80,11 @@ let mockSpendSectionsProps: MockSpendSectionsProps | undefined;
 // The section rows are tested in FlatNavSpendSectionsTest. The mock keeps their props and the peek hold a saved search menu uses.
 jest.mock('@components/Navigation/FlatNavigationBar/FlatNavSpendSections', () => (props: MockSpendSectionsProps) => {
     // The factory is hoisted above the imports, so it loads what it needs itself.
-    /* eslint-disable @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
     const {useContext} = require('react');
     const PeekSurfaceContext = require('@components/Navigation/PeekSurfaceContext').default;
     mockPeekSurface = useContext(PeekSurfaceContext);
-    /* eslint-enable */
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-member-access */
     mockSpendSectionsProps = props;
     return null;
 });
@@ -97,7 +97,6 @@ jest.mock('@libs/isHTMLElement', () => ({
         if ((!mockIsElementHovered && !mockIsFocusMovingInside && !mockHasKeyboardFocusInside) || typeof val !== 'object' || val === null) {
             return false;
         }
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-type-assertion -- attach DOM methods to the test instance for mock hover and focus verification
         const target = val as {matches?: (selector: string) => boolean; contains?: (other: unknown) => boolean; querySelector?: (selector: string) => unknown};
         target.matches = (selector: string) => mockIsElementHovered && selector === ':hover';
         target.contains = () => mockIsFocusMovingInside;

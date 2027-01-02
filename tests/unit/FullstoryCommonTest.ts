@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/naming-convention -- Test assertions use FullStory's external snake_case keys. */
+/* eslint-disable hosted/naming-convention -- Test assertions use FullStory's external snake_case keys. */
 import CONST from '@src/CONST';
 import {getChatFSClass, normalizeFullstoryPropertiesForNative} from '@src/libs/Fullstory/common';
 import ONYXKEYS from '@src/ONYXKEYS';

@@ -209,7 +209,7 @@ describe('useDeleteTransactions', () => {
             reportID: expenseReport.reportID,
         };
         const reportNameValuePairs: ReportNameValuePairs = {
-            // eslint-disable-next-line @typescript-eslint/naming-convention
+            // eslint-disable-next-line hosted/naming-convention
             expensify_text_title: {
                 fieldID: CONST.REPORT_FIELD_TITLE_FIELD_ID,
                 name: 'Title',
@@ -515,7 +515,7 @@ describe('useDeleteTransactions', () => {
 
             // When the expense is deleted with a barrier that has not settled yet
             act(() => {
-                result.current.deleteTransactions([transactionID], {}, {}, undefined, undefined, undefined, () => barrierSettled);
+                result.current.deleteTransactions([transactionID], {}, {}, undefined, undefined, () => barrierSettled);
             });
             await waitForBatchedUpdates();
 
@@ -552,7 +552,7 @@ describe('useDeleteTransactions', () => {
 
             // When one split is deleted with a barrier
             act(() => {
-                result.current.deleteTransactions(['split-deleted-now'], {}, {}, undefined, undefined, undefined, writeBarrier);
+                result.current.deleteTransactions(['split-deleted-now'], {}, {}, undefined, undefined, writeBarrier);
             });
             await waitForBatchedUpdates();
 

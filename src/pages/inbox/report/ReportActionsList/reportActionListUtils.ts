@@ -17,5 +17,5 @@ function getReportActionKey(item: OnyxTypes.ReportAction): string {
 }
 
 // The migration to LegendList adds more list helpers to this file, so it keeps named exports.
-// eslint-disable-next-line import/prefer-default-export
+// eslint-disable-next-line hosted/prefer-default-export
 export {getReportActionKey};

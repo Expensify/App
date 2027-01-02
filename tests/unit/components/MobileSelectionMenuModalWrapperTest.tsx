@@ -128,7 +128,7 @@ describe('MobileSelectionMenuModalWrapper', () => {
         finishHideAnimation();
         finishHideAnimation();
 
-        // Then the stack is popped once, so a modal underneath is not taken down by the second call
+        // Then the menu reports its close once, because the second callback has nothing left to close
         expect(closeModal).toHaveBeenCalledTimes(1);
     });
 

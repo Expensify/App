@@ -77,7 +77,7 @@ jest.mock('@hooks/useShareSavedSearch', () => () => ({
 }));
 jest.mock('@pages/Search/SavedSearchItemThreeDotMenu', () => {
     // The factory is hoisted above the imports, so it loads what it renders itself.
-    // eslint-disable-next-line @typescript-eslint/no-require-imports, @typescript-eslint/no-unsafe-assignment
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
     const {Text: MockText} = require('react-native');
     return ({menuItems}: {menuItems: PopoverMenuItem[]}) => menuItems.map((menuItem) => <MockText key={menuItem.text}>{`menu:${menuItem.text}`}</MockText>);
 });
@@ -191,12 +191,16 @@ describe('FlatNavSpendSections', () => {
                 [SEARCH_KEYS.APPROVE]: 2,
                 [SEARCH_KEYS.PAY]: 0,
                 [SEARCH_KEYS.EXPORT]: 0,
+                [SEARCH_KEYS.BILLS_APPROVE]: 0,
+                [SEARCH_KEYS.BILLS_PAY]: 0,
             },
             reportIDs: {
                 [SEARCH_KEYS.SUBMIT]: [],
                 [SEARCH_KEYS.APPROVE]: [],
                 [SEARCH_KEYS.PAY]: [],
                 [SEARCH_KEYS.EXPORT]: [],
+                [SEARCH_KEYS.BILLS_APPROVE]: [],
+                [SEARCH_KEYS.BILLS_PAY]: [],
             },
         });
         jest.mocked(useDeferredTodoCounts).mockReturnValue(undefined);
@@ -442,8 +446,8 @@ describe('FlatNavSpendSections', () => {
             // Given another tab on screen, with nothing remembered in Reports
             await renderSections({isSearchSelected: false});
 
-            // Then the approvals stay idle, since no row depends on them
-            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false);
+            // Then the approvals stay idle, and bills stay frozen after mount once initial app load is done
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false, false, false);
 
             // When the Reports section remembers Needs approval, which only a watched approval check keeps listed for a
             // manually assigned approver
@@ -452,7 +456,22 @@ describe('FlatNavSpendSections', () => {
 
             // Then the approvals are asked for without reporting Search as focused, so the Reports row does not fall back
             // to all reports and the draft transactions stay unwatched
-            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, true);
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, true, false, false);
+        });
+
+        it.each([SEARCH_KEYS.REJECTED, SEARCH_KEYS.HELD])('should ask for %s to be watched while another tab is on screen only when Expenses reopens it', async (searchKey) => {
+            // Given another tab on screen, with nothing remembered in Expenses
+            await renderSections({isSearchSelected: false});
+
+            // Then Rejected and Held stay unwatched, since no row depends on them
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false, false, false);
+
+            // When the Expenses section remembers the search, which is listed only while a watched check finds a matching expense
+            await Onyx.set(ONYXKEYS.FLAT_NAV_LAST_SEARCH_KEY_BY_SECTION, {[FLAT_NAV.SECTION.EXPENSES]: searchKey});
+            await waitForBatchedUpdatesWithAct();
+
+            // Then it is watched without reporting Search as focused, so the Expenses row does not fall back to all expenses
+            expect(useSearchTypeMenuSectionsForNavigation).toHaveBeenLastCalledWith(false, true, false, true, false);
         });
 
         it('should badge the to-dos of the listed searches', async () => {
@@ -515,6 +534,8 @@ describe('FlatNavSpendSections', () => {
             [SEARCH_KEYS.APPROVE]: 1,
             [SEARCH_KEYS.PAY]: 0,
             [SEARCH_KEYS.EXPORT]: 0,
+            [SEARCH_KEYS.BILLS_APPROVE]: 0,
+            [SEARCH_KEYS.BILLS_PAY]: 0,
         };
         const REPORTS_WITH_REVIEW = () => `${REPORTS()}. ${translateLocal('common.yourReviewIsRequired')}`;
 
@@ -614,7 +635,10 @@ describe('FlatNavSpendSections', () => {
 
         it.each([
             ['before the first count', undefined],
-            ['without to-dos', {[SEARCH_KEYS.SUBMIT]: 0, [SEARCH_KEYS.APPROVE]: 0, [SEARCH_KEYS.PAY]: 0, [SEARCH_KEYS.EXPORT]: 0}],
+            [
+                'without to-dos',
+                {[SEARCH_KEYS.SUBMIT]: 0, [SEARCH_KEYS.APPROVE]: 0, [SEARCH_KEYS.PAY]: 0, [SEARCH_KEYS.EXPORT]: 0, [SEARCH_KEYS.BILLS_APPROVE]: 0, [SEARCH_KEYS.BILLS_PAY]: 0},
+            ],
         ] as const)('should show nothing %s', async (_, counts) => {
             // Given counts that are not classified yet, or that hold no to-do
             jest.mocked(useDeferredTodoCounts).mockReturnValue(counts);
