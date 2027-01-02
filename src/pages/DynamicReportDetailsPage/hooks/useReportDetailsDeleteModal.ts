@@ -20,14 +20,16 @@ import {getNavigationUrlAfterTrackExpenseDelete} from '@userActions/IOU/TrackExp
 import {setDeleteTransactionNavigateBackUrl} from '@userActions/Report';
 
 import CONST from '@src/CONST';
+import ONYXKEYS from '@src/ONYXKEYS';
 import type {Route} from '@src/ROUTES';
 import SCREENS from '@src/SCREENS';
-import type {ReportAction} from '@src/types/onyx';
+import type {ReportAction, Transaction} from '@src/types/onyx';
 import {isEmptyObject} from '@src/types/utils/EmptyObject';
 
 import type {OnyxEntry} from 'react-native-onyx';
 
 import {StackActions} from '@react-navigation/native';
+import Onyx from 'react-native-onyx';
 
 /** Delete confirmation shared by the task and money Delete rows, navigates back and then deletes once the RHP close transition ends */
 function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentReportAction?: OnyxEntry<ReportAction>) {
@@ -38,7 +40,7 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
     const taskDeleteBackTo = Navigation.getTopmostSearchReportRouteParams()?.backTo;
 
     // Where to navigate back to after deleting the transaction and its report.
-    const navigateToTargetUrl = (requestData?: ReportDetailsRequestData) => {
+    const navigateToTargetUrl = (requestData?: ReportDetailsRequestData, iouTransactionToDelete?: OnyxEntry<Transaction>) => {
         if (caseID === CASES.DEFAULT && taskDeleteBackTo) {
             Navigation.goBack(taskDeleteBackTo);
             return;
@@ -98,6 +100,7 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
                     chatReportID: moneyRequestReport?.reportID,
                     chatReport: moneyRequestReport,
                     transactionID: iouTransactionID,
+                    transaction: iouTransactionToDelete,
                     reportAction: requestParentReportAction,
                     transactionThreadReport: requestParentReportActionChildReport,
                     iouReport,
@@ -111,6 +114,7 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
             } else {
                 urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
                     transactionID: iouTransactionID,
+                    transaction: iouTransactionToDelete,
                     reportAction: requestParentReportAction,
                     transactionThreadReport: requestParentReportActionChildReport,
                     iouReport,
@@ -147,13 +151,15 @@ function useReportDetailsDeleteModal(reportID: string, caseID: CaseID, parentRep
             return;
         }
         const shouldOpenSplitExpenseEditFlow = requestData?.iouTransactionID ? requestData.shouldOpenSplitExpenseEditFlowOnDelete([requestData.iouTransactionID]) : false;
+        // eslint-disable-next-line rulesdir/no-onyx-get-snapshot-key -- replaces a module-level Onyx.connect used only by handlers, never read a snapshot
+        const iouTransactionToDelete = requestData?.iouTransactionID ? await Onyx.get(`${ONYXKEYS.COLLECTION.TRANSACTION}${requestData.iouTransactionID}`) : undefined;
         Navigation.setNavigationActionToMicrotaskQueue(() => {
             if (shouldOpenSplitExpenseEditFlow) {
                 onDelete();
                 return;
             }
 
-            navigateToTargetUrl(requestData);
+            navigateToTargetUrl(requestData, iouTransactionToDelete);
             // Delay deletion until the RHP close animation finishes to prevent a brief
             // "Not Found" flash inside the animating-out panel on slower devices.
             TransitionTracker.runAfterTransitions({callback: onDelete, waitForUpcomingTransition: true});

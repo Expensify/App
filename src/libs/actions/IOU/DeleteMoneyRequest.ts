@@ -96,6 +96,9 @@ type DeleteMoneyRequestFunctionParams = {
 
 type PrepareToCleanUpMoneyRequestParams = {
     transactionID: string;
+
+    /** The transaction being deleted. When it's omitted, it is read from the IOU transaction Onyx subscription. */
+    transaction?: OnyxEntry<OnyxTypes.Transaction>;
     reportAction: OnyxTypes.ReportAction | undefined;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     iouReport: OnyxEntry<OnyxTypes.Report>;
@@ -114,6 +117,7 @@ type PrepareToCleanUpMoneyRequestParams = {
 /** Builds the Onyx surface a delete needs to touch: updated report + preview action, thread/report deletion flags, sticky-total marker. */
 function prepareToCleanUpMoneyRequest({
     transactionID,
+    transaction: transactionParam,
     reportAction,
     transactionThreadReport,
     iouReport,
@@ -134,7 +138,7 @@ function prepareToCleanUpMoneyRequest({
     // STEP 1: Get all collections we're updating
     const iouReportID = iouReport?.reportID;
     const reportPreviewAction = getReportPreviewReportAction(iouReport?.chatReportID, iouReport?.reportID, chatReportActions);
-    const transaction = allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
+    const transaction = transactionParam ?? allTransactions[`${ONYXKEYS.COLLECTION.TRANSACTION}${transactionID}`];
     const isTransactionOnHold = isOnHold(transaction);
 
     // STEP 2: Decide if we need to:
@@ -344,6 +348,9 @@ function prepareToCleanUpMoneyRequest({
 
 type GetNavigationUrlOnMoneyRequestDeleteParams = {
     transactionID: string | undefined;
+
+    /** The transaction being deleted. When it's omitted, it is read from the IOU transaction Onyx subscription. */
+    transaction?: OnyxEntry<OnyxTypes.Transaction>;
     reportAction: OnyxTypes.ReportAction | undefined;
     transactionThreadReport: OnyxEntry<OnyxTypes.Report>;
     iouReport: OnyxEntry<OnyxTypes.Report>;
@@ -362,6 +369,7 @@ type GetNavigationUrlOnMoneyRequestDeleteParams = {
  */
 function getNavigationUrlOnMoneyRequestDelete({
     transactionID,
+    transaction,
     reportAction,
     transactionThreadReport,
     iouReport,
@@ -378,6 +386,7 @@ function getNavigationUrlOnMoneyRequestDelete({
     }
     const {shouldDeleteTransactionThread, shouldDeleteIOUReport} = prepareToCleanUpMoneyRequest({
         transactionID,
+        transaction,
         reportAction,
         transactionThreadReport,
         iouReport,
@@ -444,6 +453,7 @@ function navigateAwayFromDeletedLastExpenseReport(iouReport: OnyxEntry<OnyxTypes
  */
 type CleanUpMoneyRequestParams = {
     transactionID: string;
+    transaction: OnyxEntry<OnyxTypes.Transaction>;
     currentUserAccountID: number;
     reportAction: OnyxTypes.ReportAction;
     reportID: string;
@@ -464,6 +474,7 @@ type CleanUpMoneyRequestParams = {
 
 function cleanUpMoneyRequest({
     transactionID,
+    transaction,
     currentUserAccountID,
     reportAction,
     reportID,
@@ -484,6 +495,7 @@ function cleanUpMoneyRequest({
     const {shouldDeleteTransactionThread, shouldDeleteIOUReport, updatedReportAction, updatedIOUReport, updatedReportPreviewAction, transactionThreadID, reportPreviewAction} =
         prepareToCleanUpMoneyRequest({
             transactionID,
+            transaction,
             reportAction,
             transactionThreadReport,
             iouReport,
@@ -499,6 +511,7 @@ function cleanUpMoneyRequest({
 
     const urlToNavigateBack = getNavigationUrlOnMoneyRequestDelete({
         transactionID,
+        transaction,
         reportAction,
         transactionThreadReport,
         iouReport,
