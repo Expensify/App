@@ -139,7 +139,7 @@ import {getIntroSelectedCompanySize, getOnboardingMessages} from '@userActions/W
 import type {OnboardingCompanySize, OnboardingPurpose} from '@userActions/Welcome/OnboardingFlow';
 
 import CONST from '@src/CONST';
-import type {OnboardingAccounting} from '@src/CONST';
+import type {OnboardingAccounting, SubscriptionType} from '@src/CONST';
 import type {TranslationPaths} from '@src/languages/types';
 import ONYXKEYS from '@src/ONYXKEYS';
 import type {PolicySelector} from '@src/selectors/Policy';
@@ -6675,15 +6675,59 @@ function getCorporateUpgradeOnyxFields(policy: OnyxEntry<Policy>) {
     };
 }
 
-function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string) {
+type CorporateUpgradeOnyxKey = typeof ONYXKEYS.COLLECTION.POLICY | typeof ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION;
+
+// Keeps the subscription type in step with the optimistic Control upgrade, so nothing renders a Control plan with a pay-per-use subscription.
+function getPayPerUseToAnnualSubscriptionUpdates(currentType: SubscriptionType | undefined) {
+    if (currentType !== CONST.SUBSCRIPTION.TYPE.PAY_PER_USE) {
+        return null;
+    }
+
+    return {
+        optimistic: {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION,
+            value: {
+                type: CONST.SUBSCRIPTION.TYPE.ANNUAL,
+                pendingFields: {
+                    type: CONST.RED_BRICK_ROAD_PENDING_ACTION.UPDATE,
+                },
+                errors: null,
+            },
+        },
+        success: {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION,
+            value: {
+                pendingFields: {
+                    type: null,
+                },
+                errors: null,
+            },
+        },
+        failure: {
+            onyxMethod: Onyx.METHOD.MERGE,
+            key: ONYXKEYS.NVP_PRIVATE_SUBSCRIPTION,
+            value: {
+                type: CONST.SUBSCRIPTION.TYPE.PAY_PER_USE,
+                pendingFields: {
+                    type: null,
+                },
+            },
+        },
+    };
+}
+
+function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string, currentSubscriptionType?: SubscriptionType) {
     if (!policy) {
         return;
     }
 
     const policyID = policy.id;
     const {optimistic: corporateUpgradeOptimistic, success: corporateUpgradeSuccess, failure: corporateUpgradeFailureRevert} = getCorporateUpgradeOnyxFields(policy);
+    const subscriptionUpdates = getPayPerUseToAnnualSubscriptionUpdates(currentSubscriptionType);
 
-    const optimisticData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+    const optimisticData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
@@ -6695,7 +6739,7 @@ function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string) {
         },
     ];
 
-    const successData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+    const successData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
@@ -6706,7 +6750,7 @@ function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string) {
         },
     ];
 
-    const failureData: Array<OnyxUpdate<typeof ONYXKEYS.COLLECTION.POLICY>> = [
+    const failureData: Array<OnyxUpdate<CorporateUpgradeOnyxKey>> = [
         {
             onyxMethod: Onyx.METHOD.MERGE,
             key: `${ONYXKEYS.COLLECTION.POLICY}${policyID}`,
@@ -6717,6 +6761,12 @@ function upgradeToCorporate(policy: OnyxEntry<Policy>, featureName?: string) {
             },
         },
     ];
+
+    if (subscriptionUpdates) {
+        optimisticData.push(subscriptionUpdates.optimistic);
+        successData.push(subscriptionUpdates.success);
+        failureData.push(subscriptionUpdates.failure);
+    }
 
     const parameters: UpgradeToCorporateParams = {policyID, ...(featureName ? {featureName} : {})};
 
