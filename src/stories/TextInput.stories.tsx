@@ -6,6 +6,7 @@ import variables from '@styles/variables';
 import type {Meta, StoryFn} from 'storybook-react-rsbuild';
 
 import React, {useState} from 'react';
+import {expect} from 'storybook/test';
 
 type TextInputStory = StoryFn<typeof TextInput>;
 
@@ -146,5 +147,48 @@ AutoGrowHeightInput.args = {
     maxAutoGrowHeight: variables.textInputAutoGrowMaxHeight,
 };
 
+const AutoGrowHeightFocus: TextInputStory = AutoGrowSupportInput.bind({});
+AutoGrowHeightFocus.args = {
+    label: 'Title',
+    value: 'Expense report',
+    autoGrowSingleLine: true,
+};
+AutoGrowHeightFocus.play = async ({canvas}) => {
+    // Given a short title, let the hidden text measurement lay out the field before the editor focuses it.
+    const input = canvas.getByRole<HTMLTextAreaElement>('textbox', {name: 'Title'});
+    const label = canvas.getByText('Title');
+    await document.fonts.ready;
+    await new Promise(requestAnimationFrame);
+    const labelTop = label.getBoundingClientRect().top;
+    const checkFocus = async () => {
+        input.focus();
+        await expect(input).toHaveFocus();
+        await expect(label.parentElement).toHaveProperty('scrollTop', 0);
+        await expect(label.getBoundingClientRect().top).toBe(labelTop);
+    };
+
+    // When the title editor opens, it places the caret at the end before focusing the textarea.
+    input.setSelectionRange(input.value.length, input.value.length);
+    await checkFocus();
+
+    // Then returning focus should also leave the label in place.
+    input.blur();
+    await expect(input).not.toHaveFocus();
+    await checkFocus();
+};
+
 export default story;
-export {AutoFocus, DefaultInput, DefaultValueInput, ErrorInput, ForceActiveLabel, PlaceholderInput, AutoGrowInput, AutoGrowHeightInput, PrefixedInput, MaxLengthInput, HintAndErrorInput};
+export {
+    AutoFocus,
+    DefaultInput,
+    DefaultValueInput,
+    ErrorInput,
+    ForceActiveLabel,
+    PlaceholderInput,
+    AutoGrowInput,
+    AutoGrowHeightInput,
+    AutoGrowHeightFocus,
+    PrefixedInput,
+    MaxLengthInput,
+    HintAndErrorInput,
+};
