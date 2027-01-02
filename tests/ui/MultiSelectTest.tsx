@@ -53,6 +53,92 @@ describe('MultiSelect', () => {
         jest.mocked(MultiSelectListItem).mockClear();
     });
 
+    describe('filter search timing', () => {
+        beforeEach(() => {
+            jest.useFakeTimers();
+        });
+
+        afterEach(() => {
+            jest.useRealTimers();
+        });
+
+        const search = (term: string) => {
+            act(() => {
+                mockedSelectionList.mock.lastCall?.[0].textInputOptions?.onChangeText?.(term);
+            });
+        };
+
+        it('filters and clears a local list without waiting for the server delay', () => {
+            // Given a list that already has all its options
+            render(
+                <MultiSelect
+                    isSearchable
+                    items={items}
+                    value={[]}
+                    onChange={jest.fn()}
+                />,
+            );
+
+            // When the query changes without advancing the timer
+            search('ITEM 2');
+
+            // Then only the matching row remains and clearing the query restores the full list
+            expect(keysOf(mockedSelectionList.mock.lastCall?.[0].data ?? [])).toEqual(['item-2']);
+            search('');
+            expect(mockedSelectionList.mock.lastCall?.[0].data).toHaveLength(items.length);
+        });
+
+        it('still batches server queries and leaves the results to the parent', () => {
+            // Given a filter that searches on the server
+            const onSearchChange = jest.fn();
+            render(
+                <MultiSelect
+                    isSearchable
+                    items={items}
+                    value={[]}
+                    onSearchChange={onSearchChange}
+                    onChange={jest.fn()}
+                />,
+            );
+
+            // When a user types several characters in a burst
+            search('a');
+            search('ab');
+
+            // Then the server receives only the final query after the pause
+            expect(onSearchChange).not.toHaveBeenCalled();
+            act(() => {
+                jest.advanceTimersByTime(CONST.TIMING.USE_DEBOUNCED_STATE_DELAY);
+            });
+            expect(onSearchChange).toHaveBeenCalledTimes(1);
+            expect(onSearchChange).toHaveBeenCalledWith('ab');
+            expect(mockedSelectionList.mock.lastCall?.[0].data).toHaveLength(items.length);
+        });
+
+        it('waits for typing to pause on a large local list', () => {
+            // Given a workspace with many options
+            const largeList = buildItems(1000);
+            render(
+                <MultiSelect
+                    isSearchable
+                    items={largeList}
+                    value={[]}
+                    onChange={jest.fn()}
+                />,
+            );
+
+            // When a query is entered
+            search('Item 999');
+
+            // Then the large list changes only after the debounce delay
+            expect(mockedSelectionList.mock.lastCall?.[0].data).toHaveLength(largeList.length);
+            act(() => {
+                jest.advanceTimersByTime(CONST.TIMING.USE_DEBOUNCED_STATE_DELAY);
+            });
+            expect(keysOf(mockedSelectionList.mock.lastCall?.[0].data ?? [])).toEqual(['item-999']);
+        });
+    });
+
     it.each([
         {listDisabled: false, itemDisabled: true, expectedDisabled: true},
         {listDisabled: true, itemDisabled: false, expectedDisabled: true},
