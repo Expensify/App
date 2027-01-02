@@ -8,7 +8,7 @@ import Navigation from '@libs/Navigation/Navigation';
 // eslint-disable-next-line no-restricted-imports -- findSelfDMReportID is not a billing/paid-only helper; the rule only warns because the namespace also exposes isPaidGroupPolicy*, which this test never uses.
 import * as ReportUtils from '@libs/ReportUtils';
 
-import {setCustomUnitRateID} from '@userActions/IOU/MoneyRequest';
+import {setCustomUnitRateID, setMoneyRequestVendor} from '@userActions/IOU/MoneyRequest';
 import {createDraftWorkspace} from '@userActions/Policy/Policy';
 
 import CONST from '@src/CONST';
@@ -69,6 +69,7 @@ jest.mock('@hooks/useTransactionsByID', () => ({__esModule: true, default: () =>
 jest.mock('@userActions/IOU/MoneyRequest', () => ({
     ...jest.requireActual<Record<string, unknown>>('@userActions/IOU/MoneyRequest'),
     setCustomUnitRateID: jest.fn(),
+    setMoneyRequestVendor: jest.fn(),
 }));
 jest.mock('@userActions/Policy/Policy', () => ({
     ...jest.requireActual<Record<string, unknown>>('@userActions/Policy/Policy'),
@@ -393,5 +394,50 @@ describe('useParticipantSubmission restricted workspace creation', () => {
         // Then a draft workspace is created so the expense has somewhere to go
         expect(createDraftWorkspace).toHaveBeenCalledTimes(1);
         expect(Navigation.navigate).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('useParticipantSubmission vendor clearing on workspace change', () => {
+    beforeEach(() => {
+        jest.mocked(setMoneyRequestVendor).mockClear();
+        mockDraftTransactions = [];
+    });
+
+    it('clears the draft vendor when switching to a different workspace via Back', () => {
+        // Given a draft transaction whose participant belongs to Workspace A
+        const workspaceADraft: Transaction = {
+            ...createRandomTransaction(1),
+            transactionID: 'T1',
+            participants: [{reportID: 'R_A', policyID: 'POLICY_A', isPolicyExpenseChat: true}],
+        };
+        mockDraftTransactions = [workspaceADraft];
+        const {result} = renderSubmission({action: CONST.IOU.ACTION.CREATE, iouType: CONST.IOU.TYPE.CREATE});
+
+        // When the user selects Workspace B as the new recipient
+        act(() => {
+            result.current.addParticipant([{reportID: 'R_B', policyID: 'POLICY_B', isPolicyExpenseChat: true}]);
+        });
+
+        // Then the previous workspace vendor is cleared from the draft
+        expect(setMoneyRequestVendor).toHaveBeenCalledWith('T1', '', '');
+    });
+
+    it('keeps the draft vendor when reselecting the same workspace', () => {
+        // Given a draft transaction whose participant belongs to Workspace A
+        const workspaceADraft: Transaction = {
+            ...createRandomTransaction(2),
+            transactionID: 'T2',
+            participants: [{reportID: 'R_A', policyID: 'POLICY_A', isPolicyExpenseChat: true}],
+        };
+        mockDraftTransactions = [workspaceADraft];
+        const {result} = renderSubmission({action: CONST.IOU.ACTION.CREATE, iouType: CONST.IOU.TYPE.CREATE});
+
+        // When the user reselects Workspace A
+        act(() => {
+            result.current.addParticipant([{reportID: 'R_A', policyID: 'POLICY_A', isPolicyExpenseChat: true}]);
+        });
+
+        // Then the selected vendor is preserved
+        expect(setMoneyRequestVendor).not.toHaveBeenCalled();
     });
 });

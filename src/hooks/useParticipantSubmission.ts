@@ -17,6 +17,7 @@ import {
     setMoneyRequestParticipants,
     setMoneyRequestParticipantsFromReport,
     setMoneyRequestTag,
+    setMoneyRequestVendor,
 } from '@userActions/IOU/MoneyRequest';
 import {setSplitShares} from '@userActions/IOU/Split';
 import {createDraftWorkspace, generateDefaultWorkspaceName} from '@userActions/Policy/Policy';
@@ -213,6 +214,7 @@ function useParticipantSubmission({
             const shouldSetParticipantAutoAssignment = iouType === CONST.IOU.TYPE.CREATE;
             setMoneyRequestParticipantsFromReport(transaction.transactionID, dmReport, userDetails.accountID, shouldSetParticipantAutoAssignment ? isActiveRequest : false);
             setTransactionReport(transaction.transactionID, {reportID: CONST.REPORT.UNREPORTED_REPORT_ID}, true);
+            setMoneyRequestVendor(transaction.transactionID, '', '');
         }
         const iouConfirmationPageRoute = ROUTES.MONEY_REQUEST_STEP_CONFIRMATION.getRoute(action, CONST.IOU.TYPE.TRACK, initialTransactionID, dmReportID);
         KeyboardUtils.dismissKeyboardAndExecute(() => {
@@ -267,6 +269,10 @@ function useParticipantSubmission({
         // This handles the case where initialTransaction hasn't loaded yet but we still need to set participants
         if (drafts.length > 0) {
             for (const transaction of drafts) {
+                // Vendors belong to a specific workspace, so clear the draft vendor when switching to a different workspace.
+                if (transaction.participants?.at(0)?.policyID !== selectedPolicyID) {
+                    setMoneyRequestVendor(transaction.transactionID, '', '');
+                }
                 setMoneyRequestParticipants(transaction.transactionID, val);
             }
         } else {
