@@ -1,5 +1,4 @@
 import CopyTextToClipboard from '@components/CopyTextToClipboard';
-import FadeInView from '@components/FadeInView';
 import Hoverable from '@components/Hoverable';
 import * as HTMLEngineUtils from '@components/HTMLEngineProvider/htmlEngineUtils';
 import PressableWithoutFeedback from '@components/Pressable/PressableWithoutFeedback';
@@ -15,10 +14,8 @@ import type {PressEvent} from '@src/types/utils/PlatformTypes';
 
 import type {CustomRendererProps, TBlock} from '@native-html/render';
 
-import React, {useContext} from 'react';
+import React from 'react';
 import {View} from 'react-native';
-
-import ConciergeDraftStreamingContext from './ConciergeDraftStreamingContext';
 
 type PreRendererProps = CustomRendererProps<TBlock> & {
     /** Press in handler for the code block */
@@ -43,7 +40,6 @@ function PreRenderer({TDefaultRenderer, onPressIn, onPressOut, onLongPress, ...d
     const {translate} = useLocalize();
     const {anchor, report, action, isDisabled, shouldDisplayContextMenu, originalReportID, isInSidePanel} = useShowContextMenuState();
     const {onShowContextMenu, checkIfContextMenuActive} = useShowContextMenuActions();
-    const isStreamingDraft = useContext(ConciergeDraftStreamingContext);
     const isLast = defaultRendererProps.renderIndex === defaultRendererProps.renderLength - 1;
 
     const isChildOfTaskTitle = HTMLEngineUtils.isChildOfTaskTitle(defaultRendererProps.tnode);
@@ -62,7 +58,7 @@ function PreRenderer({TDefaultRenderer, onPressIn, onPressOut, onLongPress, ...d
         );
     }
 
-    const codeBlock = (
+    return (
         <View style={isLast ? styles.mt2 : styles.mv2}>
             <Hoverable>
                 {(isHovered) => (
@@ -106,8 +102,6 @@ function PreRenderer({TDefaultRenderer, onPressIn, onPressOut, onLongPress, ...d
             </Hoverable>
         </View>
     );
-
-    return <FadeInView shouldAnimate={isStreamingDraft}>{codeBlock}</FadeInView>;
 }
 
 export default PreRenderer;

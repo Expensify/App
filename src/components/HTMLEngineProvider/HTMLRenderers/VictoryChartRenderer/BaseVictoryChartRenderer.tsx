@@ -1,12 +1,10 @@
 import {ChartFontsProvider} from '@components/Charts/hooks';
 import useChartFonts from '@components/Charts/hooks/useChartFonts';
 import getVictoryChartTreeTypeface from '@components/Charts/utils/getVictoryChartTreeTypeface';
-import FadeInView from '@components/FadeInView';
-import ConciergeDraftStreamingContext from '@components/HTMLEngineProvider/HTMLRenderers/ConciergeDraftStreamingContext';
 
 import Log from '@libs/Log';
 
-import React, {useContext} from 'react';
+import React from 'react';
 
 import type {VictoryChartRendererProps} from './types';
 
@@ -19,7 +17,6 @@ import resolveVictoryChartType from './utils/resolveVictoryChartType';
 
 function BaseVictoryChartRenderer({tnode}: VictoryChartRendererProps) {
     const fonts = useChartFonts();
-    const isStreamingDraft = useContext(ConciergeDraftStreamingContext);
 
     let processedResult;
     try {
@@ -43,13 +40,11 @@ function BaseVictoryChartRenderer({tnode}: VictoryChartRendererProps) {
                 processedResult={processedResult}
                 type={type}
             >
-                <FadeInView shouldAnimate={isStreamingDraft}>
-                    <VictoryChartExpandable>
-                        <VictoryChartContainer>
-                            <VictoryChartInteractiveContent />
-                        </VictoryChartContainer>
-                    </VictoryChartExpandable>
-                </FadeInView>
+                <VictoryChartExpandable>
+                    <VictoryChartContainer>
+                        <VictoryChartInteractiveContent />
+                    </VictoryChartContainer>
+                </VictoryChartExpandable>
             </VictoryChartProvider>
         </ChartFontsProvider>
     );
